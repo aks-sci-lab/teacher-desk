@@ -49,7 +49,11 @@ class RemindMixin:
         todos = self.db.query("SELECT id, text, date, time, item_id, event_id, hide_key, done FROM todos")
         open_todos = [t for t in todos if not t["done"]]
         todo_ev = {t["event_id"] for t in open_todos if t["event_id"]}
-        todo_item = {t["item_id"] for t in open_todos if t["item_id"]}
+        todo_item = {}                                    # 자료 → 그 할 일의 가장 이른 날 (날짜 없는 할 일은 마감을 가리지 않음, 12-24 검증 B2)
+        for t in open_todos:
+            if t["item_id"] and t["date"]:
+                todo_item[t["item_id"]] = min(t["date"], todo_item.get(t["item_id"], t["date"]))
+        in_todo = lambda i, day: i in todo_item and todo_item[i] <= day   # noqa: E731
         todo_text = {f"{t['date'] or ''}|{norm(t['text'])}" for t in open_todos}
         moved_ai = {t["hide_key"] for t in todos if t["hide_key"]}   # AI 줄에서 할 일로 옮긴 것 (끝냈어도 AI 줄로 다시 안 나옴)
         out = []
@@ -65,7 +69,7 @@ class RemindMixin:
                     continue
                 mark = "📅 일정"
             if e["id"] in todo_ev or (deadline and (
-                    (e["item_id"] and e["item_id"] in todo_item)
+                    in_todo(e["item_id"], end)
                     or f"{end}|{norm(e.get('item_title') or e['text'])}" in todo_text)):
                 continue                                  # 할 일로 옮겼거나 같은 자료의 할 일이 있음: 할 일 줄로 한 번만
             out.append({"key": f"ev:{e['id']}", "when": hhmm(e["time"]), "mark": mark, "item_id": e["item_id"],
@@ -78,7 +82,7 @@ class RemindMixin:
         ev_items = {e["item_id"] for e in near if e["item_id"]} | {it["item_id"] for it in out if it.get("item_id")}
         taken = {f"{iso}|{norm(it['text'])}" for it in out}
         for it in self.remind_ai_todos(day):
-            if it["hide_key"] in moved_ai or ev_items & set(it["item_ids"]) or todo_item & set(it["item_ids"]) \
+            if it["hide_key"] in moved_ai or ev_items & set(it["item_ids"]) or any(in_todo(i, iso) for i in it["item_ids"]) \
                     or f"{iso}|{norm(it['text'])}" in taken:
                 continue                                  # 달력 일정·내 할 일에 이미 있는 AI 줄
             out.append(it)

@@ -22,7 +22,7 @@ import { docPutButton, bodyPutButton, retireCards } from './aidock-docput.js';
 import { fillJob, writeDocJob, putTableJob } from './aidock-docjobs.js';
 import { createSources } from './aidock-sources.js';
 import { createRefGate } from './refpick.js';
-import { screenText, SCREEN_LIMIT } from './aidock-screen.js';
+import { screenText, frontMemo, SCREEN_LIMIT } from './aidock-screen.js';
 export { screenText };
 
 const $ = id => document.getElementById(id);
@@ -212,7 +212,7 @@ function build() {
         let r;
         const tab = activeTabInfo();
         try {
-            r = await api.post('/api/ai/chat/plan', { question: text, item_id: Number.isInteger(tab?.itemId) ? tab.itemId : undefined,
+            r = await api.post('/api/ai/chat/plan', { question: text, item_id: frontMemo()?.id || (Number.isInteger(tab?.itemId) ? tab.itemId : undefined),
                 menu: menuScope.current().menu });
         } catch { return false; }
         if (!r.match) return false;

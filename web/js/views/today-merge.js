@@ -138,11 +138,14 @@ export function arrange(s, todos, ai, hidden, now, today) {
     const openTodos = todos.filter(t => !t.done);
     const todoEv = new Set(openTodos.map(t => t.event_id).filter(Boolean));
     const todoItem = new Set(openTodos.map(t => t.item_id).filter(Boolean));
+    // 자료 → 그 할 일의 가장 이른 날. 날짜 없는 할 일은 마감을 가리지 않음 (12-24 검증 B2: 마감이 두 곳에서 다 사라졌음)
+    const todoDay = new Map();
+    for (const t of openTodos) if (t.item_id && t.date && !(todoDay.get(t.item_id) <= t.date)) todoDay.set(t.item_id, t.date);
     const todoKeys = new Set(todos.map(t => t.hide_key).filter(Boolean));
     const todoText = new Set(openTodos.map(t => `${t.date || ''}|${norm(t.text)}`));
     // 할 일로 옮긴 일정, 같은 자료의 할 일이 이미 있는 마감은 원래 칸에서 뺌
     const keepEv = (evs, deadline) => (evs || []).filter(e => !todoEv.has(e.id)
-        && !(deadline && e.item_id && todoItem.has(e.item_id))
+        && !(deadline && e.item_id && todoDay.get(e.item_id) <= (e.end_date || e.date))
         && !(deadline && todoText.has(`${e.end_date || e.date}|${norm(e.item_title || e.text)}`)));
     const overdue = keepEv(s.overdue, true), dueToday = keepEv(s.due_today, true), weekDl = keepEv(s.week_deadlines, true);
     const todayEv = keepEv(s.today), weekEv = keepEv(s.week_events);

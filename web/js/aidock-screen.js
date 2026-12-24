@@ -19,6 +19,25 @@ function visibleText(root) {
     return out.join('\n');
 }
 
+// 입력 칸에 쓴 글(문서 작성·쪽지 답장 등). 비밀번호·숨은 칸은 뺌
+function typedText(root) {
+    const typed = [...root.querySelectorAll('textarea, input[type=text], input[type=search]')]
+        .filter(f => f.value.trim() && f.offsetParent !== null).map(f => f.value.trim());
+    return typed.length ? '\n[입력한 글]\n' + typed.join('\n') : '';
+}
+
+// 쪽지 글은 화면 글자 대신 그 쪽지 것(box.aiText, messenger.js): 화면에는 앞뒤 대화 말풍선이 섞이고 날짜는 단추라 빠짐
+// 앞에 떠 있는 쪽지 창(또는 크게 펼친 메신저의 쪽지 칸) → { box, id: 자료 번호(새 쪽지를 쓰는 중이면 null) }. 없으면 null
+// 12-24 검증 A17: 쪽지를 열어 두고 '이 쪽지에서 내가 할 일은?' 이라고 물어도 뒤의 화면만 AI 에게 갔음
+export function frontMemo() {
+    const pop = $('mpop'), dock = $('mdock');
+    const box = (pop && !pop.hidden && !pop.classList.contains('behind') && pop.querySelector('.mcol-detail'))
+        || (dock?.classList.contains('slid') && dock.querySelector('.mcol-detail'));
+    if (!box || document.querySelector('.popup-pane')) return null;
+    const id = Number(box.dataset.item) || null;
+    return id || box.querySelector('.mc-body') ? { box, id } : null;
+}
+
 // 지금 보고 있는 화면: 열린 팝업 > 앞에 있는 떠 있는 문서 창(0.6.136) > 작업 영역의 탭 > 목록 패널
 // docText: 화면에 한글 문서가 열려 있으면 그 글(문단 그대로)을 쪽 그림 대신 한 번만 넣음
 export function screenText(docText = null) {
@@ -35,16 +54,19 @@ export function screenText(docText = null) {
     const framed = [...(pane?.querySelectorAll('iframe') || [])].map(f => f.aiText?.() || '').filter(Boolean).join('\n');
     if (framed) text = framed;
     if (pane) {
-        // 입력 칸에 쓴 글(문서 작성 등)도 함께. 비밀번호·숨은 칸은 뺌
-        const typed = [...pane.querySelectorAll('textarea, input[type=text], input[type=search]')]
-            .filter(f => f.value.trim() && f.offsetParent !== null).map(f => f.value.trim());
-        if (typed.length) text += '\n[입력한 글]\n' + typed.join('\n');
+        text += typedText(pane);
     }
     // 목록 패널(수신함 목록·출석부 반 목록 등)이 보이면 그 글도 뒤에 붙임
     const side = $('side');
     const sideText = !popup && side && side.offsetParent !== null ? visibleText($('side-body')).trim() : '';
     if (sideText) text = `${text.trim()}\n[왼쪽 목록: ${$('side-title')?.textContent || ''}]\n${sideText.slice(0, 2500)}`;
     if (!title) title = $('side-title')?.textContent || '';
+    // 쪽지 창이 앞에 있으면 그 쪽지를 맨 앞에, 뒤의 화면은 그다음에
+    const memo = frontMemo();
+    if (memo) {
+        text = `[앞에 열어 둔 쪽지]\n${((memo.id && memo.box.aiText?.() || visibleText(memo.box)) + typedText(memo.box)).slice(0, 8000)}\n[뒤에 보이는 화면: ${title.trim()}]\n${text}`;
+        title = '열어 둔 쪽지';
+    }
     text = text.replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
     return { title: title.trim(), text: text.length > SCREEN_LIMIT ? text.slice(0, SCREEN_LIMIT) : text, full: text.length };
 }

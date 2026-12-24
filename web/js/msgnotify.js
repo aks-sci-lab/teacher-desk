@@ -5,7 +5,7 @@
 //   아래 [모두 읽음]·[💬 메신저에서 보기]. [↩ 확인했습니다]는 답장 칸에 채우기만 하고 보내기는 선생님이 Enter(쿨메신저는 보낸 뒤 못 거둠).
 // 카드는 15초 뒤 사라짐(마우스를 올리면 기다림). 메신저를 보고 있을 때는 카드 없이 목록만 바뀜. 처음 켤 때는 기준만 잡고 알리지 않음.
 import { api } from './api.js';
-import { el, clear, guarded, whenLabel, toast } from './ui.js';
+import { el, clear, guarded, whenLabel, toast, movedText } from './ui.js';
 import { on, emit } from './shell.js';
 import { msgDock } from './msgdock.js';
 import { pickFresh, unreadMarks } from './memo-new.js';
@@ -31,8 +31,8 @@ function quickReply(m) {
     guarded(async () => { await showMemo(m, { reply: true }); fillReply(QUICK); })();
 }
 const toTodo = guarded(async m => {
-    await api.post('/api/todos', { text: m.title || '쪽지', item_id: m.id, origin: 'item' });
-    toast('할 일로 옮겼습니다');
+    const t = await api.post('/api/todos', { text: m.title || '쪽지', item_id: m.id, origin: 'item' });
+    toast(movedText(t));
     emit('data-changed');
 });
 const markAll = guarded(async () => {

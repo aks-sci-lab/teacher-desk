@@ -2,7 +2,7 @@
 // (0.6.132 날짜는 줄 오른쪽 작은 표시로 — 날짜 없는 줄에 빈 칸이 생기지 않게. AI·새 표시는 줄마다 대신 작은 제목·점으로)
 import { askText } from '../appdialog.js';
 import { api } from '../api.js';
-import { el, guarded, toast, dayLabel, todayIso, whenLabel } from '../ui.js';
+import { el, guarded, toast, dayLabel, todayIso, whenLabel, movedText } from '../ui.js';
 import { findTab } from '../shell.js';
 import { openItem } from './inbox.js';
 import { openCalendar } from './calendar.js';
@@ -34,8 +34,7 @@ export const patchTodo = guarded(async (t, change) => {
 });
 
 export const addTodo = guarded(async payload => {
-    await api.post('/api/todos', payload);
-    toast('할 일로 옮겼습니다');
+    toast(movedText(await api.post('/api/todos', payload)));
     rerender();
 });
 

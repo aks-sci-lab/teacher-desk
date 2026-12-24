@@ -84,6 +84,8 @@ def todo_add(app, q, body):
             same = app.db.one(f"SELECT * FROM todos WHERE {k} = ? AND done = 0", (f[k],))
             if same:
                 return same
+    if origin == "item" and f["item_id"] is not None and not f.get("date"):   # 12-24 검증 B2: 그 자료의 마감이 할 일로 따라오게
+        f.update(itemdone.next_deadline(app.db, f["item_id"]))
     f["created_at"] = now_str()
     f["sort"] = (app.db.one("SELECT MAX(sort) AS m FROM todos")["m"] or 0) + 1   # 새 것은 맨 아래
     tid = app.db.execute(f"INSERT INTO todos({', '.join(f)}) VALUES({', '.join('?' * len(f))})", tuple(f.values()))
