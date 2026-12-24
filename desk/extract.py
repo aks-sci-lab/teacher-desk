@@ -10,6 +10,8 @@ AI 를 쓰지 않는 규칙 기반 분석이라 글이 이 PC 밖으로 나가�
 import re
 from datetime import date, timedelta
 
+from . import daterange
+
 WEEKDAYS = "월화수목금토일"
 
 CATEGORIES = ["제출·마감", "회의", "연수", "행사", "수업·평가", "학사", "경조사", "참고"]
@@ -38,17 +40,6 @@ P_SLASH = re.compile(r"(?<![\d/])(\d{1,2})\s*/\s*(\d{1,2})(?![\d/])(?!\s*(?:분�
 P_REL_DAY = re.compile(r"(오늘|금일|내일|명일|모레)(?![이을를의])")
 P_REL_WEEK = re.compile(r"(이번\s*주|금주|다음\s*주|차주|다다음\s*주)\s*([월화수목금토일])(?:요일)?")
 P_WEEKDAY = re.compile(r"(?<![가-힣])([월화수목금토일])요일")
-
-# 기간의 끝: "~ 7일", "~ 7.(토)", "~ 11. 7.(토)", "~ 11월 7일", "~ 2026. 11. 7."
-P_RANGE_END = re.compile(
-    r"\s*[~∼～\-–]\s*(?:"
-    r"(20\d{2})\s*(?:[.\-/]|년)\s*(\d{1,2})\s*(?:[.\-/]|월)\s*(\d{1,2})\s*(?:일|\.)?|"
-    r"(\d{1,2})\s*(?:월|\.)\s*(\d{1,2})\s*(?:일|\.)?|"
-    r"(\d{1,2})\s*(?:일|\.)"
-    r")" + _DOW)
-
-# '2026. 11. 2.(월) 8:30~11. 13.(금)' 처럼 시작 날짜와 '~' 사이의 시각
-P_TIME_GAP = re.compile(r"\s*(?:오전|오후)?\s*\d{1,2}(?::\d{2}|\s*시(?:\s*\d{1,2}\s*분|\s*반)?)")
 
 P_TIME_KO = re.compile(r"(오전|오후|낮|저녁|밤|아침)?\s*(\d{1,2})\s*시(?!간|기|작|행|청|설|점|도)\s*(?:(\d{1,2})\s*분|(반))?")
 P_TIME_COLON = re.compile(r"(?<![\d:])(오전|오후)?\s*(\d{1,2}):(\d{2})(?![\d:])")
@@ -127,30 +118,7 @@ def find_dates(text, ref):
             continue
         picked.append(f)
 
-    # 기간 끝 붙이기
-    for f in picked:
-        m = P_RANGE_END.match(text, f[1])
-        if not m:
-            g = P_TIME_GAP.match(text, f[1])
-            m = g and P_RANGE_END.match(text, g.end())
-        if not m:
-            continue
-        start = f[2]
-        if m.group(1):
-            end = _safe_date(*m.group(1, 2, 3))
-        elif m.group(4):
-            end = _safe_date(start.year, m.group(4), m.group(5))
-            if end and end < start:
-                end = _safe_date(start.year + 1, m.group(4), m.group(5))
-        else:
-            end = _safe_date(start.year, start.month, m.group(6))
-            if end and end < start:  # 11.28 ~ 3일 → 다음 달
-                nm = start.replace(day=1) + timedelta(days=32)
-                end = _safe_date(nm.year, nm.month, m.group(6))
-        if end and end > start and (end - start).days <= 366:
-            f[3] = end
-            f[1] = m.end()
-            # 기간 끝이 다른 날짜 표현으로 따로 잡혔으면 지움
+    daterange.attach_ends(text, picked)   # 기간 끝 붙이기 ('~'·'부터 … 까지')
     cleaned = []
     for f in picked:
         if cleaned and f[0] < cleaned[-1][1]:

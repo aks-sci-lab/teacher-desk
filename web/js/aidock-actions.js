@@ -131,7 +131,7 @@ function todoCard(plan, ctx) {
 
 // ---------------------------------------------------------------- 📨 쿨메신저 쪽지·답장
 function coolCard(plan, ctx) {
-    const to = input(plan.to, { maxLength: 30, placeholder: '조직도에 보이는 이름' });
+    const to = input(plan.to, { maxLength: 200, placeholder: '조직도에 보이는 이름 (여러 분은 쉼표로)' });
     const title = input(plan.title, { maxLength: 100 });
     const body = el('textarea', { rows: 4, maxLength: 4000 }, plan.body || '');
     const people = el('div.dock-card-people');
@@ -170,7 +170,7 @@ function coolCard(plan, ctx) {
             ? r.people.map((p, i) => el('label.check', el('input', { type: 'radio', name: `cool-${r.token}`, value: i, checked: r.people.length === 1, onchange: ready }),
                 el('span', `${p.name} · ${p.dept || '부서 없음'}`, p.names ? el('small.muted', ` (${p.names.join(', ')})`) : null)))
             : el('p.small', `조직도에서 ${josa(`'${to.value.trim()}'`, '을')} 찾지 못했습니다. 조직도에 보이는 이름 그대로 적어 주세요.`));
-        c.status.textContent = r.people.length > 1 ? `같은 이름이 ${r.people.length}명입니다. 부서를 골라 주세요.` : '';
+        c.status.textContent = r.people.length > 1 ? `이름이 같은 분이 있어 ${r.people.length}가지입니다. 부서를 골라 주세요.` : '';
         // 2026-12-09 진짜 PC 점검: 이름을 찾은 뒤에도 '받는 사람을 알아듣지 못했습니다' 가 남아 있었음
         if (r.people.length) for (const li of warns?.querySelectorAll('li') || []) if (/받는 사람|내 이름/.test(li.textContent)) li.remove();
         if (warns && !warns.children.length) warns.remove();

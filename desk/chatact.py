@@ -11,7 +11,7 @@
 import re
 from datetime import date, datetime, timedelta
 
-from . import absence, assist, extract
+from . import absence, assist, coolto, extract, passtext
 from .config import folder_on, folder_off_text, tidy_on
 
 # 끝이 '해 줘·넣어 줘·보내 줘' 처럼 시키는 말 (묻는 말은 빼기)
@@ -150,7 +150,7 @@ def plan_event(text, today):
         return None
     start, end, time, rest = _cut_dates_times(text, today)
     rest = _strip_tail(P_EVENT_WORDS.sub(" ", _strip_tail(rest)))
-    deadline = bool(re.search(r"마감|제출|까지|기한|회신", text))
+    deadline = bool(re.search(r"마감|제출|기한|회신" if end else r"마감|제출|까지|기한|회신", text))   # '15일부터 17일까지 기말고사' 는 기간 일정
     rest = _josa_end(re.sub(r"(?:^|\s)(?:마감|까지)(?=\s|$)", " ", rest))
     warn = []
     if not start:
@@ -202,8 +202,9 @@ def plan_cool(text, item=None, me=""):
         to = (me or "").strip()
         rest = rest[:mine.start()] + " " + rest[mine.end():]
     elif m:
-        to = m.group(1)
-        rest = rest[:m.start()] + " " + rest[m.end():]
+        names, start, end = coolto.expand(rest, m)   # '서마루, 박노을 선생님께' 는 두 분 모두
+        to = ", ".join(names)
+        rest = rest[:start] + " " + rest[end:]
     elif not reply:
         if tg and not q:   # 텔레그램 모양 '쪽지 이름 내용'
             to, rest = tg.group(1), tg.group(2)
@@ -295,8 +296,9 @@ def plan_absence(db, text, today, config, short=False):
 def plan_pass(db, text, today):
     if not re.search(r"조퇴|외출", text) or P_ABSENCE.search(text):
         return None
-    got = assist.intent(text)
-    if not got or got[0] not in ("early", "out"):
+    req = passtext.read(text, db.students(), today)
+    got = (req["kind"], [str(req["number"]), *req["times"]]) if req else None
+    if not got:
         if not re.search(r"(?:조퇴|외출)\s*증?\s*(?:을|를)?\s*(?:써|끊어|발급|만들어)", text):
             return None
         got = ("early" if "조퇴" in text else "out", [])
@@ -308,8 +310,10 @@ def plan_pass(db, text, today):
         who = {"number": n, "name": hit[0]["name"] if len(hit) == 1 else ""}
     times = [t for t in args[1:3]]
     warn = [] if who["name"] else ["학생을 알아듣지 못했습니다. 양식에서 골라 주세요."]
+    if req and req["problem"]:
+        warn.append(req["problem"])
     return {"kind": "pass", "pass_kind": kind, "student_number": who["number"], "student_name": who["name"],
-            "date": today.isoformat(), "time_out": times[0] if times else "",
+            "date": ((req and req["day"]) or today).isoformat(), "time_out": times[0] if times else "",
             "time_return": times[1] if len(times) > 1 else "", "warn": warn}
 
 
