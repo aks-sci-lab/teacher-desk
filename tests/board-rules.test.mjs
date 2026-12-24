@@ -47,7 +47,7 @@ if (!FS || !AUTH) {
         const b = board();
         const s = await b.load();
         assert.equal(s.courses[0].subj, '과학');
-        await b.mark(7, '2-1', 11, 'upto');
+        await b.mark(7, '2-1', [{ s: 11, m: 'upto' }]);
         const marks = await teacher.list(`boards/${KEY}/marks`);
         assert.equal(marks.length, 1);
         assert.deepEqual([marks[0].c, marks[0].k, marks[0].s, marks[0].m], [7, '2-1', 11, 'upto']);
@@ -60,7 +60,7 @@ if (!FS || !AUTH) {
         await b.client.ensureAuth();
         await denied(b.client.list('boards'), '칠판 목록');
         await denied(b.client.commit([makeWrite(b.client.docName(`boards/${KEY}`), { v: 1, snap: '{}', at: SERVER })]), '진도표 고치기');
-        await b.mark(7, '2-1', 11, 'toggle');
+        await b.mark(7, '2-1', [{ s: 11, m: 'off' }, { s: 12, m: 'on' }]);
         await denied(b.client.list(`boards/${KEY}/marks`), '체크 목록 읽기');
     });
 

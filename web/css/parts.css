@@ -73,8 +73,8 @@
 .lbl-btns .dock-pin { opacity: 1; filter: none; }
 .lbl-btns .dock-pin:not(.on) { filter: grayscale(1); }
 .lbl-btns .dock-pin.on::after { color: var(--accent); }
-/* 교실 화면(투표 전체 화면 덮개) 위에서도 앱 확인 창이 보이게 */
-body:has(> .cl-cast) .modal-back { z-index: 1001; }
+/* 교실 화면(투표 전체 화면 덮개) 위에서도 앱 확인 창이 보이게. 덮개보다 **나중에** 뜬 창만: 투표를 연 학급 팝업이 덮개를 가리지 않게 (12-24) */
+.cl-cast ~ .modal-back { z-index: 1001; }
 
 /* 출처 칩 한 모양 (디자인 B3, UI 규칙 10): srcBadge(source). 이름은 ui.js SOURCE_NAMES, 색만 출처마다 */
 .src-chip {

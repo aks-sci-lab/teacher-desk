@@ -1,7 +1,7 @@
 // 전자칠판 수업 화면 계산(pass/board/js/board.js, 수업 진도표 R3) 시험 — 학생 정보 없는 가짜 진도표
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseHash, pickNow, nextStep, applyMark, courseOf, savedLink, saveLink, cleanCode, newScanCode, scanUrl } from '../pass/board/js/board.js';
+import { parseHash, pickNow, nextStep, applyMark, undoOps, wire, notYet, courseOf, savedLink, saveLink, cleanCode, newScanCode, scanUrl } from '../pass/board/js/board.js';
 
 const snap = () => ({
     periods: { 1: { start: '08:50', end: '09:40' }, 2: { start: '09:50', end: '10:40' }, 3: { start: '10:50', end: '11:40' } },
@@ -34,10 +34,30 @@ test('다음 차시·체크 규칙은 PC(desk/lessons.py)와 같음', () => {
     applyMark(c, '2-3', 12, 'upto', 'D');
     assert.deepEqual(Object.keys(c.done['2-3']).sort(), ['11', '12']);
     assert.equal(nextStep(c, '2-3').no, 3);
-    applyMark(c, '2-3', 12, 'upto', 'D');                 // 마지막 ✓ 다시 → 한 칸 되돌림
-    assert.deepEqual(Object.keys(c.done['2-3']), ['11']);
-    applyMark(c, '2-3', 13, 'toggle', 'D');
+    applyMark(c, '2-3', 12, 'upto', 'D2');                // 같은 체크가 또 와도 그대로(예전엔 도로 풀렸음)
+    assert.deepEqual(c.done['2-3'], { 11: 'D', 12: 'D' });
+    applyMark(c, '2-3', 13, 'on', 'D');
     assert.equal(nextStep(c, '2-3'), null);
+    applyMark(c, '2-3', 11, 'upto', 'D2');                // 앞 줄을 눌러도 뒤 ✓ 는 안 지워짐
+    assert.deepEqual(Object.keys(c.done['2-3']), ['11', '12', '13']);
+    applyMark(c, '2-3', 12, 'off');
+    assert.equal(nextStep(c, '2-3').no, 2);               // 건너뛴 차시가 다음(PC 와 같음)
+});
+
+test('칠판 되돌리기: 켠 줄은 빼고 뺀 줄은 예전 날짜로, 클라우드에는 규칙이 받는 낱말로', () => {
+    const before = { 11: 'A' }, c = courseOf(snap(), '과학');
+    c.done['2-1'] = { ...before };
+    applyMark(c, '2-1', 13, 'upto', 'D');
+    for (const op of undoOps(before, c.done['2-1'])) applyMark(c, '2-1', op.s, op.m, op.d);
+    assert.deepEqual(c.done['2-1'], before);
+    assert.deepEqual(undoOps(before, {}), [{ s: 11, m: 'on', d: 'A' }]);
+    assert.deepEqual([wire({ s: 11, m: 'upto' }), wire({ s: 11, m: 'on' }), wire({ s: 11, m: 'off' })],
+        [{ s: 11, m: 'upto' }, { s: 11, m: 'toggle' }, { s: -11, m: 'toggle' }]);
+});
+
+test('다시 읽을 때: PC 가 이미 받은 체크는 빼고, 아직인 것만 덧그림(서버 시각끼리 견줌)', () => {
+    assert.deepEqual(notYet([{ t: 1000 }, { t: 200000 }], 100000).map(m => m.t), [200000]);
+    assert.equal(notYet([{ t: 5 }], 0).length, 1);
 });
 
 test('칠판 기억·번호 다듬기: 한 번 연결하면 이 기기에 남고, 지우면 다시 번호', () => {

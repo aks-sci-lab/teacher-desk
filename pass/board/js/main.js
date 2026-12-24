@@ -1,7 +1,7 @@
 // 전자칠판 수업 화면(R3): 지금 교시 반의 다음 차시·자료 큰 단추·[했어요]. 2분마다 다시 읽음.
 // 처음엔 짧은 주소(ssaem-easy.web.app/b)로 와서 칠판에 뜬 QR 을 선생님 휴대폰으로 찍어(텔레그램 [시작]) 연결하고, 이 칠판이 기억한다.
 // 텔레그램이 없으면 PC 진도표의 6자리 번호를 쳐서 연결한다.
-import { parseHash, openBoard, pickNow, courseOf, nextStep, applyMark, savedLink, saveLink, lookupCode, botName, newScanCode, scanUrl } from './board.js';
+import { parseHash, openBoard, pickNow, courseOf, nextStep, applyMark, undoOps, notYet, savedLink, saveLink, lookupCode, botName, newScanCode, scanUrl } from './board.js';
 import { FIREBASE } from '../../eval/js/cloud/config.js';
 
 const app = document.getElementById('app');
@@ -14,7 +14,9 @@ const KIND = { doc: '📄', sheet: '📊', slide: '📽', form: '📝', drive: '
 let snap = null;
 let pick = null;      // 선생님이 고른 {subj, cls} (없으면 지금 교시)
 let msg = '';
-const pending = [];   // 칠판에서 누른 체크(PC 가 반영하기 전까지 다시 읽어도 보이게)
+let back = null;      // 방금 누른 것 되돌리기 {c, cls, ops}
+let busy = 0;         // 이 시각까지는 또 눌러도 받지 않음(보내는 중·칠판이 한 번 누른 것을 두 번으로 읽을 때)
+let pending = [];   // 칠판에서 누른 체크(PC 가 반영하기 전까지 다시 읽어도 보이게)
 
 function el(tag, attrs = {}, ...kids) {
     if (attrs == null || typeof attrs !== 'object' || attrs instanceof Node || Array.isArray(attrs)) { kids.unshift(attrs); attrs = {}; }   // el('b', '글') 도 되게
@@ -44,13 +46,13 @@ function render() {
         el('button', { class: 'btn small', title: '이 칠판의 연결을 지우고 QR·번호로 다시 연결해요', onclick: unlink }, '연결 바꾸기')));
     app.append(el('div', { class: 'bd-today' }, list.map(s => el('button', {
         class: `bd-chip${sel && sel.subj === s.subj && sel.cls === s.cls ? ' on' : ''}`,
-        onclick: () => { pick = { subj: s.subj, cls: s.cls }; msg = ''; render(); } }, `${s.p}교시 ${s.cls}`)),
+        onclick: () => { pick = { subj: s.subj, cls: s.cls }; say(''); render(); } }, `${s.p}교시 ${s.cls}`)),
     !list.length && el('span', { class: 'bd-unit' }, '오늘은 시간표 수업이 없어요. 아래에서 반을 고르세요.')));
     const c = sel && courseOf(snap, sel.subj);
     if (!c || !c.classes.includes(sel.cls)) {
         app.append(el('div', { class: 'bd-card' }, el('p', { class: 'bd-unit' }, '반을 고르세요'),
             el('div', { class: 'bd-today' }, (snap.courses || []).flatMap(x => x.classes.map(k => el('button', { class: 'bd-chip',
-                onclick: () => { pick = { subj: x.subj, cls: k }; render(); } }, `${k} ${x.title}`))))));
+                onclick: () => { pick = { subj: x.subj, cls: k }; say(''); render(); } }, `${k} ${x.title}`))))));
         return;
     }
     const s = nextStep(c, sel.cls);
@@ -62,23 +64,35 @@ function render() {
                 ? el('span', { class: 'bd-file', title: '학교 PC 업무 폴더 파일 — 칠판에서는 이름만 보여요' }, '🗂', l.title)
                 : el('a', { href: l.url, target: '_blank', rel: 'noopener noreferrer' }, KIND[l.kind] || '🔗', l.title))
                 : el('span', { class: 'none' }, '이 차시에 붙인 자료가 없어요')),
-            el('div', { class: 'bd-do' }, el('button', { class: 'btn primary big', onclick: () => mark(c, sel.cls, s.id, 'upto', `${s.no}차시 했어요`) }, `✓ ${s.no}차시 했어요`),
-                msg && el('span', { class: 'bd-msg' }, msg))]
+            el('div', { class: 'bd-do' }, el('button', { class: 'btn primary big', onclick: () => mark(c, sel.cls, [{ s: s.id, m: 'upto' }], `${s.no}차시 했어요`) }, `✓ ${s.no}차시 했어요`))]
           : el('div', { class: 'bd-step' }, c.steps.length ? '진도를 모두 마쳤어요' : '진도표에 차시가 아직 없어요'),
-        el('details', { class: 'bd-steps', open: true }, el('summary', '차시 전체 보기 (누르면 그 차시까지 체크)'),
-            c.steps.map(x => el('button', { class: `bd-row${s && x.id === s.id ? ' next' : ''}`, onclick: () => mark(c, sel.cls, x.id, 'upto', `${x.no}차시까지`) },
+        msg && el('div', { class: 'bd-do', role: 'status' }, el('span', { class: 'bd-msg' }, msg),
+            back && el('button', { class: 'btn', type: 'button', onclick: undo }, '되돌리기')),
+        el('details', { class: 'bd-steps', open: true }, el('summary', '차시 전체 보기 (빈 줄을 누르면 그 차시까지 ✓, ✓ 가 있는 줄을 누르면 그 줄만 뺌)'),
+            c.steps.map(x => el('button', { class: `bd-row${s && x.id === s.id ? ' next' : ''}`, onclick: () => (done[String(x.id)]
+                ? mark(c, sel.cls, [{ s: x.id, m: 'off' }], `${x.no}차시 ✓ 를 뺐어요`) : mark(c, sel.cls, [{ s: x.id, m: 'upto' }], `${x.no}차시까지 ✓`)) },
                 el('span', { class: 'n' }, `${x.no}`), el('span', { class: 'ck' }, done[String(x.id)] ? '✓' : ''), x.title)))));
 }
 
-async function mark(c, cls, sid, mode, label) {
+function say(text, undoing = null) { msg = text; back = undoing; }
+
+async function mark(c, cls, ops, label, canUndo = true) {
+    if (Date.now() < busy || !ops.length) return;
+    busy = Date.now() + 20000;
+    let fail = '';
     try {
-        await board.mark(c.id, cls, sid, mode);
-        applyMark(c, cls, sid, mode, today());
-        pending.push({ c: c.id, cls, sid, mode, t: Date.now() });
-        msg = `${label} — 업무 데스크에 2분 안에 반영돼요`;
-    } catch (e) { msg = ''; alertLine(e.message || '보내지 못했어요'); }
+        const t = await board.mark(c.id, cls, ops);
+        const now = courseOf(snap, c.subj) || c;                 // 보내는 사이 다시 읽었으면 새 진도표에
+        const before = { ...((now.done || {})[cls] || {}) };
+        for (const op of ops) { applyMark(now, cls, op.s, op.m, op.d || today()); pending.push({ c: c.id, cls, ...op, t }); }
+        say(`${label} — 업무 데스크에 2분 안에 반영돼요`, canUndo ? { c: now, cls, ops: undoOps(before, now.done[cls]) } : null);
+    } catch (e) { say(''); fail = e.message || '보내지 못했어요'; }
+    busy = Date.now() + 500;
     render();
+    if (fail) alertLine(fail);
 }
+
+function undo() { const u = back; if (u) mark(u.c, u.cls, u.ops, '되돌렸어요', false); }
 
 function alertLine(t) { app.prepend(el('p', { class: 'bd-empty', role: 'alert' }, t)); }
 
@@ -86,9 +100,8 @@ async function refresh() {
     try {
         snap = board ? await board.load() : null;
         if (snap) {
-            const left = pending.filter(m => m.t > (snap.at || 0) - 5000);   // PC 가 이미 반영해 올린 것은 뺌
-            pending.splice(0, pending.length, ...left);
-            for (const m of left) { const c = (snap.courses || []).find(x => x.id === m.c); if (c) applyMark(c, m.cls, m.sid, m.mode, today()); }
+            pending = notYet(pending, snap.at);                              // PC 가 이미 반영해 올린 것은 뺌
+            for (const m of pending) { const c = (snap.courses || []).find(x => x.id === m.c); if (c) applyMark(c, m.cls, m.s, m.m, m.d || today()); }
         }
         if (board && !snap) { saveLink(store, null); codeScreen('이 칠판 연결이 꺼졌거나 바뀌었어요. 다시 연결해 주세요.'); return; }
     } catch (e) { if (!snap) { app.replaceChildren(el('p', { class: 'bd-empty' }, e.message || '불러오지 못했어요')); return; } }

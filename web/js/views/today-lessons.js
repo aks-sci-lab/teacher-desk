@@ -34,7 +34,7 @@ const markSlot = (slot, cls, redraw) => guarded(async () => {
         closePopover();
         return markSeen(slot.eval.area, slot.eval.key, `${cls} ${slot.eval.name}`, async () => { await loadSlots(true); redraw(); });
     }
-    const r = await api.post('/api/lessons/mark', { course: slot.course, cls, step: slot.step, mode: 'upto' });
+    const r = await api.post('/api/lessons/mark', { course: slot.course, cls, step: slot.step, mode: 'done' });
     closePopover();
     await loadSlots(true);
     redraw();
