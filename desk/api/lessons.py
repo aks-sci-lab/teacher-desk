@@ -9,7 +9,9 @@
 - PUT  /api/lessons/steps/<id>           : {unit?, title?}
 - DELETE /api/lessons/steps/<id>         : 지운 내용(되살리기용)을 돌려줌
 - POST /api/lessons/steps/restore        : {saved}
-- POST /api/lessons/steps/<id>/move      : 끌어 놓기 {before}
+- POST /api/lessons/steps/<id>/move      : 끌어 놓기 {before, evals?}
+- PUT  /api/lessons/courses/<id>/plan    : 평가계획서 잇기 {plan: 번호|null} (desk/lessonevals.py)
+- PUT  /api/lessons/courses/<id>/evals/<영역> : 평가 줄 자리 {before, ahead} 또는 빼기·다시 넣기 {hidden}
 - POST /api/lessons/steps/<id>/links     : 자료 붙이기 {url, title?} 또는 업무 폴더 파일 {path, title?}(R5)
 - PUT/DELETE /api/lessons/links/<id>
 - POST /api/lessons/mark                 : 진도 체크 {course, cls, step, mode: upto|toggle} → 되돌리기용 이전 기록
@@ -23,7 +25,7 @@
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 등)
-from .. import lessons, lessonboard, lessondrive, evalcloud, slidestore
+from .. import lessons, lessonboard, lessondrive, lessonevals, evalcloud, slidestore
 
 
 def _int(v, name):
@@ -46,13 +48,15 @@ def lessons_all(app, q, body):
         c["inbox"] = lessondrive.inbox(app.db, c["id"])
         for s in c["steps"]:
             s["slides"] = slides.get(s["id"], 0)   # 차시 슬라이드 장 수
+    plans = lessonevals.attach(app.db, courses)
     need_tt = "file" if not app.db.get_meta("timetable") else "me" if app.db.get_meta("timetable_me") is None else ""
-    return {"courses": courses, "need": need_tt, "drive": lessondrive.ready(app.config)}
+    return {"courses": courses, "need": need_tt, "plans": plans, "drive": lessondrive.ready(app.config)}
 
 
 @api("GET", "/api/lessons/slots")
 def lessons_slots(app, q, body):
-    return {"slots": _run(lessons.slot_map, app.db)}
+    courses = _run(lessons.all_courses, app.db)
+    return {"slots": lessonevals.attach_slots(app.db, lessons.slot_map(app.db, courses), courses)}
 
 
 @api("POST", "/api/lessons/courses")
@@ -92,6 +96,8 @@ def lessons_steps_add(app, q, body, cid):
         need(isinstance(unit, str) and isinstance(title, str), "차시가 잘못되었습니다")
         rows = [(unit, title)]
     ids = _run(lessons.add_steps, app.db, int(cid), rows, after=after)
+    if after is None:
+        lessonevals.pin_end(app.db, int(cid), ids[0])
     return {"ids": ids}
 
 
@@ -120,7 +126,32 @@ def lessons_step_move(app, q, body, sid):
     lessons.ensure_schema(app.db)
     before = body.get("before")
     need(before is None or (isinstance(before, int) and not isinstance(before, bool)), "놓을 자리가 잘못되었습니다")
-    _run(lessons.move_step, app.db, int(sid), before)
+    _run(lessons.move_step, app.db, int(sid), before, body.get("evals"))
+    return {"ok": True}
+
+
+def _id_or_none(v, msg):
+    need(v is None or (isinstance(v, int) and not isinstance(v, bool)), msg)
+    return v
+
+
+@api("PUT", r"/api/lessons/courses/(\d+)/plan")
+def lessons_plan_put(app, q, body, cid):
+    lessons.ensure_schema(app.db)
+    _run(lessonevals.set_plan, app.db, int(cid), _id_or_none(body.get("plan"), "계획서가 잘못되었습니다"))
+    app.db.log("진도표에 평가계획서 이음" if body.get("plan") else "진도표에서 평가계획서 떼어 냄")
+    return {"ok": True}
+
+
+@api("PUT", r"/api/lessons/courses/(\d+)/evals/(\d+)")
+def lessons_eval_put(app, q, body, cid, area):
+    lessons.ensure_schema(app.db)
+    if "hidden" in body:
+        need(isinstance(body["hidden"], bool), "평가 줄이 잘못되었습니다")
+        _run(lessonevals.hide, app.db, int(cid), int(area), body["hidden"])
+    else:
+        _run(lessonevals.place, app.db, int(cid), int(area), _id_or_none(body.get("before"), "놓을 자리가 잘못되었습니다"),
+             _id_or_none(body.get("ahead"), "놓을 자리가 잘못되었습니다"))
     return {"ok": True}
 
 

@@ -7,6 +7,7 @@ import { el, guarded, toast, nowHm } from '../ui.js';
 import { showView, on } from '../shell.js';
 import { openPopover, closePopover } from '../popover.js';
 import { openLessons, classKey, linkChip } from './lessons.js';
+import { evalName, markSeen } from './lesson-evals.js';
 
 let slots = null;          // /api/lessons/slots 결과 (브리핑을 다시 그릴 때마다 새로 읽음)
 let slotsAt = 0;
@@ -22,11 +23,17 @@ const slotOf = l => slots?.[`${l.subj}|${classKey(l.cls)}`] || null;
 
 function chipText(slot) {
     if (!slot || !slot.total) return '';
-    return slot.no == null ? '진도 끝' : `다음 ${slot.no}차시`;
+    return slot.eval ? `다음 ${slot.eval.name}` : slot.no == null ? '진도 끝' : `다음 ${slot.no}차시`;
 }
 
 // 진도 체크 한 번: 묻지 않고 하고 알림의 [되돌리기] (작은 창·'오늘 남은 것'·'방금 끝난 수업 ✓' 이 같이 씀)
+// 다음 수업이 수행평가면 [오늘 봤어요] = 그 반의 본 날
+const doneWord = slot => (slot.eval ? `${slot.eval.name} 봤어요` : `${slot.no}차시 했어요`);
 const markSlot = (slot, cls, redraw) => guarded(async () => {
+    if (slot.eval) {
+        closePopover();
+        return markSeen(slot.eval.area, slot.eval.key, `${cls} ${slot.eval.name}`, async () => { await loadSlots(true); redraw(); });
+    }
     const r = await api.post('/api/lessons/mark', { course: slot.course, cls, step: slot.step, mode: 'upto' });
     closePopover();
     await loadSlots(true);
@@ -49,10 +56,10 @@ function lessonPop(anchor, l, x, redraw) {
             time && [el('dt', '시각'), el('dd', time, x.cur ? el('span.tag.acc', '지금') : null, l.moved ? el('span.tag', '교체') : null)],
             l.note && [el('dt', '확인'), el('dd', l.note.text)],
             el('dt', '진도'), el('dd', !slot || !slot.total ? el('span.muted', '진도표가 아직 없어요')
-                : slot.no == null ? '진도 끝' : [el('b', `${slot.no}차시`), ` ${slot.title || ''}`]),
-            slot?.links?.length ? [el('dt', '자료'), el('dd', slot.links.map(k => linkChip({ ...k, title: k.title || k.url })))] : null),
+                : slot.eval ? [el('b', '평가'), ` ${evalName(slot.eval)}`] : slot.no == null ? '진도 끝' : [el('b', `${slot.no}차시`), ` ${slot.title || ''}`]),
+            slot?.links?.length && !slot.eval ? [el('dt', '자료'), el('dd', slot.links.map(k => linkChip({ ...k, title: k.title || k.url })))] : null),
         el('div.tl-pop-btns',
-            slot?.step ? el('button.btn.small.primary', { type: 'button', onclick: mark }, `✓ ${slot.no}차시 했어요`) : null,
+            slot?.step || slot?.eval ? el('button.btn.small.primary', { type: 'button', onclick: mark }, `✓ ${doneWord(slot)}`) : null,
             el('button.btn.small', { type: 'button', onclick: () => { closePopover(); openLessons({ subj: l.subj, cls }); } }, '진도표'),
             el('button.btn.small', { type: 'button', title: '바꿀 수업을 누르면 바꿀 수 있는 자리가 나와요', onclick: () => { closePopover(); showView('timetable'); } }, '시간표에서 바꾸기')));
     openPopover(anchor, { title: `${l.p}교시 · ${l.cls || ''} ${l.subj || ''}`.trim(), body, width: 340 });
@@ -74,7 +81,7 @@ export function lessonStrip(r, s) {
                 onclick: e => { e.stopPropagation(); lessonPop(card, l, x, draw); } },
                 el('span.tl-card-p', `${l.p}교시`, el('small', x.cur ? '지금' : l.start || '')),
                 el('span.tl-card-c', el('b', l.cls || ''), el('span.tl-card-s', ` ${l.subj || ''}`)),
-                slot?.no != null && slot.title ? el('span.tl-card-t', slot.title) : null,   // 다음 차시 이름 (화면이 높을 때만, CSS)
+                slot?.eval || (slot?.no != null && slot.title) ? el('span.tl-card-t', slot.eval ? slot.eval.title : slot.title) : null,   // 다음 차시 이름 (화면이 높을 때만, CSS)
                 chip ? el('span.tl-card-n', chip.startsWith('다음 ') ? [el('span.tl-card-nx', '다음 '), chip.slice(3)] : chip) : null,
                 l.note ? el('span', { className: `tl-card-note ${l.note.level}`, title: l.note.text }, l.note.level === 'off' ? '수업 없음' : '확인') : null);
             return card;
@@ -98,7 +105,7 @@ export function uncheckedLessons(r) {
     return r.timeline.filter(x => x.type === 'lesson' && x.past).flatMap(x => {
         const slot = slotOf(x.lesson);
         const key = `${x.lesson.subj}|${classKey(x.lesson.cls)}`;
-        if (!slot?.step || slot.done_today || seen.has(key) || x.lesson.note?.level === 'off') return [];
+        if (!(slot?.step || slot?.eval) || slot.done_today || seen.has(key) || x.lesson.note?.level === 'off') return [];
         seen.add(key);
         return [{ l: x.lesson, slot }];
     });
@@ -114,7 +121,7 @@ export function endedChip(r, redraw) {
     if (!u) return null;
     const cls = classKey(u.l.cls);
     return el('button.btn.small.ended-chip', { type: 'button', title: `방금 끝난 ${u.l.p}교시 수업 진도를 체크해요 (되돌리기 있음)`,
-        onclick: markSlot(u.slot, cls, redraw) }, `✓ ${u.l.p}교시 ${cls} ${u.slot.no}차시 했어요`);
+        onclick: markSlot(u.slot, cls, redraw) }, `✓ ${u.l.p}교시 ${cls} ${doneWord(u.slot)}`);
 }
 
 // '체크 안 한 수업 N' 을 누르면 뜨는 작은 창 안: 그 수업들 한 줄씩 + [✓ N차시 했어요]
@@ -122,7 +129,7 @@ export function uncheckedList(r, redraw) {
     const list = uncheckedLessons(r);
     return el('ul.left-pop', list.length ? list.map(({ l, slot }) => {
         const cls = classKey(l.cls);
-        return el('li', el('span.left-pop-t', el('b', `${l.p}교시 ${cls}`), ` ${l.subj || ''} · ${slot.no}차시 ${slot.title || ''}`),
-            el('button.btn.small.primary', { type: 'button', onclick: markSlot(slot, cls, redraw) }, `✓ ${slot.no}차시 했어요`));
+        return el('li', el('span.left-pop-t', el('b', `${l.p}교시 ${cls}`), ` ${l.subj || ''} · ${slot.eval ? evalName(slot.eval) : `${slot.no}차시 ${slot.title || ''}`}`),
+            el('button.btn.small.primary', { type: 'button', onclick: markSlot(slot, cls, redraw) }, `✓ ${doneWord(slot)}`));
     }) : [el('li.muted', '체크할 수업이 없어요')]);
 }
