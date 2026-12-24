@@ -637,6 +637,21 @@ test("full reset asks twice, keeps the teacher login and clears only this app's 
   assert.equal(deletedDb, "curriculum-workspace-db", "the new workspace store is deleted too");
   assert.equal(reloaded, 1);
   assert.ok(backups >= 1, "a backup is offered first when there is unsaved work");
+  // PC 사본을 먼저 지우고, 못 지우면 이 브라우저 자료도 지우지 않고 저장도 막지 않는다(2026-12-24)
+  store.set("course-certificate-studio-v1", "{}");
+  vm.runInContext("statePersistenceBlocked = false", ctx);
+  ctx.window.deskCurriculumBackup = { wipe: async () => { throw new Error("PC 에 저장된 자료를 지우지 못해 멈췄습니다."); } };
+  await ctx.resetWorkspaceAll();
+  assert.ok(store.has("course-certificate-studio-v1"));
+  assert.equal(reloaded, 1);
+  assert.equal(vm.runInContext("statePersistenceBlocked", ctx), false);
+  assert.match(toasts.at(-1), /지우지 못해/);
+  const order = [];
+  ctx.window.deskCurriculumBackup = { wipe: async () => { order.push(store.has("course-certificate-studio-v1")); } };
+  await ctx.resetWorkspaceAll();
+  assert.deepEqual(order, [true], "PC copy goes first");
+  assert.ok(!store.has("course-certificate-studio-v1"));
+  assert.equal(reloaded, 2);
 });
 
 test("plan and result names match across Roman numerals and spacing", () => {

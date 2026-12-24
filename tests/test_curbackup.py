@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from datetime import datetime
 from pathlib import Path
+from unittest import mock
 from urllib.parse import quote
 
 from desk import curbackup
@@ -87,6 +88,31 @@ class CurBackupTests(unittest.TestCase):
                 {"applicationRosters": {"2026": {"1": {"students": [{"number": 1}]}}}})):
             with self.subTest(change=list(change)):
                 self.assertTrue(curbackup.save(self.dir, pack(students=(), **{**shell, **change}), saved_at=n + 1)["saved"])
+
+    def test_wipe_removes_only_our_copies_and_old_window_cannot_push_back(self):
+        """전체 초기화: 날짜별 사본·원본 엑셀만 지우고, 지우기 전 판을 든 창이 모르고 다시 올리면 거절 (12-24)."""
+        curbackup.save(self.dir, pack(), saved_at=5, base=0)
+        curbackup.save_original(self.dir, "layout:12345678-aaaa", b"x", "bytes")
+        mine = curbackup.folder(self.dir) / "교육과정_작업자료_백업_20261224-0900.json.gz"
+        mine.write_bytes(b"teacher")
+        r = curbackup.wipe(self.dir)
+        self.assertEqual(r["removed"], 2)
+        left = sorted(p.name for p in curbackup.folder(self.dir).rglob("*") if p.is_file())
+        self.assertEqual(left, sorted(["current.json", mine.name]))
+        cur = curbackup.current(self.dir)
+        self.assertEqual((cur["wiped"], cur["name"], cur["version"]), (True, "", r["version"]))
+        self.assertEqual((curbackup.listing(self.dir), curbackup.original_keys(self.dir)), ([], []))
+        with self.assertRaises(curbackup.CurBackupConflict):
+            curbackup.save(self.dir, pack(), saved_at=5, base=r["version"] - 1)
+        again = curbackup.save(self.dir, pack(), saved_at=9, base=r["version"])
+        self.assertEqual((again["saved"], again["version"]), (True, r["version"] + 1))
+        self.assertNotIn("wiped", curbackup.current(self.dir))
+
+    def test_wipe_reports_failure(self):
+        curbackup.save(self.dir, pack())
+        with mock.patch.object(Path, "unlink", side_effect=PermissionError), self.assertRaises(curbackup.CurBackupError):
+            curbackup.wipe(self.dir)
+        self.assertTrue(curbackup.current(self.dir)["name"])
 
     def test_keeps_last_seven_days(self):
         for d in range(1, 11):

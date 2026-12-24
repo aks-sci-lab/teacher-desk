@@ -26,6 +26,7 @@
   let failedAt = 0;
   let sending = null;
   let ready = false;
+  let wiping = false;     // 전체 초기화 중(또는 끝나고 다시 열리기 전) → 보내지도 받지도 않음
   let conflict = false;   // 두 곳에서 같이 고침 → 묻는 동안 보내지 않음
 
   const headers = (extra = {}) => ({ "X-Desk-Token": token, ...extra });
@@ -43,7 +44,7 @@
 
   const savedAt = () => (typeof workspaceBrowserSavedAt === "function" ? workspaceBrowserSavedAt() : 0);
   const readSync = () => { try { const v = JSON.parse(localStorage.getItem(SYNC_KEY) || "null"); return v && Number.isInteger(v.version) ? v : null; } catch { return null; } };
-  const writeSync = (version, local) => { try { localStorage.setItem(SYNC_KEY, JSON.stringify({ version, local })); } catch { /* 저장 못 하면 다음에 다시 견줌 */ } };
+  const writeSync = (version, local, extra = {}) => { try { localStorage.setItem(SYNC_KEY, JSON.stringify({ version, local, ...extra })); } catch { /* 저장 못 하면 다음에 다시 견줌 */ } };
   const pcList = async () => (await call("GET", "/api/curriculum/backups")).json();
   const blocked = () => typeof statePersistenceBlocked !== "undefined" && statePersistenceBlocked;
   const hasWork = () => typeof workspaceHasWork === "function" && workspaceHasWork();
@@ -106,7 +107,7 @@
 
   // 지금 자료를 PC 로. force 면 간격을 기다리지 않음(창을 닫을 때). overwrite 면 다른 곳의 새 판을 알고도 덮음(선생님이 고름)
   function sendBackup({ force = false, overwrite = null } = {}) {
-    if (!ready || sending || blocked() || !hasWork() || (conflict && overwrite === null)) return sending;
+    if (!ready || wiping || sending || blocked() || !hasWork() || (conflict && overwrite === null)) return sending;
     const at = savedAt();
     if (at <= lastSentSavedAt && lastSentAt) return null;
     if (!force && failedAt && Date.now() - failedAt < RETRY_MS) return null;
@@ -142,6 +143,7 @@
   // 두 곳에서 같이 고침: 이 화면 것을 버리고 PC(다른 곳) 것을 불러올지, 이 화면 것으로 덮을지 묻는다
   async function askConflict(current) {
     if (conflict) return;
+    if (current?.wiped) { await askWiped(current); return; }
     conflict = true;
     const text = "다른 곳(다른 창)에서 교육과정 자료를 더 새로 저장했어요.\n\n[새로 불러오기]를 누르면 그 자료로 바꿔요(이 화면에서 고친 것은 버려요).\n[이 화면 것 남기기]를 누르면 이 화면 자료로 PC 자료를 덮어요.";
     const reload = typeof appConfirm === "function"
@@ -155,19 +157,55 @@
     await sendBackup({ force: true, overwrite: current?.version ?? 0 });
   }
 
+  // 다른 창에서 [전체 초기화]로 PC 자료를 지웠는데 이 창에는 옛 자료가 남음: 말없이 다시 올리지 않고 묻는다.
+  // 두 번 다 답하지 않으면(Esc) 아무것도 하지 않고, 이 창을 다시 열 때 또 묻는다.
+  async function askWiped(current) {
+    if (conflict || typeof appConfirm !== "function") return;
+    conflict = true;
+    if (await appConfirm("다른 창에서 [전체 초기화]로 교육과정 자료를 모두 지웠어요.\n이 창에는 지우기 전 자료가 남아 있어요. 이 창도 비울까요?",
+      { title: "다른 창에서 전체 초기화했어요", ok: "이 창도 비우기", cancel: "아니요", danger: true })) {
+      await clearWorkspaceBrowser();
+      return;
+    }
+    if (!await appConfirm("그럼 이 창의 자료를 남겨서 PC 에 다시 저장할까요?\n[나중에]를 누르면 저장하지 않고, 이 창을 다시 열 때 또 물어요.",
+      { title: "이 창의 자료 남기기", ok: "PC 에 다시 저장", cancel: "나중에" })) return;
+    lastSentSavedAt = 0;
+    await sendBackup({ force: true, overwrite: current.version });
+  }
+
+  // [전체 초기화](app.js resetWorkspaceAll): PC 사본을 먼저 지운다. 못 지우면 오류를 내고, 그때 이 브라우저 자료는 그대로다.
+  async function wipe() {
+    wiping = true;
+    try {
+      if (sending) await sending;
+      await call("POST", "/api/curriculum/wipe", JSON.stringify({ confirm: "초기화" }), { "Content-Type": "application/json" });
+    } catch (error) {
+      wiping = false;
+      throw new Error(`PC 에 저장된 자료를 지우지 못해 멈췄습니다. 이 화면의 자료는 그대로입니다. (${error?.message || error})`);
+    }
+  }
+
   // PC 와 이 브라우저 견주기(열 때·다시 보일 때): 더 새 쪽으로 맞춘다
   async function syncWithPc({ opening = false } = {}) {
-    if (sending || conflict || blocked()) return;
+    if (wiping || sending || conflict || blocked()) return;
     let list;
     try { list = await pcList(); } catch (error) { console.warn("교육과정 PC 자료 확인 실패:", error?.message || error); return; }
+    if (wiping) return;
     const cur = list.current && list.current.name ? list.current : null;
     const local = savedAt();
     const work = hasWork();
     const sync = readSync();
+    if (list.current?.wiped) {
+      // 지운 뒤의 빈 창: 이제부터 넣는 자료는 이 판에 이어서 보낸다. blank: 아직 넣은 것이 없어, 다른 창에서 새로 넣으면 묻지 않고 그걸로 맞춤
+      if (!work) writeSync(list.current.version, local, { blank: true });
+      else if (!sync || sync.version < list.current.version) await askWiped(list.current);
+      else if (local > sync.local) sendBackup({ force: true });
+      return;
+    }
     if (!cur) { if (work) sendBackup({ force: true }); return; }
     // 빈 창: PC 자료를 받는다(이 창은 빈 자료를 보내지 않음). 단, PC 와 맞춘 뒤 이 창에서 고친 것이 있으면 일부러 비운 것이므로
     // PC 의 옛 자료로 되살리지 않는다(지운 편제표는 몇 초 뒤 변경 이력에 남고, 그때 이력과 함께 PC 로 간다).
-    if (!work && !(sync && local > sync.local)) {
+    if (!work && !(sync && !sync.blank && local > sync.local)) {
       if (!opening && !sync) return;
       await restoreFromPc(cur.name, { confirmed: true, version: cur.version, quiet: true });
       return;
@@ -190,6 +228,7 @@
     try { sessionStorage.setItem(RESTORING_KEY, JSON.stringify({ version: version ?? readSync()?.version ?? 0, quiet })); } catch { /* 무시 */ }
     const response = await call("GET", `/api/curriculum/backup?name=${encodeURIComponent(name)}`);
     const bytes = await response.arrayBuffer();
+    if (wiping) return false;
     const file = { name: `PC 자동 백업 ${name}`, arrayBuffer: async () => bytes, text: async () => new TextDecoder().decode(bytes) };
     const done = await restoreWorkspaceBackup(file, restoreOriginals, { confirmed });
     if (!done) { try { sessionStorage.removeItem(RESTORING_KEY); } catch { /* 무시 */ } }
@@ -232,7 +271,7 @@
   window.addEventListener("focus", () => { if (ready && document.visibilityState === "visible") syncWithPc(); });
   window.addEventListener("pagehide", () => sendBackup({ force: true }));
   // 시험에서 부르려고 밖으로(화면 동작에는 쓰지 않음)
-  window.deskCurriculumBackup = { sendBackup, restoreFromPc, restoreOriginals, syncWithPc };
+  window.deskCurriculumBackup = { sendBackup, restoreFromPc, restoreOriginals, syncWithPc, wipe };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
   else start();
 })();
