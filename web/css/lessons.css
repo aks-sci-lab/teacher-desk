@@ -1,7 +1,7 @@
 /* [수업] 메뉴 화면 = 수업 진도표 (R1, 12-24 팝업 → 메뉴, web/js/views/lessons.js). 기준값만 씀(tokens.css). 한쪽 색 띠 없음 — 상태는 옅은 바탕·글자색 */
 
 .pane.lp-pane.on { display: flex; flex-direction: column; padding: 0; max-width: none; height: 100%; overflow: hidden; }   /* 표만 굴러가게 화면 높이 꽉 */
-.lp { flex: 1; display: flex; flex-direction: column; gap: var(--sp-3); padding: 0 var(--sp-4) var(--sp-4); min-height: 0; }
+.lp { container: lp / inline-size; position: relative; flex: 1; display: flex; flex-direction: column; gap: var(--sp-3); padding: 0 var(--sp-4) var(--sp-4); min-height: 0; }
 .lp .lp-courses { padding-top: var(--sp-3); }
 .lp-courses h1 { margin: 0 var(--sp-2) 0 0; }
 
@@ -54,7 +54,8 @@
 .lp-tchip .lp-link { background: var(--surface); }
 
 /* 진도표 */
-.lp-wrap { position: relative; overflow: auto; flex: 0 1 auto; min-height: 120px; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
+.lp-main { flex: 1 1 0; min-height: 0; display: flex; gap: var(--sp-3); align-items: flex-start; }
+.lp-wrap { position: relative; overflow: auto; flex: 1 1 0; min-width: 0; min-height: 120px; max-height: 100%; border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); }
 .lp-table { border-collapse: collapse; width: 100%; font-size: var(--t-md); }
 .lp-table th { position: sticky; top: 0; z-index: 1; background: var(--surface-head); color: var(--muted); font-weight: 600; text-align: left;
     padding: var(--sp-1) var(--sp-2); font-size: var(--t-sm); white-space: nowrap; }
@@ -118,6 +119,34 @@ td.lp-c.on { background: var(--accent-soft); }
     .lp-map .lp-map-k, .lp-map i.ev:not(:empty) { height: 14px; line-height: 14px; }
     .lp-map i { height: 10px; }
 }
+/* 수업 카드 (lesson-card.js): 좁으면 오른쪽에서 밀려 나와 겹치고, 넓으면 표 옆 칸 */
+.lp-card { position: absolute; z-index: 5; top: var(--lc-top, 0); right: var(--sp-4); bottom: var(--sp-4); width: 400px; max-width: calc(100% - 2 * var(--sp-4)); display: flex; flex-direction: column; gap: var(--sp-2);
+    padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-float);
+    visibility: hidden; opacity: 0; translate: 24px 0; transition: translate var(--dur-exit) var(--ease-out), opacity var(--dur-exit) var(--ease-out), visibility var(--dur-exit); }
+.lp-card.open { visibility: visible; opacity: 1; translate: 0 0; }
+@container lp (min-width: 1200px) {
+    .lp-card { position: static; flex: 0 0 380px; align-self: stretch; min-height: 0; visibility: visible; opacity: 1; translate: 0 0; box-shadow: none; }
+    .lp-card .lc-x { display: none; }
+    .lp-table tr.lp-sel td { background: var(--accent-soft); }
+}
+.lp-card header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-2); }
+.lp-card h2 { margin: 0; font-size: var(--t-lg); }
+.lc-in { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-3); padding: 2px; }
+.lc-cls { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.lc-c { min-height: var(--btn-h-sm); padding: 0 var(--sp-2); border: 1px solid transparent; border-radius: var(--r-pill); background: var(--surface-2); color: var(--muted); font: inherit; font-size: var(--t-sm); cursor: pointer; }
+.lc-c b { color: var(--ink); }
+.lc-c.now { background: var(--accent-soft); color: var(--accent); }
+.lc-c.done { background: var(--ok-soft); color: var(--ok); }
+.lc-c.on { border-color: var(--accent); }
+.lc-c:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.lp-card footer { display: flex; justify-content: flex-end; }
+.lc-f { display: flex; flex-direction: column; gap: var(--sp-1); }
+.lc-f > span { color: var(--muted); font-size: var(--t-sm); font-weight: 600; }
+.lp-nob { min-width: 32px; min-height: var(--hit-min); border: 0; border-radius: var(--r-sm); background: none; font: inherit; color: inherit; cursor: pointer; }
+.lp-nob:hover { background: var(--accent-soft); color: var(--accent); }
+.lp-nob:focus-visible, button.lp-now-t:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+button.lp-now-t { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--ink); text-align: left; cursor: pointer; }
+button.lp-now-t:hover { color: var(--accent); text-decoration: underline; }
 .lp-table tr.lp-found td { background: var(--accent-soft); transition: background-color var(--dur-press) var(--ease-out); }
 
 /* 평가 줄 (평가계획서에서 온 지필·수행, lesson-evals.js): 차시 줄과 옅은 바탕으로 구분 */

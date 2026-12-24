@@ -7,6 +7,7 @@
 - DELETE /api/lessons/courses/<id>
 - POST /api/lessons/courses/<id>/steps   : 차시 붙여 넣기 {text, after?} 또는 한 줄 {unit, title, after?}
 - PUT  /api/lessons/steps/<id>           : {unit?, title?}
+- PUT  /api/lessons/steps/<id>/card      : 수업 카드 글 {goal?, flow?} (desk/lessoncard.py)
 - DELETE /api/lessons/steps/<id>         : 지운 내용(되살리기용)을 돌려줌
 - POST /api/lessons/steps/restore        : {saved}
 - POST /api/lessons/steps/<id>/move      : 끌어 놓기 {before, evals?}
@@ -25,7 +26,7 @@
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 등)
-from .. import lessons, lessonboard, lessondrive, lessonevals, evalcloud, slidestore
+from .. import lessons, lessonboard, lessondrive, lessoncard, lessonevals, evalcloud, slidestore
 
 
 def _int(v, name):
@@ -46,11 +47,13 @@ def lessons_all(app, q, body):
     slides = slidestore.counts(app.db)
     for c in courses:
         c["inbox"] = lessondrive.inbox(app.db, c["id"])
+        cards = lessoncard.cards(app.db, c["id"])
         for s in c["steps"]:
+            s.update(cards.get(s["id"], lessoncard.EMPTY))
             s["slides"] = slides.get(s["id"], 0)   # 차시 슬라이드 장 수
     plans = lessonevals.attach(app.db, courses)
     need_tt = "file" if not app.db.get_meta("timetable") else "me" if app.db.get_meta("timetable_me") is None else ""
-    return {"courses": courses, "need": need_tt, "plans": plans, "drive": lessondrive.ready(app.config)}
+    return {"courses": courses, "need": need_tt, "plans": plans, "week": lessonboard.week_slots(app.db), "drive": lessondrive.ready(app.config)}
 
 
 @api("GET", "/api/lessons/slots")
@@ -106,6 +109,12 @@ def lessons_step_put(app, q, body, sid):
     lessons.ensure_schema(app.db)
     _run(lessons.update_step, app.db, int(sid), unit=body.get("unit"), title=body.get("title"))
     return {"ok": True}
+
+
+@api("PUT", r"/api/lessons/steps/(\d+)/card")
+def lessons_card_put(app, q, body, sid):
+    lessons.ensure_schema(app.db)
+    return _run(lessoncard.save, app.db, int(sid), body)
 
 
 @api("DELETE", r"/api/lessons/steps/(\d+)")

@@ -1,7 +1,7 @@
 // 진도표에서 차시·평가 줄 끌어 놓기 자리 셈 (web/js/lesson-order.js)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rowsOf, dropSpot } from '../web/js/lesson-order.js';
+import { rowsOf, dropSpot, nextWhen } from '../web/js/lesson-order.js';
 
 const c = { steps: [{ id: 1 }, { id: 2 }, { id: 3 }], evals: [{ area_id: 7, before: 2 }, { area_id: 8, before: 2 }, { area_id: 9, before: null }] };
 const rows = rowsOf(c);   // 1 [7] [8] 2 3 [9]
@@ -27,4 +27,14 @@ test('제자리에 놓으면 아무 일 없음', () => {
     assert.equal(dropSpot(rows, S(2), S(3), false), null);
     assert.equal(dropSpot(rows, S(2), E(8), true), null);
     assert.equal(dropSpot(rows, S(2), S(2), true), null);
+});
+
+test('수업 카드: 그 반의 다음 수업 때', () => {
+    const week = [{ d: 0, p: 1, subj: '과학', cls: '2-1' }, { d: 2, p: 3, subj: '과학', cls: '2-1' }, { d: 3, p: 2, subj: '과학', cls: '2-1' }];
+    const at = (day, dates = []) => nextWhen(week, '과학', '2-1', dates, day);
+    assert.equal(at('2026-12-07'), '오늘 1교시');                    // 월
+    assert.equal(at('2026-12-07', ['2026-12-07']), '수 3교시');      // 오늘 진도는 이미 체크함
+    assert.equal(at('2026-12-08'), '내일 3교시');
+    assert.equal(at('2026-12-11'), '다음 주');
+    assert.equal(nextWhen(week, '과학', '2-2', [], '2026-12-07'), '');
 });

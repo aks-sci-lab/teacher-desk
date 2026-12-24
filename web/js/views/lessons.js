@@ -1,6 +1,6 @@
 // 수업 진도표 (R1, 선생님 12-07 '전자칠판 화면·진도까지', 12-09 "수업별 진도표") — desk/lessons.py
 // 왼쪽 메뉴 [수업] 의 화면 하나에 다 담음(12-24 선생님 "학사에서 수업 메뉴 따로 빼서"): 머리 줄(과목 칩·차시 넣기·전자칠판)
-// → 반 칩과 그 반 다음 차시·자료·[했어요] 한 줄 → 학기 지도 띠(lessonmap.js) → 진도표(줄 = 차시, 칸 = 반, 표만 굴러감).
+// → 반 칩과 그 반 다음 차시·자료·[했어요] 한 줄 → 학기 지도 띠(lessonmap.js) → 진도표(줄 = 차시, 칸 = 반, 표만 굴러감) + 오른쪽 수업 카드(lesson-card.js).
 // 시간표 [진도표]·'다음 N차시' 칩·브리핑 수업 카드·찾기·AI 채팅도 모두 이 화면으로(openLessons).
 // - 칸 누르기 = 그 반이 '여기까지' 함(앞 차시도 ✓), 마지막 ✓ 를 다시 누르면 한 칸 되돌림. 오른쪽 클릭 = 그 칸만 켜고 끄기
 // - 차시는 여러 줄 붙여 넣기(엑셀 표도), 줄 ⠿ 를 끌어 순서 바꾸기, 자료는 주소·업무 폴더 파일(R5, 자리만)을 끌어 놓거나 [+ 자료]
@@ -19,6 +19,7 @@ import { BASE } from '../desk-link.js';
 import { rowsOf, dropSpot } from '../lesson-order.js';
 import { evalRow, evalName, planButton, markSeen } from './lesson-evals.js';
 import { lessonMap, followTable, showRow } from './lessonmap.js';
+import { lessonCard } from './lesson-card.js';
 
 // 시간표 칸의 반 글('2-3'·'2학년 3반'·'203')을 진도표 반 이름으로 (desk/lessons.py class_key 와 같게)
 export function classKey(v) {
@@ -43,7 +44,7 @@ export function nextChip(slot, subj, cls) {
 export const KIND_ICON = { doc: '📄', sheet: '📊', slide: '📽', form: '📝', drive: '📁', video: '▶', web: '🔗', file: '🗂' };
 const md = iso => { const [, m, d] = iso.split('-'); return `${Number(m)}/${Number(d)}`; };
 
-let state = null;   // 화면이 그려져 있는 동안 { courses, cid, cls, body, want, need, ready, draft }
+let state = null;   // 화면이 그려져 있는 동안 { courses, cid, cls, body, want, need, ready, draft, step: 카드에 펼친 차시, open: 좁은 화면에서 카드를 열었나 }
 let last = { cid: null, cls: '' };   // 다른 메뉴에 갔다 와도 보던 과목·반 그대로
 
 function renderPane(pane) {
@@ -78,6 +79,7 @@ const load = guarded(async () => {
     state.need = r.need;
     state.plans = r.plans;
     state.drive = r.drive;
+    state.week = r.week;
     if (state.want) {
         state.cid = (r.courses.find(c => c.subj === state.want) || {}).id ?? state.cid;
         state.want = '';
@@ -97,9 +99,10 @@ function render() {
     const at = same ? body.querySelector('.lp-wrap')?.scrollTop : null;   // 체크할 때마다 표가 맨 위로 튀지 않게
     last = { cid: state.cid, cls: state.cls };
     state.ready = true;
-    clear(body, head(c), c ? [focusBar(c), map(c), tray(c), table(c) || addBox(c)] : noCourse());
+    clear(body, head(c), c ? [focusBar(c), map(c), tray(c), c.steps.length ? el('div.lp-main', table(c)) : addBox(c)] : noCourse());
     const wrap = body.querySelector('.lp-wrap');
     if (!wrap) return;
+    drawCard();
     if (at != null) { wrap.scrollTop = at; return followTable(body); }
     // 처음 열 때: 다음에 할 차시(고른 반, 없으면 가장 앞선 반)가 보이게
     const nexts = c.steps.filter(s => (state.cls ? [state.cls] : c.classes).some(k => c.next[k] === s.id));
@@ -108,8 +111,51 @@ function render() {
     followTable(body);
 }
 
+// ---------------------------------------------------------------- 오른쪽 수업 카드
+const isWide = () => state.body.clientWidth >= 1200;   // lessons.css '@container (min-width: 1200px)' 과 같게
+function cardStep(c) {   // 누른 차시, 없으면 고른 반(없으면 가장 앞선 반)의 다음 차시
+    const nexts = c.steps.filter(s => (state.cls ? [state.cls] : c.classes).some(k => c.next[k] === s.id));
+    return c.steps.find(s => s.id === state.step) || nexts.at(-1) || c.steps.at(-1);
+}
+function drawCard() {
+    const c = cur(), main = state.body.querySelector('.lp-main');
+    if (!c || !main) return;
+    const s = cardStep(c);
+    const card = lessonCard(c, s, { cls: state.cls, week: state.week, linkChip, close: closeCard,
+        mark: k => mark(c, k, s.id, 'upto'), pick: k => { Object.assign(state, { cls: state.cls === k ? '' : k, step: s.id }); render(); }, addLink: a => linkForm(a, s), slides: () => showSlides(s) });
+    card.classList.toggle('open', !!state.open);
+    main.querySelector('.lp-card')?.remove();
+    main.append(card);
+    state.body.style.setProperty('--lc-top', `${(state.body.querySelector('.lp-map') || main).offsetTop}px`);
+    main.querySelectorAll('tr.lp-sel').forEach(x => x.classList.remove('lp-sel'));
+    main.querySelector(`tr[data-id="${s.id}"]`)?.classList.add('lp-sel');
+}
+function openCard(id, slide = true) {   // slide: 좁은 화면에서도 밀려 나오게(글 칸을 누를 때는 아님)
+    if (!slide && !isWide()) return;
+    if (state.step === id && (state.open || !slide)) return;
+    const was = state.open;
+    Object.assign(state, { step: id, open: was });
+    drawCard();
+    if (!slide || was) return;
+    state.open = true;
+    const card = state.body.querySelector('.lp-card');
+    card.getBoundingClientRect();   // 닫힌 모습을 한 번 그린 뒤 밀려 나오게
+    card.classList.add('open');
+}
+function closeCard() {
+    if (!state?.open) return;
+    state.open = false;
+    state.body.querySelector('.lp-card')?.classList.remove('open');
+}
+document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || !state?.open || isWide() || document.querySelector('.modal-back, .pop-card')) return;
+    if (document.activeElement?.closest('.lp-card')) document.activeElement.blur();   // 쓰던 글은 저장하고 닫음
+    closeCard();
+});
+
 const pickClass = k => {
     state.cls = state.cls === k ? '' : k;
+    state.step = null;   // 카드도 그 반의 다음 차시로
     render();
     if (!state.cls) return;   // 고른 반의 다음 줄이 안 보이면 거기로
     const c = cur(), me = c.due[k] ? ['eval', c.due[k]] : c.next[k] ? ['step', c.next[k]] : null;
@@ -125,7 +171,7 @@ function map(c) {
 function head(c) {
     return el('div.lp-courses.page-head', el('h1', '수업'), state.courses.map(c => el('button.lp-chip', {
         type: 'button', className: `lp-chip${c.id === state.cid ? ' on' : ''}`,
-        onclick: () => { state.cid = c.id; state.cls = ''; render(); } },
+        onclick: () => { Object.assign(state, { cid: c.id, cls: '', step: null, open: false }); render(); } },
         el('b', c.title), el('span', c.classes.length ? `${c.classes.length}개 반` : '반 없음'))),
         c && el('button.icon-btn.lp-more', { type: 'button', title: '과목 이름·반 바꾸기, 지우기', 'aria-label': '과목 설정',
             onclick: e => courseForm(e.currentTarget, cur()) }, icon('edit')),
@@ -198,7 +244,7 @@ function focusBar(c) {
             s ? el('span.muted.lp-then', `그다음 ${s.no}차시`) : null, el('span.spacer'),
             el('button.btn.primary', { type: 'button', onclick: guarded(() => markSeen(ev.area_id, ev.cells[cls].key, `${cls} ${ev.name}`, load)) }, icon('check'), '오늘 봤어요'))
           : s ? el('div.lp-now',
-            el('b', `${s.no}차시`), el('span.lp-now-t', { title: s.title }, s.title || '(내용 없음)'),
+            el('b', `${s.no}차시`), el('button.lp-now-t', { type: 'button', title: `${s.title} — 수업 카드 보기`, onclick: () => openCard(s.id) }, s.title || '(내용 없음)'),
             el('span.lp-links', s.links.map(linkChip)),
             el('span.spacer'),
             el('button.btn.primary', { type: 'button', onclick: () => mark(c, cls, s.id, 'upto') }, icon('check'), `${s.no}차시 했어요`))
@@ -324,7 +370,7 @@ function stepRow(c, s, sameUnit) {
     const title = el('input.lp-in', { value: s.title, placeholder: '차시 내용', 'aria-label': `${s.no}차시 내용`, onchange: save('title'), 'data-autosave': '' });
     const tr = el('tr', { dataset: { id: s.id } },
         el('td.lp-h', el('span.lp-grip', { title: '끌어서 순서 바꾸기', onmousedown: () => { tr.draggable = true; } }, '⠿')),
-        el('td.lp-no', s.no),
+        el('td.lp-no', el('button.lp-nob', { type: 'button', title: '수업 카드 보기 (목표·흐름·자료)', 'aria-label': `${s.no}차시 수업 카드`, onclick: () => openCard(s.id) }, s.no)),
         el('td.lp-unit', unit),
         el('td', title),
         el('td.lp-res', el('div.lp-links', s.links.map(l => el('span.lp-lw', linkChip(l),
@@ -336,9 +382,11 @@ function stepRow(c, s, sameUnit) {
         c.classes.map(k => doneCell(c, s, k)),
         el('td.lp-x', el('button.lp-del', { type: 'button', title: '이 차시 지우기', 'aria-label': `${s.no}차시 지우기`,
             onclick: () => dropStep(s) }, '×')));
+    tr.addEventListener('focusin', () => openCard(s.id, false));   // 넓은 화면: 글 칸을 눌러도 옆 카드가 그 차시로
     // 오른쪽 클릭: 복사·자료·지우기 (반 칸은 원래대로 '그 칸만', 글 쓰는 중인 칸은 브라우저 메뉴)
     rowMenu(tr, () => [
-        copyItem(() => copyStep(c, s), '단원·내용·자료를 그대로 바로 아래 차시로 하나 더 만들어요'),
+        { label: '수업 카드', onclick: () => openCard(s.id) },
+        copyItem(() => copyStep(c, s), '단원·내용·목표·자료를 그대로 바로 아래 차시로 하나 더 만들어요'),
         { label: '+ 자료', onclick: () => linkForm(tr.querySelector('.lp-plus'), s) },
         document.body.classList.contains('dev') && { label: '슬라이드', onclick: () => showSlides(s) },
         '-',
@@ -467,6 +515,7 @@ const dropLink = guarded(async l => {
 const copyStep = guarded(async (c, s) => {
     const r = await api.post(`/api/lessons/courses/${c.id}/steps`, { unit: s.unit || '', title: s.title || '', after: s.id });
     const id = r.ids[0];
+    if (s.goal || s.flow) await api.put(`/api/lessons/steps/${id}/card`, { goal: s.goal, flow: s.flow });
     for (const l of s.links) await api.post(`/api/lessons/steps/${id}/links`, l.kind === 'file' ? { path: l.url, title: l.title } : { url: l.url, title: l.title });
     toast(`${s.no}차시를 바로 아래에 복사했어요${s.slides ? ' (슬라이드는 빼고)' : ''}`, 'info', 3500, { action: { label: '되돌리기', onClick: guarded(async () => {
         await api.del(`/api/lessons/steps/${id}`);

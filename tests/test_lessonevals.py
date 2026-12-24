@@ -131,7 +131,7 @@ class LessonEvals(ApiBase):
         self.put(self.a, before=self.steps[2])
         r = lessonevals.context(self.db, self.steps[0])
         year, term = evalplan.current_term()
-        self.assertEqual(r, {"plan_id": self.plan, "subject_id": self.sub["id"], "subject": "통합 과학", "year": year, "term": term, "area_id": self.a})
+        self.assertEqual(r, {"goal": "", "plan_id": self.plan, "subject_id": self.sub["id"], "subject": "통합 과학", "year": year, "term": term, "area_id": self.a})
         self.assertEqual(lessonevals.context(self.db, self.steps[2])["area_id"], self.w)
         cid = lessons.add_course(self.db, "물리", [])
         self.assertIsNone(lessonevals.context(self.db, lessons.add_steps(self.db, cid, [("", "가")])[0])["plan_id"])
