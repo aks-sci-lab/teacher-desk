@@ -6,7 +6,7 @@
 - 남기는 길: ① AI 가 답 끝 [기억할 것] 칸에 적으면 저절로 저장(화면은 '🧠 기억했어요 [되돌리기]')
   ② "기억해 줘: …" (AI 없이 규칙, intent) ③ 채팅창 🧠 창에서 직접 쓰기·말풍선 끌어 놓기.
 - 질문마다 관계있는 것을 먼저, 글자 예산 안에서 골라 AI 프롬프트에 붙인다(pick). 보낼 때 이름 가림은 sidechat → ai.ask 그대로.
-  일반 질문 길(/api/ai/question)에도 붙는다(0.6.161). 그 길이 외부로 갈 때는 providers.ask 가 privacy.protect 로 가려 보낸다(12-14).
+  일반 질문 길(/api/ai/question)에도 붙고(0.6.161), 붙인 글은 답 아래 '참고' 칩으로 보여 준다. 그 길이 외부로 갈 때는 providers.ask 가 privacy.protect 로 가려 보낸다(12-14).
 - 학생 이름이 든 줄은 AI 가 저절로 남기지 않는다(학생 개인 사정이 퍼지지 않게). 선생님이 직접 남기는 것은 그대로.
 """
 
@@ -18,7 +18,6 @@ from . import chatctx
 MAX_ITEMS = 200
 MAX_TEXT = 200
 AUTO_MAX = 2            # 답 하나에서 저절로 남기는 줄 수
-SAME = 0.8              # 새 줄의 낱말 조각이 이만큼 겹치면 같은 기억 → 새로 만들지 않고 글만 새것으로
 BUDGET_LOCAL = 600      # LM Studio 프롬프트에 붙이는 글자 수
 BUDGET_CLI = 1500       # CLI·API
 
@@ -52,9 +51,9 @@ def _now(now=None):
 
 
 def clean(text):
-    """한 줄로: 앞 기호·따옴표를 떼고 빈칸을 줄이고 MAX_TEXT 자까지."""
+    """한 줄로: 앞 목록 기호·따옴표를 떼고 빈칸을 줄이고 MAX_TEXT 자까지. 앞 숫자는 뜻이 있어 그대로 둠('3번 학생은', '12. 5. 협의회')."""
     t = re.sub(r"\s+", " ", text or "").strip() if isinstance(text, str) else ""
-    t = re.sub(r"^[-*·•\d.)\s]+", "", t)
+    t = re.sub(r"^(?:[*·•]\s*|-\s*(?!\d)|-\s+)+", "", t)   # '-3도' 의 빼기는 둠
     t = t.strip(" \"'“”‘’「」『』")
     return t[:MAX_TEXT].strip()
 
@@ -78,6 +77,12 @@ def count(db):
     return (db.one("SELECT COUNT(*) AS n FROM chat_memo") or {}).get("n", 0)
 
 
+def _same(db, text):
+    """글이 똑같은 기억(끝 마침표만 다른 것까지). 한두 낱말만 달라도 다른 사실일 수 있어('1반 담임은 …'·'2반 담임은 …') 합치지 않음."""
+    key = text.rstrip(" .!~")
+    return next((r for r in db.query("SELECT * FROM chat_memo") if r["text"].rstrip(" .!~") == key), None)
+
+
 def _similar(db, text):
     best, score = None, 0.0
     for r in db.query("SELECT * FROM chat_memo"):
@@ -88,17 +93,18 @@ def _similar(db, text):
 
 
 def add(db, text, menu="", source="me", conv="", now=None):
-    """기억 한 줄 더하기 → (항목, 겹친 것을 고쳤는지). 거의 같은 줄이 있으면 그 줄의 글만 새것으로."""
+    """기억 한 줄 더하기 → (항목, 이미 있었는지). 똑같은 줄이 있으면 새로 만들지 않고 그 줄의 때만 새것으로."""
     ensure(db)
     t = clean(text)
     if len(t) < 2:
         raise MemoError("기억할 내용을 적어 주세요.")
     src = source if source in ("me", "ai") else "me"
     at = _now(now)
-    old, score = _similar(db, t)
-    if old and score >= SAME:
-        db.execute("UPDATE chat_memo SET text = ?, updated_at = ? WHERE id = ?", (t, at, old["id"]))
-        return _shape({**old, "text": t, "updated_at": at}), True
+    old = _same(db, t)
+    if old:
+        src = "me" if src == "me" else old["source"]   # 선생님이 다시 말한 것은 가득 차도 저절로 안 비움
+        db.execute("UPDATE chat_memo SET source = ?, updated_at = ? WHERE id = ?", (src, at, old["id"]))
+        return _shape({**old, "source": src, "updated_at": at}), True
     if count(db) >= MAX_ITEMS:
         # AI 가 남긴 것 중 가장 오래 안 쓴 것부터 비움. 선생님이 남긴 것만 200개면 막음
         victim = db.one("SELECT id FROM chat_memo WHERE source = 'ai' ORDER BY CASE WHEN used_at = '' THEN updated_at ELSE used_at END, id LIMIT 1")
@@ -136,7 +142,17 @@ def delete(db, mid):
 def restore(db, item, now=None):
     if not isinstance(item, dict):
         raise MemoError("되돌릴 기억이 없습니다.")
+    try:   # 적은 날도 예전대로 (AI 가 날짜로 새것을 가림)
+        now = datetime.strptime(str(item.get("at")), "%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        pass
     return add(db, item.get("text"), item.get("menu") or "", item.get("source") or "me", now=now)[0]
+
+
+def _day(at, now=None):
+    """'(12/5 적음)' — 서로 어긋나는 기억이 있으면 AI 가 새것을 고르게. 다른 해면 연도까지."""
+    y, m, d = at[:4], at[5:7].lstrip("0"), at[8:10].lstrip("0")
+    return f"({'' if y == _now(now)[:4] else y + '/'}{m}/{d} 적음)"
 
 
 def pick(db, question, menu="", budget=BUDGET_LOCAL, now=None):
@@ -154,7 +170,7 @@ def pick(db, question, menu="", budget=BUDGET_LOCAL, now=None):
     scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
     lines, used, rel_ids = [], 0, []
     for _, _, rel, r in scored:
-        line = f"- {r['text']}"
+        line = f"- {r['text']} {_day(r['updated_at'], now)}"
         if used + len(line) + 1 > budget:
             continue
         lines.append(line)
@@ -175,7 +191,7 @@ def split_answer(text):
         return raw, []
     facts = []
     for ln in m.group(1).splitlines():
-        t = clean(ln)
+        t = clean(re.sub(r"^\s*\d{1,2}[.)]\s+(?!\d{1,2}(?:[.)]|일))", "", ln))   # '1. …' 번호 목록의 번호만 (날짜 '12. 5.' 는 둠)
         if len(t) >= 4 and not re.fullmatch(r"(?:없음|없다|해당\s*없음|한 줄)\.?", t):
             facts.append(t[:120])
     shown = (raw[:m.start()] + raw[m.end():]).strip()
@@ -183,7 +199,8 @@ def split_answer(text):
 
 
 def save_auto(db, facts, menu="", conv="", names=(), now=None):
-    """AI 가 적은 기억 줄 저장 → [{id, text, merged}]. 학생 이름이 든 줄은 남기지 않음."""
+    """AI 가 적은 기억 줄 저장 → 새로 남긴 것 [{id, text, …}]. 학생 이름이 든 줄은 남기지 않고, 이미 있던 것은 알리지 않음
+    (알림의 [되돌리기] 가 전부터 있던 기억을 지우지 않게)."""
     out = []
     for f in facts or []:
         if any(n and n in f for n in names):
@@ -192,7 +209,8 @@ def save_auto(db, facts, menu="", conv="", names=(), now=None):
             item, merged = add(db, f, menu, "ai", conv, now=now)
         except MemoError:
             continue
-        out.append({**item, "merged": merged})
+        if not merged:
+            out.append(item)
     return out
 
 

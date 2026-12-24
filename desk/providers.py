@@ -297,7 +297,7 @@ def ask(db, config, question, *, provider=None, confirmed=False, memory=""):
     외부로 갈 때는 기억 글과 질문을 업무자료와 같은 규칙으로 가리고(privacy.protect) 답에서 되돌림 — 기억에는
     선생님이 직접 남긴 학생 이름·연락처가 있을 수 있는데 검사를 거치지 않기 때문(2026-12-14)."""
     question = validate_question(question)
-    note = ("[기억 — 선생님이 전에 정하거나 알려 준 것. 질문과 관계있을 때만 쓸 것]\n" + memory + "\n\n") if memory else ""
+    note = ("[기억 — 선생님이 전에 정하거나 알려 준 것. 질문과 관계있을 때만 쓰고, 서로 다르면 나중에 적은 것이 맞음]\n" + memory + "\n\n") if memory else ""
     provider = provider or config["ai_provider"]
     if provider not in PROVIDERS:
         raise ai.AIError("AI 사용 방식이 잘못되었습니다.")

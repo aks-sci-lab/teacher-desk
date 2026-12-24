@@ -2,7 +2,8 @@
 // - 문서를 열면 그 문서 전용 대화 목록으로 자동 전환(일반 화면은 메뉴 대화·전체 대화).
 // - 업무 폴더 파일끼리 태그가 겹칠 때, 선생님이 [함께 참고]를 켠 대화만 이 문서의 AI 질문에 함께 보냄(개인정보 가림 유지).
 import { api } from './api.js';
-import { el, clear } from './ui.js';
+import { askConfirm, clear, el, guarded } from './ui.js';
+import { undoToast } from './undo.js';
 
 export function createDocScope({ onOpenConv, onCleared, onStatus }) {
     const docBar = el('div.dock-docbar', { hidden: true });
@@ -193,22 +194,30 @@ export function createDocScope({ onOpenConv, onCleared, onStatus }) {
                     el('span.small.muted', `${(c.at || '').slice(5, 16)} · ${c.n}번`)),
                 el('button.icon-btn', {
                     type: 'button', title: '이 대화 지우기',
-                    onclick: async e => {
-                        await api.del(`/api/ai/chat/log?conv=${encodeURIComponent(c.conv)}`);
-                        e.target.closest('li')?.remove();
+                    onclick: guarded(async e => {   // 하나는 바로 지우고 [되돌리기]
+                        const li = e.target.closest('li');
+                        const r = await api.del(`/api/ai/chat/log?conv=${encodeURIComponent(c.conv)}`);
+                        li?.remove();
                         onCleared?.(c.conv);
-                    },
+                        undoToast(`'${c.title || '(제목 없음)'}' 대화를 지웠어요`, r?.undo, () => { if (!historyBox.hidden) return renderHistory(curConvId); });
+                    }),
                 }, '🗑'));
         };
 
         const clearBtn = list.length > 0 && el('button.btn.small', {
             type: 'button',
-            onclick: async () => {
+            onclick: guarded(async () => {   // 한꺼번에 지우기는 되돌릴 수 없어 먼저 물음
+                const all = histTab !== 'cur';
+                if (!await askConfirm({
+                    title: all ? '저장한 대화를 모두 지울까요?' : `${curName()}${doc ? ' 대화' : ''}를 모두 지울까요?`,
+                    message: `${all ? '모든 메뉴·문서의 AI 대화가' : `이 목록의 대화 ${list.length}개${list.length >= 30 ? '와 그 전 대화까지' : '가'}`} 지워지고, 되돌릴 수 없어요.`,
+                    ok: '모두 지우기', danger: true,
+                })) return;
                 const delQs = histTab === 'cur' ? (doc ? `?doc_key=${encodeURIComponent(doc.key)}` : `?menu=${encodeURIComponent(menu || 'general')}`) : '';
                 await api.del(`/api/ai/chat/log${delQs}`);
-                onCleared?.(null, histTab === 'cur');
+                onCleared?.(null, !all);
                 close();
-            },
+            }),
         }, histTab === 'cur' ? `${curName()}${doc ? ' 대화' : ''} 지우기` : '모두 지우기');
 
         clear(historyBox,

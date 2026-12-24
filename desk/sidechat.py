@@ -150,7 +150,7 @@ def build_prompt(question, screen="", view="", history=(), today=None, folder=""
     # 2026-12-08 캐시: 여기까지는 같은 대화에서 잘 안 바뀌는 칸(앞부분 캐시 대상). 아래는 질문마다 바뀌는 칸 —
     # 기억은 질문과 관계있는 것부터 골라 순서가 바뀌므로 앞에 두면 캐시가 늘 어긋남 (providers._DYNAMIC_MARKS)
     if memory:   # 0.6.147 모든 메뉴가 같이 쓰는 기억 (chatmem.pick 이 관계있는 것 먼저 골라 줌)
-        parts.append("[기억 — 선생님이 전에 정하거나 알려 준 것. 질문과 관계있을 때만 쓸 것]\n" + _clip(memory, lim.get("memory_chars", 600) + 100))
+        parts.append("[기억 — 선생님이 전에 정하거나 알려 준 것. 질문과 관계있을 때만 쓰고, 서로 다르면 나중에 적은 것이 맞음]\n" + _clip(memory, lim.get("memory_chars", 600) + 100))
     if cross:
         parts.append("[다른 메뉴에서 나눈 대화 중 이 질문과 관계있어 보이는 것 — 관계없으면 쓰지 말 것]\n"
                      + _clip(cross, lim.get("cross_chars", CROSS_CHARS) + 100))
@@ -354,9 +354,20 @@ def turns_of(db, conv, limit=200):
     return [{**r, "screen": bool(r["screen"])} for r in reversed(rows)]
 
 
+UNDO_KIND = "chat_conv"   # desk/undo.py 에 담는 이름
+
+
 def clear_log(db, conv=None, doc_key=None, menu=None):
+    """대화 지우기. 대화 하나(conv)면 되돌리기 표(token)를 돌려줌. 한꺼번에 지우기는 화면이 먼저 묻고, 되돌리기 없이 다 지움
+    (전에 하나씩 지워 되돌리기에 남아 있던 대화도 같이)."""
+    from . import undo
     ensure_log(db)
+    token = None
     if conv:
+        chatsum.ensure(db)
+        rows = {t: db.query(f"SELECT * FROM {t} WHERE {c} = ?", (conv,)) for t, c in UNDO_TABLES}
+        if rows["chat_log"]:
+            token = undo.stash(db, UNDO_KIND, {t: [dict(r) for r in v] for t, v in rows.items()})
         db.execute("DELETE FROM chat_log WHERE conv = ?", (conv,))
         db.execute("DELETE FROM chat_shares WHERE shared_conv = ?", (conv,))
     elif doc_key == "" and menu is not None:
@@ -368,7 +379,23 @@ def clear_log(db, conv=None, doc_key=None, menu=None):
     else:
         db.execute("DELETE FROM chat_log")
         db.execute("DELETE FROM chat_shares")
+    if not conv:
+        db.execute("DELETE FROM undo_log WHERE kind = ?", (UNDO_KIND,))
     chatsum.tidy(db)
+    return token
+
+
+UNDO_TABLES = (("chat_log", "conv"), ("chat_shares", "shared_conv"), ("chat_sum", "conv"))
+
+
+def undelete(db, data):
+    """지운 대화 하나를 같은 번호로 되살림 (다른 문서에서 켠 [함께 참고]·접은 요약까지)."""
+    ensure_log(db)
+    chatsum.ensure(db)
+    for table, _ in UNDO_TABLES:
+        for row in data.get(table) or []:
+            cols = list(row)
+            db.execute(f"INSERT OR IGNORE INTO {table}({', '.join(cols)}) VALUES({', '.join('?' * len(cols))})", [row[c] for c in cols])
 
 
 def rename_doc(db, old, new):
