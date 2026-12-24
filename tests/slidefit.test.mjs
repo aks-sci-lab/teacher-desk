@@ -47,6 +47,13 @@ test('잰 결과 고르기: 나누기, 한 번만 다시 묻기, 재지 않은 �
     assert.ok(got.asks[0].say.some(t => t.includes('w')));
 });
 
+test('한쪽이 거의 비면 나누지 않고 먼저 다시 묻고, 그래도 넘치면 나눔', () => {
+    const s = slide([[label('a', 0), label('b', 1)]], { kind: 'explain' });
+    const c = { over: { down: 60, right: 0 }, wide: [], bad: 0, say: ['아래로 60px 넘쳐요'], sizes: { a: 55, b: 660 }, room: 680 };
+    assert.deepEqual(sortOut([s], [c], { s: 0 }).asks.map(a => a.slide), ['s']);
+    assert.deepEqual(Object.keys(sortOut([s], [c], { s: 1 }).swap), ['s']);
+});
+
 test('가린 자리에 조금이라도 걸친 글은 보내지 않음', () => {
     const line = (str, t, more = {}) => ({ str, l: 10, r: 90, t, b: t + 10, eol: true, ...more });
     const items = [line('앞 글', 0), line('숨긴 문제', 20), line('걸친 줄', 38), line('뒤 글', 60), line('옆 단', 20, { l: 150, r: 190 })];

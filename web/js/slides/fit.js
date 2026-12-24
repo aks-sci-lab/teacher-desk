@@ -2,6 +2,7 @@
 // 맨 아래 textOutside 는 가린 문제의 글을 빼는 계산(make.js 가 씀). 재기는 measure.js, 다시 묻기와 저장은 desk/slidedraft.py.
 import { eqAt } from './split.js';
 
+const LOW = 0.25;   // 나눈 한쪽이 이만큼도 안 차면 거의 빈 장이라, 나누지 않고 먼저 다시 물음
 const GAP = 26, FIG = 260;   // 항목 사이 가장 좁은 간격(테두리 있는 것까지), 그림의 기본 높이(그림은 줄어듦) — theme.js 와 맞춤
 
 const left = tex => { const i = eqAt(tex); return i < 0 ? '' : tex.slice(0, i).trim(); };
@@ -42,8 +43,8 @@ function cutAt(slide, k) {
     return [{ ...slide, title: ta, cols: a.filter(c => c.length) }, { ...slide, title: tb, cols: b.filter(c => c.length) }, cut];
 }
 
-// 넘친 장 → [앞 장, 뒤 장]. 나눠도 안 들어가면 null. sizes: { 항목 번호: 높이 }, room: 단 높이
-export function splitSlide(slide, sizes, room) {
+// 넘친 장 → [앞 장, 뒤 장]. 나눠도 안 들어가면 null. sizes: { 항목 번호: 높이 }, room: 단 높이, low: 양쪽이 적어도 찰 비율
+export function splitSlide(slide, sizes, room, low = 0) {
     const items = slide.cols.flat();
     if (items.some(x => x.at)) return null;   // 손으로 놓은 그림은 자리가 어긋남
     const know = { ...sizes };
@@ -53,6 +54,8 @@ export function splitSlide(slide, sizes, room) {
         const [a, b, cut] = cutAt(slide, k);
         const [ha, hb] = [a, b].map(s => Math.max(0, ...s.cols.map(c => tall(c, know))));
         if (ha > room || hb > room || !b.cols.flat().some(x => !x.again && !x.id.endsWith('r'))) continue;
+        const own = [a, b].map(s => Math.max(0, ...s.cols.map(c => tall(c.filter(x => !x.id.endsWith('r')), know))));   // 다시 적은 것은 빼고
+        if (Math.min(...own) < room * low) continue;
         const cost = Math.abs(ha - hb) + (cut ? room : 0);
         if (!best || cost < best.cost) best = { cost, pair: [a, b] };
     }
@@ -67,7 +70,7 @@ export function sortOut(slides, checks, fresh) {
         const c = checks[i];
         if (!(s.id in fresh) || !c) return;
         const down = c.over.down > 3, other = c.over.right > 3 || c.wide.length || c.bad;
-        const pair = down && !other && splitSlide(s, c.sizes, c.room);
+        const pair = down && !other && splitSlide(s, c.sizes, c.room, fresh[s.id] ? 0 : LOW);
         if (pair) out.swap[s.id] = pair;
         else if ((down || other) && !fresh[s.id]) out.asks.push({ slide: s.id, say: [...c.say, ...c.wide.map(id => `단보다 넓은 식: ${id}`)], sizes: c.sizes, room: c.room });
         else out.ok.push(s.id);

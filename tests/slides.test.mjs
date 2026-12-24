@@ -1,7 +1,7 @@
 // 차시 슬라이드 (web/js/slides/): 화면 없이 되는 계산과, 교실용 파일에 들어가면 안 되는 것. 원고는 지어낸 것
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { richParts, eqAt, halves, eqGroups, judge } from '../web/js/slides/split.js';
+import { richParts, blanks, eqAt, halves, eqGroups, judge } from '../web/js/slides/split.js';
 import { parseFaces, inRange } from '../web/js/slides/fonts.js';
 import { buildHtml, playScript } from '../web/js/slides/export.js';
 import { drawSlide, raise } from '../web/js/slides/draw.js';
@@ -12,6 +12,11 @@ test('글 속 $식$ 나누기: 달러 글자와 짝 없는 $ 는 글자로', () 
     assert.deepEqual(richParts('속력 $v$ 는 $\\frac{1}{2}$'), [{ text: '속력 ' }, { tex: 'v' }, { text: ' 는 ' }, { tex: '\\frac{1}{2}' }]);
     assert.deepEqual(richParts('값 \\$5 와 $x'), [{ text: '값 $5 와 $x' }]);
     assert.deepEqual(richParts(''), []);
+});
+
+test('빈칸 괄호는 좁아지지 않음', () => {
+    assert.equal(blanks('물은 ( ) 이다 (가)'), `물은 (${'\u00a0'.repeat(14)}) 이다 (가)`);
+    assert.equal(blanks(`(${' '.repeat(20)})`).length, 22);
 });
 
 test("맨 바깥 첫 '=' 에서 나누기", () => {

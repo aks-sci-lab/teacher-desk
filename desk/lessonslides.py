@@ -24,13 +24,18 @@ DECK_KEYS = {"v", "ai", "title", "rules", "source", "symbols", "skip", "slides"}
 SLIDE_KEYS = {"id", "sec", "kind", "eye", "title", "cols", "note", "beyond"}
 COMMON = {"id", "t", "step", "extra"}
 ITEM_KEYS = {
-    "text": {"text"}, "label": {"text"}, "list": {"items"}, "card": {"head", "text"},
+    "text": {"text", "answer"}, "label": {"text", "answer"}, "list": {"items", "answer"}, "card": {"head", "text", "answer"},
     "eq": {"tex", "no", "page", "of", "hl", "again", "answer", "calc", "unit", "bubble"},
     "fig": {"page", "ref", "say", "src", "alt", "at"},
-    "table": {"head", "rows"},
+    "table": {"head", "rows", "answer"},
 }
 FLAGS = ("extra", "hl", "again", "answer")
 SUB = re.compile(r"(?<![\\A-Za-z])((?:Δ)?[A-Za-z]_(?:\{[^}]*\}|[A-Za-z0-9]))")
+
+
+P_PAD = re.compile(r"(?:\s|\{\}|\\(?:q?quad(?![A-Za-z])|[,;:! ]))+")
+P_JOIN = r"(?:[+\-]|\\(?:times|cdot|div|pm|mp)(?![A-Za-z]))"
+P_REL = re.compile(r"\\(?:approx|simeq|sim|propto|equiv|neq?|leq?|geq?|ll|gg)(?![A-Za-z])|[<>]")
 
 
 class SlideError(Exception):
@@ -54,6 +59,13 @@ def lhs(tex):
             return tex[:i].strip()
         i += 1
     return None
+
+
+def runs_on(prev, tex):
+    """tex 가 앞줄 식의 나머지인지(긴 식을 둘로 접은 것). 같은 of 라도 '=' 로 시작하는 유도의 다음 줄, '-' 로 시작하는 새 식은 아님."""
+    body, before = P_PAD.sub(" ", tex).strip(), P_PAD.sub(" ", prev).strip()
+    whole = all(lhs(t) is not None or P_REL.search(t) for t in (before, body))   # 둘 다 제 등호가 있는 온전한 식
+    return bool(re.match(P_JOIN, body)) and not whole or bool(re.search(f"{P_JOIN}$", before))
 
 
 def groups(slide):
@@ -159,6 +171,8 @@ class _Check:
         for k in FLAGS:
             if d.get(k) is True:
                 out[k] = True
+        if kind == "beyond":
+            out.pop("answer", None)
         if kind in ("example", "check"):
             out.pop("extra", None)   # 문제 풀이는 원래 교과서에 없는 말 → '보충' 표시를 달지 않음(알리지 않음)
         full = {"text": "text", "label": "text", "card": "text", "eq": "tex", "list": "items", "table": "rows"}.get(t)
@@ -232,9 +246,25 @@ class _Check:
         if not cols and not out["title"]:
             self.count("slide")
             return None
+        joined = self.n.get("join", 0)
+        for col in cols:   # 접어 쓴 식 하나는 한 번에 나와야 함: 앞줄만 보이면 항이 빠진 틀린 식으로 읽힘
+            at = None
+            for i, x in enumerate(col):
+                if x["t"] != "eq":
+                    continue
+                if at is not None and runs_on(col[at]["tex"], x["tex"]):
+                    if x.get("of") or x.get("no"):
+                        col[at].setdefault("of", x.get("of") or x["no"])
+                    if col[at].get("of"):
+                        x.setdefault("of", col[at]["of"])
+                    if x["step"] != col[at]["step"]:
+                        self.count("join")
+                        for y in col[at + 1:i + 1]:
+                            y["step"] = col[at]["step"]
+                at = i
         steps = sorted({x["step"] for col in cols for x in col})
         order = {s: n for n, s in enumerate(steps)}
-        if steps and steps != list(range(len(steps))):
+        if steps and steps != list(range(len(steps))) and joined == self.n.get("join", 0):
             self.count("step")
         for col in cols:
             for x in col:
@@ -250,7 +280,7 @@ class _Check:
         words = {"col": "빈 단 {}개를 뺐어요", "item": "쓸 수 없는 항목 {}개를 뺐어요", "empty": "내용이 없는 항목 {}개를 뺐어요",
                  "slide": "빈 장 {}개를 뺐어요", "cols": "단이 셋을 넘는 장 {}개는 셋으로 모았어요", "id": "겹치거나 잘못된 번호 {}개를 새로 매겼어요",
                  "kind": "모르는 장 종류 {}개는 '설명'으로 두었어요", "step": "{}장의 누르는 차례를 0부터 다시 매겼어요",
-                 "beyond": "출처를 믿을 수 없는 교과서 밖 장 {}개를 뺐어요", "src": "쓸 수 없는 그림 주소 {}개를 비웠어요"}
+                 "join": "두 줄로 나눈 식 {}개가 한 번에 나오게 맞췄어요", "beyond": "출처를 믿을 수 없는 교과서 밖 장 {}개를 뺐어요", "src": "쓸 수 없는 그림 주소 {}개를 비웠어요"}
         out = [t.format(self.n[k]) for k, t in words.items() if self.n.get(k)]
         if self.n.get("key"):
             out.append(f"모르는 칸 {self.n['key']}개를 버렸어요 ({', '.join(sorted(self.unknown)[:4])})")
@@ -355,6 +385,8 @@ def marks(doc):
                 add("", f"빼기로 한 문제({x['page'] or '?'}쪽 {x['no']}번)와 같은 번호가 나와요. 그 문제인지 봐 주세요")
         concl = [x["step"] for x in items if x.get("hl")] if s["kind"] == "derive" else []
         for x in items:
+            if s["kind"] in ("ask", "check") and x.get("answer") and not x["step"]:
+                add(x["id"], "답이 누르기 전부터 보여요")
             for t in _texts(x):
                 outside = "".join(re.split(r"\$[^$]*\$", t))
                 if "$" in outside.replace("\\$", ""):
