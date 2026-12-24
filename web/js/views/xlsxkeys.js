@@ -1,13 +1,13 @@
 // 📊 엑셀 편집기 — 엑셀처럼: 단축키·채우기 핸들·다시 하기·붙여넣기(앱 안 수식 주소 옮김, 한글 표)·한글 바로 입력
-import { el, toast } from '../ui.js';
-import { XLSX_LIMITS, rangeToTsv } from './xlsxcalc.js';
+import { el, toast, guarded } from '../ui.js';
+import { XLSX_LIMITS, rangeToTsv, shownRows } from './xlsxcalc.js';
 import { shiftFormula, fillSeries, dataEdge, lastUsed, todayText, nowTimeText, htmlTableToRows, parseTsv } from './xlsxref.js';
 import { autoFunc } from './xlsxtools.js';
 import { toggleProp, setProp, openFormatDialog } from './xlsxfmtui.js';
 
 const FMT_KEYS = { Digit1: '#,##0.00', Digit3: 'yyyy-mm-dd', Digit5: '0%', Digit4: '#,##0' };
 import { scrollToCell } from './xlsxgrid.js';
-import { fmtUndo } from './xlsxfmt.js';
+import { fmtUndo, effStyle, timeInput, dateNf, isDateCode, isTimeCode } from './xlsxfmt.js';
 import { layoutUndo, hideSel } from './xlsxlayout.js';
 import { openFind } from './xlsxfind.js';
 import { structUndo, structKey } from './xlsxstruct.js';
@@ -21,12 +21,40 @@ function mergeHidden(sh, r, c) {
     return (sh.merges || []).some(([r1, c1, r2, c2]) => r >= r1 && r <= r2 && c >= c1 && c <= c2 && (r !== r1 || c !== c1));
 }
 
-// 칸 여러 개 한꺼번에 쓰기 (되돌리기 한 번). list: [{r, c, v}]. 줄·열이 모자라면 늘림. 잠금 칸은 건너뜀.
+// 끝 줄·끝 열에서 한 칸 더 가면 표를 늘림 (엑셀처럼 이어 씀). 안 늘리면 Enter 를 쳐도 같은 칸에 머물러 다음 값이 앞 값을 덮어씀.
+export function growSheet(ed, r, c) {
+    const sh = ed.sheet(), nr = sh.rows.length, nc = sh.rows[0].length;
+    if (r < nr && c < nc) return;
+    if (ed.viewing) return;
+    if (sh.truncated || r >= MAX_ROWS || c >= MAX_COLS) { toast('이 편집기에서 쓸 수 있는 마지막 칸이에요. 더 쓰려면 엑셀에서 열어 주세요', 'error', 4000); return; }
+    if (c >= nc) { const w = Math.min(MAX_COLS, c + 6); sh.rows.forEach(row => { while (row.length < w) row.push(''); }); }
+    if (r >= nr) { const h = Math.min(MAX_ROWS, r + 30), w = sh.rows[0].length; while (sh.rows.length < h) sh.rows.push(Array(w).fill('')); }
+    ed.renderGrid();
+}
+
+// Ctrl+S: 칸에 쓰는 중·막대 단추·시트 탭 어디에 초점이 있어도 이 문서를 저장 (안 그러면 브라우저 저장 창이 뜸). 다른 문서·팝업 안은 그쪽 몫
+export function xlsxSaveKey(ed) {
+    const onKey = e => {
+        if (!ed.pane.isConnected) return document.removeEventListener('keydown', onKey, true);
+        if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.code !== 'KeyS' || e.defaultPrevented) return;
+        const other = e.target.closest?.('.hwp-wrap, .modal');
+        if (!ed.pane.offsetParent || (other && !ed.pane.contains(other))) return;
+        e.preventDefault(); e.stopPropagation();
+        if (ed.viewing) return;
+        const typing = ed.editing ? ed.editInp : document.activeElement === ed.fxInp ? ed.fxInp : null;
+        typing?.blur();   // 쓰던 글(한글 조합 중인 글자까지)을 칸에 넣고 저장
+        if (typing) ed.focusGrid();
+        if (ed.dirty || ed.gridWrap.contains(e.target)) guarded(() => ed.save())();
+    };
+    document.addEventListener('keydown', onKey, true);
+}
+
+// 칸 여러 개 한꺼번에 쓰기 (되돌리기 한 번). list: [{r, c, v, nf?}] — nf 는 옮겨 온 날짜·시각 칸의 형식('일반' 칸에만 줌). 줄·열이 모자라면 늘림. 잠금 칸은 건너뜀.
 export function writeCells(ed, list, { select = true, visibleOnly = false } = {}) {
     if (ed.viewing) { ed.viewHint(); return 0; }
-    const sh = ed.sheet(), entries = [];
+    const sh = ed.sheet(), entries = [], fmts = [];
     let skipped = 0, merged = 0, maxR = -1, maxC = -1, grew = false;
-    for (const { r, c, v } of list) {
+    for (const { r, c, v, nf } of list) {
         if (r < 0 || c < 0 || r >= MAX_ROWS || c >= MAX_COLS) continue;
         while (r >= sh.rows.length) { sh.rows.push(Array(sh.rows[0].length).fill('')); grew = true; }
         if (c >= sh.rows[0].length) { sh.rows.forEach(row => { while (row.length <= c) row.push(''); }); grew = true; }
@@ -38,12 +66,19 @@ export function writeCells(ed, list, { select = true, visibleOnly = false } = {}
         if (prev === next) continue;
         entries.push({ r, c, prev });
         sh.rows[r][c] = next;
+        const has = effStyle(ed, sh, r, c).nf, give = nf || dateNf(next);
+        if (give && next && (!has || has === 'General')) {
+            const k = `${r},${c}`;
+            sh.fmt = sh.fmt || {};
+            fmts.push({ k, f: sh.fmt[k] });
+            sh.fmt[k] = { ...(sh.fmt[k] || {}), nf: give };
+        }
         if (!grew) ed.refreshCell(r, c);
     }
     if (skipped) toast(`잠금 칸 ${skipped}개는 건너뛰었습니다 (엑셀에서 고쳐 주세요)`, 'error');
     else if (merged) toast(`병합된 칸 ${merged}개는 건너뛰었습니다 (병합 첫 칸에만 써져요)`);
     if (!entries.length) return 0;
-    ed.pushUndo(entries);
+    ed.pushUndo(fmts.length ? { kind: 'multi', items: [{ kind: 'cells', entries }, { kind: 'fmt', prev: fmts }] } : entries);
     if (grew) ed.renderGrid(); else ed.refreshFormulaCells();
     if (select && maxR >= 0) { ed.selEnd = { r: Math.max(maxR, ed.selEnd.r), c: Math.max(maxC, ed.selEnd.c) }; }
     ed.highlightSel(); ed.syncFx(); ed.markDirty();
@@ -95,12 +130,14 @@ export async function copyRange(ed) {
     const sh = ed.sheet(), b = ed.bounds();
     const tsv = rangeToTsv(sh, b, (s, r, c) => ed.displayValue(s, r, c));
     const raw = [];
-    for (let r = b.r1; r <= b.r2; r++) raw.push(sh.rows[r].slice(b.c1, b.c2 + 1));
-    ed.clip = { text: tsv, raw, r1: b.r1, c1: b.c1 };
+    const from = shownRows(sh, b.r1, b.r2);   // 필터로 가린 줄(다른 학생)은 안 실음 (엑셀처럼)
+    for (const r of from) raw.push(sh.rows[r].slice(b.c1, b.c2 + 1));
+    const nfs = from.map(r => sh.rows[r].slice(b.c1, b.c2 + 1).map((v, i) => { const { nf } = effStyle(ed, sh, r, b.c1 + i); return isDateCode(nf) || isTimeCode(nf) ? nf : ''; }));
+    ed.clip = { text: tsv, raw, nfs, from, c1: b.c1 };
     // K2(12-15): HTML 표도 실어 한글 편집기·한컴에 붙이면 표가 됨 (엑셀처럼)
     const esc = s => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])).replace(/\n/g, '<br>');
     let html = '<table border="1" cellspacing="0" style="border-collapse:collapse;">';
-    for (let r = b.r1; r <= b.r2; r++) {
+    for (const r of from) {
         html += '<tr>';
         for (let c = b.c1; c <= b.c2; c++) html += `<td>${esc(ed.displayValue(sh, r, c))}</td>`;
         html += '</tr>';
@@ -144,8 +181,8 @@ function pasteRows(ed, rows, fromApp) {
         for (let dr = 0; dr < h; dr++) for (let dc = 0; dc < w; dc++) {
             const r = b.r1 + iy * h + dr, c = b.c1 + ix * w + dc;
             let v = rows[dr][dc] ?? '';
-            if (fromApp && v.startsWith('=')) v = shiftFormula(v, r - (ed.clip.r1 + dr), c - (ed.clip.c1 + dc));
-            list.push({ r, c, v });
+            if (fromApp && v.startsWith('=')) v = shiftFormula(v, r - ed.clip.from[dr], c - (ed.clip.c1 + dc));
+            list.push({ r, c, v, nf: fromApp ? ed.clip.nfs[dr][dc] : '' });
         }
     }
     ed.sel = { r: b.r1, c: b.c1 }; ed.selEnd = { r: b.r1, c: b.c1 };
@@ -177,7 +214,7 @@ export function fillCopy(ed, down = true) {
 export function fillWith(ed, val) {
     const b = ed.bounds(), list = [];
     for (let r = b.r1; r <= b.r2; r++) for (let c = b.c1; c <= b.c2; c++) {
-        list.push({ r, c, v: val.startsWith('=') ? shiftFormula(val, r - ed.sel.r, c - ed.sel.c) : val });
+        list.push({ r, c, v: val.startsWith('=') ? shiftFormula(val, r - ed.sel.r, c - ed.sel.c) : timeInput(val, effStyle(ed, ed.sheet(), r, c).nf) ?? val });
     }
     writeCells(ed, list, { select: false, visibleOnly: true });
 }

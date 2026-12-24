@@ -60,10 +60,32 @@ export function rowPx(ed, sh, r) {
     return ht > ed.rowH ? ht : ed.rowH;   // 기본보다 낮은 줄은 글자가 잘리지 않게 기본 높이로
 }
 
+// 줄 바꿈·큰 글자로 정한 높이보다 커진 줄: 그려진 높이를 재어 두고 위·아래 빈 줄 높이에 넣음 (안 그러면 스크롤 자리가 어긋남)
+export function measureRows(ed) {
+    const sh = ed.sheet(), auto = sh.autoPx = sh.autoPx || {};
+    if (!ed.tbody?.offsetParent) return;
+    let changed = false;
+    for (const tr of ed.tbody.querySelectorAll('tr:not(.xlsx-spacer)')) {
+        const r = Number(tr.firstChild.dataset.r), h = tr.getBoundingClientRect().height, big = h > rowPx(ed, sh, r) + 1 ? h : 0;
+        if (Math.abs((auto[r] || 0) - big) <= 1) continue;
+        if (big) auto[r] = big; else delete auto[r];
+        changed = true;
+    }
+    if (!changed) return;
+    buildTops(ed);
+    const w = ed.gridWin, n = sh.rows.length, F = ed.fz.r;
+    const [a, b] = [ed.tbody.querySelector('.xlsx-spacer.top'), ed.tbody.querySelector('.xlsx-spacer.end')];
+    if (a) a.firstChild.style.height = `${ed.rowTops[w.start] - ed.rowTops[F]}px`;
+    if (b) b.firstChild.style.height = `${ed.rowTops[n] - ed.rowTops[w.end]}px`;
+}
+
 export function buildTops(ed) {
     const sh = ed.sheet(), n = sh.rows.length;
     const tops = new Float64Array(n + 1);
-    for (let r = 0; r < n; r++) tops[r + 1] = tops[r] + rowPx(ed, sh, r);
+    for (let r = 0; r < n; r++) {
+        const px = rowPx(ed, sh, r);
+        tops[r + 1] = tops[r] + (px > HID ? Math.max(px, sh.autoPx?.[r] || 0) : px);
+    }
     ed.rowTops = tops;
 }
 
@@ -97,11 +119,11 @@ function wantedWindow(ed) {
         if (r1 >= F && r1 < start && r2 >= start) start = r1;
         if (r1 < end && r2 >= end) end = r2 + 1;
     }
-    return { start, end, first, last: first + count };
+    return { start, end, first, last: Math.min(nrows, first + count) };   // 끝 줄에서는 다시 그릴 것이 없음
 }
 
-function spacer(ncols, px) {
-    return el('tr.xlsx-spacer', el('td', { colSpan: ncols + 1, style: `height:${px}px;padding:0;border:0` }));
+function spacer(ncols, px, where) {
+    return el(`tr.xlsx-spacer.${where}`, el('td', { colSpan: ncols + 1, style: `height:${px}px;padding:0;border:0` }));
 }
 
 export function renderBody(ed, force = false) { ed.withCalc(() => drawBody(ed, force)); }
@@ -117,18 +139,19 @@ function drawBody(ed, force) {
     const frag = document.createDocumentFragment();
     const tops = ed.rowTops, F = ed.fz.r;
     for (let r = 0; r < F; r++) frag.append(buildRow(ed, sh, r, ncols, true));
-    if (w.start > F) frag.append(spacer(ncols, tops[w.start] - tops[F]));
+    if (w.start > F) frag.append(spacer(ncols, tops[w.start] - tops[F], 'top'));
     for (let r = w.start; r < w.end; r++) frag.append(buildRow(ed, sh, r, ncols, false));
-    if (w.end < nrows) frag.append(spacer(ncols, tops[nrows] - tops[w.end]));
+    if (w.end < nrows) frag.append(spacer(ncols, tops[nrows] - tops[w.end], 'end'));
     clear(ed.tbody, frag);
     if (F) placeFrozenRows(ed);
     ed.gridWin = { start: w.start, end: w.end };
     // 실제 줄 높이를 재어 빈 줄 높이를 맞춤 (처음 한 번)
     if (!ed.rowMeasured) {
-        const tr = ed.tbody.querySelector('tr:not(.xlsx-spacer)');
-        const hh = tr?.getBoundingClientRect().height;
+        const hs = [...ed.tbody.querySelectorAll('tr:not(.xlsx-spacer):not(.xlsx-hidr):not(.xlsx-filr)')].map(tr => tr.getBoundingClientRect().height);
+        const hh = hs.length ? Math.min(...hs) : 0;   // 첫 줄은 큰 제목일 수 있어 가장 낮은 줄로
         if (hh) { ed.rowMeasured = true; if (Math.abs(hh - ed.rowH) > 0.5) { ed.rowH = hh; buildTops(ed); renderBody(ed, true); return; } }
     }
+    measureRows(ed);
     ed.highlightSel();
 }
 

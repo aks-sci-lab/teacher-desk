@@ -200,13 +200,25 @@ def _ops(body):
     return ops or []
 
 
-def _blank_with_fmts(sheets, fmts, layouts=None):
-    """새 엑셀: 값·병합·열 너비로 빈 파일을 만든 뒤, 서식·숨김·줄 높이·틀 고정은 기존 파일과 같은 길(xlsxpatch)로 더함 (X2·X3)."""
+def _blank_with_fmts(sheets, fmts, layouts=None, cached=None):
+    """새 엑셀: 값·병합·열 너비로 빈 파일을 만든 뒤, 서식·숨김·줄 높이·틀 고정은 기존 파일과 같은 길(xlsxpatch)로 더함 (X2·X3).
+    날짜 서식 칸의 날짜는 이때 값도 다시 써서 글자가 아니라 진짜 날짜로 들어가게 하고(12-24), 수식 칸엔 화면이 셈한 값(cached)도 적음."""
     data = xlsxedit.write_blank(sheets)
-    if (isinstance(fmts, list) and fmts) or layouts:
+    if (isinstance(fmts, list) and fmts) or layouts or cached:
         try:
-            data = xlsxpatch.patch(data, [{"part": d.get("part"), "r": d.get("r"), "c": d.get("c"), "fmt": d.get("fmt")}
-                                          for d in fmts or [] if isinstance(d, dict) and isinstance(d.get("fmt"), dict)], layouts)
+            diffs = []
+            for d in fmts or []:
+                if not isinstance(d, dict) or not isinstance(d.get("fmt"), dict):
+                    continue
+                one = {"part": d.get("part"), "r": d.get("r"), "c": d.get("c"), "fmt": d.get("fmt")}
+                m = re.fullmatch(r"xl/worksheets/sheet(\d+)\.xml", str(one["part"]))
+                rows = sheets[int(m.group(1)) - 1].get("rows") if m and 0 < int(m.group(1)) <= len(sheets) else None
+                r, c = int(one["r"]), int(one["c"])
+                if rows and 0 <= r < len(rows) and 0 <= c < len(rows[r]) and xlsxedit.serial_from_date(rows[r][c]) is not None:
+                    one["v"] = rows[r][c]
+                diffs.append(one)
+            diffs += [{k: d.get(k) for k in ("part", "r", "c", "cv")} for d in cached or [] if isinstance(d, dict)]
+            data = xlsxpatch.patch(data, diffs, layouts)
         except (xlsx.XlsxError, KeyError, TypeError, ValueError) as e:
             raise ApiError(400, f"서식을 넣지 못했습니다: {e}")
     return data
@@ -303,7 +315,7 @@ def out_bytes(app, body):
     need(source == "blank", "알 수 없는 저장 방식입니다")
     sheets = body.get("sheets")
     need(isinstance(sheets, list) and len(sheets) > 0, "저장할 시트가 없습니다")
-    return _blank_with_fmts(sheets, body.get("fmts"), _layouts(body))
+    return _blank_with_fmts(sheets, body.get("fmts"), _layouts(body), body.get("cached"))
 
 
 @api("POST", "/api/xlsxedit/save")
@@ -380,7 +392,7 @@ def post_xlsxedit_export(app, q, body):
     elif source == "blank":
         sheets = body.get("sheets")
         need(isinstance(sheets, list) and len(sheets) > 0, "내려받을 시트가 없습니다")
-        data = _blank_with_fmts(sheets, body.get("fmts"), _layouts(body))
+        data = _blank_with_fmts(sheets, body.get("fmts"), _layouts(body), body.get("cached"))
     else:
         raise ApiError(400, "알 수 없는 방식입니다")
     return (200, data, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", {"Cache-Control": "no-store"})

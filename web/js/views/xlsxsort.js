@@ -4,7 +4,7 @@
 // 한글은 localeCompare('ko'), 숫자가 글보다 앞, 빈칸은 늘 맨 뒤(검토 6). 필터는 보기만 하고 저장하지 않음.
 import { el, toast } from '../ui.js';
 import { editDialog } from '../edkit/dialog.js';
-import { colLetter } from './xlsxcalc.js';
+import { colLetter, keepsText } from './xlsxcalc.js';
 import { baseXf } from './xlsxfmt.js';
 import { shiftFormula } from './xlsxref.js';
 import { compareCells, sortOrder, currentRegion, looksLikeHeader, sortBlocker } from './xlsxsortcalc.js';
@@ -18,7 +18,10 @@ function sortRange(ed, b, keyCol, desc, header) {
     if (top >= b.r2) return toast('정렬할 줄이 두 줄 이상이어야 해요');
     const src = [];
     for (let r = top; r <= b.r2; r++) src.push(r);
-    const order = sortOrder(src, r => sh.rows[r][keyCol], desc);
+    // 수식 열은 수식 글이 아니라 셈한 값으로 (12-24: 합계 열로 정렬하면 순서가 섞였음)
+    const keys = new Map(ed.withCalc(() => src.map(r => [r, keepsText(sh, r, keyCol) ? sh.rows[r][keyCol] : ed.displayValue(sh, r, keyCol)])));
+    if ([...keys.values()].some(v => String(v).startsWith('='))) return toast(`${colLetter(keyCol)}열에 앱이 계산하지 못하는 수식이 있어요. 이 정렬은 엑셀에서 해 주세요`, 'error', 4000);
+    const order = sortOrder(src, r => keys.get(r), desc);
     if (order.every((r, i) => r === src[i])) return toast('이미 그 차례예요');
     sh.fmt = sh.fmt || {};
     const vals = [], fmts = [];

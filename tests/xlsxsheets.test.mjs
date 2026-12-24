@@ -58,7 +58,7 @@ test('새 시트 이름은 있는 이름을 건너뜀 (대소문자 안 가림)'
 test('새로 고침 전 묻기: 저장 안 한 고침과 아직 칸에 안 넣은 글', () => {
     const fxInp = { value: '1' };
     globalThis.document = { activeElement: null };
-    const ed = { ...editor(sheet('가', '1')), loaded: true, fxInp, sheet() { return this.sheets[this.active]; } };
+    const ed = { ...editor(sheet('가', '1')), loaded: true, fxInp, editText(r, c) { return this.sheets[this.active].rows[r][c]; } };
     assert.equal(hasUnsaved(ed), false);
     assert.equal(hasUnsaved({ ...ed, dirty: true }), true);
     assert.equal(hasUnsaved({ ...ed, editing: true, editPos: { r: 0, c: 0 }, editInp: { value: '1' } }), false);
