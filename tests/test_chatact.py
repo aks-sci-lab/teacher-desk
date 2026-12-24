@@ -231,6 +231,29 @@ class ChatApiTests(unittest.TestCase):
         self.req("DELETE", "/api/ai/chat/log")
         self.assertEqual(self.req("GET", "/api/ai/chat/log")[1]["convs"], [])
 
+    def test_chat_log_delete_one_can_be_undone(self):
+        """12-24 기능 검증: 휴지통이 묻지도 되돌리기도 없이 지우던 것."""
+        from desk import chatsum
+        db = self.env.db
+        self.env.config.values["ai_chat_save"] = True
+        self.req("DELETE", "/api/ai/chat/log")
+        for q in ("첫 질문", "둘째 질문"):
+            self.req("POST", "/api/ai/chat/log", {"conv": "undo1", "q": q, "a": "답", "menu": "messenger"})
+        self.req("POST", "/api/ai/chat/log", {"conv": "undo2", "q": "남는 대화", "a": "답"})
+        chatsum.ensure(db)
+        db.execute("INSERT INTO chat_sum(conv, menu, text, updated_at) VALUES('undo1', 'messenger', '- 요약', '2026-12-24 10:00:00')")
+        db.execute("INSERT INTO chat_shares(doc_key, shared_conv, created_at) VALUES('a.hwp', 'undo1', '2026-12-24 10:00:00')")
+        before = [db.query(f"SELECT * FROM {t}") for t in ("chat_log", "chat_sum", "chat_shares")]
+        token = self.req("DELETE", "/api/ai/chat/log?conv=undo1")[1]["undo"]
+        self.assertEqual([c["conv"] for c in self.req("GET", "/api/ai/chat/log")[1]["convs"]], ["undo2"])
+        self.assertEqual(self.req("POST", "/api/undo", {"undo": token})[0], 200)
+        self.assertEqual([db.query(f"SELECT * FROM {t}") for t in ("chat_log", "chat_sum", "chat_shares")], before)
+        self.assertIsNone(self.req("DELETE", "/api/ai/chat/log?conv=nothing")[1]["undo"])
+        # 모두 지우면 되돌리기에 담겨 있던 대화 글도 남지 않음
+        token = self.req("DELETE", "/api/ai/chat/log?conv=undo1")[1]["undo"]
+        self.assertIsNone(self.req("DELETE", "/api/ai/chat/log")[1]["undo"])
+        self.assertEqual(self.req("POST", "/api/undo", {"undo": token})[0], 404)
+
     def test_chat_log_by_menu(self):
         """0.6.142 메뉴별 대화: 메뉴마다 따로 목록·지우기, menu '' 는 일반 대화."""
         self.env.config.values["ai_chat_save"] = True

@@ -78,7 +78,7 @@ export function installDom(api) {
         setInterval: () => 0,   // 주기적으로 묻는 일은 시험에서 돌리지 않음
         fetch: async (url, opts = {}) => {
             const u = new URL(url, 'http://127.0.0.1:8765/');
-            const data = await api(opts.method || 'GET', u.pathname, typeof opts.body === 'string' ? JSON.parse(opts.body) : undefined);
+            const data = await api(opts.method || 'GET', u.pathname, typeof opts.body === 'string' ? JSON.parse(opts.body) : undefined, u.search);
             return new Response(JSON.stringify(data ?? {}), { headers: { 'Content-Type': 'application/json' } });
         } };
     for (const [k, v] of Object.entries(fakes)) {
