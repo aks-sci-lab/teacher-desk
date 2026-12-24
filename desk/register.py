@@ -69,48 +69,96 @@ def _merged_type(row_type, new_type):
     return new_type if new_type != "미정" else row_type
 
 
+TEXTS = ("reason", "guardian_name", "note")      # 선생님이 결석계에 직접 쓰는 글
+
+
+def _written(row):
+    return any((row.get(k) or "").strip() for k in TEXTS)
+
+
+def _same_texts(*rows):
+    """써 둔 글이 서로 달라 한 장으로 묶으면 한쪽이 사라지는지 (빈칸은 다른 쪽 글로 채우면 되므로 괜찮음)."""
+    return all(len({(r.get(k) or "").strip() for r in rows} - {""}) <= 1 for k in TEXTS)
+
+
+def _day_text(iso):
+    return f"{int(iso[5:7])}/{int(iso[8:10])}"
+
+
+def _drafts_beside(db, number, name, day, kind_type, grade, texts):
+    """그 날을 붙여도 되는 앞·뒤 수업일의 초안 결석계. 작성 완료 결석계는 건드리지 않음.
+    종류를 골라 체크했으면 같은 종류에만 붙임: 미정 초안에 붙이면 누르지 않은 날의 종류까지 바뀜 (12-24)."""
+    found = []
+    for step in (-1, 1):
+        near = _neighbor_school_day(db, day, step, grade)
+        row = near and absence_on(db, number, name, near, grade)
+        fits = row and not is_locked(row) and kind_type in (row["absence_type"], "미정") and _same_texts(row, texts)
+        found.append(row if fits else None)
+    before, after = found
+    if before and after and not (_compatible(before["absence_type"], after["absence_type"])
+                                 and _same_texts(before, after, texts)):
+        after = None   # 앞뒤 초안의 종류나 써 둔 글이 서로 다르면 합치지 않고 가운데 날만 앞 초안에 붙임
+    return before, after
+
+
+def _put_day(db, number, name, day, kind_type, grade, texts):
+    """결석이 아닌 날 하루를 결석으로: 옆 초안의 기간을 늘리거나 새 초안을 만듦."""
+    before, after = _drafts_beside(db, number, name, day, kind_type, grade, texts)
+    if not before and not after:
+        absence.save(db, {"student_number": number, "student_name": name, "start_date": day.isoformat(),
+                          "end_date": day.isoformat(), "absence_type": kind_type, **texts, "status": "draft"})
+        return
+    row = before or after
+    joined = [r for r in (before, after) if r]
+    new_type = kind_type
+    for r in joined:
+        new_type = _merged_type(r["absence_type"], new_type)
+    fields = {"start_date": before["start_date"] if before else day.isoformat(),
+              "end_date": after["end_date"] if after else day.isoformat(), "absence_type": new_type,
+              **{k: next((r[k] for r in (*joined, texts) if (r[k] or "").strip()), "") for k in TEXTS}}
+    db.execute(f"UPDATE absences SET {', '.join(k + ' = ?' for k in fields)} WHERE id = ?",
+               (*fields.values(), row["id"]))
+    if before and after and before["id"] != after["id"]:
+        db.execute("DELETE FROM absences WHERE id = ?", (after["id"],))
+
+
 def mark_absent(db, number, name, day, kind_type="미정", grade="", force=False):
-    """그 날을 결석으로. 앞뒤 수업일의 초안 결석계가 있으면 기간을 늘려 하나로 묶음."""
+    """그 날을 결석으로. 앞뒤 수업일의 초안 결석계가 있으면 기간을 늘려 하나로 묶음.
+    이미 결석이면 **누른 날의 종류만** 바꿈: 여러 날짜리 결석계면 그 날만 따로 떼고 나머지 날은 그대로 (12-24).
+    떼었으면 화면에 보여 줄 말을 돌려줌."""
     if kind_type not in TYPES:
         raise RegisterError("결석 종류가 잘못되었습니다")
     if not is_school_day(db, day, grade):
         raise RegisterError("주말·휴업일은 결석으로 체크할 수 없습니다")
     current = absence_on(db, number, name, day, grade)
-    if current:
-        if current["absence_type"] != kind_type and kind_type != "미정":
-            if is_locked(current) and not force:
-                raise NeedConfirm(f"작성 완료된 결석계({current['serial']})의 결석 종류를 바꿉니다.")
-            db.execute("UPDATE absences SET absence_type = ? WHERE id = ?", (kind_type, current["id"]))
-            bump_attendance_rev(db)
-        return
-    _clear_marks(db, number, name, day)            # 결석인 날은 지각·조퇴·결과 기록을 지움
-    prev_day = _neighbor_school_day(db, day, -1, grade)
-    next_day = _neighbor_school_day(db, day, 1, grade)
-    before = prev_day and absence_on(db, number, name, prev_day, grade)
-    after = next_day and absence_on(db, number, name, next_day, grade)
-    # 묶기는 초안끼리만 (작성 완료 결석계는 건드리지 않고 새 초안을 만듦)
-    if before and (is_locked(before) or not _compatible(before["absence_type"], kind_type)):
-        before = None
-    if after and (is_locked(after) or not _compatible(after["absence_type"], kind_type)):
-        after = None
-    if before and after and not _compatible(before["absence_type"], after["absence_type"]):
-        after = None   # 앞뒤 초안의 종류가 서로 다르면(질병·출석인정) 하나로 합치지 않고 가운데 날만 앞 초안에 붙임
-    if before and after and before["id"] != after["id"]:
-        new_type = _merged_type(_merged_type(before["absence_type"], after["absence_type"]), kind_type)
-        db.execute("UPDATE absences SET end_date = ?, absence_type = ? WHERE id = ?",
-                   (after["end_date"], new_type, before["id"]))
-        db.execute("DELETE FROM absences WHERE id = ?", (after["id"],))
-    elif before:
-        db.execute("UPDATE absences SET end_date = ?, absence_type = ? WHERE id = ?",
-                   (day.isoformat(), _merged_type(before["absence_type"], kind_type), before["id"]))
-    elif after:
-        db.execute("UPDATE absences SET start_date = ?, absence_type = ? WHERE id = ?",
-                   (day.isoformat(), _merged_type(after["absence_type"], kind_type), after["id"]))
+    said = None
+    if not current:
+        _clear_marks(db, number, name, day)            # 결석인 날은 지각·조퇴·결과 기록을 지움
+        _put_day(db, number, name, day, kind_type, grade, dict.fromkeys(TEXTS, ""))
+    elif kind_type in ("미정", current["absence_type"]):
+        return None
     else:
-        absence.save(db, {"student_number": number, "student_name": name, "start_date": day.isoformat(),
-                          "end_date": day.isoformat(), "absence_type": kind_type, "reason": "",
-                          "guardian_name": "", "note": "", "status": "draft"})
+        texts = {k: current[k] or "" for k in TEXTS}
+        many = len(absence.school_dates(db, date.fromisoformat(current["start_date"]),
+                                        date.fromisoformat(current["end_date"]), grade)) > 1
+        locked = is_locked(current)
+        old, at = current["absence_type"], _day_text(day.isoformat())
+        if locked and not force:
+            what = f"{'인쇄한' if current.get('printed_at') else '작성 완료된'} 결석계({current['serial']})"
+            raise NeedConfirm(f"{what}에서 {at} 하루만 떼어 '{kind_type}' 결석계 초안을 따로 만듭니다. "
+                              f"나머지 날은 '{old}' 그대로입니다." if many
+                              else f"{what}의 결석 종류를 '{old}'에서 '{kind_type}'(으)로 바꿉니다.")
+        if many:
+            unmark_absent(db, number, name, day, grade, True)
+            _put_day(db, number, name, day, kind_type, grade, texts)
+            said = f"{at} 하루만 '{kind_type}'(으)로 바꿨습니다. 이어진 다른 날은 '{old}' 그대로입니다"
+        elif not locked and any(_drafts_beside(db, number, name, day, kind_type, grade, texts)):
+            db.execute("DELETE FROM absences WHERE id = ?", (current["id"],))     # 옆 날과 같은 종류가 됨 → 한 장으로
+            _put_day(db, number, name, day, kind_type, grade, texts)
+        else:
+            db.execute("UPDATE absences SET absence_type = ? WHERE id = ?", (kind_type, current["id"]))
     bump_attendance_rev(db)
+    return said
 
 
 def unmark_absent(db, number, name, day, grade="", force=False):
@@ -118,12 +166,14 @@ def unmark_absent(db, number, name, day, grade="", force=False):
     row = absence_on(db, number, name, day, grade)
     if not row:
         return False
-    if is_locked(row) and not force:
-        what = "인쇄한" if row.get("printed_at") else "작성 완료된"
-        raise NeedConfirm(f"{what} 결석계({row['serial']})에서 {day.month}/{day.day} 을 뺍니다.")
     dates = absence.school_dates(db, date.fromisoformat(row["start_date"]), date.fromisoformat(row["end_date"]), grade)
     before = [d for d in dates if d < day.isoformat()]
     after = [d for d in dates if d > day.isoformat()]
+    last = not before and not after
+    if not force and (is_locked(row) or (last and _written(row))):     # 초안이라도 써 둔 글이 함께 지워지면 물음
+        what = "인쇄한" if row.get("printed_at") else "작성 완료된" if is_locked(row) else "글을 써 둔"
+        raise NeedConfirm(f"{what} 결석계({row['serial']})를 지웁니다. 써 둔 사유도 함께 지워집니다." if last
+                          else f"{what} 결석계({row['serial']})에서 {day.month}/{day.day} 을 뺍니다.")
     if not before and not after:
         db.execute("DELETE FROM absences WHERE id = ?", (row["id"],))
     else:

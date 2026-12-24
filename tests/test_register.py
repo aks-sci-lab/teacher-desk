@@ -71,6 +71,82 @@ class RegisterTests(ApiBase):
         days = self.stats()["rows"][0]["absence_days"]
         self.assertEqual((days["질병"], days["출석인정"]), (2, 1))
 
+    def spans(self):
+        return [(r["start_date"][-2:], r["end_date"][-2:], r["absence_type"], r["status"]) for r in self.absences()]
+
+    def three_days(self, **form):
+        for day in ("2099-03-04", "2099-03-05", "2099-03-06"):
+            self.set(day, "absent", type="질병")
+        self.assertEqual(self.spans(), [("04", "06", "질병", "draft")])
+        if form:
+            self.assertEqual(self.req("PATCH", f"/api/absences/{self.absences()[0]['id']}", form)[0], 200)
+
+    def test_changing_kind_moves_only_the_pressed_day(self):
+        """사흘 이어진 질병 결석에서 하루만 인정으로 바꾸면 사흘이 모두 바뀌던 고장 (12-24)."""
+        want = {"04": [("04", "04", "출석인정", "draft"), ("05", "06", "질병", "draft")],
+                "05": [("04", "04", "질병", "draft"), ("05", "05", "출석인정", "draft"), ("06", "06", "질병", "draft")],
+                "06": [("04", "05", "질병", "draft"), ("06", "06", "출석인정", "draft")]}
+        for day, spans in want.items():
+            with self.subTest(day=day):
+                self.env.db.execute("DELETE FROM absences")
+                self.three_days()
+                st, r = self.set(f"2099-03-{day}", "absent", type="출석인정")
+                self.assertEqual(st, 200)
+                self.assertIn(f"3/{int(day)} 하루만", r["message"])
+                self.assertEqual(self.spans(), spans)
+                self.set(f"2099-03-{day}", "absent", type="질병")            # 되돌리면 다시 한 장
+                self.assertEqual(self.spans(), [("04", "06", "질병", "draft")])
+
+    def test_changing_kind_of_a_done_form_asks_and_keeps_the_rest(self):
+        self.three_days(reason="감기", guardian_name="가짜보호자")
+        st, err = self.set("2099-03-05", "absent", type="출석인정")
+        self.assertEqual(st, 409)
+        self.assertIn("3/5 하루만", err["error"])
+        self.assertEqual(self.spans(), [("04", "06", "질병", "done")])
+        self.assertEqual(self.set("2099-03-05", "absent", type="출석인정", force=True)[0], 200)
+        self.assertEqual(self.spans(), [("04", "04", "질병", "done"), ("05", "05", "출석인정", "draft"),
+                                        ("06", "06", "질병", "done")])
+        self.assertEqual({(r["reason"], r["guardian_name"]) for r in self.absences()}, {("감기", "가짜보호자")})
+
+    def test_late_or_clear_in_the_middle_keeps_other_days(self):
+        for kind in ("late", "early", "clear"):
+            with self.subTest(kind=kind):
+                self.env.db.execute("DELETE FROM absences")
+                self.three_days()
+                self.assertEqual(self.set("2099-03-05", kind)[0], 200)
+                self.assertEqual(self.spans(), [("04", "04", "질병", "draft"), ("06", "06", "질병", "draft")])
+
+    def test_choosing_a_kind_does_not_change_undecided_neighbours(self):
+        self.set("2099-03-04", "absent")
+        self.set("2099-03-05", "absent")
+        self.set("2099-03-06", "absent", type="출석인정")
+        self.assertEqual(self.spans(), [("04", "05", "미정", "draft"), ("06", "06", "출석인정", "draft")])
+
+    def test_drafts_with_different_writing_are_not_joined_or_deleted_silently(self):
+        self.set("2099-03-04", "absent")
+        self.set("2099-03-06", "absent")
+        first, second = self.absences()
+        for row, text in ((first, "가짜 사유 하나"), (second, "가짜 사유 둘")):
+            self.req("PATCH", f"/api/absences/{row['id']}", {"reason": text})
+        self.set("2099-03-05", "absent")
+        self.assertEqual([(r["start_date"][-2:], r["end_date"][-2:], r["reason"]) for r in self.absences()],
+                         [("04", "05", "가짜 사유 하나"), ("06", "06", "가짜 사유 둘")])
+        st, err = self.set("2099-03-06", "late")                       # 글을 써 둔 마지막 하루 → 먼저 물음
+        self.assertEqual(st, 409)
+        self.assertIn("지웁니다", err["error"])
+        self.assertEqual(len(self.absences()), 2)
+
+    def test_pass_on_the_day_stays_when_kind_changes(self):
+        self.three_days()
+        self.req("POST", "/api/passes", {"kind": "early", "student_name": "가짜하나", "student_number": 1,
+                                         "date": "2099-03-06", "time_out": "13:00"})
+        n = len(self.env.db.query("SELECT id FROM passes"))
+        self.assertEqual(n, 1)
+        self.set("2099-03-06", "absent", type="출석인정")
+        self.set("2099-03-06", "clear")
+        self.assertEqual(len(self.env.db.query("SELECT id FROM passes WHERE status != 'cancelled'")), n)
+        self.assertEqual(self.spans(), [("04", "05", "질병", "draft")])
+
     def test_absence_form_shows_on_register_and_delete_clears(self):
         st, a = self.req("POST", "/api/absences", {"student_name": "가짜둘", "student_number": 2,
                                                    "start_date": "2099-03-06", "end_date": "2099-03-09",

@@ -213,9 +213,10 @@ def attendance_register_set(app, q, body):
     kind_type = body.get("type") or "미정"
     force = body.get("force") is True
     grade = app.config["grade"]
+    said = None
     try:
         if kind == "absent":
-            register.mark_absent(app.db, number, name, day, kind_type, grade, force)
+            said = register.mark_absent(app.db, number, name, day, kind_type, grade, force)
         elif kind in register.MARK_KINDS:
             register.set_mark(app.db, number, name, day, kind, kind_type,
                               text_field(body.get("periods"), "교시", 20), text_field(body.get("note"), "메모", 200),
@@ -229,7 +230,7 @@ def attendance_register_set(app, q, body):
         raise ApiError(409, str(e)) from e
     except (register.RegisterError, absence.AbsenceError) as e:
         raise ApiError(400, str(e)) from e
-    return {"ok": True}
+    return {"ok": True, "message": said}
 
 @api("POST", "/api/absences/preview")
 def preview_absence(app, q, body):

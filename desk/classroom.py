@@ -16,7 +16,8 @@ from . import absence, holidays
 from .db import now_str
 
 MAX_SIDE = 12          # 좌석 줄·칸 최대
-HISTORY_KEEP = 30      # 좌석 기록 개수
+HISTORY_KEEP = 30      # 좌석 임시 기록 개수 (직접 남긴 기록과 날마다 첫 임시 기록은 세지 않고 남김)
+SEAT_AUTO = ("무작위 배치 전", "불러오기 전")     # 화면이 바꾸기 직전에 저절로 남기는 임시 기록의 이름
 GROUP_HISTORY_KEEP = 10
 PERIOD_KEEP = 80       # 청소·1인 1역 지난 기간 수
 ROT_KINDS = {"clean": "청소 구역", "role": "1인 1역"}
@@ -45,12 +46,22 @@ def put(db, kind, data):
     return data
 
 
-def history_add(db, kind, label, data, keep):
+def history_add(db, kind, label, data, keep, auto=()):
+    """기록 하나 더하고 오래된 것은 keep 개만 남김.
+    auto(임시 기록 이름들)를 주면 그 이름의 기록만 밀려남. 그날 첫 임시 기록은 '그때까지 쓰던 배치'라 남김:
+    전에는 [무작위 배치]를 거듭 누르면 직접 남긴 기록과 지난달 자리가 사라졌음 (12-24)."""
     with db.lock, db.conn:
         db.conn.execute("INSERT INTO class_history(kind, label, data, created_at) VALUES(?, ?, ?, ?)",
                         (kind, label[:40], json.dumps(data, ensure_ascii=False), now_str()))
-        db.conn.execute("DELETE FROM class_history WHERE kind = ? AND id NOT IN "
-                        "(SELECT id FROM class_history WHERE kind = ? ORDER BY id DESC LIMIT ?)", (kind, kind, keep))
+        rows = db.conn.execute("SELECT id, label, created_at FROM class_history WHERE kind = ? ORDER BY id", (kind,)).fetchall()
+        loose, days = [], set()
+        for hid, name, at in rows:
+            if auto and (name not in auto or at[:10] not in days):
+                if name in auto:
+                    days.add(at[:10])
+                continue
+            loose.append((hid,))
+        db.conn.executemany("DELETE FROM class_history WHERE id = ?", loose[:-keep])
 
 
 def history_list(db, kind):
@@ -670,7 +681,7 @@ def _api_seats_put(db, q, body):
     if label:   # 바꾸기 전 배치를 기록으로 남김 (무작위 적용·기록 불러오기 때)
         old = get(db, "seats")
         if old and any(n is not None for n in old.get("cells", [])):
-            history_add(db, "seats", _text(label, "기록 이름", 40), old, HISTORY_KEEP)
+            history_add(db, "seats", _text(label, "기록 이름", 40), old, HISTORY_KEEP, SEAT_AUTO)
     put(db, "seats", new)
     return _api_seats_get(db, q, body)
 
@@ -678,7 +689,7 @@ def _api_seats_put(db, q, body):
 def _api_seats_record(db, q, body):
     cur = get(db, "seats")
     need(cur and any(n is not None for n in cur.get("cells", [])), "남길 배치가 없습니다")
-    history_add(db, "seats", _text(body.get("label") or "직접 남긴 기록", "기록 이름", 40), cur, HISTORY_KEEP)
+    history_add(db, "seats", _text(body.get("label") or "직접 남긴 기록", "기록 이름", 40), cur, HISTORY_KEEP, SEAT_AUTO)
     return _api_seats_get(db, q, body)
 
 
