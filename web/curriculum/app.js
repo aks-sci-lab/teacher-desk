@@ -916,15 +916,12 @@
       try { localStorage.setItem(BACKUP_TIME_KEY, String(Date.now())); } catch { /* 표시용 기록이므로 실패해도 백업은 유효하다. */ }
       renderBackupStatus();
     }
-    // 남겨야 할 작업이 하나라도 있는가. 지금 보는 입학년도만이 아니라 모든 입학년도·전학년 편제표·변경 이력·명렬을 본다(2026-12-24:
-    // 빈 입학년도 칩을 보는 동안 '작업 없음'으로 보고 PC 의 옛 자료로 덮던 고장). desk/curbackup.py _has_work 와 같은 것을 본다.
-    // 화면을 열기만 해도 생기는 값(학교명·분반 설정 기본값 등)은 넣지 않는다: 빈 새 창이 PC 의 좋은 자료를 덮으면 안 되므로.
+    // 남겨야 할 작업이 있는가: 모든 입학년도를 봄(desk/curbackup.py _has_work 와 같게). 열기만 해도 생기는 값은 세지 않음(빈 창이 PC 자료를 덮지 않게).
     function workspaceHasWork() {
       const values = (map) => Object.values(map || {});
       const hasPlan = (item) => Boolean(item && (item.fileName || item.importedLayout || item.plan?.length));
-      return Boolean(state.curriculumImportedLayout || state.curriculumPlan?.length) ||
-        roundHasResults(state) || values(state.rounds).some(roundHasResults) ||
-        values(state.curriculumCohorts).some(hasPlan) || values(state.curriculumAnnualPlans).some(hasPlan) ||
+      return Boolean(state.curriculumImportedLayout || state.curriculumPlan?.length || roundHasResults(state)) || values(state.rounds).some(roundHasResults) ||
+        [state.curriculumCohorts, state.curriculumAnnualPlans].some((map) => values(map).some(hasPlan)) ||
         values(state.curriculumVersions).some((versions) => versions?.length) ||
         values(state.applicationRosters).some((grades) => values(grades).some((roster) => roster?.students?.length));
     }
@@ -953,8 +950,7 @@
       showAppToast(`${reason} 후 백업 파일을 받아 두세요. 자료는 이 브라우저에만 저장됩니다.`);
     }
 
-    // 이 앱이 브라우저에 남기는 작업 자료만 지운다. 교사 로그인 정보는 유지한다.
-    // 'PC 몇 번째 판과 같은지'(desk-curriculum-pc-sync)도 지운다: 남으면 초기화한 빈 창이 PC 자료를 이어 고치는 창으로 여겨진다.
+    // 이 앱이 브라우저에 남기는 작업 자료만 지운다(PC 와 맞춘 기록 desk-curriculum-pc-sync 도). 교사 로그인 정보는 유지한다.
     const WORKSPACE_RESET_KEYS = /^(?:desk-curriculum-pc-sync$|course-certificate-studio-|curriculum-color-semester-groups-v3|curriculum-last-backup-at$|curriculum-cloud-links:)/;
     let workspaceResetting = false;
     function clearWorkspaceStorage() {
