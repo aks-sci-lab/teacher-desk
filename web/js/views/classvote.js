@@ -2,8 +2,7 @@
 // 인터넷·학생 폰 없이 이 PC 안에서만. 누가 무엇을 골랐는지는 저장하지 않음 (서버 desk/classvote.py).
 import { api } from '../api.js';
 import { el, clear, guarded, toast, longDate, todayIso, askConfirm, whenLabel } from '../ui.js';
-import { refreshSide } from '../shell.js';
-import { classTab } from './classnav.js';
+import { classTab, refreshList as refreshSide } from './classnav.js';
 import { store } from '../store.js';
 
 let selected = null;      // 고른 투표 id (null: 새 투표 만들기)
@@ -29,9 +28,9 @@ export function renderVoteSide(body) {
 }
 
 export function renderVotes(pane) {
-    const body = el('div', el('p.muted', '불러오는 중…'));
+    const body = el('div', el('p.muted.cl-loading', '불러오는 중…'));
     pane.append(body);
-    guarded(async () => {
+    return guarded(async () => {
         await loadList();
         refreshSide();   // 왼쪽 목록에 투표 목록·진행 수
         if (selected != null && !votes.some(v => v.id === selected)) selected = null;

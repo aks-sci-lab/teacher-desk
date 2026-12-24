@@ -110,6 +110,18 @@ function room(d, nameOf, openSection) {
         if (s.pair && (k + 1) % s.cols && (i % s.cols) >> 1 !== (next % s.cols) >> 1) node.classList.add('aisle');
         grid.append(node);
     });
+    // 자리표에 없는 학생(전입생·자리에서 뺀 학생)도 눌러서 출결·증·상담을 쓸 수 있게 (12-25 점검 21)
+    const inGrid = new Set(cells.filter((n, i) => n != null && !s.off.includes(i)));
+    const noSeat = seated ? d.students.filter(x => !inGrid.has(x.number)) : [];
+    const outside = noSeat.length > 0 && el('div.ch-noseat',
+        el('span.muted.small', `자리 없는 학생 ${noSeat.length}`),
+        noSeat.map(({ number: n }) => {
+            const st = d.status[n];
+            const open = e => { e.preventDefault(); openStudent(d, n, nameOf(n), e.currentTarget); };
+            return el('button.ch-chip', { type: 'button', 'data-ai-keep': '', title: '누르면 이 학생 팝업', onclick: open, oncontextmenu: open },
+                el('i', n), nameOf(n), st && el('span', { className: `pill st-${KIND_CLASS[st.kind]}` }, st.label));
+        }),
+        el('button.ch-link', { type: 'button', onclick: () => openSection('seats') }, '자리 정하기 ›'));
     const board = el('div.ch-board', s.view === 'teacher' ? '칠판 · 교탁 (선생님 쪽에서 본 모습)' : '칠판 · 교탁');
     const c = d.counts;
     return el('section.ch-room',
@@ -119,7 +131,7 @@ function room(d, nameOf, openSection) {
             !seated && el('button.btn.small', { type: 'button', onclick: () => openSection('seats') }, '자리 정하기'),
             el('span.spacer'),
             el('span.muted.small', `출석 ${c.present} · 결석 ${c.absent} · 조퇴 ${c.early} · 외출 ${c.out}${c.late ? ` · 지각·결과 ${c.late}` : ''}`)),
-        ...(s.view === 'teacher' ? [grid, board] : [board, grid]));
+        ...(s.view === 'teacher' ? [grid, board] : [board, grid]), outside);
 }
 
 function sidePanels(d, nameOf, openSection) {

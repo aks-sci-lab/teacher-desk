@@ -3,13 +3,14 @@
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, guarded, toast, todayIso, ddayInfo, longDate, dayLabel, askConfirm, whenLabel } from '../ui.js';
-import { refreshSide, openPopup } from '../shell.js';
-import { classTab } from './classnav.js';
+import { openPopup } from '../shell.js';
+import { classTab, redraw, refreshList as refreshSide } from './classnav.js';
+import { inOrder } from './classredraw.js';
 import { store } from '../store.js';
 import { createFileDropZone } from '../filedrag.js';
 import { josa } from '../josa.js';
 
-const rerender = () => classTab()?.rerender();
+const rerender = () => classTab()?.rerender();   // 다른 학생·항목으로 옮겨 갈 때 (저장 뒤에는 redraw)
 let names = new Map();
 const setStudents = list => { names = new Map((list || []).map(s => [s.number, s.name])); };
 const who = n => `${n} ${names.get(n) || ''}`;
@@ -54,16 +55,18 @@ const MARK_NEXT = { undefined: 'done', done: 'exempt', exempt: null };
 const markLabel = m => (m?.status === 'done' ? '✔' : m?.status === 'exempt' ? '면제' : '');
 
 async function mark(t, numbers, status) {
-    await api.post(`/api/class/tasks/${t.id}/marks`, { numbers, status });
-    await loadTasks();
+    await inOrder(async () => {
+        await api.post(`/api/class/tasks/${t.id}/marks`, { numbers, status: typeof status === 'function' ? status() : status });
+        await loadTasks();
+    });
     refreshSide();
-    rerender();
+    redraw();
 }
 
 export function renderTasks(pane) {
-    const body = el('div', el('p.muted', '불러오는 중…'));
+    const body = el('div', el('p.muted.cl-loading', '불러오는 중…'));
     pane.append(body);
-    guarded(async () => {
+    return guarded(async () => {
         if (!taskData) await loadTasks();
         refreshSide();
         if (!names.size) return clear(body, el('div.card.cl-empty', el('p', '학생 명단이 비어 있습니다. 출결 메뉴의 학생 명단을 먼저 넣으세요.')));
@@ -72,19 +75,22 @@ export function renderTasks(pane) {
     })();
 }
 
+const taskDraft = { title: '', due: '' };   // 쓰다가 표의 칸을 눌러도 남게
+
 function newTaskForm() {
-    const title = el('input', { type: 'text', placeholder: '예: 현장체험학습 동의서', maxLength: 60, style: 'min-width: 18em' });
-    const due = el('input', { type: 'date', title: '마감 날짜 (없어도 됨)' });
+    const title = el('input', { type: 'text', value: taskDraft.title, placeholder: '예: 현장체험학습 동의서', maxLength: 60, style: 'min-width: 18em', oninput: e => { taskDraft.title = e.target.value; } });
+    const due = el('input', { type: 'date', value: taskDraft.due, title: '마감 날짜 (없어도 됨)', 'aria-label': '마감 날짜', oninput: e => { taskDraft.due = e.target.value; } });
     let busy = false;   // Enter·단추를 잇달아 눌러도 한 번만
     const add = guarded(async () => {
         if (busy) return;
         busy = true;
         try {
             const t = await api.post('/api/class/tasks', { title: title.value, due: due.value || null });
-            title.value = '';
+            title.value = taskDraft.title = '';
+            due.value = taskDraft.due = '';
             toast(`${josa(`'${t.title}'`, '을')} 더했습니다`);
             await loadTasks();
-            rerender();
+            redraw();
         } finally { busy = false; }
     });
     // 한글 조합 중 Enter 는 건너뜀 (조합 끝 Enter 와 두 번 들어와 같은 항목이 둘 생기던 것)
@@ -105,7 +111,8 @@ function taskMatrix() {
             className: `cl-mark ${m?.status || 'none'}${late ? ' late' : ''}`,
             title: `${who(n)} · ${t.title}: ${m?.status === 'done' ? `제출 ${whenLabel(m.at)}${late ? ' (마감 뒤)' : ''}` : m?.status === 'exempt' ? '면제' : '미제출'} — 누르면 바뀜 (미제출 → 제출 → 면제)`,
             'aria-label': `${n}번 ${t.title} ${m?.status === 'done' ? '제출' : m?.status === 'exempt' ? '면제' : '미제출'}`,
-            onclick: guarded(() => mark(t, [n], MARK_NEXT[m?.status])),
+            onclick: guarded(() => mark(t, [n], () => MARK_NEXT[taskData.marks[t.id]?.[n]?.status])),   // 잇달아 눌러도 그때의 표시에서 다음으로
+            dataset: { keep: `mark-${t.id}-${n}` },
         }, markLabel(m), late && el('small', '늦음')));
     })));
     const foot = el('tr.rest', el('th.sticky', '미제출'), tasks.map(t => el('td.cl-mx-c', el('b', { className: t.missing.length ? 'bad' : '' }, t.missing.length))));
@@ -123,7 +130,7 @@ function taskMatrix() {
 
 function taskDetail(t) {
     const missing = t.missing;
-    const save = change => guarded(async () => { await api.patch(`/api/class/tasks/${t.id}`, change); await loadTasks(); refreshSide(); rerender(); });
+    const save = change => guarded(async () => { await inOrder(async () => { await api.patch(`/api/class/tasks/${t.id}`, change); await loadTasks(); }); refreshSide(); redraw(); });
     const pick = el('input', { type: 'text', placeholder: '예: 3, 7, 12', style: 'width: 12em' });
     const list = missing.map(who).join(', ');
     return el('div',
@@ -217,9 +224,9 @@ function counselLine(c, opts = {}) {
 }
 
 export function renderCounsel(pane) {
-    const body = el('div', el('p.muted', '불러오는 중…'));
+    const body = el('div', el('p.muted.cl-loading', '불러오는 중…'));
     pane.append(body);
-    guarded(async () => {
+    return guarded(async () => {
         await loadCounsel();
         refreshSide();
         if (!names.size) return clear(body, el('div.card.cl-empty', el('p', '학생 명단이 비어 있습니다. 출결 메뉴의 학생 명단을 먼저 넣으세요.')));
@@ -305,7 +312,7 @@ function openCounselForm(c) {
                 else await api.post('/api/class/counsel', data);
                 toast('저장했습니다');
                 tab.close();
-                rerender();
+                redraw();
             });
             pane.append(el('div.cl-cs-form',
                 el('div.cl-set-grid',
