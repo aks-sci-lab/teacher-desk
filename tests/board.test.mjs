@@ -1,7 +1,7 @@
 // 전자칠판 수업 화면 계산(pass/board/js/board.js, 수업 진도표 R3) 시험 — 학생 정보 없는 가짜 진도표
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseHash, pickNow, nextStep, applyMark, undoOps, wire, notYet, courseOf, savedLink, saveLink, cleanCode, newScanCode, scanUrl } from '../pass/board/js/board.js';
+import { parseHash, pickNow, slotKey, nextStep, applyMark, undoOps, wire, notYet, courseOf, savedLink, saveLink, cleanCode, newScanCode, scanUrl } from '../pass/board/js/board.js';
 
 const snap = () => ({
     periods: { 1: { start: '08:50', end: '09:40' }, 2: { start: '09:50', end: '10:40' }, 3: { start: '10:50', end: '11:40' } },
@@ -25,6 +25,15 @@ test('지금 수업: 쉬는 시간엔 다음 교시, 수업이 다 끝나면 마
     assert.equal(pickNow(snap(), wed(15, 0)).cur.cls, '2-3');
     assert.equal(pickNow(snap(), wed(9, 0)).today.length, 2);
     assert.equal(pickNow(snap(), new Date(2026, 11, 13, 9, 0)).cur, null);   // 일요일
+});
+
+test('고른 반은 교시가 바뀌면 풀림: 같은 교시 안에서는 값이 그대로', () => {
+    const at = (d, h, m) => slotKey(snap(), new Date(2026, 11, d, h, m));
+    assert.equal(at(9, 8, 55), at(9, 9, 40));        // 1교시 내내
+    assert.notEqual(at(9, 9, 40), at(9, 9, 41));     // 1교시가 끝나면 3교시 반
+    assert.equal(at(9, 9, 41), at(9, 11, 30));
+    assert.notEqual(at(9, 15, 0), at(16, 15, 0));    // 다음 주 같은 요일
+    assert.notEqual(at(12, 9, 0), at(13, 9, 0));     // 수업 없는 날끼리도 날이 바뀌면 풀림
 });
 
 test('다음 차시·체크 규칙은 PC(desk/lessons.py)와 같음', () => {

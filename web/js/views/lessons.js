@@ -20,6 +20,7 @@ import { rowsOf, dropSpot } from '../lesson-order.js';
 import { evalRow, evalName, planButton, markSeen } from './lesson-evals.js';
 import { lessonMap, followTable, showRow } from './lessonmap.js';
 import { lessonCard } from './lesson-card.js';
+import { pasteBox } from './lesson-paste.js';
 
 // 시간표 칸의 반 글('2-3'·'2학년 3반'·'203')을 진도표 반 이름으로 (desk/lessons.py class_key 와 같게)
 export function classKey(v) {
@@ -358,7 +359,7 @@ const dropInbox = guarded(async f => {
 // ---------------------------------------------------------------- 진도표
 function table(c) {
     if (!c.steps.length) return null;
-    const head = el('tr', el('th.lp-h'), el('th.lp-no', '차시'), el('th.lp-unit', '단원'), el('th', '내용'), el('th.lp-res', '자료'),
+    const head = el('tr', el('th.lp-h'), el('th.lp-no', '차시'), el('th.lp-unit', '단원'), el('th.lp-title', '내용'), el('th.lp-res', '자료'),
         c.classes.map(k => el('th', { className: `lp-c${state.cls === k ? ' on' : ''}` },
             el('button', { type: 'button', title: `${k} 고르기`, onclick: () => pickClass(k) }, k))),
         el('th.lp-x'));
@@ -370,7 +371,7 @@ function table(c) {
         prevUnit = s.unit;
         return dragRow(stepRow(c, s, same), c, order, { kind, id: s.id }, s);
     });
-    return el('div.lp-wrap', el('table.lp-table', el('thead', head), el('tbody', rows)));
+    return el('div.lp-wrap', el('table.lp-table', { className: `lp-table${c.classes.length >= 7 ? ' many' : ''}` }, el('thead', head), el('tbody', rows)));
 }
 
 function stepRow(c, s, sameUnit) {
@@ -551,25 +552,10 @@ const dropStep = guarded(async s => {
 
 // ---------------------------------------------------------------- 차시 붙여 넣기 (차시가 없으면 화면 가운데, 있으면 [차시 넣기] 작은 창)
 function addPop(anchor, c) {
-    openPopover(anchor, { title: '차시 넣기', body: addBox(c), width: 460 }).box.querySelector('textarea').focus();
+    openPopover(anchor, { title: '차시 넣기', body: addBox(c), width: 520 }).box.querySelector('textarea').focus();
 }
 
-function addBox(c) {
-    const ta = el('textarea.lp-paste', { rows: 7, value: state.draft, oninput: () => { if (state) state.draft = ta.value; },
-        placeholder: c.steps.length
-            ? '한 줄에 차시 하나. 엑셀·한글 진도 계획표를 그대로 붙여 넣어도 돼요. 맨 아래에 이어서 들어가요.'
-            : '진도 계획을 붙여 넣으세요. 한 줄에 차시 하나, 단원은 "# 단원 이름" 이나 "Ⅰ. 단원" 줄로.\n엑셀에서 [단원 | 차시 내용] 두 칸을 복사해 붙여 넣어도 돼요.' });
-    const go = guarded(async () => {
-        if (!ta.value.trim()) return ta.focus();
-        const r = await api.post(`/api/lessons/courses/${c.id}/steps`, { text: ta.value });
-        if (state) state.draft = '';
-        closePopover();
-        toast(`차시 ${r.ids.length}개를 넣었어요`);
-        load();
-    });
-    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); go(); } });
-    return el('div.lp-addbox', ta, el('button.btn.primary', { type: 'button', onclick: go, title: 'Ctrl+Enter' }, icon('plus'), '차시 넣기'));
-}
+const addBox = c => pasteBox(c, { draft: state.draft, keep: v => { if (state) state.draft = v; }, load });
 
 on('timetable-changed', () => { if (state) load(); });   // 시간표를 불러오면 과목·반이 저절로 생김
 

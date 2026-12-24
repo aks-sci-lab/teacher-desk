@@ -1,7 +1,7 @@
 // 전자칠판 수업 화면(R3): 지금 교시 반의 다음 차시·자료 큰 단추·[했어요]. 2분마다 다시 읽음.
 // 처음엔 짧은 주소(ssaem-easy.web.app/b)로 와서 칠판에 뜬 QR 을 선생님 휴대폰으로 찍어(텔레그램 [시작]) 연결하고, 이 칠판이 기억한다.
 // 텔레그램이 없으면 PC 진도표의 6자리 번호를 쳐서 연결한다.
-import { parseHash, openBoard, pickNow, courseOf, nextStep, applyMark, undoOps, notYet, savedLink, saveLink, lookupCode, botName, newScanCode, scanUrl } from './board.js';
+import { parseHash, openBoard, pickNow, slotKey, courseOf, nextStep, applyMark, undoOps, notYet, savedLink, saveLink, lookupCode, botName, newScanCode, scanUrl } from './board.js';
 import { FIREBASE } from '../../eval/js/cloud/config.js';
 
 const app = document.getElementById('app');
@@ -12,7 +12,8 @@ if (fromHash.b && fromHash.p && fromHash.k) saveLink(store, fromHash);     // QR
 const board = h && h.p && h.k && h.b ? openBoard(h) : null;
 const KIND = { doc: '📄', sheet: '📊', slide: '📽', form: '📝', drive: '📁', video: '▶', web: '🔗' };
 let snap = null;
-let pick = null;      // 선생님이 고른 {subj, cls} (없으면 지금 교시)
+let pick = null;      // 선생님이 고른 {subj, cls, at} (없으면 지금 교시). at = 고른 때의 교시, 교시가 바뀌면 풀림
+let shown = '';       // 지금 크게 보이는 '과목|반'
 let msg = '';
 let back = null;      // 방금 누른 것 되돌리기 {c, cls, ops}
 let busy = 0;         // 이 시각까지는 또 눌러도 받지 않음(보내는 중·칠판이 한 번 누른 것을 두 번으로 읽을 때)
@@ -36,7 +37,11 @@ function render() {
     if (!snap) return app.append(el('p', { class: 'bd-empty' }, '불러오는 중…'));
     const now = new Date();
     const { today: list, cur } = pickNow(snap, now);
+    if (pick && pick.at !== slotKey(snap, now)) pick = null;
     const sel = pick || (cur && { subj: cur.subj, cls: cur.cls });
+    const was = shown;
+    shown = sel ? `${sel.subj}|${sel.cls}` : '';
+    if (was && was !== shown) { say(''); busy = Math.max(busy, Date.now() + 700); }   // 반이 바뀌는 순간 누른 손이 새 반에 체크하지 않게, 앞 반 알림도 지움
     const per = snap.periods || {};
     app.append(el('div', { class: 'bd-top' },
         el('b', `${now.getMonth() + 1}/${now.getDate()} ${'일월화수목금토'[now.getDay()]}`),
@@ -46,13 +51,13 @@ function render() {
         el('button', { class: 'btn small', title: '이 칠판의 연결을 지우고 QR·번호로 다시 연결해요', onclick: unlink }, '연결 바꾸기')));
     app.append(el('div', { class: 'bd-today' }, list.map(s => el('button', {
         class: `bd-chip${sel && sel.subj === s.subj && sel.cls === s.cls ? ' on' : ''}`,
-        onclick: () => { pick = { subj: s.subj, cls: s.cls }; say(''); render(); } }, `${s.p}교시 ${s.cls}`)),
+        onclick: () => choose(s.subj, s.cls) }, `${s.p}교시 ${s.cls}`)),
     !list.length && el('span', { class: 'bd-unit' }, '오늘은 시간표 수업이 없어요. 아래에서 반을 고르세요.')));
     const c = sel && courseOf(snap, sel.subj);
     if (!c || !c.classes.includes(sel.cls)) {
         app.append(el('div', { class: 'bd-card' }, el('p', { class: 'bd-unit' }, '반을 고르세요'),
             el('div', { class: 'bd-today' }, (snap.courses || []).flatMap(x => x.classes.map(k => el('button', { class: 'bd-chip',
-                onclick: () => { pick = { subj: x.subj, cls: k }; say(''); render(); } }, `${k} ${x.title}`))))));
+                onclick: () => choose(x.subj, k) }, `${k} ${x.title}`))))));
         return;
     }
     const s = nextStep(c, sel.cls);
@@ -74,6 +79,8 @@ function render() {
                 el('span', { class: 'n' }, `${x.no}`), el('span', { class: 'ck' }, done[String(x.id)] ? '✓' : ''), x.title)))));
 }
 
+function choose(subj, cls) { pick = { subj, cls, at: slotKey(snap) }; shown = ''; say(''); render(); }
+
 function say(text, undoing = null) { msg = text; back = undoing; }
 
 async function mark(c, cls, ops, label, canUndo = true) {
@@ -85,7 +92,7 @@ async function mark(c, cls, ops, label, canUndo = true) {
         const now = courseOf(snap, c.subj) || c;                 // 보내는 사이 다시 읽었으면 새 진도표에
         const before = { ...((now.done || {})[cls] || {}) };
         for (const op of ops) { applyMark(now, cls, op.s, op.m, op.d || today()); pending.push({ c: c.id, cls, ...op, t }); }
-        say(`${label} — 업무 데스크에 2분 안에 반영돼요`, canUndo ? { c: now, cls, ops: undoOps(before, now.done[cls]) } : null);
+        if (shown === `${c.subj}|${cls}`) say(`${label} — 업무 데스크에 2분 안에 반영돼요`, canUndo ? { c: now, cls, ops: undoOps(before, now.done[cls]) } : null);
     } catch (e) { say(''); fail = e.message || '보내지 못했어요'; }
     busy = Date.now() + 500;
     render();
@@ -208,3 +215,10 @@ function padPart(cloud, out) {
 
 refresh();
 if (board) setInterval(refresh, 120000);
+// 교시가 바뀌면 2분을 기다리지 않고 바로 그 반으로(다시 읽지 않고 화면만)
+let slot = '';
+if (board) setInterval(() => {
+    if (!snap) return;
+    const at = slotKey(snap);
+    if (slot && at !== slot && Date.now() > busy) { slot = at; render(); } else if (!slot) slot = at;
+}, 5000);

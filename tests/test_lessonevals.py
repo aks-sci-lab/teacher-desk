@@ -127,6 +127,18 @@ class LessonEvals(ApiBase):
         cells = next(e for e in self.get()["evals"] if e["area_id"] == self.a)["cells"]
         self.assertEqual((cells["1-3"]["key"], cells["1-3"]["planned"]), ("3반", "2027-05-03"))
 
+    def test_no_matching_class_never_locks(self):
+        """과목에 반을 안 적었거나 이름이 다르면, 한 반에 날짜를 넣은 뒤에도 나머지 반을 막지 않음 (12-25 점검 34)."""
+        for classes in ("", "가온반, 하늘반"):
+            self.db.execute("DELETE FROM eval_run")
+            self.db.execute("UPDATE eval_subject SET classes = ? WHERE id = ?", (classes, self.sub["id"]))
+            mine = lambda: {k: v["mine"] for k, v in self.get()["evals"][1]["cells"].items()}   # noqa: E731
+            self.assertEqual(mine(), {"1-1": True, "1-3": True})
+            evalrun.set_run(self.db, self.a, "1-3", planned="2026-12-15")
+            self.assertEqual(mine(), {"1-1": True, "1-3": True})
+            self.put(self.a, before=self.steps[0])
+            self.assertEqual(self.get()["due"], {"1-1": self.a, "1-3": self.a})   # '다음 수행평가' 도 그대로
+
     def test_context_for_ai(self):
         self.put(self.a, before=self.steps[2])
         r = lessonevals.context(self.db, self.steps[0])

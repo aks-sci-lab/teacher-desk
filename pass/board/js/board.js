@@ -35,6 +35,9 @@ export function pickNow(snap, now = new Date()) {
     return { today, cur: cur || today[today.length - 1] || null };
 }
 
+// 지금이 어느 수업 자리인가(날짜 + 지금·다음 교시). 이 값이 바뀌면 선생님이 고른 반을 풀고 지금 반으로 돌아감
+export const slotKey = (snap, now = new Date()) => `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}|${pickNow(snap, now).cur?.p ?? ''}`;
+
 export const courseOf = (snap, subj) => (snap.courses || []).find(c => c.subj === subj) || null;
 
 // 다음 차시 = 안 한 차시 가운데 가장 앞 (desk/lessons.py next_step 과 같음)

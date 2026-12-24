@@ -15,8 +15,6 @@ import re
 from datetime import date
 from urllib.parse import urlparse, parse_qs
 
-from .tsvtext import one_line_cells
-
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS lesson_courses (
     id INTEGER PRIMARY KEY,
@@ -211,75 +209,6 @@ def guess_title(url):
     return KIND_NAMES[kind]
 
 
-# ---------------------------------------------------------------- 차시 붙여 넣기
-UNIT_PATTERNS = (
-    (re.compile(r"^\[(.+)\]$"), 1),                                   # [1. 물질의 규칙성]
-    (re.compile(r"^#+\s*(.+)$"), 1),                                   # # 1단원
-    (re.compile(r"^((?:[ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩ]+|[IVX]+)[.)]\s*.+)$"), 1),        # Ⅰ. 물질의 규칙성
-    (re.compile(r"^(\d+\s*단원.*)$"), 1),                               # 1단원 물질
-    (re.compile(r"^(?:대|중)단원\s*[:：]?\s*(.+)$"), 1),                 # 대단원: 물질
-)
-
-
-HEAD_WORDS = {"단원", "대단원", "중단원", "소단원", "차시", "번호", "주", "주차", "시기", "월", "날짜", "수업 내용", "학습 내용", "내용", "주제",
-              "학습 주제", "차시 내용", "수업 주제", "성취기준", "비고", "평가", "학습 목표", "목표", "교과서", "쪽",
-              "교과서 쪽", "쪽수", "페이지", "시간", "교시", "요일", "일자", "수업일", "수업 날짜", "날짜·시간", "시수"}
-# 12-23 검토: 날짜·시간·교시·쪽 칸은 단원·차시가 아님(예: '3/4', '2026-03-04', '3월 4일(화)', '2교시', '9:00', 'p.12', '12~15쪽')
-NOT_TEXT_CELL = re.compile(
-    r"\d+(?:\s*차시)?|\d+\s*~\s*\d+\s*(?:쪽|p)?"
-    r"|\d{1,4}\s*[./-]\s*\d{1,2}(?:\s*[./-]\s*\d{1,2})?\.?(?:\s*\(?[월화수목금토일]\)?)?"
-    r"|\d{1,2}\s*월\s*\d{1,2}\s*일?(?:\s*\(?[월화수목금토일]\)?)?"
-    r"|\d+\s*교시|\d{1,2}\s*:\s*\d{2}(?:\s*~\s*\d{1,2}\s*:\s*\d{2})?"
-    r"|(?:p\.?|쪽)\s*\d+(?:\s*~\s*\d+)?|\d+(?:\s*~\s*\d+)?\s*(?:쪽|p)"
-    r"|\(?[월화수목금토일]\)?(?:요일)?", re.I)
-
-
-def _head_cell(c):
-    return re.sub(r"\s+", " ", c).strip() in HEAD_WORDS
-
-
-def _unit_of(line):
-    for pat, g in UNIT_PATTERNS:
-        m = pat.match(line)
-        if m:
-            return m.group(g).strip()[:80]
-    return None
-
-
-def parse_lines(text):
-    """여러 줄 글 → [(단원, 차시 내용)].
-    - '# 단원' · '[단원]' · 'Ⅰ. 단원' · '1단원 …' 줄은 단원 머리(다음 줄들의 단원)
-    - 엑셀에서 붙여 넣은 '단원<탭>차시' 는 두 칸으로, 칸이 셋 이상이면 숫자만 있는 칸(차시 번호)을 빼고 앞 두 칸
-    - 앞의 '1.'·'3차시'·'- ' 같은 번호는 뺌"""
-    _need(isinstance(text, str) and len(text) <= 20000, "붙여 넣은 글이 너무 깁니다")
-    unit, out = "", []
-    for raw in one_line_cells(text).splitlines():
-        line = raw.strip()
-        if not line:
-            continue
-        if "\t" in line and all(_head_cell(c) for c in line.split("\t") if c.strip()):
-            continue   # 12-10 점검 고-8: 표 머리줄(단원 | 차시 | 수업 내용)은 차시가 아님
-        if "\t" in line:
-            cells = [c.strip() for c in line.split("\t")]
-            cells = [c for c in cells if c and not NOT_TEXT_CELL.fullmatch(c)]
-            if not cells:
-                continue
-            if len(cells) >= 2:
-                if cells[0]:
-                    unit = cells[0][:80]
-                out.append((unit, cells[1][:200]))
-                continue
-            line = cells[0]
-        u = _unit_of(line)
-        if u:
-            unit = u
-            continue
-        line = re.sub(r"^(?:[-·•*]\s*|\d+\s*(?:차시|[.)])\s*[:：.]?\s*)", "", line).strip()
-        if line:
-            out.append((unit, line[:200]))
-    return out
-
-
 # ---------------------------------------------------------------- 읽기
 def _course_row(db, cid):
     r = db.one("SELECT * FROM lesson_courses WHERE id = ?", (cid,))
@@ -443,6 +372,15 @@ def delete_step(db, sid):
     _renumber(db, [i for i in ids if i != sid])
     return {"course_id": r["course_id"], "pos": ids.index(sid), "unit": r["unit"], "title": r["title"],
             "links": links, "done": done, "slides": slides["id"] if slides else None, "book": dict(book) if book else None, "evals": evals, "card": card, "plan": plan["plan"] if plan else None}
+
+
+def delete_steps(db, cid, ids):
+    """붙여 넣은 차시 한꺼번에 빼기(알림의 [되돌리기]). 그 과목에 아직 있는 것만, 뺀 수를 돌려줌."""
+    have = {s["id"] for s in db.query("SELECT id FROM lesson_steps WHERE course_id = ?", (_course_row(db, cid)["id"],))}
+    gone = [i for i in dict.fromkeys(ids) if i in have]
+    for i in gone:
+        delete_step(db, i)
+    return len(gone)
 
 
 def restore_step(db, saved):

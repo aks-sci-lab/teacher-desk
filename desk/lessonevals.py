@@ -51,7 +51,8 @@ def _cells(db, area, classes):
     r = evalrun.runs(db, area["id"])
     own, g = evalrun.area_classes(db, area["id"])
     rows = {_key(x["cls"]): x for x in r["classes"]}
-    out = {}
+    names = {_key(o) for o in own}
+    out, hit = {}, set()
     for c in classes:
         k = evalrun.norm_class(c, g)
         if not g and _key(k) not in rows:   # 계획서에 학년이 없으면 '3반' 으로 적혀 있음
@@ -59,10 +60,11 @@ def _cells(db, area, classes):
             k = f"{m.group(1)}반" if m and f"{m.group(1)}반" in rows else k
         x = rows.get(_key(k)) or {}
         out[c] = {"key": x.get("cls") or k, "planned": x.get("planned", ""), "done": x.get("done", ""),
-                  "mine": _key(k) in {_key(o) for o in own} or bool(x.get("planned") or x.get("done"))}
-    if not any(x["mine"] for x in out.values()):   # 반 이름을 못 맞추면 막지 않음
-        for x in out.values():
-            x["mine"] = True
+                  "mine": bool(x.get("planned") or x.get("done"))}
+        if _key(k) in names:
+            hit.add(c)
+    for c, x in out.items():   # 계획서 반이 하나도 안 맞으면(안 적었거나 이름이 다름) 막지 않음 — 한 반에 날짜를 넣은 뒤에도 그대로
+        x["mine"] = x["mine"] or not hit or c in hit
     return out
 
 

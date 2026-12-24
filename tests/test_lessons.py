@@ -1,7 +1,7 @@
 """수업 진도표 (R1, desk/lessons.py·desk/api/lessons.py) 시험. 학생 정보 없음, 가짜 시간표."""
 import unittest
 
-from desk import lessons
+from desk import lessonpaste, lessons
 from tests.test_classroom_api import ApiBase
 from tests.test_collect import Env
 
@@ -34,7 +34,7 @@ class LessonsCore(unittest.TestCase):
         self.assertEqual(lessons.class_key(" 물리 A "), "물리A")
 
     def test_parse_lines(self):
-        rows = lessons.parse_lines("Ⅰ. 물질의 규칙성\n1차시 우주 초기 원소\n2. 별의 진화\n\n# 2단원\n- 지구 시스템\n대단원\t1\t판 구조론")
+        rows = lessonpaste.parse_lines("Ⅰ. 물질의 규칙성\n1차시 우주 초기 원소\n2. 별의 진화\n\n# 2단원\n- 지구 시스템\n대단원\t1\t판 구조론")
         self.assertEqual(rows, [("Ⅰ. 물질의 규칙성", "우주 초기 원소"), ("Ⅰ. 물질의 규칙성", "별의 진화"),
                                 ("2단원", "지구 시스템"), ("대단원", "판 구조론")])
 
@@ -66,12 +66,12 @@ class LessonsCore(unittest.TestCase):
         self.assertEqual(lessons.update_course(self.db, cid, title="물리"), {"gone": {}, "back": {}})
 
     def test_paste_skips_table_head(self):
-        rows = lessons.parse_lines("단원\t차시\t수업 내용\nⅠ. 물질\t1\t원소의 생성\n\t2\t주기율표")
+        rows = lessonpaste.parse_lines("단원\t차시\t수업 내용\nⅠ. 물질\t1\t원소의 생성\n\t2\t주기율표")
         self.assertEqual(rows, [("Ⅰ. 물질", "원소의 생성"), ("Ⅰ. 물질", "주기율표")])
 
     def test_paste_cells_with_line_breaks(self):
         # 엑셀에서 줄을 바꾼 칸은 따옴표로 감싸여 옴 → 한 차시로 (12-23 눌러 보기)
-        rows = lessons.parse_lines('Ⅰ. 물질\t1\t"원소의 생성\n(우주 초기)"\n\t2\t"""별""의 진화"\n\t3\t주기율표')
+        rows = lessonpaste.parse_lines('Ⅰ. 물질\t1\t"원소의 생성\n(우주 초기)"\n\t2\t"""별""의 진화"\n\t3\t주기율표')
         self.assertEqual(rows, [("Ⅰ. 물질", "원소의 생성 (우주 초기)"), ("Ⅰ. 물질", '"별"의 진화'), ("Ⅰ. 물질", "주기율표")])
 
     def test_class_without_progress_has_no_skipped(self):
@@ -142,10 +142,45 @@ class LessonsCore(unittest.TestCase):
 
     def test_parse_lines_date_time_page_heads(self):
         # 12-23 검토: '교과서 쪽'·'날짜, 시간' 머리줄과 날짜 칸이 차시·단원으로 읽히던 것
-        rows = lessons.parse_lines("단원\t교과서 쪽\t차시 내용\n1. 물질\t12~15\t원자 모형\n"
+        rows = lessonpaste.parse_lines("단원\t교과서 쪽\t차시 내용\n1. 물질\t12~15\t원자 모형\n"
                                    "날짜\t시간\t단원\t내용\n3/4\t2교시\t1. 물질\t분자\n3월 5일(수)\t9:00\t2. 힘\t뉴턴\n"
                                    "2026-03-06\tp.20\t2. 힘\t가속도")
         self.assertEqual(rows, [("1. 물질", "원자 모형"), ("1. 물질", "분자"), ("2. 힘", "뉴턴"), ("2. 힘", "가속도")])
+
+    def test_paste_plan_tables(self):
+        # 12-25 점검 36: '1주'·'3월'·기간·성취기준 번호 칸이 단원·차시가 되고 진짜 내용은 버려지던 것
+        want = [("I. 힘과 운동", "등가속도 운동"), ("I. 힘과 운동", "뉴턴 법칙"), ("II. 전기", "전하")]
+        for text in (
+            "주\t단원\t학습 내용\n1주\tI. 힘과 운동\t등가속도 운동\n2주\t\t뉴턴 법칙\n3주\tII. 전기\t전하",
+            "1주\t3.2~3.6\tI. 힘과 운동\t등가속도 운동\n2주\t3.9~3.13\t\t뉴턴 법칙\n3주\t3.16~3.20\tII. 전기\t전하",
+            "월\t주\t기간\t대단원\t중단원\t성취기준\t학습 내용\t시수(누계)\t평가 방법\n"
+            "3월\t1\t3/2(월)~3/6(금)\tI. 힘과 운동\t운동\t[12물리01-01]\t등가속도 운동\t4\t지필\n"
+            "\t2\t3/9(월)~3/13(금)\t\t\t[12물리01-02], [12물리01-03]\t뉴턴 법칙\t8\t\n4월\t3\t\tII. 전기\t\t\t전하\t10\t\n합계\t\t\t\t\t\t\t10\t",
+            "2026학년도 진도 계획\t\t\t\n주차\t단원\t\t수업 내용 및 활동\n\t대단원\t소단원\t\n"
+            "1주차\tI. 힘과 운동\t운동\t등가속도 운동\n2주차\t\t힘\t뉴턴 법칙\n3주차\tII. 전기\t\t전하",
+            "3월 1주\tI. 힘과 운동\t등가속도 운동\n3월 2주\tI. 힘과 운동\t뉴턴 법칙\n4월 1~2주\tII. 전기\t전하",
+        ):
+            self.assertEqual(lessonpaste.parse_lines(text), want, text)
+        # 모르는 머리가 섞여도 머리줄은 차시가 아니고, 단원만 적힌 줄도 말없이 버리지 않음
+        self.assertEqual(lessonpaste.parse_lines("주차\t학습 내용\t특이사항\t교과 역량\n1주차\t속도\t없음\t탐구"), [("", "속도")])
+        self.assertEqual(lessonpaste.parse_lines("단원\t내용\n힘\t속도\n전기\t\n파동\t소리"), [("힘", "속도"), ("전기", ""), ("파동", "소리")])
+
+    def test_paste_columns_picked_by_teacher(self):
+        text = "힘\t속도\t실험\n전기\t전하\t토론"
+        r = lessonpaste.read(text)
+        self.assertEqual((r["unit"], r["body"], [c["i"] for c in r["cols"]]), (0, 1, [0, 1, 2]))
+        self.assertEqual(lessonpaste.parse_lines(text, {"unit": 1, "body": 2}), [("속도", "실험"), ("전하", "토론")])
+        self.assertEqual(lessonpaste.parse_lines(text, {"unit": None, "body": 1}), [("", "속도"), ("", "전하")])
+        self.assertEqual(lessonpaste.parse_lines(text, {"unit": 0, "body": 9}), r["rows"])        # 없는 칸이면 짐작한 대로
+        self.assertEqual(lessonpaste.read("속도\n가속도")["cols"], [])
+
+    def test_unpaste_keeps_other_steps_and_eval_spots(self):
+        cid = lessons.add_course(self.db, "물리", ["2-1"])
+        a = lessons.add_steps(self.db, cid, [("", "가"), ("", "나")])
+        b = lessons.add_steps(self.db, cid, [("1주", "다"), ("2주", "라")])
+        other = lessons.add_steps(self.db, lessons.add_course(self.db, "화학", []), [("", "마")])
+        self.assertEqual(lessons.delete_steps(self.db, cid, b + other + [999]), 2)
+        self.assertEqual([s["id"] for s in lessons.course(self.db, cid)["steps"]], a)
 
     def test_links_only_http(self):
         cid = lessons.add_course(self.db, "물리", [])
@@ -175,6 +210,19 @@ class LessonsApi(ApiBase):
         self.assertEqual(need(), "me")
         self.env.db.set_meta("timetable_me", 0)
         self.assertEqual(need(), "")
+
+    def test_paste_preview_and_undo(self):
+        cid = self.req("POST", "/api/lessons/courses", {"subj": "물리", "classes": ["2-1"]})[1]["id"]
+        text = "주\t단원\t내용\n1주\t힘\t속도\n2주\t\t가속도"
+        s, r = self.req("POST", "/api/lessons/paste", {"text": text})
+        self.assertEqual((s, r["rows"], r["unit"], r["body"]), (200, [{"unit": "힘", "title": "속도"}, {"unit": "힘", "title": "가속도"}], 1, 2))
+        self.assertEqual(self.req("GET", "/api/lessons")[1]["courses"][0]["steps"], [])          # 보기만 하고 넣지 않음
+        ids = self.req("POST", f"/api/lessons/courses/{cid}/steps", {"text": text, "cols": {"unit": None, "body": 1}})[1]["ids"]
+        self.assertEqual(self.req("GET", "/api/lessons")[1]["courses"][0]["steps"][0]["title"], "힘")
+        self.assertEqual(self.req("POST", f"/api/lessons/courses/{cid}/unpaste", {"ids": ids})[1], {"removed": len(ids)})
+        self.assertEqual(self.req("GET", "/api/lessons")[1]["courses"][0]["steps"], [])
+        self.assertEqual(self.req("POST", f"/api/lessons/courses/{cid}/unpaste", {"ids": "x"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/lessons/paste", {"text": 3})[0], 400)
 
     def test_flow(self):
         fake_timetable(self.env.db)
