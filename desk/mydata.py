@@ -3,7 +3,8 @@
 다른 선생님께 나눠 줄 때를 위해 '자료는 각자 PC 에만, 관리도 각자'가 되도록 한 화면에 모은 것입니다.
 - 백업 파일은 업무 DB(desk.db) 한 개의 sqlite 복사본입니다. 학생 이름·기록이 들어 있으니 내려받은 파일은 본인이 보관합니다.
 - 되살리기 전에는 지금 자료를 data/backups 에 먼저 남깁니다(최근 5개).
-- 비밀값 지우기는 이 PC 의 config.json 에서 키·토큰만 비웁니다(드라이브 복구 키는 지우지 않음 — 지우면 드라이브 자료를 못 엽니다).
+- 그래서 백업 파일에 안 들어가는 것(답안 그림·문서·계획서 원본·설정 등, NOT_IN_BACKUP)을 화면에 그대로 보여 줍니다(2026-12-25).
+- 비밀값 지우기는 이 PC 의 config.json 에서 키·토큰과 평가 클라우드 로그인을 비웁니다(드라이브 복구 키는 지우지 않음 — 지우면 드라이브 자료를 못 엽니다).
 
 0.6.x 내 자료 관리 보강(공유 준비 ①):
 - 무엇이 몇 개, 어디(이 PC 의 data 폴더)에 있는지 한눈에.
@@ -30,14 +31,23 @@ YEAR_TABLES = (("passes", "date", "조퇴·외출증"), ("absences", "start_date
                ("attendance_marks", "date", "출석부 표시"), ("class_counsel", "date", "상담 기록"))
 today = date.today   # 시험에서 바꿔 끼움
 # 드라이브 복구 키·구글 로그인 정보는 지우면 자료를 못 열거나 다시 로그인해야 하므로 '비밀값 지우기'에서 뺌
-KEEP_SECRETS = {"gdrive_token", "gdrive_passphrase", "gdrive_client_secret", "evalcloud_token"}
+KEEP_SECRETS = {"gdrive_token", "gdrive_passphrase", "gdrive_client_secret"}
 CLEARABLE = sorted(SECRET_KEYS - KEEP_SECRETS)
 SECRET_LABELS = {
     "telegram_token": "텔레그램 봇 토큰", "neis_key": "나이스 인증키", "ai_openai_key": "OpenAI 키",
     "ai_anthropic_key": "Claude 키", "ai_gemini_key": "Gemini 키", "ai_compat_key": "OpenAI 호환 키",
     "gcal_ical_url": "구글 캘린더 주소", "gcal_push_url": "구글 캘린더 올리기 주소", "gcal_push_key": "구글 캘린더 올리기 키",
-    "capture_key": "브라우저 연결 키",
+    "capture_key": "브라우저 연결 키", "evalcloud_token": "평가 클라우드 로그인",
 }
+# 백업 파일(desk.db 하나)에 안 들어가는 자료: (화면 이름, data 폴더 안 이름들). 새 폴더를 만들면 여기에도(시험 test_mydata)
+NOT_IN_BACKUP = (
+    ("채점 답안 그림", ("exam-img",)),
+    ("교육과정 자료", ("curriculum-backups", "course-results")),
+    ("앱에서 만든 문서와 고치기 전 판", ("documents", "hwpedit_versions", "xlsxedit_versions", "xlsxedit_base", "xlsxedit_created.json")),
+    ("평가계획서·활동지 원본", ("eval_plan_src", "eval_src")),
+    ("차시 슬라이드 그림", ("lesson-slides",)),
+    ("교과서 사본", ("books",)),
+)
 EXPECTED_TABLES = ("meta", "students", "items")
 
 
@@ -95,8 +105,15 @@ def summary(db, config):
     counts["일정"] = count("SELECT COUNT(*) AS n FROM events")
     counts["채점 자료"] = count("SELECT COUNT(*) AS n FROM exam_kv WHERE kind = 'json'")
     return {"groups": rows, "total": sum(r["bytes"] for r in rows), "folder": str(d),
+            "left_out": left_out(d), "settings": str(config.path),
             "counts": counts, "backups": saved_backups(config), "years": past_years(db),
             "secrets": [{"key": k, "label": SECRET_LABELS.get(k, k)} for k in CLEARABLE]}
+
+
+def left_out(data_dir):
+    """백업 파일에 안 들어가는 자료 가운데 이 PC 에 있는 것. [{label, bytes}]"""
+    rows = [{"label": label, "bytes": sum(_size(data_dir / n) for n in names)} for label, names in NOT_IN_BACKUP]
+    return [r for r in rows if r["bytes"]]
 
 
 def backup_bytes(db, config):
@@ -266,4 +283,7 @@ def clear_secrets(config, keys=None):
         if config[k]:
             config.set_value(k, "")
             done.append(k)
+    if "evalcloud_token" in done:   # 누구 계정인지도 남기지 않음(클라우드에 올린 평가·답은 그대로)
+        for k in ("evalcloud_email", "evalcloud_uid"):
+            config.set_value(k, "")
     return done

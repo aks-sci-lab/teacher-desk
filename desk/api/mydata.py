@@ -37,6 +37,8 @@ def mydata_clear_secrets(app, q, body):
     keys = body.get("keys")
     need(keys is None or (isinstance(keys, list) and all(isinstance(k, str) for k in keys)), "지울 값을 다시 골라 주세요")
     done = mydata.clear_secrets(app.config, keys)
+    if "evalcloud_token" in done:
+        app.evalcloud.sign_out()   # 기억해 둔 로그인도 바로 끊음
     app.db.log(f"내 자료: 비밀값 {len(done)}개 지움")
     return {"cleared": done}
 
