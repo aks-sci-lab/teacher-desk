@@ -161,6 +161,8 @@ class ChatTests(unittest.TestCase):
         self.assertEqual(out, "전사 끝")
         cmd = seen["cmd"]
         self.assertEqual(cmd[cmd.index("--tools") + 1], "")
+        self.assertIn("--setting-sources=", cmd)   # 2026-12-24 이 PC 의 CLAUDE.md·훅은 안 읽음
+        self.assertTrue(cmd[cmd.index("--plugin-dir") + 1].endswith("desk-quiet"))
         self.assertIn("--no-session-persistence", cmd)
         msg = json.loads(seen["input"])
         self.assertEqual([c["type"] for c in msg["message"]["content"]], ["text", "image"])

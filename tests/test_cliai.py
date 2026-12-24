@@ -1,5 +1,7 @@
 """0.6.24 일반 질문을 이 PC 의 CLI AI(Claude Code·Gemini·Codex)로 묻기."""
 
+import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -39,6 +41,7 @@ class CliTests(unittest.TestCase):
             self.assertEqual(self.ask(), "공개 답")
         cmd = run.call_args.args[0]
         self.assertEqual(cmd, ["/usr/bin/claude", "-p", "--output-format", "text", *cliai.CLAUDE_LIGHT,
+                               "--plugin-dir", os.path.join(run.call_args.kwargs["cwd"], cliai.CLAUDE_QUIET),
                                "--model", "sonnet"])
         kw = run.call_args.kwargs
         self.assertIn("달이 빛나는 원리", kw["input"])
@@ -51,7 +54,8 @@ class CliTests(unittest.TestCase):
     def test_claude_runs_light_without_tools_and_old_cli_is_not_retried_with_tools(self):
         """0.6.39 기본 안내문·도구·MCP 를 빼서 질문 하나에 드는 Claude 사용량을 줄임.
         2026-12-10 예전 CLI 가 옵션을 모르면 옵션 없이(도구 켠 채) 다시 묻지 않고 업데이트 안내."""
-        light = cliai.command("claude_cli", "c", "", "/tmp")
+        with tempfile.TemporaryDirectory() as cwd:
+            light = cliai.command("claude_cli", "c", "", cwd)
         self.assertEqual(light[light.index("--tools") + 1], "")
         for flag in ("--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--system-prompt"):
             self.assertIn(flag, light)
@@ -64,6 +68,30 @@ class CliTests(unittest.TestCase):
         self.assertTrue(cm.exception.fatal)
         self.assertEqual(run.call_count, 1)
         self.assertIn("--tools", run.call_args.args[0])
+
+    def test_only_the_apps_own_text_goes(self):
+        """2026-12-24 이 PC 의 CLAUDE.md·훅·로그인 메일·사용자 기술이 질문에 묻어 가지 않게."""
+        with tempfile.TemporaryDirectory() as cwd:
+            cmd = cliai.command("claude_cli", "c", "", cwd)
+            self.assertIn("--setting-sources=", cmd)   # 빈 값을 한 낱말로 (윈도우에서 빈 칸이 빠져도 다음 옵션을 먹지 않게)
+            folder = cmd[cmd.index("--plugin-dir") + 1]
+            self.assertEqual(folder, os.path.join(cwd, "desk-quiet"))
+            with open(os.path.join(folder, ".claude-plugin", "plugin.json"), encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["name"], "desk-quiet")
+            with open(os.path.join(folder, "hooks", "hooks.json"), encoding="utf-8") as f:
+                self.assertEqual(json.load(f)["modules"], ["./register.js"])
+            with open(os.path.join(folder, "hooks", "register.js"), encoding="utf-8") as f:
+                self.assertIn("b.name !== 'userEmail'", f.read())
+        with tempfile.TemporaryDirectory() as cwd:
+            cliai.command("gemini_cli", "g", "", cwd)
+            with open(os.path.join(cwd, ".gemini", "settings.json"), encoding="utf-8") as f:
+                data = json.load(f)
+            self.assertFalse(data["hooksConfig"]["enabled"])
+            self.assertFalse(data["skills"]["enabled"])
+        codex = " ".join(cliai.command("codex_cli", "c", "", "/tmp"))
+        self.assertIn("-c include_environment_context=false", codex)
+        self.assertIn("-c skills.include_instructions=false", codex)
+        self.assertTrue(cliai.old_cli("Error: unknown configuration field `include_environment_context`", ""))
 
     def test_gemini_blocks_every_tool_with_policy_file(self):
         """2026-12-10 보안: Gemini CLI 는 화면 없이 불러도 파일 읽기·구글 검색 도구가 켜져 있었음 → 규칙 파일로 모두 막음."""

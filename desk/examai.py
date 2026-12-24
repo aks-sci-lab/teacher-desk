@@ -147,8 +147,8 @@ def _cli(provider, model, system, text, images):
     with tempfile.TemporaryDirectory(prefix="desk-exam-") as cwd:
         if provider == "claude_cli":
             cmd = [path, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-                   "--max-turns", "1", "--tools", "", "--strict-mcp-config", "--disable-slash-commands",
-                   "--no-session-persistence", "--system-prompt", system, "--model", model]
+                   "--max-turns", "1", "--setting-sources=", *cliai.claude_quiet(cwd), "--tools", "",
+                   "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--system-prompt", system, "--model", model]
             content = [{"type": "text", "text": text + "\n\n(다른 설명 없이 요청한 형식의 답만 출력하세요.)"}]
             content += [{"type": "image", "source": {"type": "base64", "media_type": mime,
                                                       "data": base64.b64encode(raw).decode("ascii")}}
