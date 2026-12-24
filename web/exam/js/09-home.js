@@ -166,7 +166,7 @@ var ZE={i:-1,q:'',z:1,
   $('#zmeb').innerHTML=`<div class="zeh"><b>${esc(labN(ZE.i))}</b> · ${esc(q.id)}번 ${CK.on?'':`<small>${k+1}/${L.length}</small>`}${nm?`<small>❓⚠ 표시 ${nm}곳 — 누르면 전사에서 그 글자를 골라 줍니다</small>`:''}<small id="zend">${DED.nTxt(nd)}</small><span style="flex:1"></span>
    <button class="btn ghost sm" onclick="ZE.zoom(-.5)" title="작게">－</button><button class="btn ghost sm" onclick="ZE.zoom(0)">맞춤</button><button class="btn ghost sm" onclick="ZE.zoom(.5)" title="크게">＋</button>
    <button class="btn ghost sm" onclick="zoomCrop(${a})" title="AI로 보내는 그림(가림 적용)">AI에 보내는 그림</button><button class="btn ghost sm" onclick="$('#zme').close();GA.at(${a},1)" title="이 답안을 오른쪽 채점 AI 채팅에서 묻기">💬 AI에 묻기</button>${CK.on?'':`<button class="btn ghost sm" ${k>0?'':'disabled'} onclick="ZE.go(-1)">◀ 이전</button><button class="btn ghost sm" ${k<L.length-1?'':'disabled'} onclick="ZE.go(1)">다음 ▶</button>`}<button class="btn ghost sm" onclick="$('#zme').close()">닫기</button></div>
-  ${CK.on?CK.bar():''}<div class="zeb"><div id="zes"><div class="cw" style="width:${ZE.z*100}%"><img src="${r.crop}">${ZE.mk(r)}</div></div>
+  ${CK.on?CK.bar():''}<div class="zeb"><div id="zes"><div class="cw" style="width:${ZE.z*100}%"><img src="${r.crop}">${ZE.mk(r)}</div>${TK.figs(p,q.id,1)}</div>
   <div class="zer"><textarea id="zet" spellcheck="false" oninput="upd(${a},'text',this.value)" placeholder="전사">${esc(r.text||'')}</textarea><div id="zesd">${ZE.side()}</div></div></div>`}};
 /* ===== v42.2 🔎 확인 창(수행평가): 결과표의 '확인할 학생'만 한 명씩, 큰 창(ZE)에서 문제 자리(❓·⚠)를 확대해 보여 줌 =====
    Enter = 지금 그대로 맞음·다음 · 1·2·3… = ⚠ 애매한 요소의 수준(A·B·C…) · ←→ = 이전·다음 · 전사 칸에서 Ctrl+Enter = 맞음·다음

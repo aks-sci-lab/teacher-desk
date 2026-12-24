@@ -237,12 +237,17 @@ class Seats:
                "answer": q["answer"] or "", "at": q["at"] or ""}
               for q in self.db.query("SELECT n, item, text, st, answer, at FROM eval_question WHERE eval_id = ? AND code = ? "
                                      "ORDER BY n", (eval_id, code))]
-        raw = {a["item"]: a["t"] for a in self.db.query("SELECT item, t FROM eval_answer WHERE eval_id = ? AND code = ?", (eval_id, code))}
+        from . import evaltake   # evaltake 가 이 파일을 부르므로 여기서
+        full = {a["item"]: (a["t"], a["p"]) for a in self.db.query("SELECT item, t, p FROM eval_answer WHERE eval_id = ? AND code = ?", (eval_id, code))}
+        raw = {k: v[0] for k, v in full.items()}
+        figs = {}
+        for f in evaltake.figures(sheet, full):
+            figs.setdefault(f["item"], []).append(f["key"])
         answers = []
         for it in studentai._items(sheet):
             t = answer_text(it, raw.get(it.get("id")))
             if t:
-                answers.append({"item": names.get(it.get("id"), ""), "text": t[:2000]})
+                answers.append({"item": names.get(it.get("id"), ""), "text": t[:2000], **({"figs": figs[it["id"]]} if it.get("id") in figs else {})})
         return {"questions": qs, "answers": answers}
 
     # ---- 답 모아 보기(엑셀) ----

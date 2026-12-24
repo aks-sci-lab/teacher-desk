@@ -304,3 +304,6 @@ body.spc #autoPanel{margin-top:6px}
 .chip.pend{background:#ede9fe;color:#6d28d9;border-color:#c4b5fd}
 @media(max-width:900px){.spbar .spn1{max-width:100%}.tbar input{width:140px}}
 .ots{margin:12px 0 4px}.ots small{color:var(--mut);font-size:13px}.ott{border-collapse:collapse;width:100%;margin-top:6px}.ott td,.ott th{border:1px solid var(--line2);padding:4px 6px;text-align:left;font-size:13px}
+/* 태블릿 학생이 낸 사진·그림(19-tablet.js TK.figs) */
+.tkf{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.tkf img{height:110px;max-width:100%;min-width:60px;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:#fff}
+.tkf.big{flex-direction:column;align-items:flex-start;gap:10px;margin:12px 0}.tkf.big img{height:auto;max-height:80vh}.tkf.big small{color:var(--mut)}

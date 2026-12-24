@@ -20,7 +20,7 @@ import json
 import re
 from datetime import datetime, timezone
 
-from . import evalrun, studentai
+from . import evalfig, evalrun, studentai
 from .evalseats import CHECK_AWAY, answer_text
 
 ANSWER_KINDS = ("lines", "choice", "scale", "table", "sort", "photo", "draw", "ai")
@@ -287,7 +287,12 @@ def _fig_keys(it, ans):
     if it["kind"] == "photo":
         n = len(_load(t) or []) if isinstance(_load(t), list) else 0
         return [{"key": f"{it['id']}-p{i}", "kind": "photo", "item": it["id"]} for i in range(n) if (ans.get(f"{it['id']}-p{i}") or (None,))[0]]
-    return [{"key": it["id"], "kind": "draw", "item": it["id"]}] if p else []
+    return [{"key": it["id"], "kind": "draw", "item": it["id"]}] if p or evalfig.strokes(t) else []
+
+
+def figures(sheet, ans):
+    """한 학생이 낸 사진·그림 [{key, kind, item}] — 문항 차례대로(진행 화면 학생 창이 씀). ans = {문항: (t, p)}."""
+    return [f for it in studentai._items(sheet) if it.get("kind") in FIG_KINDS for f in _fig_keys(it, ans)]
 
 
 def students(db, c, els_n, grade=None):
@@ -328,7 +333,7 @@ def students(db, c, els_n, grade=None):
             h = hashlib.sha256(json.dumps(row["texts"], ensure_ascii=False, sort_keys=True).encode())
             for k in sorted({f["key"] for fs in row["imgs"].values() for f in fs}):
                 t, p = ans.get(k) or (None, None)
-                h.update(k.encode() + hashlib.sha256(((p or t) or "").encode()).digest())
+                h.update(k.encode() + hashlib.sha256(((t or p) or "").encode()).digest())   # 그림은 획(t)으로 — 획이 같으면 [제출]을 눌러도 '바뀜'이 아님
             row["fp"] = h.hexdigest()[:16]
         out.append(row)
     return out
@@ -370,6 +375,10 @@ def image(db, draft_id, eval_id, code, key):
     if not it or it.get("kind") != ("photo" if m else "draw"):
         raise TakeError("없는 그림이에요.", 404, "notfound")
     row = db.one("SELECT t, p FROM eval_answer WHERE eval_id = ? AND code = ? AND item = ?", (eval_id, code or "", key))
+    if row and not m:   # 그림은 늘 저장되는 획으로 그려 줌([제출]을 안 눌러 그림 파일이 없어도, 낸 뒤 더 그려도 마지막 모습)
+        svg = evalfig.svg(row["t"], it.get("ratio"))
+        if svg:
+            return svg.encode("utf-8"), "image/svg+xml"
     got = DATA_URL.match(((row["t"] if m else row["p"]) or "").strip()) if row else None
     if not got:
         raise TakeError("없는 그림이에요.", 404, "notfound")

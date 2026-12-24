@@ -27,9 +27,9 @@ var TK={
    if(isNew){p={file:(cls+' '+String(s.serial??'')).trim(),cls,idx:1,n:1,img:null,imgId:null,w:0,h:0,skip:false,layout:null,res:{},
      stu:{id:String(s.sid||''),name:String(s.name||''),man:true,conf:1,how:'tablet'}};
     let at=-1;S.pages.forEach((x,j)=>{if(TK.cls(x)===cls)at=j});if(at<0)S.pages.push(p);else S.pages.splice(at+1,0,p);by.set(k,p);o.add++}
-   else if(p.tk.fp===(s.fp||'')&&p.tk.state===s.state){p.tk.sub=!!s.submitted;p.tk.checks=(s.checks||[]).map(String);o.same++;continue}
+   else if(p.tk.fp===(s.fp||'')&&p.tk.state===s.state){p.tk.sub=!!s.submitted;p.tk.checks=(s.checks||[]).map(String);p.tk.figs=TK.figsOf(s);o.same++;continue}
    else o.upd++;
-   p.tk={eval_id:String(s.eval_id),code:String(s.code),serial:s.serial??null,fp:String(s.fp||''),state:s.state,sub:!!s.submitted,checks:(s.checks||[]).map(String),trim:(s.trimmed||[]).map(String)};
+   p.tk={eval_id:String(s.eval_id),code:String(s.code),serial:s.serial??null,fp:String(s.fp||''),state:s.state,sub:!!s.submitted,checks:(s.checks||[]).map(String),trim:(s.trimmed||[]).map(String),figs:TK.figsOf(s)};
    p.stu={...(p.stu||{}),id:String(s.sid||p.stu?.id||''),name:String(s.name||p.stu?.name||''),man:true,conf:1,how:'tablet'};
    if(s.state==='absent')p.absent=true;else delete p.absent;
    for(const q of S.qs){const r=p.res[q.id]=p.res[q.id]||{};
@@ -39,6 +39,17 @@ var TK={
     if(!t.trim()||s.state==='none')r.blank=true;else delete r.blank}
    o.draw.push(p)}
   return o},
+ /* 학생이 낸 사진·그림(전체 점검 132): 열쇠만 쪽에 적어 두고(p.tk.figs) 볼 때마다 두 번째 문(/tablet/img)에서 읽어 옴.
+    선생님 눈으로 보는 것까지만 — 답 카드(r.crop)에는 넣지 않으므로 AI 로 가지 않음 */
+ figsOf(s){const o={};for(const[q,L]of Object.entries(s.imgs||{}))o[q]=(L||[]).map(f=>({key:String(f.key),kind:f.kind==='photo'?'photo':'draw'}));return o},
+ figs(p,qid,big){const t=p&&p.tk,L=t&&t.figs&&t.figs[qid]||[];if(!L.length)return'';
+  const at=k=>'/tablet/img?'+new URLSearchParams({draft:WSCUR?.draft??'',eval:t.eval_id,code:t.code,key:k});
+  return`<div class="tkf${big?' big':''}">${big?'<small>학생이 낸 사진·그림 — AI 채점에는 보내지 않으니 직접 보고 점수를 확인해 주세요.</small>':''}${L.map((f,i)=>`<img alt="학생이 낸 ${f.kind==='photo'?'사진':'그림'} ${i+1}" data-u="${esc(at(f.key))}" data-v="${esc(t.fp)}" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" onload="TK.fig(this)">`).join('')}</div>`},
+ urls:new Map(),
+ fig(im){if(im.dataset.on)return;im.dataset.on='1';if(!TK.eye)TK.eye=new IntersectionObserver(L=>{for(const e of L)if(e.isIntersecting){TK.eye.unobserve(e.target);TK.figLoad(e.target)}},{rootMargin:'200px'});TK.eye.observe(im)},
+ async figLoad(im){const k=im.dataset.u+'#'+im.dataset.v;try{if(!TK.urls.has(k)){TK.urls.set(k,TK.get(im.dataset.u,true).then(b=>URL.createObjectURL(b)));
+   if(TK.urls.size>80){const[a,u]=TK.urls.entries().next().value;TK.urls.delete(a);u.then(x=>URL.revokeObjectURL(x)).catch(()=>{})}}
+  im.src=await TK.urls.get(k)}catch(e){TK.urls.delete(k);const s=document.createElement('small');s.textContent=im.alt+'을 불러오지 못했어요';s.title=e.message;im.replaceWith(s)}},
  /* 쪽 표시: 목록 옆 꼬리표(글자만, 부르는 쪽에서 esc) */
  note(p){if(!p||!p.tk)return'';const t=p.tk;return t.state==='absent'?'결시 후보(입장 안 함)':t.state==='none'?'미제출(답 없음)':(t.sub?'':'제출 안 누름')+(t.checks?.length?(t.sub?'':' · ')+'확인할 것: '+t.checks.join(', '):'')},
  /* 답 카드 그림 — 반·일련번호만(이름 없음), 답 글은 fillText 로만 */
@@ -56,10 +67,10 @@ var TK={
  async draw(L,title){for(const p of L){const one=await TK.card(p,S.qs,title);if(!one.b)continue;const s=await storeBlob(one.b,p.imgId);p.img=s.url;p.imgId=s.id;p.w=one.w;p.h=one.h;
   for(const q of S.qs){const r=p.res[q.id];if(!r)continue;const c=await TK.card(p,[q],title);if(!c.b)continue;const k=await storeBlob(c.b,r.cropId);r.crop=k.url;r.cropId=k.id;r.key='tablet'}}},
  /* 두 번째 문에서 읽기(같은 채점 암호) */
- async get(path){const E=window.EVALAI_DESKTOP;if(!E||!E.token)throw new Error('업무 데스크 안에서 연 채점 앱에서만 태블릿 답을 받을 수 있어요.');
+ async get(path,blob){const E=window.EVALAI_DESKTOP;if(!E||!E.token)throw new Error('업무 데스크 안에서 연 채점 앱에서만 태블릿 답을 받을 수 있어요.');
   for(let i=0;i<2;i++){const r=await fetch(path,{headers:{Authorization:'Bearer '+E.token},cache:'no-store'});
    if(r.status===401&&i===0&&typeof PCS!=='undefined'&&PCS.renew&&await PCS.renew())continue;
-   const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d?.error?.message||('태블릿 답을 읽지 못했어요('+r.status+')'));return d}},
+   if(blob&&r.ok)return r.blob();const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d?.error?.message||('태블릿 답을 읽지 못했어요('+r.status+')'));return d}},
  /* #take 받기: 그 평가를 찾거나 만들고 → 합치고 → 카드 → 저장 → 요약 */
  async take(draft){if(typeof ONE!=='undefined'&&ONE.state!=='own')return appAlert('이 창은 저장하지 않는 창이라 태블릿 답을 받지 않았어요. 먼저 연 채점 창에서 다시 넘겨 주세요.');
   msg('태블릿 답을 받아 오는 중…');const pk=await TK.get('/tablet/pack?draft='+encodeURIComponent(draft));
