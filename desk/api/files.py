@@ -662,7 +662,7 @@ def post_tidy_auto_undo(app, q, body):
 def post_tidy_auto_move(app, q, body):
     from .. import tidy
     try:
-        return app.auto_tidy.move(int(body.get("id") or 0), text_field(body.get("dir"), "폴더", 300, required=True))
+        return app.auto_tidy.move(int(body.get("id") or 0), text_field(body.get("dir"), "폴더", 300) or "")
     except (fileorg.OrgError, ValueError) as e:
         raise ApiError(400, str(e))
 

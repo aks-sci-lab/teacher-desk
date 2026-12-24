@@ -42,9 +42,7 @@ def post_tidy_waiting_move(app, q, body):
                 root, dst = _work_dir(app, _new_folder(app, m), make=True)
                 d = dst.relative_to(root).as_posix()
             r = app.auto_tidy.move_file(path, d)
-            row = app.db.one("SELECT id FROM auto_tidy WHERE dst = ? AND state = 'moved' AND how = '직접' ORDER BY id DESC LIMIT 1",
-                             (r["path"],))
-            done.append({"from": path, "path": r["path"], "undo": f"auto:{row['id']}" if row else ""})   # 알림의 [되돌리기]
+            done.append({"from": path, "path": r["path"], "undo": r["undo"]})   # 알림의 [되돌리기]
         except (fileorg.OrgError, ApiError) as e:
             failed.append({"path": path, "why": str(e)})
     if done:

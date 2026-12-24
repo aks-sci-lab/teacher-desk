@@ -1,10 +1,11 @@
 """새 파일 자동 정리의 파일 다루기 (격리·이름 바꾸기·옮기기·되돌리기) (F2 준비로 tidy.py 에서 나눔)."""
 
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 
-from . import fileorg
+from . import fileorg, tidycool
 from .tidybase import (
     QUARANTINE_DIR, QUAR_LIST_MAX, TRASH_DIR, TidyError, _DAY, _clean_name, _dir, _free, _name, _root,
     _summary_cache,
@@ -68,6 +69,12 @@ class TidyFileOps:
                 root = _root(self.org)
                 rel = self._rel_ok(root, rel)
                 name = _clean_name(new_name)
+                ext = Path(rel).suffix   # 종류를 나타내는 끝 글자(.hwp 등)는 늘 지킴: 지워지면 못 열고 목록에서도 사라짐
+                if re.fullmatch(r"\.[A-Za-z0-9]{1,8}", ext):   # '1. 계획' 의 점은 끝 글자가 아님
+                    if name.lower() == ext.lower():
+                        raise TidyError("파일 이름을 적어 주세요")
+                    if not name.lower().endswith(ext.lower()):
+                        name = _clean_name(name + ext)
                 if name == _name(rel):
                     raise TidyError("이름이 그대로입니다")
                 dst = f"{rel.rsplit('/', 1)[0]}/{name}" if "/" in rel else name
@@ -85,25 +92,31 @@ class TidyFileOps:
         with self.lock:
             self._manual()
             try:
-                root = _root(self.org)
-                rel = self._rel_ok(root, rel)
-                d = str(dst_dir or "").replace("\\", "/").strip("/")
-                parts = d.split("/") if d else []
-                if ".." in parts or (parts and parts[0] in fileorg.EXCLUDED_DIRS):
-                    raise TidyError("옮길 수 없는 폴더입니다")
-                if not (root / d).is_dir():
-                    raise TidyError("그 폴더가 없습니다")
-                dst = f"{d}/{_name(rel)}" if d else _name(rel)
-                if dst == rel:
-                    raise TidyError("이미 그 폴더에 있습니다")
-                st = (root / rel).stat()
-                self._rename(root, rel, dst)
-                at = datetime.now().strftime("%Y-%m-%d %H:%M")
-                self._record(root, rel, dst, st.st_size, st.st_mtime, "직접", "moved", at)
-                self._keep(root, dst, at)
-                return {"ok": True, "path": dst}
+                return self._move_file(_root(self.org), rel, dst_dir)
             finally:
                 self._release()
+
+    def _move_file(self, root, rel, dst_dir):
+        rel = self._rel_ok(root, rel)
+        d = str(dst_dir or "").replace("\\", "/").strip("/")
+        parts = d.split("/") if d else []
+        if ".." in parts or (parts and parts[0] in fileorg.EXCLUDED_DIRS):
+            raise TidyError("옮길 수 없는 폴더입니다")
+        if not (root / d).is_dir():
+            raise TidyError("그 폴더가 없습니다")
+        dst = f"{d}/{_name(rel)}" if d else _name(rel)
+        if dst == rel:
+            raise TidyError("이미 그 폴더에 있습니다")
+        st = (root / rel).stat()
+        self._rename(root, rel, dst)
+        at = datetime.now().strftime("%Y-%m-%d %H:%M")
+        # 옮길지 묻던 파일이면 그 물음은 끝남
+        self.db.execute("DELETE FROM auto_tidy WHERE root = ? AND src = ? AND state = 'pending'", (str(root), rel))
+        tidycool.settle(self.db, root, dst, "직접")
+        self._record(root, rel, dst, st.st_size, st.st_mtime, "직접", "moved", at)
+        row = self.db.one("SELECT id FROM auto_tidy WHERE root = ? AND dst = ? AND state = 'moved' ORDER BY id DESC LIMIT 1", (str(root), dst))
+        self._keep(root, dst, at)
+        return {"ok": True, "path": dst, "undo": f"auto:{row['id']}" if row else ""}
 
     def _suggest(self, root, rel):
         """이름을 바꾼 파일이 정리 규칙(낱말·같은 문서)대로면 들어갈 폴더 (AI 는 안 부름). 지금 자리와 같거나 모르면 ''."""
@@ -367,6 +380,10 @@ class TidyFileOps:
                 self._release()
 
     def _move_one(self, rid, dst_dir):
+        # 옮기기 전에 묻는 파일의 [다른 곳…]·폴더로 끌기: 고른 폴더로 직접 옮긴 것과 같음 (12-25 기능 검증 59)
+        ask = self.db.one("SELECT src, root FROM auto_tidy WHERE id = ? AND state = 'pending'", (int(rid),))
+        if ask and ask["root"] == str(_root(self.org)):
+            return self._move_file(Path(ask["root"]), ask["src"], dst_dir)
         r, root = self._row(rid)
         dec = Decider(self.db, self.config, self.org, root, files=[])
         if not _allowed_dst(dec, r["dst"], dst_dir):

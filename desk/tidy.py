@@ -31,7 +31,7 @@ from .tidybase import (
     AUTO_BATCH, AUTO_KEEP_DAYS, AUTO_META_DIRS, AUTO_META_SINCE, AUTO_SCAN, AUTO_SETTLE, IMAGE_EXT, INBOX_DIR,
     MAX_LIST, PREV_DIR, QUARANTINE_DIR, QUAR_LIST_MAX, SCHEMA, SIM_CHARS, SIM_PICK, SKIP_EXT, SUMMARY_TTL,
     TRASH_DIR, TidyError, _DAY, _HEAD, _STRONG, _TAIL, _clean_name, _dir, _free, _grams, _index, _name, _root,
-    _skip_dir, _skip_file, _split, _summary_cache, base_name, ensure_schema, has_mark, index_key_for, listing,
+    _skip_dir, _skip_file, _split, _summary_cache, base_name, ensure_schema, has_mark, index_key_for, keep_order, listing,
     similarity,
 )  # noqa: F401
 from .tidyquar import (
@@ -92,9 +92,7 @@ def find_versions(db, root, sub="", files=None):
     for rels in by_hash.values():
         if len(rels) < 2:
             continue
-        # 남길 것: '받은 파일'·맨 위가 아닌 분류된 곳에 있는 것 먼저, 그다음 최근에 고친 것
-        # (1)·사본 같은 판 표시가 붙은 이름은 뒤로(원래 이름을 남김)
-        rels.sort(key=lambda r: (INBOX_DIR in r.split("/")[:-1] or "/" not in r, base_name(_split(r)[0]) != re.sub(r"\s+", "", _split(r)[0]).lower(), -stat[r][1]))
+        rels.sort(key=lambda r: keep_order(r, stat[r][1]))
         keep = rels[0]
         out.append({"kind": "same", "title": _split(keep)[0], "dir": _dir(keep), "sim": 1.0, "selected": True, "why": "",
                     "files": [{"path": r, "name": _name(r), "size": stat[r][0], "mtime": stat[r][1], "keep": r == keep}

@@ -2204,7 +2204,9 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .ctx-item.danger { color: var(--danger); }
 .ctx-keys { flex: none; font-size: var(--t-sm); color: var(--muted); background: none; border: 0; padding: 0; }
 .ctx-sep { height: 1px; margin: 3px 4px; background: var(--line); flex: none; }
-.rn-input { width: 100%; box-sizing: border-box; }
+.rn-line { display: flex; align-items: center; gap: var(--sp-1); }
+.rn-input { flex: 1; min-width: 0; width: 100%; box-sizing: border-box; }
+.rn-ext { color: var(--muted); }
 
 /* 0.6.95 모든 팝업 끌어 옮기기 + 위쪽 '찾기' 이동 가능한 결과 팝업 */
 .drag-handle { cursor: grab; user-select: none; }

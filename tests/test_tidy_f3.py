@@ -15,7 +15,7 @@ import unittest
 from datetime import datetime
 from pathlib import Path
 
-from desk import fileorg, tidy, tidywait
+from desk import fileorg, folderdoc, tidy, tidywait
 from desk.tidybase import AUTO_META_SINCE
 from tests.test_classroom_api import ApiBase
 from tests.test_tidy_f1 import Base
@@ -121,6 +121,54 @@ class DecidedTests(Waiting):
         self.auto.undo(mid)                                             # 잘못 옮겨 되돌리면 다시 기다림
         self.assertTrue((self.work / "새 안내문.pdf").exists())
         self.assertEqual(self.count()["n"], 1)
+
+    def _ask(self, name, dst):
+        p = self.put(f"쿨메신저 받은파일/{name}", age=0)
+        st = p.stat()
+        self.auto._record(tidy._root(self.org), f"쿨메신저 받은파일/{name}", f"{dst}/{name}", st.st_size, st.st_mtime, "AI", "pending", "2026-12-25 10:00")
+        return self.db.one("SELECT id FROM auto_tidy WHERE state = 'pending' ORDER BY id DESC LIMIT 1")["id"]
+
+    def test_asked_file_goes_to_other_folder_and_back(self):
+        """묻는 파일의 [다른 곳…]·폴더로 끌기 (12-25 기능 검증 59): 고른 폴더로 옮기고, 물음은 끝나고, 되돌리기 됨."""
+        self.start()
+        (self.work / "회의").mkdir()
+        rid = self._ask("회의록.hwp", f"{self.year}학년도/행사")
+        with self.assertRaises(tidy.TidyError):
+            self.auto.move(rid, "없는 폴더")
+        r = self.auto.move(rid, "회의")
+        self.assertTrue((self.work / "회의/회의록.hwp").exists())
+        self.assertEqual(self.count()["n"], 0)
+        self.auto.undo(int(r["undo"].split(":")[1]))
+        self.assertTrue((self.work / "쿨메신저 받은파일/회의록.hwp").exists())
+        rid = self._ask("명단.hwp", "회의")
+        self.auto.move(rid, "")                                         # 업무 폴더 맨 위로 끌기
+        self.assertTrue((self.work / "명단.hwp").exists())
+
+    def test_approve_gives_undo_numbers(self):
+        """[추천대로 모두 옮기기] 알림의 [되돌리기]가 묻는 파일도 되돌리게 번호를 돌려줌 (61)."""
+        self.start()
+        a, b = self._ask("가.hwp", "회의"), self._ask("나.hwp", "회의")
+        r = self.auto.approve([a, b, 9999])
+        self.assertEqual((r["done"], r["skipped"], r["undo"]), (2, 1, [f"auto:{a}", f"auto:{b}"]))
+        for x in r["undo"]:
+            self.auto.undo(int(x.split(":")[1]))
+        self.assertTrue((self.work / "쿨메신저 받은파일/가.hwp").exists() and (self.work / "쿨메신저 받은파일/나.hwp").exists())
+
+
+class SameFileKeepTests(Waiting):
+    def test_filed_copy_is_kept_in_both_lists(self):
+        """똑같은 파일은 '여러 판'·'똑같은 파일' 두 칸 모두 제자리 것을 남김 (57). 받은 쪽이 새것이어도 옛것이어도."""
+        for i, (cool, home) in enumerate(((0, 9), (9, 0))):
+            data = f"같은 내용 {i}".encode()
+            for rel, days in ((f"쿨메신저 받은 파일/실험 안내{i}.hwp", cool), (f"과학과/실험 안내{i}.hwp", home)):
+                p = self.put(rel, data=data, age=days * 86400)
+                self.db.execute("INSERT INTO folder_files(path, folder, size, mtime, hash, text) VALUES(?,?,?,?,?,'')",
+                                (rel, folderdoc.index_key(str(self.work)), len(data), p.stat().st_mtime, f"H{i}"))
+        vers = [g for g in tidy.find_versions(self.db, self.work) if g["kind"] == "same"]
+        dups = tidy.find_duplicates(self.work)["groups"]
+        for groups in (vers, dups):
+            keep = sorted(f["path"] for g in groups for f in g["files"] if f["keep"])
+            self.assertEqual(keep, ["과학과/실험 안내0.hwp", "과학과/실험 안내1.hwp"])
 
 
 class ChipTests(Waiting):

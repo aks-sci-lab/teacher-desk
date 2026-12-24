@@ -22,13 +22,16 @@ export function waitPanel({ onCount } = {}) {
     const box = el('div.tw');
     const changed = () => { emit('tidy-changed', {}); };
 
-    const moveFiles = guarded(async (moves, label) => {
+    // before: 바로 앞에 승인해 옮긴 묻는 파일의 되돌리기 번호 — 알림 하나의 [되돌리기]로 함께 돌아오게
+    const moveFiles = guarded(async (moves, label, before = []) => {
         if (busy || !moves.length) return;
         busy = true;
         try {
             const r = await api.post('/api/tidy/waiting/move', { moves });
-            if (r.failed.length) toast(`${r.moved}개 옮김 · ${r.failed.length}개는 못 옮김 (${r.failed[0].why})`, r.moved ? 'info' : 'error', 6000);
-            else movedToast(`📁 ${label || `${r.moved}개를 옮겼어요`}`, r.done.map(x => x.undo));
+            const ids = [...before, ...r.done.map(x => x.undo)];
+            if (!r.failed.length) movedToast(`📁 ${label || `${ids.length}개를 옮겼어요`}`, ids);
+            else if (ids.length) movedToast(`${ids.length}개 옮김 · ${r.failed.length}개는 못 옮김 (${r.failed[0].why})`, ids);
+            else toast(`못 옮겼어요 (${r.failed[0].why})`, 'error', 6000);
         } finally { busy = false; changed(); }
     });
     const decide = (path, ids, label) => guarded(async () => {
@@ -36,7 +39,9 @@ export function waitPanel({ onCount } = {}) {
         busy = true;
         try {
             const r = await api.post(path, { ids });
-            toast(label(r), 'ok', 4000);
+            if (r.undo?.length) movedToast(label(r), r.undo);
+            else if (r.skipped && !r.done) toast('옮기지 못했어요. 파일이 열려 있거나 그 사이 바뀌었어요', 'error', 6000);
+            else toast(label(r), 'ok', 4000);
         } finally { busy = false; changed(); }
     });
     const keep = f => guarded(async () => {
@@ -49,8 +54,8 @@ export function waitPanel({ onCount } = {}) {
     });
     const other = (anchor, f, pendingId) => pickFolder(anchor, { suggest: f.chips || [], recent: [], dirs: info?.dirs || [] }, guarded(async choice => {
         if (pendingId && choice.dir != null && !choice.newName) {
-            await api.post('/api/tidy/auto/move', { id: pendingId, dir: choice.dir });
-            toast(`📁 ${f.name} → ${place(choice.dir)}`, 'ok', 4000);
+            const r = await api.post('/api/tidy/auto/move', { id: pendingId, dir: choice.dir });
+            movedToast(`📁 ${f.name} → ${place(choice.dir)}`, [r.undo]);
             changed();
             return;
         }
@@ -88,9 +93,14 @@ export function waitPanel({ onCount } = {}) {
         const n = moves.length + ids.length;
         if (!n || !(await askConfirm({ title: '추천대로 모두 옮기기', ok: `${n}개 옮기기`,
             message: `줄마다 첫 번째 추천 폴더로 ${n}개를 옮겨요.${newDirs() ? ` 아직 없는 폴더 ${newDirs()}개는 새로 만들어요.` : ''} 마음에 안 들면 '되돌리기' 칸에서 되돌릴 수 있어요.` }))) return;
-        if (ids.length) await api.post('/api/tidy/auto/approve', { ids });
-        if (moves.length) await moveFiles(moves, `${n}개를 추천 폴더로 옮겼어요`);
-        else changed();
+        const r = ids.length ? await api.post('/api/tidy/auto/approve', { ids }) : { undo: [], skipped: 0 };
+        const all = r.skipped ? `${n - r.skipped}개를 추천 폴더로 옮겼어요 · 묻던 파일 ${r.skipped}개는 못 옮겼어요` : `${n}개를 추천 폴더로 옮겼어요`;
+        if (moves.length) await moveFiles(moves, all, r.undo);
+        else {
+            if (r.undo.length) movedToast(`📁 ${all}`, r.undo);
+            else toast('옮기지 못했어요. 파일이 열려 있거나 그 사이 바뀌었어요', 'error', 6000);
+            changed();
+        }
     });
 
     const loadOld = guarded(async () => {

@@ -496,6 +496,7 @@ function filesSpec(opts = {}) {
                     id: 'files-explorer', kind: 'folder', title: asWindow ? '업무 폴더' : '업무 폴더에서 찾기', body,   // 창만: 가운데 넓게(어-1)
                     mode: asWindow ? 'normal' : 'left', wide: asWindow, modeKey: asWindow ? 'desk.files.win2' : 'desk.files.win',
                     onMode: asWindow ? undefined : splitHome,   // 창만 있을 때는 뒤 화면을 반으로 줄이지 않음
+                    onRestore: () => guarded(loadFiles)(),   // 접어 둔 사이 저장한 파일도 바로 보이게 (12-25 기능 검증 48)
                     onDestroy: () => {
                         splitHome(null); exp = null; hideTip(); if (filesCtrl) filesCtrl.abort(); if (asWindow) setFolderWin(null);
                         if (asWindow && winMode) { winMode = false; closeExplorer = null; cleanup(); }
