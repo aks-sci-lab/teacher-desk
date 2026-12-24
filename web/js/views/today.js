@@ -13,7 +13,7 @@ import { openForm, openPass } from './passes.js';
 import { openCalendar } from './calendar.js';
 import { openTimetable } from './timetable.js';
 import { openClassroom } from '../lazyviews.js';   // 학사 화면은 처음 열 때 받음 (12-11)
-import { mergeAi, arrange, evDue } from './today-merge.js';
+import { mergeAi, arrange, evDue, restWord, liveLessons } from './today-merge.js';
 import { card, movable, dropZone, todoBox, finishEvent, hideAi, evPayload, evTitle, aiPayload, dueChip, patchTodo, holdFocus, rerender as redo } from './today-todo.js';
 import { dueButton } from './tododue.js';
 import { inboxCard } from './today-inbox.js';
@@ -65,7 +65,7 @@ function nowPill(r, lessons) {
     const parts = [];
     if (r.curLesson) parts.push(el('span', '지금 ', el('b', L(r.curLesson.lesson)), r.curLesson.lesson.end ? ` (~${r.curLesson.lesson.end})` : ''));
     if (r.nextLesson) parts.push(el('span', '다음 ', el('b', `${r.nextLesson.lesson.start || ''} ${L(r.nextLesson.lesson)}`.trim())));
-    if (!parts.length) parts.push(el('span', lessons.length ? '오늘 수업 끝' : '오늘 수업 없음'));
+    if (!parts.length) parts.push(el('span', restWord(lessons)));
     return el('button.now-pill', { title: '시간표 열기', onclick: openTimetable },
         parts.flatMap((p, i) => (i ? [el('span.muted', ' · '), p] : [p])));
 }
@@ -155,7 +155,7 @@ function todayCard(s, r, o = {}) {
     const keep = x => (x.type === 'lesson' ? o.lesson : x.type === 'pass' ? o.pass : x.type === 'ai' ? o.ai : o.ev) !== false;
     const rr = { ...r, timeline: r.timeline.filter(keep), allDay: r.allDay.filter(keep) };
     const left = rr.timeline.filter(x => !x.past && x.type !== 'lesson').length + (o.must ? r.must.length : 0);
-    const counts = [s.lessons?.length && o.lesson !== false ? `수업 ${s.lessons.length}` : '', left ? `남은 일 ${left}` : ''].filter(Boolean).join(' · ');
+    const counts = [liveLessons(s.lessons).length && o.lesson !== false ? `수업 ${liveLessons(s.lessons).length}` : '', left ? `남은 일 ${left}` : ''].filter(Boolean).join(' · ');
     const c = s.classroom;
     const names = list => list.map(x => x.name).join(', ');
     const classLine = o.class !== false && c && [c.day && ['오늘 당번', c.day.length ? names(c.day) : '쉬는 날'], c.week && ['주번', names(c.week)],
@@ -193,7 +193,7 @@ defineWidget('now', { title: '오늘 수업', hint: '오늘 내 수업·다음 �
         const lines = o.lesson === false ? [] : [
             r.curLesson && el('p.wg-now-l', el('span.tag.acc', '지금'), ' ', L(r.curLesson.lesson), r.curLesson.lesson.end ? el('span.muted', ` ~${r.curLesson.lesson.end}`) : ''),
             r.nextLesson && el('p.wg-now-l', el('span.tag', '다음'), ' ', el('b', r.nextLesson.lesson.start || ''), ' ', L(r.nextLesson.lesson)),
-            !r.curLesson && !r.nextLesson && el('p.wg-now-l.muted', s.lessons?.length ? '오늘 수업 끝' : '오늘 수업 없음')];
+            !r.curLesson && !r.nextLesson && el('p.wg-now-l.muted', restWord(s.lessons))];
         return card('지금', null, null, el('div.wg-now', { onclick: openTimetable, title: '시간표 열기' },
             el('div.wg-clock', nowHm(), o.date !== false ? el('small', `${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})`) : null), ...lines), 'now-card');
     } });

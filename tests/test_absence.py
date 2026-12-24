@@ -59,3 +59,7 @@ class AbsenceTests(unittest.TestCase):
         days = absence.school_dates(db, date(2026, 6, 1), date(2026, 6, 12), "1", True)
         self.assertEqual(days, ["2026-06-01", "2026-06-11", "2026-06-12"])   # 학생회장 선거·선거 교육은 수업일
 
+    def test_holiday_table_without_calendar_text(self):
+        """학사일정에 안 적힌 공휴일도 수업일로 세지 않음 (12-25 점검 3)."""
+        self.assertEqual(absence.school_dates(self.env.db, date(2027, 2, 26), date(2027, 3, 2)), ["2027-02-26", "2027-03-02"])
+

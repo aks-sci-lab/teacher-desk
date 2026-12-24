@@ -6,6 +6,15 @@
 //   받은 자료 : 안 읽은 쪽지·공문 + 그 자료의 AI 한 줄, 읽은 자료의 AI 메모는 자료별로 묶어 접어 둠
 // 화면 모듈(today.js)이 이 결과를 그리기만 한다.
 
+// 학사일정·공휴일로 수업이 없는 칸: 지금·다음·남은 수업으로 세지 않음 (12-25 점검 3)
+export const isOff = l => l.note?.level === 'off';
+export const liveLessons = lessons => (lessons || []).filter(l => !isOff(l));
+// 지금도 다음도 없을 때 한 줄
+export function restWord(lessons) {
+    if (!lessons?.length) return '오늘 수업 없음';
+    return liveLessons(lessons).length ? '오늘 수업 끝' : `오늘 수업 없음 · ${lessons[0].note.text.slice(0, 14)}`;
+}
+
 export const AI_KINDS = [
     { test: /할\s*일|마감/, cls: 'todo', title: '꼭 할 일' },
     { test: /행사|회의|일정/, cls: 'event', title: '다가오는 행사·회의' },
@@ -196,7 +205,7 @@ export function arrange(s, todos, ai, hidden, now, today) {
         const start = l.start || guessStart(l.p);
         const past = l.end ? l.end <= now : start < now;
         const cur = !!(l.start && l.end && l.start <= now && now < l.end);
-        timeline.push({ type: 'lesson', at: start, showAt: l.start || '', lesson: l, past: past && !cur, cur });
+        timeline.push({ type: 'lesson', at: start, showAt: l.start || '', lesson: l, past: past && !cur, cur: cur && !isOff(l) });
     }
     for (const e of todayEv) {
         mark(e.item_id, '오늘');
@@ -213,7 +222,7 @@ export function arrange(s, todos, ai, hidden, now, today) {
         timeline.push({ type: 'pass', at: at || '00:00', showAt: at, pass: p, past: at && at < now && !(p.kind === 'out' && p.status !== 'returned') });
     }
     timeline.sort((a, b) => a.at.localeCompare(b.at) || (a.type === 'lesson' ? -1 : 1));
-    const nextLesson = timeline.find(x => x.type === 'lesson' && !x.past && !x.cur && x.at >= now);
+    const nextLesson = timeline.find(x => x.type === 'lesson' && !x.past && !x.cur && !isOff(x.lesson) && x.at >= now);
     if (nextLesson) nextLesson.next = true;
     const curLesson = timeline.find(x => x.cur);
     const nowAt = timeline.findIndex(x => x.at >= now);   // 지금 줄을 넣을 자리 (-1: 맨 끝)

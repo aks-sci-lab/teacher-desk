@@ -1,7 +1,7 @@
 // 브리핑 정리 규칙: 한 가지 일은 한 칸에만 (0.6.113, 가짜 자료)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAi, mergeAi, arrange, whenToDate, ddayOf, rowKey, alike } from '../web/js/views/today-merge.js';
+import { parseAi, mergeAi, arrange, restWord, whenToDate, ddayOf, rowKey, alike } from '../web/js/views/today-merge.js';
 
 const TODAY = '2026-12-04';
 const AI = `### 꼭 할 일
@@ -162,4 +162,18 @@ test('12-24 검증 B2: 날짜 없는 할 일은 그 자료의 마감을 가리�
     assert.equal(shown(null), 1);
     assert.equal(shown('2026-12-09'), 1);
     assert.equal(shown('2026-12-07'), 0);   // 같은 날이면 할 일 한 줄만
+});
+
+test('쉬는 날 수업은 지금·다음으로 안 나오고 까닭을 말함 (12-25 점검 3)', () => {
+    const off = { level: 'off', text: '추석' };
+    const l = (p, start, end, note) => ({ p, cls: '2-3', subj: '물리', start, end, note });
+    const run = lessons => arrange({ ...fake(), lessons }, [], null, [], '09:00', TODAY);
+    const all = [l(1, '08:40', '09:30', off), l(2, '09:40', '10:30', off)];
+    assert.equal(run(all).curLesson, undefined);
+    assert.equal(run(all).nextLesson, undefined);
+    assert.equal(restWord(all), '오늘 수업 없음 · 추석');
+    const some = [l(1, '08:40', '09:30', off), l(2, '09:40', '10:30', { level: 'maybe', text: '체육대회' })];
+    assert.equal(run(some).nextLesson.lesson.p, 2);
+    assert.equal(restWord(some), '오늘 수업 끝');
+    assert.equal(restWord([]), '오늘 수업 없음');
 });

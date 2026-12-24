@@ -7,6 +7,7 @@ import { el, guarded, toast, nowHm } from '../ui.js';
 import { showView, on } from '../shell.js';
 import { openPopover, closePopover } from '../popover.js';
 import { openLessons, classKey, linkChip } from './lessons.js';
+import { isOff } from './today-merge.js';
 import { evalName, markSeen } from './lesson-evals.js';
 
 let slots = null;          // /api/lessons/slots 결과 (브리핑을 다시 그릴 때마다 새로 읽음)
@@ -94,8 +95,9 @@ export function lessonStrip(r, s) {
 
 // 카드 머리 오른쪽 한 줄: 시각 · 남은 수업
 export function lessonSide(r) {
-    const left = r.timeline.filter(x => x.type === 'lesson' && !x.past).length;
-    return `${nowHm()}${r.timeline.some(x => x.type === 'lesson') ? ` · 남은 수업 ${left}` : ''}`;
+    const live = r.timeline.filter(x => x.type === 'lesson' && !isOff(x.lesson));
+    const left = live.filter(x => !x.past).length;
+    return `${nowHm()}${live.length ? ` · 남은 수업 ${left}` : ''}`;
 }
 
 // ---------------------------------------------------------------- 체크 안 한 수업 (12-21 B5 '오늘 남은 것'·'방금 끝난 수업 ✓')
@@ -105,7 +107,7 @@ export function uncheckedLessons(r) {
     return r.timeline.filter(x => x.type === 'lesson' && x.past).flatMap(x => {
         const slot = slotOf(x.lesson);
         const key = `${x.lesson.subj}|${classKey(x.lesson.cls)}`;
-        if (!(slot?.step || slot?.eval) || slot.done_today || seen.has(key) || x.lesson.note?.level === 'off') return [];
+        if (!(slot?.step || slot?.eval) || slot.done_today || seen.has(key) || isOff(x.lesson)) return [];
         seen.add(key);
         return [{ l: x.lesson, slot }];
     });

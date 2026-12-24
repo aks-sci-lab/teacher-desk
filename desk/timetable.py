@@ -11,17 +11,19 @@
 import re
 from datetime import date, timedelta
 
+from .holidays import P_CLOSED, holiday_name
 from .xlsx import XlsxError, read
 
 DAYNAMES = ["월", "화", "수", "목", "금", "토"]
 LOCK_WORDS = ["자율", "동아리", "창체", "봉사"]
 RUN_LIMIT = 4
 P_CLS = re.compile(r"^\d{1,2}\s*-\s*\d{0,2}$")
-# 이런 학사일정이 있는 날은 수업을 옮기지 않음 (원래 도구와 같은 낱말)
-P_BLOCK = re.compile(r"공휴일|휴일|휴업|방학|어린이날|기념일|연휴|한글날|제헌절|성탄절|광복절|개천절|현충일|삼일절|선거|노동절|"
-                     r"고사|수학능력|수능|수학여행|현장체험|방학식|졸업식|종업식|축제|체육|학력평가|모의평가|진단검사|창의체험|학술제|행사")
-# 수업 자체가 없는 날 (학년이 안 적혀 있으면 전교). 나머지 P_BLOCK 낱말(행사·체육·고사…)은 일부 교시만 바뀔 수 있음
-P_OFF = re.compile(r"공휴일|휴일|휴업|방학|어린이날|기념일|연휴|한글날|제헌절|성탄절|광복절|개천절|현충일|삼일절|선거|노동절|수학능력|수능")
+P_CLS_NAME = re.compile(r"^\d{1,2}학년\d{1,2}반?$|^\d{1,2}-\d{1,2}반$")   # 2학년 3반·2-3반
+P_CLS_NUM = re.compile(r"^[1-6](?!00)[0-3]\d$")                            # 203
+# 학사일정 글 판정: 수업 자체가 없는 날(P_CLOSED·수능, 학년이 안 적혀 있으면 전교) / 일부 교시만 바뀔 수 있는 날(P_MAYBE)
+P_EXAM_OFF = re.compile(r"수학능력|수능")
+P_MAYBE = re.compile(r"고사|기념일|방학식|선거|수학여행|현장체험|졸업식|종업식|축제|체육|학력평가|모의평가|진단검사|창의체험|학술제|행사")
+_off = lambda text: P_CLOSED.search(text) or P_EXAM_OFF.search(text)   # noqa: E731
 P_GRADES = re.compile(r"(?:^|[\s(])([1-3](?:\s*[,.·]\s*[1-3])*)\s*학?년")
 
 
@@ -133,7 +135,15 @@ def parse_sheet(sheet, lock_words=None):
                 dept.append(t)
         b["name"], b["dept"] = name, " ".join(dept)
 
-    # 4) 수업 읽기
+    # 4) 수업 읽기. '203' 은 교실 번호일 수도 있어, '2-3'·'2학년 3반' 이 한 칸도 없는 시트에서만 반으로 봄
+    body = [cell(r, s["col"]).replace(" ", "") for b in blocks for r in b["rows"] for s in slots]
+    named = any(P_CLS.match(t) or P_CLS_NAME.match(t) for t in body)
+
+    def class_of(t):
+        if P_CLS.match(t):
+            return t
+        return _class_key(t) or "" if P_CLS_NAME.match(t) or (not named and P_CLS_NUM.match(t)) else ""
+
     teachers, lid = [], 0
     for b in blocks:
         lessons = {}
@@ -159,8 +169,8 @@ def parse_sheet(sheet, lock_words=None):
             cls, subj = "", []
             for t in texts:
                 tt = t.replace(" ", "")
-                if not cls and P_CLS.match(tt):
-                    cls = tt
+                if not cls and class_of(tt):
+                    cls = class_of(tt)
                 else:
                     subj.append(t)
             subject = " ".join(subj)
@@ -238,13 +248,13 @@ def block_reason(day_events, d, grade, today):
     if d < today:
         return "지난 날짜"
     for text in day_events.get(d.isoformat(), []):
-        if not P_BLOCK.search(text):
+        if not (_off(text) or P_MAYBE.search(text)):
             continue
         g = P_GRADES.search(text)
         grades = {int(x) for x in re.split(r"[,.·]", g.group(1))} if g else None
         if not grades or grade is None or grade in grades:
             return text
-    return None
+    return holiday_name(d)
 
 
 def day_note(day_events, d, grade):
@@ -252,19 +262,20 @@ def day_note(day_events, d, grade):
 
     {'level': 'off', 'text'}   수업이 없는 날 (휴업·공휴일, 또는 그 학년이 적힌 행사)
     {'level': 'maybe', 'text'} 학년이 안 적힌 행사·체육·고사 등: 일부 교시가 바뀔 수 있어 확인 필요 (수업이 없다고 단정하지 않음)
-    없으면 None (여러 개면 off 우선)."""
+    학사일정에 안 적힌 공휴일도 날짜표(holidays.py)로 off. 없으면 None (여러 개면 off 우선)."""
     maybe = None
     for text in day_events.get(d.isoformat(), []):
-        if not P_BLOCK.search(text):
+        if not (_off(text) or P_MAYBE.search(text)):
             continue
         g = P_GRADES.search(text)
         grades = {int(x) for x in re.split(r"[,.·]", g.group(1))} if g else None
         if grades and grade is not None and grade not in grades:
             continue   # 다른 학년 행사
-        if P_OFF.search(text) or grades:
+        if _off(text) or grades:
             return {"level": "off", "text": text}
         maybe = maybe or {"level": "maybe", "text": text}
-    return maybe
+    holiday = holiday_name(d)
+    return {"level": "off", "text": holiday} if holiday else maybe
 
 
 def longest_run(day_lessons, periods):

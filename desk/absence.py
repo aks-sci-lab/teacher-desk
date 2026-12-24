@@ -5,15 +5,11 @@ from datetime import date, timedelta
 
 from .db import now_str
 from .queries import next_serial
+from .holidays import P_CLOSED, holidays_between
 from .timetable import P_GRADES
 
 TYPES = ("질병", "출석인정", "기타", "미인정")
 TYPE_WORDS = {"병결": "질병", "인정결": "출석인정", "기타결": "기타", "미인정결": "미인정"}
-# 학사일정 글에 이 낱말이 있으면 쉬는 날. '선거'만으로는 잡지 않음(학생회장 선거는 수업일). 제헌절은 2026년부터 다시 공휴일.
-P_CLOSED = re.compile(
-    r"공휴일|휴업|휴일|방학(?!식)|설날|설\s*연휴|구정|추석|어린이날|부처님\s*오신\s*날|석가탄신일|"
-    r"삼일절|3[.·]1절|현충일|제헌절|광복절|개천절|한글날|성탄절|기독탄신일|크리스마스|신정|개교기념일|"
-    r"선거일|(?:지방|대통령|국회의원)\s*선거")
 P_DATE = re.compile(
     r"(?<!\d)(?:(?P<year>\d{4})\s*[-./년]\s*)?"
     r"(?P<month>\d{1,2})\s*[-./월]\s*(?P<day>\d{1,2})(?:일)?(?!\d)")
@@ -24,13 +20,13 @@ class AbsenceError(ValueError):
 
 
 def closed_days(db, start, end, grade=""):
-    """학사일정의 휴업일·공휴일 (주말은 따로 셈). start~end 안의 날짜 집합."""
+    """학사일정의 휴업일과 공휴일 날짜표(학사일정에 안 적혀 있어도)의 날. 주말은 따로 셈. start~end 안의 날짜 집합."""
     rows = db.query(
         "SELECT e.date, COALESCE(e.end_date, e.date) AS end_date, e.text "
         "FROM events e JOIN items i ON i.id = e.item_id "
         "WHERE i.source = 'school' AND i.status != 'archived' AND e.date <= ? "
         "AND COALESCE(e.end_date, e.date) >= ?", (end.isoformat(), start.isoformat()))
-    closed = set()
+    closed = {date.fromisoformat(d) for d in holidays_between(start, end)}
     for row in rows:
         text = row["text"] or ""
         if not P_CLOSED.search(text):
