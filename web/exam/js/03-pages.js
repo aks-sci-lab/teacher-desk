@@ -131,7 +131,7 @@ async function regroup(N){if(!(N>=1))return;const MCH=pfOn()&&S.sheet?.auto&&N>=
   L.forEach((g,k)=>{if(g.absent)return;const c=clsOf(p),key=c+'\u0001'+(g.n>1?g.file:'');if(!st.has(key))st.set(key,[]);st.get(key).push({rec:g,cls:c,o:OK(g,i+k/100)})})});
  let BK=0,XTR=0,ALF=0,chg=0,abs=0;const add=(L,cls,o)=>{const f=L.find(g=>!g.absent),old=first.get(f?.imgId);
   if(old&&same&&(pfOn()||old.L.length===L.length)&&U.every(u=>{const a=old.L[u-1],b=L[u-1];return a&&b&&(a.absent?b.absent:a.imgId===b.imgId)})){setPgs(old.p,L);ORD.delete(old.p);out.push({o,p:old.p});return}
-  const p={cls,skip:false,layout:null,res:{},grp:1};setPgs(p,L);if(old&&old.L[0]?.imgId===L[0]?.imgId){for(const k of['stu','hd','cls'])if(old.p[k]!==undefined)p[k]=old.p[k]}
+  const p={cls,skip:false,layout:null,res:{},grp:1};setPgs(p,L);if(old&&old.L[0]?.imgId===L[0]?.imgId){for(const k of['stu','hd','cls','pid'])if(old.p[k]!==undefined)p[k]=old.p[k]}
   chg++;out.push({o,p})};
  for(const A of st.values()){A.sort((a,b)=>(a.rec.n>1?a.rec.idx-b.rec.idx:0)||a.o-b.o);
   if(PFN){const R=await PF.align(A,'seq',N);

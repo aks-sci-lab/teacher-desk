@@ -233,11 +233,11 @@ class RunAndExportTests(unittest.TestCase):
         examstore.apply(self.db, self.dir, "essay-grader", "k", [{"op": "put", "key": "WS", "value": {"list": [
             {"id": "w1", "kind": "perf", "title": "탐구 보고서", "year": 2027, "sem": 1}]}}])
         S = {"qs": [{"id": "1", "pts": 10}, {"id": "2", "pts": 5.5}],
-             "pages": [{"cls": "1반", "file": "1반.pdf", "stu": {"id": "10101", "name": "김가온"},
+             "pages": [{"cls": "1반", "file": "1반.pdf", "pid": "g1", "stu": {"id": "10101", "name": "김가온"},
                         "res": {"1": {"score": 8}, "2": {"score": 4.5}}},
                        {"cls": "1반", "file": "1반.pdf", "skip": True, "res": {}},
                        {"cls": "1반", "file": "1반.pdf", "stu": {"id": "10102", "name": "이하늘"}, "absent": True, "res": {}}],
-             "sek": {"1반#1": {"t": "탐구를 끝까지 함", "at": "2027-05-02T10:00"}}}
+             "srk": 2, "sek": {"g1": {"t": "탐구를 끝까지 함", "at": "2027-05-02T10:00"}}}
         examstore.apply(self.db, self.dir, "essay-grader-ws", "k", [{"op": "put", "key": "S:w1", "value": S}])
         evalrun.set_run(self.db, self.area["id"], "1-1", done="2027-04-28")
         out = evalexport.export(self.db, "w1", self.area["id"])

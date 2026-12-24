@@ -114,7 +114,7 @@ const urlToData=async u=>u.startsWith('data:')?u:new Promise(async(ok,no)=>{cons
 /* 이번에 열고 나서 저장한 그림 가운데 아직 답안지 목록(S)에 안 들어간 것. 올리는 중(그림 저장 → 한참 뒤 목록에 넣음)에 정리(gcImgs)가 돌아도 지우지 않음 */
 const NEWIMG=new Set();
 async function storeBlob(b,old){const id=uid();NEWIMG.add(id);await tx('img','readwrite',s=>{s.put(b,id);if(old)s.delete(old)});return{id,url:URL.createObjectURL(b)}}
-function lite(){return{...S,dv:4,wsid:WSCUR?.id||'',tplImg:null,...(S.tplMore?{tplMore:S.tplMore.map(({img,...m})=>m)}:{}),pages:S.pages.map(({img,...p})=>({...p,...(p.more?{more:p.more.map(({img,...m})=>m)}:{}),res:Object.fromEntries(Object.entries(p.res||{}).map(([k,{crop,...r}])=>[k,r]))}))}}
+function lite(){if(typeof RK!=='undefined')RK.touch();/* 답안지 번호·기록 주인(20-owner.js) */return{...S,dv:4,wsid:WSCUR?.id||'',tplImg:null,...(S.tplMore?{tplMore:S.tplMore.map(({img,...m})=>m)}:{}),pages:S.pages.map(({img,...p})=>({...p,...(p.more?{more:p.more.map(({img,...m})=>m)}:{}),res:Object.fromEntries(Object.entries(p.res||{}).map(([k,{crop,...r}])=>[k,r]))}))}}
 /* 저장 실패(용량 초과 등)는 삼키지 않고 위쪽 빨간 표시·알림으로 알림. 다음 저장이 성공하면 표시가 사라짐 */
 let SAVEERR='';
 function saveWarn(){const e=$('#saveWarn');if(!e)return;e.hidden=!SAVEERR;e.textContent=SAVEERR?'⚠ 저장 안 됨':'';e.title=SAVEERR?'자동 저장 실패: '+SAVEERR+' — 다음 저장이 성공하면 사라집니다':''}
@@ -149,7 +149,7 @@ async function loadAll(){const d=await tx('k','readonly',s=>s.get(SK));if(!d)ret
   else if(o[idf]){const b=await get(o[idf]);o[f]=b?URL.createObjectURL(b):null;if(!b)miss++}else o[f]=null};
  for(const[n,p]of S.pages.entries()){if(n%10==0)msg(`저장된 답안지 불러오는 중… ${n}/${S.pages.length}`);await hyd(p,'img','imgId');for(const m of p.more||[])await hyd(m,'img','imgId');for(const r of Object.values(p.res||{})){await hyd(r,'crop','cropId');if(!r.crop)r.key=''}}
  await hyd(S,'tplImg','tplImgId');for(const m of S.tplMore||[])await hyd(m,'img','imgId');
- if(mig){await save();msg(`저장 방식을 새로 바꿨습니다(이미지 ${mig}개 분리).`)}else msg('준비됨.');if(miss)msg(`이미지 ${miss}개를 찾지 못했습니다. 해당 답안지는 다시 올려 주세요.`);gcImgs()}
+ if(mig){await save();msg(`저장 방식을 새로 바꿨습니다(이미지 ${mig}개 분리).`)}else msg('준비됨.');if(miss)msg(`이미지 ${miss}개를 찾지 못했습니다. 해당 답안지는 다시 올려 주세요.`);if(typeof RK!=='undefined'){if(RK.touch())save()}gcImgs()}
 /* 이미지 정리: 같은 DB를 함께 쓰는 다른 평가의 이미지는 남김 */
 const idsOf=o=>[o?.tplImgId,...(o?.tplMore||[]).map(m=>m.imgId),...(o?.pages||[]).flatMap(p=>[p.imgId,...(p.more||[]).map(m=>m.imgId),...Object.values(p.res||{}).map(r=>r.cropId)])].filter(Boolean);
 async function gcImgs(){if(!WSCUR)return;try{const mine=allImgIds();for(const k of mine)NEWIMG.delete(k);/* 목록에 들어간 그림은 이제 여느 그림(목록에서 빠지면 지움) */

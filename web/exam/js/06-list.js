@@ -58,7 +58,7 @@ function clsNav(IDX,CL,big){const all=classes(),cnt=c=>IDX.filter(i=>clsOf(S.pag
  return`<div class="pgr cnav">${S.cur?`<button class="btn ghost sm" ${k<=0?'disabled':''} onclick="stepCls(-1)" title="이전 학급">◀</button>`:''}<b>학급</b><button class="ct${!S.cur?' on':''}" onclick="setCls('')">전체</button>${chips}${S.cur?`<button class="btn ghost sm" ${k>=all.length-1?'disabled':''} onclick="stepCls(1)" title="다음 학급">▶</button>`:''}
   <span style="flex:1"></span><small>${big?`학생이 많아 <b>${esc(CL[0])}</b>만 표시합니다 — 학급을 고르세요`:`${S.cur?esc(S.cur)+' · ':''}${IDX.length}명`}</small></div>`}
 function stepCls(d){const all=classes(),k=all.indexOf(S.cur)+d;if(all[k]!=null){setCls(all[k]);$('#list').scrollIntoView({behavior:'smooth'})}}
-async function clsRename(){const o=S.cur,n=(await appPrompt('새 학급 이름 (이미 있는 이름이면 그 학급과 합쳐집니다)',o)||'').trim();if(!n||n===o)return;S.pages.forEach(p=>{if(clsOf(p)===o)p.cls=n});S.cur=n;render();save();msg(`"${o}" → "${n}"으로 바꿨습니다.`)}
+async function clsRename(){const o=S.cur,n=(await appPrompt('새 학급 이름 (이미 있는 이름이면 그 학급과 합쳐집니다)',o)||'').trim();if(!n||n===o)return;S.pages.forEach(p=>{if(clsOf(p)===o)p.cls=n});RK.rename(o,n);S.cur=n;render();save();msg(`"${o}" → "${n}"으로 바꿨습니다.`)}
 async function clsDel(){const c=S.cur;if(!await appConfirm(`"${c}" 학급의 답안지와 전사·채점 결과를 모두 지울까요?`))return;S.pages=S.pages.filter(p=>clsOf(p)!==c);S.cur='';render();save().then(ok=>ok&&gcImgs());msg(`"${c}" 학급을 삭제했습니다.`)}
 let qpKey='';
 function qpRender(){const F=qOne(),q=S.qs.find(x=>x.id==F),el=$('#qp'),pg=S.pages.filter(p=>!p.skip&&inCls(p));

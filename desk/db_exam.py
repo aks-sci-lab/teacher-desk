@@ -34,7 +34,20 @@ CREATE TABLE IF NOT EXISTS eval_link (
     updated_at TEXT NOT NULL
 );
 
--- 결시자 처리(2026-12-11): 반·번호마다 인정·미인정·재응시(날짜). 이름은 채점 답안지·태블릿 자리에서 읽어 화면에만
+-- 결시자 처리(2026-12-24): 학생마다 인정·미인정·재응시(날짜). who = 태블릿 자리(t:평가:인증코드)·설문 학생(q:평가:이름표)·
+-- 답안지의 변하지 않는 번호(p:pid) — 차례로 묶으면 앞 답안지를 뺄 때 다른 학생에게 밀림. 이름은 답안지·자리에서 읽어 화면에만
+CREATE TABLE IF NOT EXISTS eval_absent (
+    area_id INTEGER NOT NULL,
+    who TEXT NOT NULL,
+    cls TEXT NOT NULL,                -- 맞춘 반 이름(evalrun.norm_class)
+    no INTEGER NOT NULL,              -- 넣을 때 보이던 번호(답안지가 지워졌을 때 알려 주기만)
+    status TEXT NOT NULL,             -- 인정 · 미인정 · 재응시
+    retake TEXT NOT NULL DEFAULT '',  -- 재응시 날짜 YYYY-MM-DD
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (area_id, who)
+);
+
+-- 옛 결시 처리(2026-12-11~12-24, 반 안 차례로 묶음): 새로 쓰지 않음. 대시보드가 '예전 표시'로 보여 주고 선생님이 학생을 고르면 위 표로
 CREATE TABLE IF NOT EXISTS eval_absence (
     area_id INTEGER NOT NULL,
     cls TEXT NOT NULL,                -- 맞춘 반 이름(evalrun.norm_class)

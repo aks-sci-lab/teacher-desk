@@ -10,20 +10,20 @@ from desk import evaldash, evalplan, examstore, seteuk, seteuk_src
 from desk.db import DB
 
 PAGES_A = [
-    {"cls": "1반", "stu": {"id": "10101", "name": "김가온"},
+    {"pid": "a1", "cls": "1반", "stu": {"id": "10101", "name": "김가온"},
      "res": {"q1": {"score": 4, "comment": "변인 통제를 스스로 설계함"}, "q2": {"score": 3}}},
     {"cls": "1반", "stu": {"id": "10102", "name": "이하늘"}, "absent": True},
 ]
 SHEET_A = {"qs": [{"id": "q1", "pts": 5, "text": "실험 설계", "std": ["s1"]}, {"id": "q2", "pts": 5, "text": "결과 해석"}],
            "std": [{"id": "s1", "code": "[10통과01-01]", "text": "변인을 통제하여 실험을 설계한다"}],
            "pages": PAGES_A,
-           "sek": {"1반#1": {"t": "산과 염기 실험에서 지시약을 스스로 골라 김가온 학생이 탐구함."}},
-           "srmemo": {"1반#1": "모둠 발표를 이끔"}}
-PAGES_B = [{"cls": "1반", "stu": {"id": "10101", "name": "김가온"},
+           "srk": 2, "sek": {"a1": {"t": "산과 염기 실험에서 지시약을 스스로 골라 김가온 학생이 탐구함."}},
+           "srmemo": {"a1": "모둠 발표를 이끔"}}
+PAGES_B = [{"pid": "b1", "cls": "1반", "stu": {"id": "10101", "name": "김가온"},
             "res": {"r1": {"score": 8, "elems": [{"no": 1, "lv": "상"}, {"no": 2, "lv": "중"}]}}}]
 SHEET_B = {"qs": [{"id": "r1", "pts": 10, "type": "rubric", "text": "탐구 보고서", "rub": [{"name": "가설"}, {"name": "분석"}]}],
            "pages": PAGES_B,
-           "srep": [{"cls": "1반", "no": 1, "ai": {"acts": ["빛의 굴절을 측정함"], "learn": "오차를 줄이는 법을 앎",
+           "srk": 2, "srep": [{"pid": "b1", "cls": "1반", "no": 1, "ai": {"acts": ["빛의 굴절을 측정함"], "learn": "오차를 줄이는 법을 앎",
                                                    "evid": [{"q": "세 번 재어 평균을 냈다"}]}}]}
 SELF_SUBS = [
     {"cls": "1-1", "no": 1, "name": "김가온", "ar1": "물리", "fin": True,
@@ -53,6 +53,29 @@ class SeteukTests(unittest.TestCase):
         seteuk_src._store(self.db, self.sub, 2026, 2, "selfweb", "f1234567", "학기 자기 평가서",
                           seteuk_src.self_rows(SELF_SUBS, 1))
         self.sent = []
+
+    def _lines(self, S):
+        examstore.apply(self.db, self.dir, "essay-grader-ws", "k", [{"op": "put", "key": "S:wa", "value": S}])
+        src = seteuk.collect(self.db, self.sub, 2026, 2)["sources"][0]
+        return {no: "\n".join(v["lines"]) for (_c, no), v in src["students"].items()}, src["note"]
+
+    def test_skipping_a_page_does_not_shift_records(self):
+        """앞 답안지를 빼도 세특·메모·보고서가 다음 학생 근거로 가지 않음(12-24)."""
+        pages = [{"pid": f"p{n}", "cls": "1반", "stu": {"id": f"1010{n}", "name": ""}, "res": {"q1": {"score": n}}} for n in (1, 2, 3)]
+        S = {**SHEET_A, "pages": [{**pages[0], "skip": True}, *pages[1:]], "sek": {"p2": {"t": "둘째 글"}}, "srmemo": {"p3": "셋째 메모"},
+             "srep": [{"cls": "1반", "no": 2, "pid": "p2", "text": "둘째 보고서"}]}
+        got, note = self._lines(S)
+        self.assertIn("둘째 글", got[2])
+        self.assertIn("둘째 보고서", got[2])
+        self.assertNotIn("둘째", got[3])
+        self.assertIn("셋째 메모", got[3])
+        self.assertEqual(note, "")
+        old = {**S, "sek": {"1반#2": {"t": "옛 글"}}}
+        del old["srk"]
+        got, note = self._lines(old)   # 옛 차례 열쇠는 짐작해서 붙이지 않고 알림
+        self.assertNotIn("옛 글", "".join(got.values()))
+        self.assertIn("한 번 열면", note)
+        self.assertIn("1건", self._lines({**S, "srold": [{"id": "x"}]})[1])
 
     def tearDown(self):
         self.db.close()

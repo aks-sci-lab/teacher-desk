@@ -174,7 +174,7 @@ def _take_plan(conn, out, p):
     aids = [r[0] for r in conn.execute("SELECT id FROM eval_area WHERE plan_id = ?", (pid,)).fetchall()]
     if aids:
         q = _qs(aids)
-        for table in ("eval_run", "eval_link", "eval_absence"):
+        for table in ("eval_run", "eval_link", "eval_absence", "eval_absent"):
             _take(conn, out, table, f"area_id IN ({q})", aids)
         links = conn.execute(f"SELECT id, area_id FROM eval_draft WHERE area_id IN ({q})", aids).fetchall()
         out.setdefault("draft_area", []).extend([[r[0], r[1]] for r in links])
@@ -246,7 +246,7 @@ def delete_subject(db, sid, data_dir=None):
     return {"ok": True, "trash_id": tid}
 
 
-ORDER = ("eval_subject", "eval_plan", "eval_area", "eval_run", "eval_link", "eval_absence",
+ORDER = ("eval_subject", "eval_plan", "eval_area", "eval_run", "eval_link", "eval_absence", "eval_absent",
          "eval_seteuk", "eval_seteuk_src", "eval_term_subject")
 
 
