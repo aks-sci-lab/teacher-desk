@@ -77,6 +77,7 @@ def post_hwpedit_saveas(app, q, body):
     if not r["ok"]:
         return r
     applog.event("hwpedit", "다른 폴더에 저장", **hwp._loss_log(body), ext=ext, size=len(data))
+    hwp._to_index(app, r)
     return {**hwp._start_doc(app, {}, r, data, ext), **hwp._broken(data, ext)}
 
 
@@ -92,5 +93,6 @@ def post_xlsxedit_saveas(app, q, body):
     if not r["ok"]:
         return r
     xl._record_created(app, "folder", r["path"])   # 색인 전이라도 바로 열고 이어 저장하게
+    hwp._to_index(app, r)
     applog.event("xlsxedit", "다른 폴더에 저장", size=len(data))
     return {**r, "saved_as": r["name"], "target_path": r["path"], "sha": xl._sha(data)}

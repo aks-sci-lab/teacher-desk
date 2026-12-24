@@ -264,11 +264,22 @@ def post_hwpedit_save(app, q, body):
     ext = Path(name).suffix.lower()
     need(ext in EDIT_EXTS, "한글 파일(.hwp · .hwpx)로만 저장합니다")
     data = hwp_data(body, ext)
+    more = bool(body.get("doc") and not body.get("as_form"))   # 이어 저장
     with _SAVE_LOCK:   # 이름 고르기~파일 쓰기를 한 번에 하나씩 (연달아 저장해도 같은 이름·임시 파일이 겹치지 않게, 리뷰 반영)
-        if body.get("doc") and not body.get("as_form"):
-            return {**_save_doc(app, body, name, ext, data), **_broken(data, ext)}
-        r = _save_locked(app, body, name, ext, data)
-        return {**(r if body.get("as_form") else _start_doc(app, body, r, data, ext)), **_broken(data, ext)}
+        if more:
+            r = _save_doc(app, body, name, ext, data)
+        else:
+            r = _save_locked(app, body, name, ext, data)
+            r = r if body.get("as_form") else _start_doc(app, body, r, data, ext)
+    if not (more and body.get("auto")):   # 이어지는 자동 저장마다 글을 다시 읽지는 않음
+        _to_index(app, r)
+    return {**r, **_broken(data, ext)}
+
+
+def _to_index(app, r):
+    if r["where"] in ("folder", "form"):
+        from .. import indexone
+        indexone.saved(app.db, app.config, r["path"])
 
 
 def _broken(data, ext):
@@ -523,7 +534,9 @@ def post_hwpedit_place(app, q, body):
         _write_meta(d, meta)
     applog.event("hwpedit", "업무 폴더로", ext=dst.suffix.lower())
     app.db.log("만든 문서를 업무 폴더에 넣음")
-    return {"ok": True, "where": "folder", "name": dst.name, "path": rel, "doc": d.name}
+    r = {"ok": True, "where": "folder", "name": dst.name, "path": rel, "doc": d.name}
+    _to_index(app, r)
+    return r
 
 
 def _find_doc(app, where, rel):
