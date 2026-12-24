@@ -83,10 +83,11 @@ def _files(db, question, words, want, this_year, names, personal_ok):
                         keep_year=newest.asks_year(question, this_year), text=question)
 
 
-def suggest(db, folder, question, menu="", this_year=None, names=()):
-    """→ {"need": 물어볼지, "asks": 자료가 필요한 말인지, "files": [{path, name, dir, mtime, year, why[], preset, empty?}]}"""
+def suggest(db, folder, question, menu="", this_year=None, names=(), make=False):
+    """→ {"need": 물어볼지, "asks": 자료가 필요한 말인지, "files": [{path, name, dir, mtime, year, why[], preset, empty?}]}
+    make=True: 문서를 만들 때(텔레그램 /문서). 자료가 늘 필요하고, 할 일에 '상담'이 들었어도 학생 자료는 미리 체크하지 않음."""
     question = question or ""
-    asks = bool(WORK.search(question))
+    asks = make or bool(WORK.search(question))
     none = {"need": False, "asks": asks, "files": []}
     if not folder:
         return none
@@ -95,7 +96,7 @@ def suggest(db, folder, question, menu="", this_year=None, names=()):
         return none   # 업무 폴더를 바꾼 뒤 아직 다시 읽지 않음
     this_year = this_year or folderdoc.school_year()
     want = foldersearch.target_year(question, this_year) or this_year
-    personal_ok = bool(foldersearch.PERSONAL_ASK.search(question))
+    personal_ok = not make and bool(foldersearch.PERSONAL_ASK.search(question))
     words = words_of(question)
     files = _files(db, question, words, want, this_year, names, personal_ok) if words else []
     if not any(f["hits"] for f in files) and menu in MENU_WORDS and CHECK.search(question):

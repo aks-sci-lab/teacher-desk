@@ -21,6 +21,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
+from . import dbhealth
 from .mydata import EXPECTED_TABLES
 
 NOTICE = "start-notice.json"
@@ -133,6 +134,7 @@ def rescue_db(config, busy=lambda: False, say=print, now=None):
         shutil.copyfile(backup, ready)   # 다 준비한 뒤에만 파일을 바꿈 (도중에 멈춰도 바뀐 것이 없게)
     gc.collect()   # 열어 본 연결이 파일을 쥔 채 남지 않게 (윈도우는 열린 파일을 못 옮김)
     moved = set_aside(path, when)
+    dbhealth.clear(data)
     if ready:
         os.replace(ready, path)
     note = {"kind": "db", "at": f"{when:%Y-%m-%d %H:%M}", "moved": moved, "hollow": hollow,

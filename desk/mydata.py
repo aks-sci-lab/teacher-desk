@@ -14,11 +14,12 @@
 """
 
 import re
+import shutil
 import sqlite3
 from datetime import date, datetime
 from pathlib import Path
 
-from . import dbread
+from . import dbhealth, dbread
 from .config import SECRET_KEYS
 
 KEEP_BEFORE_RESTORE = 5
@@ -53,6 +54,12 @@ EXPECTED_TABLES = ("meta", "students", "items")
 
 class MyDataError(Exception):
     pass
+
+
+class DamagedError(MyDataError):
+    """지금 자료 파일이 상해 온전한 백업을 만들 수 없음."""
+    def __init__(self):
+        super().__init__(dbhealth.MESSAGE)
 
 
 def _size(path):
@@ -123,6 +130,9 @@ def backup_bytes(db, config):
         tmp.unlink()
     try:
         dbread.backup_to(db, tmp)   # 사본은 파일 하나(rollback 저널)로
+        if dbhealth.problem(tmp):   # 되살릴 수 없는 백업을 온전한 줄 알고 보관하지 않게
+            dbhealth.mark(config.data_dir)
+            raise DamagedError()
         return tmp.read_bytes(), f"teacher-desk-backup-{datetime.now():%Y%m%d-%H%M}.db"
     finally:
         if tmp.exists():
@@ -130,24 +140,65 @@ def backup_bytes(db, config):
 
 
 def _save_copy(db, config, prefix, keep, stamp=None, group=None):
-    """data/backups/<prefix>-<시각>.db 로 지금 자료를 남기고, 같은 종류는 최근 keep 개만 둠. 파일 이름을 돌려줌."""
+    """data/backups/<prefix>-<시각>.db 로 지금 자료를 남기고, 같은 종류는 온전한 것으로 최근 keep 개만 둠. 파일 이름을 돌려줌.
+    지금 자료가 상했으면 백업으로 남기지 않고 DamagedError (온전한 백업을 밀어내지 않게, 2026-12-25)."""
     folder = config.data_dir / "backups"
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / f"{prefix}-{stamp or datetime.now().strftime('%Y%m%d-%H%M%S')}.db"
     tmp = out.with_suffix(".tmp")
-    dbread.backup_to(db, tmp)
-    tmp.replace(out)   # 다 쓴 뒤에만 이름을 붙여 반쯤 쓴 백업이 목록에 보이지 않게
-    olds = sorted(folder.glob(f"{group or prefix}-*.db"), key=lambda f: (f.stat().st_mtime, f.name))
-    for p in olds[:-keep]:
+    try:
         try:
-            p.unlink()
-        except OSError:
-            pass
+            dbread.backup_to(db, tmp)
+        except sqlite3.DatabaseError as e:
+            if not _is_broken(e):
+                raise
+            raise DamagedError()
+        if dbhealth.problem(tmp):
+            raise DamagedError()
+        tmp.replace(out)   # 다 쓴 뒤에만 이름을 붙여 반쯤 쓴 백업이 목록에 보이지 않게
+    except DamagedError:
+        dbhealth.mark(config.data_dir)
+        raise
+    finally:
+        tmp.unlink(missing_ok=True)
+    _prune(folder, f"{group or prefix}-*.db", keep, out.name)
     return out.name
 
 
+def _prune(folder, pattern, keep, fresh):
+    """새것부터 온전한 백업이 keep 개 모이면 그보다 옛것을 지움. 상한 백업은 개수에 안 넣음(온전한 옛 백업이 남게)."""
+    files = sorted(folder.glob(pattern), key=lambda f: (f.stat().st_mtime, f.name), reverse=True)
+    if len(files) <= keep:
+        return
+    good = 0
+    for p in files:
+        try:
+            if good >= keep:
+                p.unlink()
+            elif p.name == fresh or not dbhealth.problem(p):
+                good += 1
+        except (OSError, sqlite3.Error):
+            pass
+
+
+def _is_broken(error):
+    from .safestart import is_broken   # safestart 가 이 파일을 불러서 여기서 부름
+    return is_broken(error)
+
+
 def _keep_current(db, config):
-    return _save_copy(db, config, "before-restore", KEEP_BEFORE_RESTORE)
+    """되살리기 전 지금 자료를 남김. 상한 자료면 되살릴 백업이 아니므로 목록에 없는 damaged-<시각>.db 로 따로."""
+    try:
+        return _save_copy(db, config, "before-restore", KEEP_BEFORE_RESTORE)
+    except DamagedError:
+        name = f"damaged-{datetime.now():%Y%m%d-%H%M%S}.db"
+        out = config.data_dir / "backups" / name
+        with db.lock:   # 상한 파일은 백업 기능이 멈출 수 있어 파일째 복사(곁 파일 -wal 도)
+            for tail in ("", "-wal"):
+                src = Path(db.read.path + tail)
+                if src.is_file():
+                    shutil.copyfile(src, f"{out}{tail}")
+        return name
 
 
 def saved_backups(config):
@@ -175,12 +226,21 @@ def auto_backup(db, config, now=None):
     day = now.strftime("%Y%m%d")
     if (config.data_dir / "backups" / f"auto-{day}.db").exists():
         return None
+    if dbhealth.checked_today(config.data_dir, now):
+        return None
     try:
         if not db.one("SELECT COUNT(*) AS n FROM students")["n"] and not db.one("SELECT COUNT(*) AS n FROM items")["n"]:
             return None   # 아직 자료가 없는 새 설치는 빈 백업을 만들지 않음
-    except sqlite3.Error:
+        name = _save_copy(db, config, "auto", KEEP_AUTO, stamp=day)
+    except DamagedError:
+        dbhealth.mark(config.data_dir, now)
         return None
-    return _save_copy(db, config, "auto", KEEP_AUTO, stamp=day)
+    except sqlite3.Error as e:
+        if _is_broken(e):
+            dbhealth.mark(config.data_dir, now)
+        return None
+    dbhealth.clear(config.data_dir)
+    return name
 
 
 def restore_saved(db, config, name):
@@ -260,6 +320,7 @@ def restore(db, config, data):
             with db.read.hold_all():   # 바꾸는 동안 읽기 연결도 멈춤(반쯤 바뀐 자료를 보이지 않게)
                 src.backup(db.conn)
                 db.refresh_schema()   # 예전 버전 백업이면 새 칸을 더함
+            dbhealth.clear(config.data_dir)
             from . import examstore, folderdoc
             folderdoc.forget_cache(db)
             # 되살린 DB 는 그 뒤에 넣은 채점 그림을 모름 → 한동안 그림 정리를 멈추고, 가리키는 그림이 휴지통에 있으면 제자리로

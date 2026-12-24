@@ -113,6 +113,8 @@ export function planDay() {
     const t = todayIso(), wd = parseIso(t).getDay();
     return wd === 6 ? addDays(t, 2) : wd === 0 ? addDays(t, 1) : t;
 }
+// [할 일로] 뒤 알림: 받은 자료에서 옮긴 할 일에 마감이 따라왔으면 그 날짜도 (서버 itemdone.next_deadline)
+export const movedText = t => `할 일로 옮겼습니다${t?.origin === 'item' && t.date ? ` · 마감 ${dayLabel(t.date)}` : ''}`;
 export const thisWeekLabel = () => (planDay() === todayIso() ? '이번 주' : '다가오는 주');
 
 export function addDays(iso, n) {

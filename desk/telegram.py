@@ -15,6 +15,7 @@ from .tg.dialog import DialogMixin
 from .tg.timetable import TimetableMixin
 from .tg.docs import DocsMixin
 from .tg.cool import CoolMixin
+from .tg.coolkeep import CoolKeepMixin
 from .tg.notify import NotifyMixin
 from .tg.remind import RemindMixin
 from .tg.net import NetMixin
@@ -30,7 +31,7 @@ def retry_after_seconds(err, default=15, low=1, high=120):
     return max(low, min(high, sec))
 
 
-class Bot(NetMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, NotifyMixin, RemindMixin):
+class Bot(NetMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, CoolKeepMixin, NotifyMixin, RemindMixin):
     def __init__(self, db, config, collector=None):
         self.db, self.config, self.collector = db, config, collector
         self.stop_event = threading.Event()
@@ -57,9 +58,10 @@ class Bot(NetMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin
         self.cool_restart = None   # 시험: [🔄 쿨메신저 다시 켜고 보내기]를 가짜로 (None 이면 coolpower.restart_with_a11y)
         self.cool_read_warned = set()   # 0.6.109 '읽음으로 바뀜' 안내를 이미 한 쪽지 (쪽지마다 한 번, 메모리에만)
         self.attach_filer = None   # 0.6.36 받은 첨부를 업무 폴더로 분류 (desk.py 가 연결)
-        self.cool_queue = []    # 화면 잠금 중 [보내기]를 누른 쪽지 (이 PC 메모리에만, 오늘 안에 보내거나 버림, 0.6.28)
+        self.cool_queue = []    # 화면 잠금 중 [보내기]를 누른 쪽지 (오늘 안에 보내거나 버림, 0.6.28. DB 에도 적음 tg/coolkeep.py)
         self.cool_queue_lock = threading.Lock()
         self.cool_queue_thread = None
+        self.cool_keep_setup()
         self.to_pdf = preview.pdf_bytes   # 시험: PDF 바꾸기를 가짜로 (실제는 이 PC 의 한글·엑셀)
         self.item_ai = None     # desk.py 가 연결: 화면과 같은 항목별 AI 요약 대기열 (ai.ItemJob, 0.6.8 쪽지 요약)
         self.cool_summary_wait = COOL_SUMMARY_WAIT
@@ -348,7 +350,7 @@ class Bot(NetMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin
             dialog_id, _, action = rest.partition(":")
             return self.cool_button(cid, dialog_id, action, msg.get("message_id"))
         if kind == "cq":
-            return self.cancel_cool_queue(cid, rest, msg.get("message_id"))
+            return self.cool_wait_button(cid, rest, msg.get("message_id"))
         if kind == "dlg":
             dialog_id, _, action = rest.partition(":")
             dialog = self.dialog
@@ -712,7 +714,9 @@ class Bot(NetMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin
 
     def watch(self):
         """폴링 스레드가 (어떤 이유로든) 끝났으면 다시 켬. loop 가 오류를 다 잡으므로 안전망."""
+        self.tell_cool_left()   # 지난번에 못 보내고 꺼진 쪽지 (저절로 보내지 않고 여쭘)
         while not self.stop_event.wait(WATCH_EVERY):
+            self.tell_cool_left()
             if self.token and not self.alive():
                 self.db.log("텔레그램 수신이 멈춰 있어 다시 시작합니다", "warn")
                 self.thread = threading.Thread(target=self.loop, name="telegram", daemon=True)

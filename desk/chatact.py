@@ -221,7 +221,7 @@ def plan_cool(text, item=None, me=""):
         if sender and not to:
             plan["to"] = coolsend.clean_name(sender) or sender
     elif reply and not to:
-        plan["warn"].append("답장할 쪽지를 수신함에서 열어 둔 채로 말하거나, 받는 사람 이름을 적어 주세요.")
+        plan["warn"].append("답장할 쪽지를 열어 둔 채로 말하거나, 받는 사람 이름을 적어 주세요.")
     if not plan["title"] and plan["body"]:
         plan["title"] = plan["body"].splitlines()[0][:40]
     if group:   # 선생님 12-10 '한번에 보내게': 부서 전체(나 빼고) 한 통 — 화면 [받는 사람 찾기]가 부서 사람을 모두 보여 줌

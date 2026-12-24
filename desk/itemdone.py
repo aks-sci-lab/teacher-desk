@@ -8,6 +8,9 @@
 되돌리기 기록은 desk/undo.py (DB 30일).
 """
 
+import re
+from datetime import date
+
 from . import undo
 from .db import now_str
 
@@ -87,6 +90,15 @@ def todo_changed(db, before, done):
         return None
     r = finish(db, item_id, also=before)
     return {"item_id": item_id, "title": it["title"], **r}
+
+
+def next_deadline(db, item_id):
+    """그 자료의 아직 안 지난 가장 가까운 마감 → {date, time}. 없으면 {} (기간 마감은 끝나는 날)."""
+    row = db.one("SELECT COALESCE(end_date, date) AS day, time FROM events WHERE item_id = ? AND kind = 'deadline' AND done = 0 "
+                 "AND COALESCE(end_date, date) >= ? ORDER BY day, time IS NULL, time LIMIT 1", (item_id, date.today().isoformat()))
+    if not row:
+        return {}
+    return {"date": row["day"], "time": row["time"] if re.fullmatch(r"\d\d:\d\d", row["time"] or "") else None}
 
 
 def todo_added(db, item_id):

@@ -358,7 +358,7 @@ class ScreenTests(ApiBase):
     """화면 안내 창: 확인하기 전에는 켤 때마다 보이고, 확인하면 지워짐. 드라이브가 묻는 중에도 닫을 수 있음."""
 
     def test_notice_is_shown_until_the_teacher_confirms(self):
-        self.assertEqual(self.req("GET", "/api/startnote"), (200, {"notes": []}))
+        self.assertEqual(self.req("GET", "/api/startnote"), (200, {"notes": [], "damaged": None}))
         data = self.env.config.data_dir
         safestart.add_notice(data, {"kind": "db", "at": "2026-12-14 08:10", "moved": "desk.broken-20261214-081005.db",
                                     "source": "backup", "backup_at": "2026-12-13 16:40"})
@@ -369,7 +369,7 @@ class ScreenTests(ApiBase):
         self.assertEqual(len(self.req("GET", "/api/startnote")[1]["notes"]), 1)    # 보기만 해서는 안 지워짐
         with patch.object(cloudsync, "paused", return_value=True):                 # 드라이브가 '어느 것을 쓸지' 묻는 중
             self.assertEqual(self.req("POST", "/api/startnote/seen", {})[0], 200)
-        self.assertEqual(self.req("GET", "/api/startnote")[1], {"notes": []})
+        self.assertEqual(self.req("GET", "/api/startnote")[1]["notes"], [])
 
     def test_popup_is_an_app_popup_called_at_startup(self):
         js = (ROOT / "web" / "js" / "startnote.js").read_text(encoding="utf-8")
