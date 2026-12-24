@@ -406,12 +406,12 @@ def ai_memory_change(app, q, body):
 @api("POST", "/api/cool/people")
 def cool_people(app, q, body):
     """쿨메신저 조직도에서 받는 사람 찾기 (누르지 않음, 읽기만). 찾은 사람은 서버가 맡아 두고 화면에는 번호만."""
-    from .. import coolsend
-    name = text_field(body.get("name"), "받는 사람", 30, True)
+    from .. import coolsend, coolto
+    name = text_field(body.get("name"), "받는 사람", 200, True)
     need(os.name == "nt", "쿨메신저 쪽지 보내기는 학교 PC(윈도우)에서만 됩니다")
     try:   # 12-10 부서 전체(나 빼고)는 한 줄로 — 고르면 한 통에 모두
         group = coolsend.find_dept(name, app.config.get("teacher_name") or "") if body.get("group") else None
-        people = ([group] if group else []) if body.get("group") else coolsend.find_people(name)
+        people = ([group] if group else []) if body.get("group") else coolto.find(name)
     except coolsend.SendError as e:
         raise ApiError(400, str(e)) from e
     except Exception as e:   # 창 읽기 실패는 종류만
@@ -420,7 +420,7 @@ def cool_people(app, q, body):
     if not people:
         return {"token": None, "people": []}
     people = people[:8]
-    show = [{"name": f"{p[0]['dept']} 전체 {len(p)}명", "dept": "나 빼고", "names": [x["name"] for x in p]} if isinstance(p, list) else {"name": p["name"], "dept": p["dept"]} for p in people]
+    show = [coolto.show(p, bool(body.get("group"))) for p in people]
     return {"token": _cool_picks().put(people), "people": show}
 
 

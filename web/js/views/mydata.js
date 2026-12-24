@@ -69,6 +69,18 @@ function savedPopup() {
     refresh().then(() => paint(last));
 }
 
+function movePopup(s) {
+    const m = modal({ title: '새 PC 로 모두 옮기는 방법', body: el('div.modal-pad',
+        el('ol',
+            el('li', '이 PC 에서 업무 데스크를 완전히 꺼요. 켜 둔 채 복사하면 자료가 상할 수 있어요.'),
+            el('li', '아래 두 가지를 USB 에 복사해요.', el('br'), '📁 자료 폴더 ', el('code', s.folder), el('br'), '📄 설정 파일 ', el('code', s.settings)),
+            el('li', '새 PC 에 업무 데스크를 설치해 한 번 켰다가 완전히 꺼요.'),
+            el('li', '새 PC 의 업무 데스크 폴더에 있는 같은 이름의 data 폴더와 config.json 을 복사해 온 것으로 바꿔요.')),
+        el('p.small.muted', '설정 파일에는 AI 키와 로그인이, 자료 폴더에는 학생 정보가 들어 있어요. 옮긴 뒤 USB 에서는 지우세요.'),
+        el('p.small.muted', '업무 폴더의 한글·엑셀 파일은 원래 자리에 있어서 따로 복사해야 해요.')),
+    foot: [el('button.btn', { type: 'button', onclick: () => m.close() }, '닫기')] });
+}
+
 function backupBox() {
     const pick = el('input', { type: 'file', accept: '.db', style: 'display: none' });
     pick.addEventListener('change', guarded(async () => {
@@ -77,20 +89,26 @@ function backupBox() {
         if (!f) return;
         if (!await askConfirm({
             title: '백업 파일로 되살릴까요?',
-            message: `'${f.name}' 으로 지금 자료를 통째로 바꿔요.\n지금 자료는 data/backups 에 먼저 남겨 둬요(최근 5개). 바꾼 뒤 화면이 새로 열려요.`,
+            message: `'${f.name}' 으로 지금 자료를 통째로 바꿔요.\n지금 자료는 data/backups 에 먼저 남겨 둬요(최근 5개). 바꾼 뒤 화면이 새로 열려요.\n답안 그림·만든 문서·설정은 백업 파일에 없어서 되살아나지 않아요.`,
             ok: '되살리기',
         })) return;
         afterRestore(await api.postBytes('/api/mydata/restore', {}, new Uint8Array(await f.arrayBuffer())), '되살렸어요.');
     }));
     const auto = el('p.small.muted.md-auto');
+    // 백업 파일은 업무 기록 하나뿐이라, 안 들어가는 것과 옮기는 법을 그대로 적음(2026-12-25)
+    const left = el('div');
     const savedBtn = el('button.btn.small', { type: 'button', onclick: savedPopup }, '저장된 백업 보기');
     painters.push(s => {
         const a = s?.backups?.find(b => b.kind === '자동 백업');
         auto.textContent = a ? `날마다 자동 백업을 남겨요(최근 7일). 마지막 ${shortAt(a.at)}` : '날마다 한 번 자동 백업을 남겨요(최근 7일).';
+        clear(left, s && el('p.small.md-auto', el('b', '백업 파일에 안 들어가요: '),
+            [...s.left_out.map(g => `${g.label} ${mb(g.bytes)}`), '학교·학년·반 같은 설정', 'AI 키와 로그인'].join(' · ')),
+        s && el('div.row.md-where', el('span.small', '새 PC 로 옮기거나 모두 보관할 때는 폴더째 복사해 주세요.'),
+            el('button.btn.small', { type: 'button', onclick: () => movePopup(s) }, '옮기는 방법')));
         savedBtn.textContent = `저장된 백업 보기${s?.backups?.length ? ` (${s.backups.length})` : ''}`;
     });
     return item('백업 파일 만들기 내려받기 내보내기 되살리기 가져오기 복원 이사 새 PC 자동 백업',
-        el('div.field', el('span', '백업'), el('span.hint', '새 PC 로 옮기거나 학년도 끝에 보관할 때 내려받으세요. 학생 정보가 든 파일이니 본인만 보관하세요.')),
+        el('div.field', el('span', '백업'), el('span.hint', '학생 명단·출결·상담·수신함·일정·평가와 점수가 든 파일이에요. 학생 정보가 있으니 본인만 보관하세요.')),
         el('div.row',
             el('button.btn.small.primary', { type: 'button', onclick: guarded(async () => {
                 const res = await api.get('/api/mydata/backup');
@@ -98,7 +116,7 @@ function backupBox() {
             }) }, '백업 파일 내려받기'),
             el('button.btn.small', { type: 'button', onclick: () => pick.click() }, '백업 파일에서 되살리기'),
             savedBtn, pick),
-        auto);
+        auto, left);
 }
 
 // 교육과정 PC 자동 백업(교육과정 C1): 교육과정 창이 저장할 때 이 PC 로 보낸 작업 자료(최근 7일, desk/curbackup.py).
@@ -177,12 +195,12 @@ function yearsBox() {
 
 function secretsBox() {
     return item('비밀값 키 토큰 지우기 공용 PC 반납', el('div.field', el('span', '키·토큰 지우기'),
-        el('span.hint', 'PC 를 반납하거나 넘기기 전에 쓰세요. 학생 자료는 그대로예요.')),
+        el('span.hint', 'AI 키·텔레그램·평가 클라우드 로그인을 지워요. 학생 자료는 이 PC 에 남아요. PC 를 넘길 때는 업무 데스크를 끄고 자료 폴더(data)를 따로 보관한 뒤 이 PC 에서 지우세요.')),
     el('div.row', el('button.btn.small.danger', { type: 'button', onclick: guarded(async () => {
         const labels = (last?.secrets || []).map(x => x.label).join(', ');
         if (!await askConfirm({
             title: '키·토큰을 모두 지울까요?',
-            message: `${labels}\n쓰던 기능은 다시 연결해야 해요. 드라이브 복구 키와 구글 로그인은 지우지 않아요.`,
+            message: `${labels}\n쓰던 기능은 다시 연결해야 해요. 평가 클라우드에 올린 평가와 학생 답은 클라우드에 그대로 있고, 다시 로그인하기 전에는 받아 올 수 없어요.\n이 PC 에 남는 것: 학생 자료, 드라이브 복구 키, 구글 로그인`,
             ok: '키·토큰 지우기', danger: true,
         })) return;
         const r = await api.post('/api/mydata/clear-secrets', {});

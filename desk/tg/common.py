@@ -17,7 +17,7 @@ import urllib.request
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from .. import VERSION, absence, ai, register, applog, calllog, assist, coolmsg, coolpower, coolsend, docs, fileorg, folderdoc, formfill, holidays, passlink, preview, printing, providers, queries, timetable, weekplan
+from .. import VERSION, absence, ai, register, applog, calllog, assist, coolmsg, coolpower, coolsend, docs, fileorg, folderdoc, formfill, holidays, passlink, passtext, preview, printing, providers, queries, timetable, weekplan
 from ..collect import SOURCE_NAMES, item_file
 from ..config import folder_on, folder_off_text, tidy_on
 

@@ -44,7 +44,19 @@ class MyDataTests(unittest.TestCase):
         self.assertGreater(s["total"], 0)
         self.assertTrue(all("bytes" in g for g in s["groups"]))
         self.assertNotIn("gdrive_passphrase", [x["key"] for x in s["secrets"]])
-        self.assertNotIn("evalcloud_token", [x["key"] for x in s["secrets"]])
+        self.assertIn("evalcloud_token", [x["key"] for x in s["secrets"]])
+
+    def test_left_out_tells_what_the_backup_file_misses(self):
+        """백업 파일은 desk.db 하나 — 빠지는 것을 있는 것만 크기와 함께."""
+        d = self.env.config.data_dir
+        self.assertEqual(mydata.summary(self.env.db, self.env.config)["left_out"], [])
+        for name in ("exam-img", "eval_plan_src", "documents"):
+            (d / name).mkdir()
+            (d / name / "a.bin").write_bytes(b"12345")
+        s = mydata.summary(self.env.db, self.env.config)
+        self.assertEqual([g["bytes"] for g in s["left_out"]], [5, 5, 5])
+        self.assertEqual(s["left_out"][0]["label"], "채점 답안 그림")
+        self.assertEqual(s["settings"], str(self.env.config.path))
 
     def test_backup_then_restore_brings_back_old_data_and_keeps_current(self):
         self.env.add_student("김가온")
@@ -111,11 +123,15 @@ class MyDataTests(unittest.TestCase):
         c.set_value("telegram_token", "TEST:TOKEN")
         c.set_value("ai_openai_key", "sk-test")
         c.set_value("gdrive_passphrase", "keep-me")
+        for k in ("evalcloud_token", "evalcloud_email", "evalcloud_uid"):   # PC 를 넘기면 다음 사람이 평가를 볼 수 있었음(12-25)
+            c.set_value(k, "x@example.com")
         done = mydata.clear_secrets(c)
         self.assertIn("telegram_token", done)
         self.assertEqual(c["telegram_token"], "")
         self.assertEqual(c["ai_openai_key"], "")
         self.assertEqual(c["gdrive_passphrase"], "keep-me")
+        self.assertEqual([c[k] for k in ("evalcloud_token", "evalcloud_email", "evalcloud_uid")], ["", "", ""])
+        self.assertNotIn("x@example.com", c.path.read_text(encoding="utf-8") + c.backup.read_text(encoding="utf-8"))
         self.assertEqual(mydata.clear_secrets(c, ["gdrive_passphrase"]), [])
 
 

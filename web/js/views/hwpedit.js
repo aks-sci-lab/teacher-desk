@@ -1200,7 +1200,7 @@ class Editor {
             return;
         }
         const snap = this.doc.saveSnapshot();
-        const caret = this.caret;
+        const caret = this.caret, block = BL.copy(this);
         let r;
         try {
             r = fn();
@@ -1212,7 +1212,7 @@ class Editor {
         if (r === null) { this.doc.discardSnapshot(snap); return; }   // 바뀐 것 없음 (문서 맨 앞에서 지우기 등)
         this.typingAt = tag ? now : 0;
         // 문서 상태마다 번호: 저장한 번호와 다르면 '저장 전' (저장 중에 고친 것도 바르게, 리뷰 반영)
-        this.history.push({ snap, rev: this.rev, caret, tag });
+        this.history.push({ snap, rev: this.rev, caret, block, tag });
         if (this.history.length > 50) this.doc.discardSnapshot(this.history.shift().snap);
         for (const f of this.future.splice(0)) this.doc.discardSnapshot(f.snap);
         this.rev = ++this.revSeq;
@@ -1291,15 +1291,19 @@ class Editor {
         this.flushTyping();
         const h = from.pop();
         if (h == null) return;
-        to.push({ snap: this.doc.saveSnapshot(), rev: this.rev, caret: this.caret });
+        to.push({ snap: this.doc.saveSnapshot(), rev: this.rev, caret: this.caret, block: BL.copy(this) });
         this.doc.restoreSnapshot(h.snap);
         this.doc.discardSnapshot(h.snap);
         this.rev = h.rev;
         this.typingAt = 0;
         this.anchor = null;
+        // 커서와 칸 블록은 늘 하나만: 그 일을 할 때 있던 것으로 (블록이 다른 칸에 남으면 이어 지울 때 엉뚱한 칸이 지워짐, 12-24 기능 검증)
         if (h.caret !== undefined) this.caret = h.caret;
+        this.cellBlock = this.caret ? null : h.block || this.cellBlock;
         this.redraw();
         if (this.caret) this.setCaret(this.caret);
+        else if (this.cellBlock) this.desk.focus({ preventScroll: true });
+        this.refreshTools();
     }
 
     // 화면 배율 (0.6.67 속도: WASM 다시 그리지 않고 CSS scale 만 즉시 바꿈)

@@ -293,8 +293,13 @@ class Bot(NetMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin
             return self.offer_choices(cid, text)
         # 자연스러운 말: '7번 조퇴 1시 반'·'브리핑 보여줘'·'3번 원문' 은 명령으로
         found = assist.intent(text)
-        if found and found[0] in ("early", "out") and P_ASKING.search(text):
-            found = None   # '7번 조퇴 관련 공문 있어?' 는 조퇴증이 아니라 검색·질문으로 (0.6.6)
+        if found and found[0] in ("early", "out"):
+            found = None
+        req = None if P_ASKING.search(text) else passtext.read(text, self.db.students())   # '7번 조퇴 관련 공문 있어?' 는 검색·질문으로 (0.6.6)
+        if req:
+            if req["problem"]:
+                return self.reply(cid, "만들지 않았습니다. " + self.mask(req["problem"]))
+            return self.start_pass(cid, req["kind"], [str(req["number"]), *req["times"]], day=req["day"])
         if found:
             cmd, args = found
             return self.send_brief(cid) if cmd == "brief" else self.run_arg(cid, cmd, args)

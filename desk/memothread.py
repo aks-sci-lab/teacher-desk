@@ -28,12 +28,21 @@ def _name_of(it):
     return names[0] if len(names) == 1 else ""
 
 
-def _receivers(body):
+def _receiver_parts(body):
     m = extract.P_MEMO_TO.search((body or "").rstrip())
     if not m:
         return []
     raw = re.sub(r"\s*외\s*\d+\s*명\s*$", "", m.group(1).strip())
-    return [extract.person_parts(n)[0] for n in re.split(r"\s*[,;]\s*", raw) if n.strip()]
+    return [extract.person_parts(n) for n in re.split(r"\s*[,;]\s*", raw) if n.strip()]
+
+
+def _receivers(body):
+    return [name for name, _ in _receiver_parts(body)]
+
+
+def _twins(db, name):
+    """조직도에 이름이 같은 분이 둘 이상인지 (그때만 쪽지에 적힌 부서까지 견줌)."""
+    return db.one("SELECT COUNT(DISTINCT dept) AS n FROM cool_people WHERE name = ?", (name,))["n"] > 1
 
 
 def _group_size(body):
@@ -91,12 +100,16 @@ def thread(db, item, limit=LIMIT, before=None):
         " WHERE source IN ('cool', 'cool_sent') AND body LIKE ? ORDER BY received_at DESC, id DESC LIMIT ?",
         (f"%{name}%", SCAN))
     picked = []
+    where = None   # 이름이 같은 분이 있을 때만: 이 쪽지에 적힌 부서 (12-24 점검: 두 분의 쪽지가 한 대화에 섞였음)
+    if _twins(db, name):
+        where = (extract.sender_info("cool", item["body"] or "")["detail"] if item["source"] == "cool"
+                 else dict(_receiver_parts(item["body"]))[name])
     for r in rows:
         if r["source"] == "cool":
             who = extract.sender_info("cool", r["body"] or "")
-            ok = bool(who) and who.get("name") == name
+            ok = bool(who) and who.get("name") == name and where in (None, who["detail"])
         else:
-            ok = name in _receivers(r["body"])
+            ok = any(n == name and (where is None or d in ("", where)) for n, d in _receiver_parts(r["body"]))
         if ok:
             picked.append(r)
     picked = [r for r in picked if r["source"] != "cool_sent" or _group_size(r["body"]) <= 1 or _answered(r, picked)]

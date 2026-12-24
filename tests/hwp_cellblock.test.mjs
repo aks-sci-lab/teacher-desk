@@ -58,3 +58,23 @@ test('칸 블록 모양: 쪽마다 한 겹·칸별 테두리 없음·블록 동�
     assert.match(edit, /BL\.dragStep\(this, this\.anchor, pos, hit\)/);
     assert.doesNotMatch(edit, /if \(this\.cellBlock\) \{ this\.cellBlock = null; BL\.draw\(this\); \}/, '끌다 표 밖으로 나가면 블록을 지우던 줄 없음');
 });
+
+test('되돌리기: 커서와 칸 블록은 그 일을 할 때 있던 것 하나만 (12-24: 블록이 다른 칸에 남아 이어 지우면 엉뚱한 칸이 지워짐)', () => {
+    const edit = fs.readFileSync(new URL('../web/js/views/hwpedit.js', import.meta.url), 'utf8');
+    const body = edit.match(/\n {4}step\(from, to\) \{([\s\S]*?)\n {4}\}\n/)[1];
+    const step = new Function('BL', 'from', 'to', body);
+    const BL = { copy: ed => ed.cellBlock && { ...ed.cellBlock } };
+    const make = () => ({ doc: { saveSnapshot: () => 1, restoreSnapshot() {}, discardSnapshot() {} }, desk: { focus() {} }, history: [], future: [],
+        flushTyping() {}, redraw() {}, refreshTools() {}, setCaret(c) { this.caret = c; } });
+    const X = { cell: 'X' }, Y = { b: 'Y', mode: 1 }, Z = { b: 'Z', mode: 2 };
+
+    const ed = Object.assign(make(), { caret: null, cellBlock: Y, history: [{ snap: 0, caret: X, block: null }] });   // X 칸에 치고 Y 를 블록으로 잡은 뒤 Ctrl+Z
+    step.call(ed, BL, ed.history, ed.future);
+    assert.deepEqual([ed.caret, ed.cellBlock], [X, null], '커서가 돌아오면 블록은 풀림');
+    step.call(ed, BL, ed.future, ed.history);
+    assert.deepEqual([ed.caret, ed.cellBlock], [null, Y], '다시 실행하면 그때 블록');
+
+    const fill = Object.assign(make(), { caret: null, cellBlock: Z, history: [{ snap: 0, caret: null, block: Y }] });   // Y 에 색을 넣고 Z 를 잡은 뒤 Ctrl+Z
+    step.call(fill, BL, fill.history, fill.future);
+    assert.deepEqual([fill.caret, fill.cellBlock], [null, Y], '블록에 한 일은 그 블록으로');
+});
