@@ -6,6 +6,8 @@ GitHub 자동 시험이 시험 1,900여 개를 한 줄로 도는 대신, 같은 
 - 기준 목록은 `python -m unittest discover -s tests -t .` 가 찾는 것과 같습니다(파일 이름을 따로 찾지 않음).
 - 시험 파일 하나는 통째로 한 갈래에만 들어갑니다. 갈래마다 같은 목록·같은 규칙으로 나누므로
   모든 갈래를 합치면 전체와 정확히 같습니다(시험 tests/test_test_shard.py 가 확인).
+- 문서 모양만 보는 시험(tests/docs_only.txt)은 갈래에 넣지 않습니다: 모든 PR 에서 문서 지킴이(docs.yml)가 `--only` 로
+  돌리고, 앱 배포는 막지 않습니다. 갈래와 이 목록을 합치면 전체입니다.
 - 고르게 나누려고 시험 파일마다 걸린 시간 표를 씁니다: 리눅스 tests/timings.json, 윈도우 tests/timings-windows.json
   (윈도우는 파일마다 느려지는 정도가 달라 따로 잼 — 파일 이름·경로를 많이 다루는 시험이 특히 느림).
   표에 없는 새 파일은 시험 개수 × 평균 시간으로 어림합니다. 표는 `--timings-out` 으로 다시 만들 수 있고,
@@ -32,6 +34,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 TIMINGS = ROOT / "tests" / "timings.json"
 TIMINGS_WINDOWS = ROOT / "tests" / "timings-windows.json"
+DOCS_ONLY = ROOT / "tests" / "docs_only.txt"
 GUESS_PER_TEST = 0.25          # 시간 표에 없는 새 시험 파일: 시험 하나에 0.25초로 어림
 FAILED_PREFIX = "unittest.loader._FailedTest."
 LOG_MARK = "TIMINGS "            # 로그에 찍는 시간 표 한 줄의 머리
@@ -104,6 +107,12 @@ def split(weights, count):
         shards[i].append(name)
         loads[i] += weights[name]
     return [sorted(s) for s in shards]
+
+
+def without_docs(modules, path=DOCS_ONLY):
+    """배포 관문 갈래로 나눌 것: 전체에서 문서 모양 시험(docs_only.txt)을 뺀 것."""
+    docs = set(read_list(path, dict(modules)))
+    return [(name, suite) for name, suite in modules if name not in docs]
 
 
 def parse_shard(text):
@@ -204,7 +213,7 @@ def main(argv=None):
 
     modules = discover()
     total = sum(s.countTestCases() for _, s in modules)
-    weights = weigh(modules, load_timings(args.timings))
+    weights = weigh(without_docs(modules), load_timings(args.timings))
     table = dict(modules)
 
     if args.list:

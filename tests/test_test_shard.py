@@ -1,6 +1,7 @@
 """빠른 배포 U1: 시험 나누기 도구(tools/test_shard.py)와 나눠 돌리는 워크플로.
 
-나누기 도구는 시험을 빼지 않고 나누기만 해야 합니다: 모든 갈래를 합치면 unittest 가 찾는 전체와 정확히 같고,
+나누기 도구는 시험을 빼지 않고 나누기만 해야 합니다: 모든 갈래와 문서 시험 목록(docs_only.txt, 모든 PR 에서 docs.yml 이 돌림)을
+합치면 unittest 가 찾는 전체와 정확히 같고,
 같은 파일이 두 갈래에 들어가지 않습니다. 워크플로는 리눅스·윈도우 갈래를 모두 이 도구로 돌리고,
 배포(release)는 모든 시험 갈래가 통과해야만 합니다.
 """
@@ -73,11 +74,18 @@ class RealTreeTests(unittest.TestCase):
     def test_all_shards_together_equal_the_whole(self):
         table = dict(self.modules)
         total = sum(s.countTestCases() for s in table.values())
-        weights = test_shard.weigh(self.modules, test_shard.load_timings())
+        docs = test_shard.read_list(test_shard.DOCS_ONLY, table)
+        weights = test_shard.weigh(test_shard.without_docs(self.modules), test_shard.load_timings())
         for count in (3, 4):
             shards = test_shard.split(weights, count)
-            self.assertEqual(sorted(n for s in shards for n in s), sorted(self.names))
-            self.assertEqual(sum(table[n].countTestCases() for s in shards for n in s), total)
+            names = [n for s in shards for n in s] + docs
+            self.assertEqual(sorted(names), sorted(self.names))
+            self.assertEqual(sum(table[n].countTestCases() for n in names), total)
+
+    def test_docs_list_has_only_document_checks(self):
+        # 늘리려면 여기도 고쳐야 함: 앱이 망가질 수 있는 시험이 슬쩍 배포 관문에서 빠지지 않게
+        self.assertEqual(test_shard.read_list(test_shard.DOCS_ONLY, dict(self.modules)),
+                         ["tests.test_docs_guard", "tests.test_design_md"])
 
     def test_timings_files_are_valid(self):
         for name in ("timings.json", "timings-windows.json"):
@@ -162,6 +170,12 @@ class WorkflowTests(unittest.TestCase):
         self.assertTrue(m, "release 의 needs 가 목록이어야 함")
         needs = {x.strip() for x in m.group(1).split(",")}
         self.assertEqual(needs, {"tests", "node", "eval-rules", "windows-zip", "windows-full"})
+
+    def test_docs_checks_run_on_every_pr_but_not_in_release_gate(self):
+        docs = (WORKFLOW.parent / "docs.yml").read_text(encoding="utf-8")
+        self.assertIn("tools/test_shard.py --only tests/docs_only.txt", docs)
+        self.assertRegex(docs, r"(?m)^on:\n  pull_request:\n\n", "경로를 가리지 않고 모든 PR 에서")
+        self.assertNotIn("docs_only", self.wf)
 
     def test_node_job_runs_every_node_test(self):
         block = job_block(self.wf, "node")

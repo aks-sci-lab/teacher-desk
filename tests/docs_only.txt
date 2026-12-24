@@ -1,0 +1,6 @@
+# 문서 모양만 보는 시험 (python tools/test_shard.py --only 이 파일)
+# 모든 PR 에서 .github/workflows/docs.yml 이 돌리고, 앱 배포가 기다리는 갈래(--shard)에서는 뺀다:
+# 안내 글이 한도를 몇 바이트 넘었다고 앱 배포가 멈추지 않게(2026-12-24, #731 뒤 AGENTS.md 47바이트).
+# 앱이 읽는 문서가 열리는지(test_asks·test_whatsnew)나 코드 규칙처럼 앱이 망가질 수 있는 것은 여기 넣지 않는다.
+test_docs_guard        # AGENTS·HANDOFF 길이, PC-CHECKS·바뀐 점 조각 모양, 스킬 머리말
+test_design_md         # 모양 설명서 DESIGN.md 와 tokens.css 의 값이 같은지

@@ -22,7 +22,7 @@ description: teacher-desk 에서 PR 을 열 때, PR 의 GitHub 자동 시험(tes
 - 업데이트는 숫자 묶음으로 비교(`desk/updater.py parse_version`) → `0.6.100` > `0.6.99` 문제없음. 이미 배포된 번호보다 작거나 같으면 선생님 PC 가 업데이트를 안 받는다(머지 스레드 몫).
 
 ## 앞 PR 이 머지된 뒤
-- 열린 PR 에 `main` 을 합쳐 둔다. CHANGELOG·WHATSNEW·DESIGN 겹침은 양쪽 줄을 살리고, HANDOFF 는 그 줄기 칸을 하나로 합쳐 3줄 안으로, PC-CHECKS 는 같은 기능 줄을 하나로. 겹침 표시가 남으면 `tests/test_docs_guard.py` 가 잡는다.
+- 열린 PR 에 `main` 을 합쳐 둔다. CHANGELOG·WHATSNEW·DESIGN 겹침은 양쪽 줄을 살리고, HANDOFF 는 그 줄기 칸을 하나로 합쳐 3줄 안으로, PC-CHECKS 는 같은 기능 줄을 하나로. 겹침 표시가 남으면 `tests/test_conflict_markers.py` 가 잡는다.
 - 브랜치는 이름을 적어 받기: `git fetch origin "+<b>:refs/remotes/origin/<b>"`. 얕은 클론이라 "unrelated histories" 가 나면 `git fetch --unshallow`.
 
 ## 시험 (CI 와 같음)
@@ -35,7 +35,8 @@ RHWP_DIR=/tmp/rp/package node --test tests/*.test.cjs tests/*.test.mjs
 (엔진 받는 법은 `td-hwp-editor` 의 testing.md)
 
 ## CI 기다리기
-1. PR 에서는 `tests (1/3)`~`(3/3)`·`node`·`eval-rules`·`windows-zip` 모두 성공해야 '시험 통과'(빠른 배포 U1, 2026-12-10 — 모두 동시에 시작, 약 5분). `.md` 만 바꾼 PR 은 `docs` 하나만 돈다.
+1. PR 에서는 `tests (1/3)`~`(3/3)`·`node`·`eval-rules`·`windows-zip`·`docs` 모두 성공해야 '시험 통과'(빠른 배포 U1, 2026-12-10 — 모두 동시에 시작, 약 5분). `.md` 만 바꾼 PR 은 `docs` 하나만 돈다.
+   - 문서 모양 시험(`tests/docs_only.txt`: AGENTS·HANDOFF 길이, 바뀐 점 조각, DESIGN.md 값)은 **`docs` 에서만** 걸리고 배포 관문에는 없다(2026-12-24) → `docs` 가 빨간 PR 은 머지하지 않는다. 노란 알림(AGENTS 9KB·HANDOFF 7KB 넘음)은 막지 않지만, 보이면 몇 글자씩 줄이지 말고 따로 한 번에 정리한다.
    - `windows-zip` 은 이제 윈도우 짧은 묶음(`tests/windows_smoke.txt`)·켜기·업데이트 확인만. 윈도우 **전체** 시험은 `windows-full (1/5)`~`(5/5)` 가 main 머지 뒤에 돌고 배포 관문(실패하면 그 판은 안 나감). 배치 파일·업데이트·백그라운드처럼 윈도우에 민감한 PR 은 라벨 `full-windows` 를 붙이고 푸시하면 PR 에서도 돈다(또는 `gh api -X POST repos/aks-sci-lab/teacher-desk/actions/workflows/desk-portable.yml/dispatches -f ref=<브랜치>`).
    - 시험 나누기는 `tools/test_shard.py`(빼지 않고 나누기만, 시간 표 리눅스 `tests/timings.json`·윈도우 `tests/timings-windows.json`). 한 갈래만 손으로: `python tools/test_shard.py --shard 2/3`, 나눔 보기 `--list 5`. 새 시험 파일이 많이 늘어 갈래가 한쪽으로 쏠리면 리눅스는 `--shard 1/1 --timings-out tests/timings.json` 으로, 윈도우는 main 실행의 `windows-full` 다섯 갈래 로그를 받아(`gh api repos/aks-sci-lab/teacher-desk/actions/jobs/<작업 번호>/logs > w1.log`) `python tools/test_shard.py --collect-log w1.log w2.log w3.log w4.log w5.log --timings-out tests/timings-windows.json` 으로 다시 씀(Artifacts 받기는 이 작업 환경에서 막힘).
    - 빠른 배포 U0(2026-12-09)부터 main 의 `release` 작업은 **판(VERSION)을 올린 머지만** Releases·웹에 내보냄. 판을 안 올린 머지(새벽 머지)는 시험만 하고 `release` 가 '내보내지 않음' 으로 끝남(실패 아님). 그래서 판은 정한 때(아침·점심, 급한 고침은 바로) 한 번 올려 머지하면 됨. 배포 확인 = `release` 작업 성공 + Releases `latest.json` 판 + 태그 `desk-v<판>`.

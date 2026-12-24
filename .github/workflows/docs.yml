@@ -1,19 +1,15 @@
 name: 문서 지킴이
 
-# .md 만 바꾼 PR 은 큰 시험(desk-portable.yml)이 돌지 않아서, 문서·스킬 규칙만 몇 초 만에 확인합니다.
-# - 겹침 표시(<<<<<<<)가 남았는지, AGENTS.md 길이, 스킬 머리말(tests/test_docs_guard.py)
-# - 화면 규칙 문서에 꼭 있어야 할 낱말(tests/test_ui_rules.py)
-# - '확인해 주실 것' 창이 읽는 진짜 문서(docs/PC-CHECKS.md·ASKS.md)가 앱의 해석기로 읽히는지(tests/test_asks.py)
-#   — 이 두 문서만 고친 PR 이 해석기 시험 없이 머지되어 창이 깨질 수 있었음 (코드 분석 리포트, 2026-12-14)
+# 문서 모양 검사는 여기(PR)에서만 막습니다. 앱 배포(desk-portable.yml 의 release)는 이 검사를 기다리지 않습니다
+# (2026-12-24: 안내 글 AGENTS.md 가 윈도우에서만 47바이트 넘쳐 앱 배포가 멈췄던 일).
+# - 문서 길이·모양, 바뀐 점 조각, 스킬 머리말, 모양 설명서 DESIGN.md (목록: tests/docs_only.txt)
+# - .md 만 바꾼 PR 은 큰 시험이 안 돌므로, 문서를 읽는 배포 관문 시험 셋도 여기서 같이:
+#   겹침 표시(<<<<<<<, tests/test_conflict_markers.py), 화면 규칙(tests/test_ui_rules.py),
+#   '확인해 주실 것' 창이 읽는 진짜 문서(docs/PC-CHECKS.md·ASKS.md)가 앱의 해석기로 읽히는지(tests/test_asks.py, 2026-12-14)
+# 코드만 바꾼 PR 도 돌립니다(1분 안쪽): 문서가 가리키는 파일을 지우거나 tokens.css 만 고친 것도 여기서만 걸리기 때문.
 
 on:
   pull_request:
-    paths:
-      - '**.md'
-      - 'tests/test_docs_guard.py'
-      - 'tests/test_ui_rules.py'
-      - 'tests/test_asks.py'
-      - '.github/workflows/docs.yml'
 
 permissions:
   contents: read
@@ -26,5 +22,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: 문서·화면 규칙 시험
-        run: python -m unittest tests.test_docs_guard tests.test_ui_rules tests.test_asks -v
+      - name: 문서 모양 시험 (한도에 가까우면 노란 알림만)
+        run: python tools/test_shard.py --only tests/docs_only.txt
+      - name: 문서를 읽는 다른 시험 (.md 만 바꾼 PR 에서도)
+        run: python -m unittest tests.test_conflict_markers tests.test_ui_rules tests.test_asks -v

@@ -149,7 +149,7 @@ class AsksTest(unittest.TestCase):
         if not wf_path.is_file():
             self.skipTest("윈도우 ZIP 안에는 .github 가 없음 (저장소 시험에서 확인)")
         wf = wf_path.read_text(encoding="utf-8")
-        self.assertIn("'**.md'", wf)
+        self.assertRegex(wf, r"(?m)^on:\n  pull_request:\n\n")   # 경로를 가리지 않고 모든 PR
         self.assertRegex(wf, r"run: python -m unittest [^\n]*\btests\.test_asks\b")
 
     def test_steps(self):

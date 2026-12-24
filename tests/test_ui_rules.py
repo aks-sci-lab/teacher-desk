@@ -190,11 +190,6 @@ class RuleKeeperTests(unittest.TestCase):
                     bad.append(f"{p.relative_to(ROOT).as_posix()}: {m.group(0)}")
         self.assertEqual(bad, [], "겹침 순서(z-index)는 Z_INDEX_KNOWN 안의 숫자로(새 층이 꼭 필요하면 디자인 줄기와 맞춤)")
 
-    def test_rules_doc_exists(self):
-        doc = (ROOT / "docs" / "UI-RULES.md").read_text(encoding="utf-8")
-        for word in ("글자 5단계", "하지 말 것", "접근성", "10가지 점검"):
-            self.assertIn(word, doc)
-
     def test_common_parts(self):
         # B2 공통 부품: 팝업 아래 단추 줄·앱 확인 창·빈 화면/오류/불러오는 중·날짜 이동·되돌리기 알림
         ui = (WEB / "js" / "ui.js").read_text(encoding="utf-8")
@@ -207,8 +202,6 @@ class RuleKeeperTests(unittest.TestCase):
         shell = (WEB / "js" / "shell.js").read_text(encoding="utf-8")
         self.assertIn("closeModals()", shell)                            # 메뉴를 바꾸면 팝업 닫기
         self.assertIn("setFoot:", shell)                                 # openPopup 양식도 아래 단추 줄
-        doc = (ROOT / "docs" / "UI-RULES.md").read_text(encoding="utf-8")
-        self.assertIn("공통 부품", doc)
 
     def test_pass_forms_use_bottom_buttons(self):
         # 노트북 150% 에서 조퇴증·결석계 팝업 단추가 안 보이던 것 → 아래 단추 줄(tab.setFoot)
