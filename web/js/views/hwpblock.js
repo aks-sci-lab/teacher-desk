@@ -46,6 +46,8 @@ export function set(ed, b, mode = 2) {
     ed.refreshTools();
     if (b) ed.desk.focus({ preventScroll: true });
 }
+// 되돌리기 기록에 넣을 지금 블록 (hwpedit.js change·step)
+export const copy = ed => (ed.cellBlock ? { b: { ...ed.cellBlock.b }, mode: ed.cellBlock.mode } : null);
 export const clear = ed => { if (ed.cellBlock) set(ed, null); };
 
 // 끌기: 다른 칸으로 넘어가면 블록으로 (같은 표만). 블록이 되면 true
