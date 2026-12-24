@@ -23,6 +23,7 @@ class ParseTests(unittest.TestCase):
         self.assertEqual(rows, [{"no": 1, "name": "김가온"}, {"no": 2, "name": "이하늘"}, {"no": 3, "name": "박나래"}, {"no": None, "name": "나혼자"}])
         self.assertEqual(evalseats.label_of(rows[0]), "1 김가온")
         self.assertEqual(evalseats.label_of(rows[3]), "나혼자")
+        self.assertEqual(len(evalseats.parse_roster("김가온\n김가온")), 2)   # 번호 없는 같은 이름 둘은 두 학생
 
     def test_answer_text(self):
         it = {"kind": "choice", "opts": ["가", "나"]}
@@ -68,6 +69,70 @@ class SeatsTests(unittest.TestCase):
         self.assertEqual([s["label"] for s in self.seats.seat_map(self.eid, refresh=False)["seats"]], ["", ""])
         with self.assertRaises(ec.EvalCloudError):
             self.seats.set_roster(self.eid, [], self.publish_more)
+
+    def enter(self, code, text=None, status="submitted"):
+        self.fake.docs[f"evals/{self.eid}/seats/{code}"].update({"uid": ec.enc(f"dev-{code}"), "status": ec.enc(status)})
+        if text:
+            with self.env.db.lock:
+                self.env.db.execute("INSERT INTO eval_answer (eval_id, code, item, t) VALUES (?,?,?,?)", (self.eid, code, "q1", json.dumps(text)))
+                self.env.db.conn.commit()
+
+    def roster(self, text, picks=None):
+        return self.seats.set_roster(self.eid, evalseats.parse_roster(text), self.publish_more, picks)
+
+    def started(self, text, who):
+        """명렬을 넣고 평가를 연 뒤 who 의 학생들이 답을 냄 → {이름표: 코드}"""
+        codes = {s["label"]: s["code"] for s in self.roster(text)["seats"]}
+        self.cloud.set_status(self.eid, "open", 1)
+        for label in who:
+            self.enter(codes[label], f"{label} 의 글")
+        return codes
+
+    def owners(self, m):
+        return {s["code"]: (s["label"], s["serial"], s["status"]) for s in m["seats"]}
+
+    def test_reimport_after_transfer_keeps_answers_with_their_owner(self):
+        """답을 낸 3번이 전학 → 번호를 당긴 명렬: 답은 자기 학생에게, 전학 간 학생 답은 남고, 안 들어온 학생이 '제출'로 나오지 않음(12-24)."""
+        c = self.started("1 김가온\n2 이하늘\n3 박전학\n4 최나중\n5 정마루", ["1 김가온", "3 박전학", "5 정마루"])
+        m = self.roster("1 김가온\n2 이하늘\n3 최나중\n4 정마루")
+        o = self.owners(m)
+        self.assertEqual(o[c["5 정마루"]], ("4 정마루", 4, "submitted"))
+        self.assertEqual(o[c["4 최나중"]], ("3 최나중", 3, "new"))
+        self.assertEqual(o[c["3 박전학"]], ("박전학 (명렬에 없음)", None, "submitted"))
+        self.assertEqual((m["named"], m["gone"], m["seats"][-1]["code"]), (4, 1, c["3 박전학"]))
+        # 돌아오면 자기 답을 다시 찾음. 번호 없이·차례를 바꿔 넣어도 그대로
+        self.assertEqual(self.owners(self.roster("정마루\n박전학\n최나중\n이하늘\n김가온"))[c["3 박전학"]][:2], ("박전학", 2))
+
+    def test_unknown_owner_is_asked_and_nothing_changes(self):
+        c = self.started("1 김가온\n2 이하늘", ["1 김가온"])
+        before = self.owners(self.seats.seat_map(self.eid, refresh=False))
+        r = self.roster("1 김가은\n2 이하늘")
+        self.assertEqual([(a["code"], a["label"], a["same"], a["text"]) for a in r["ask"]], [(c["1 김가온"], "1 김가온", False, "1 김가온 의 글")])
+        self.assertEqual(r["rows"], [{"i": 0, "label": "1 김가은"}])
+        after = self.owners(self.seats.seat_map(self.eid, refresh=False))
+        self.assertEqual({k: v[:2] for k, v in after.items()}, {k: v[:2] for k, v in before.items()})
+        self.assertEqual(self.owners(self.roster("1 김가은\n2 이하늘", {c["1 김가온"]: 0}))[c["1 김가온"]][0], "1 김가은")   # 이름을 고쳐 쓴 것
+        m = self.roster("1 박새별\n2 이하늘", {c["1 김가온"]: None})   # 다른 학생: 답은 남기고 새 자리
+        o = {s["label"]: s for s in m["seats"]}
+        self.assertEqual((o["김가은 (명렬에 없음)"]["code"], o["1 박새별"]["status"]), (c["1 김가온"], "new"))
+        self.assertNotIn("ask", self.roster("1 최새롬\n2 이하늘"))   # 이미 '명렬에 없음' 인 학생은 다시 묻지 않음
+
+    def test_same_names_with_moved_numbers_are_asked(self):
+        """가나다 차례라 붙어 있는 같은 이름: 번호를 당기면 '3 김가온' 이 다른 김가온이 됨 → 묻기."""
+        c = self.started("1 강전학\n2 김가온\n3 김가온\n4 이하늘", ["2 김가온", "3 김가온", "4 이하늘"])
+        self.assertNotIn("ask", self.roster("1 강전학\n2 김가온\n3 김가온\n4 이하늘"))
+        r = self.roster("1 김가온\n2 김가온\n3 이하늘")
+        self.assertEqual([(a["label"], a["same"]) for a in r["ask"]], [("2 김가온", True), ("3 김가온", True)])
+        self.assertEqual([x["label"] for x in r["rows"]], ["1 김가온", "2 김가온"])
+        o = self.owners(self.roster("1 김가온\n2 김가온\n3 이하늘", {c["2 김가온"]: 0, c["3 김가온"]: 1}))
+        self.assertEqual([o[c[k]][0] for k in ("2 김가온", "3 김가온", "4 이하늘")], ["1 김가온", "2 김가온", "3 이하늘"])
+
+    def test_entered_without_roster_is_asked(self):
+        self.cloud.set_status(self.eid, "open", 1)
+        code = self.seats.seat_map(self.eid)["seats"][0]["code"]
+        evalseats._last_refresh.clear()
+        self.enter(code, status="in")   # 자리표를 새로 고치기 전에 들어온 학생도 앎
+        self.assertEqual([a["code"] for a in self.roster("1 김가온")["ask"]], [code])
 
     def test_seat_map_reads_cloud_counts_questions_and_checks(self):
         m = self.seats.set_roster(self.eid, [{"no": 1, "name": "김가온"}], self.publish_more)
@@ -163,6 +228,7 @@ class ApiTests(test_server.ServerTests):
             st, m = self.req("POST", f"/api/evalwb/{did}/roster", {"text": "1\t김가온\n2\t이하늘"})
             self.assertEqual(st, 200)
             self.assertEqual([s["label"] for s in m["seats"]], ["1 김가온", "2 이하늘"])
+            self.assertEqual(self.req("POST", f"/api/evalwb/{did}/roster", {"text": "1 김가온", "picks": {"A": 0, "B": 0}})[0], 400)
             code = m["seats"][1]["code"]
             st, d = self.req("GET", f"/api/evalwb/{did}")
             self.assertEqual(d["seats"][0]["label"], "1 김가온")
