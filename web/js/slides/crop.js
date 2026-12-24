@@ -6,6 +6,7 @@ import { el, clear, toast, guarded, loadingState, errorState } from '../ui.js';
 import { openPdf, pageCanvas, pageRegion, pageItems } from '../pdfscan.js';
 import { openBook } from './book.js';
 import { boxOf, captionAt, isHole, letterSize, pageFor, pull, shave, trim, twins, whiteOut } from './cutmath.js';
+import { halveFig } from './editmath.js';
 
 const LONG = 1600, SEEN = 1500, SMALL = 24;   // 자른 그림·보이는 쪽의 긴 변(px), 이보다 작게 보이는 글자는 알림
 const NEW = '\0new';                          // 아직 저장하지 않은 그림의 이름
@@ -78,6 +79,7 @@ export class Crop {
     head() {
         const f = this.fig(), all = this.holes(), n = all.findIndex(h => h.x.id === this.id);
         return el('div.by-head', el('b', f?.x.ref || '그림'), all.length ? el('span.muted', n < 0 ? '다시 자르기' : `${n + 1}/${all.length}`) : null, el('span.spacer'),
+            f && halveFig(this.win.data.doc.slides[f.i], f.x.id) ? el('button.btn.small', { type: 'button', title: '(가)와 (나)가 나란한 그림을 자리 둘로 나눠 크게 넣기', onclick: () => this.halve() }, icon('split'), '(가)·(나) 나누기') : null,
             el('button.btn.small', { type: 'button', title: '이 칸 닫기', 'aria-label': '이 칸 닫기', onclick: this.shut }, icon('x')));
     }
 
@@ -170,7 +172,7 @@ export class Crop {
         this.go.disabled = false;
         this.go.focus({ preventScroll: true });
         const px = this.letters();
-        clear(this.say, px && px < SMALL ? `그림 속 글자가 작아요(약 ${px}px). (가)만 자르는 것처럼 좁게 자르면 커져요. 발표 때는 [크게]로 볼 수 있어요` : '모서리를 끌어 고칠 수 있어요. Enter 를 눌러도 들어가요');
+        clear(this.say, px && px < SMALL ? `그림 속 글자가 작아요(약 ${px}px). (가)와 (나)가 나란하면 위의 [(가)·(나) 나누기]를 눌러 따로 넣으면 커져요. 발표 때는 [크게]로 볼 수 있어요` : '모서리를 끌어 고칠 수 있어요. Enter 를 눌러도 들어가요');
     }
 
     letters() {
@@ -196,7 +198,17 @@ export class Crop {
         for (const n of this.win.bigSheet.querySelectorAll('.fig')) n.style.outline = n.dataset.id === this.id ? '6px solid #2B6CB0' : '';
     }
 
+    async halve() {
+        const f = this.fig();
+        await this.win.edit.save(halveFig(this.win.data.doc.slides[f.i], f.x.id));
+        if (this.closed || !this.open || this.id !== f.x.id) return;
+        this.cut = null;
+        await this.at(f.x.id);
+        clear(this.say, '(가) 둘레만 끌어 주세요. 넣으면 (나) 차례예요');
+    }
+
     put = () => this.win.busy(async () => {
+        await this.win.edit.wait;
         const { win, cut } = this, f = this.fig();
         if (!f || !cut) return;
         const also = twins(this.figs().map(x => x.x), f.x, win.pic).map(x => x.id), before = win.data.rev;
@@ -206,7 +218,7 @@ export class Crop {
         await win.use(r.slides);
         const left = this.holes();
         toast([also.length ? `같은 그림 자리 ${also.length + 1}곳에 넣었어요` : '그림을 넣었어요', left.length ? `남은 자리 ${left.length}곳` : '빈 그림 자리를 모두 채웠어요'].join('. '), 'info', 5000,
-            { action: { label: '되돌리기', onClick: guarded(async () => { await win.revert(before); if (this.open) this.at(f.x.id); }) } });
+            { action: win.edit.undoAct(() => { if (this.open) this.at(f.x.id); }) });
         const next = left.find(h => h.i >= f.i) || left[0];
         if (next) await this.at(next.x.id); else this.shut();
     });
@@ -214,6 +226,8 @@ export class Crop {
     // 창이 원고를 새로 그린 뒤
     redraw() {
         if (!this.open) return;
-        if (!this.fig()) this.shut(); else this.mark();
+        if (!this.fig()) return this.shut();
+        this.box.querySelector('.by-head')?.replaceWith(this.head());   // 이름이나 남은 자리가 바뀌었을 수 있음
+        this.mark();
     }
 }

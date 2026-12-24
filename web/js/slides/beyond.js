@@ -149,30 +149,32 @@ export class Beyond {
         const r = await win.write(() => api.post(`/api/lesson-slides/${win.data.id}/beyond`, { card, at, rev: before }));
         win.at = at;
         await win.use(r.slides);
-        toast('교과서 밖 추천을 한 장으로 넣었어요', 'info', 6000, { action: { label: '되돌리기', onClick: guarded(() => win.revert(before)) } });
+        toast('교과서 밖 추천을 한 장으로 넣었어요', 'info', 6000, { action: win.edit.undoAct() });
     });
 
-    // 왼쪽 장 목록: 끌고 있는 동안 들어갈 자리에 줄을 보임
-    dropOn(list) {
+    // 왼쪽 장 목록: 끌고 있는 동안 들어갈 자리에 줄을 보임. more: { 끄는 것의 이름: (글, 자리) => … } (장 차례 바꾸기는 edit.js)
+    dropOn(list, more = {}) {
+        const take = { [DRAG]: (card, at) => this.put(card, at), ...more }, kind = e => Object.keys(take).find(k => e.dataTransfer.types.includes(k));
         this.line = el('div.sl-here');
         const spot = e => {
             const n = [...list.querySelectorAll('.sl-item')].findIndex(t => { const r = t.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
             return n < 0 ? list.querySelectorAll('.sl-item').length : n;
         };
         list.addEventListener('dragover', e => {
-            if (!e.dataTransfer.types.includes(DRAG)) return;
+            if (!kind(e)) return;
             e.preventDefault();
-            e.dataTransfer.dropEffect = 'copy';
+            e.dataTransfer.dropEffect = kind(e) === DRAG ? 'copy' : 'move';
             const next = list.querySelectorAll('.sl-item')[spot(e)] || null;
             if (this.line.nextSibling !== next || !this.line.isConnected) list.insertBefore(this.line, next);
         });
         list.addEventListener('dragleave', e => { if (!list.contains(e.relatedTarget)) this.line.remove(); });
         list.addEventListener('drop', e => {
-            if (!e.dataTransfer.types.includes(DRAG)) return;
+            const k = kind(e);
+            if (!k) return;
             e.preventDefault();
             const at = spot(e);
             this.line.remove();
-            guarded(() => this.put(e.dataTransfer.getData(DRAG), at))();
+            guarded(async () => take[k](e.dataTransfer.getData(k), at))();
         });
     }
 

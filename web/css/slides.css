@@ -3,6 +3,8 @@
 .popup-pane.sl { display: flex; flex-direction: column; gap: var(--sp-2); height: 100%; box-sizing: border-box; min-height: 0; }
 .popup-pane.sl.sl-over { background: var(--accent-soft); }
 .sl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); }
+.sl-warns { display: flex; flex-direction: column; gap: var(--sp-1); }
+.sl-warns:empty { display: none; }
 .sl-warn { padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); background: var(--warn-soft); color: var(--warn); font-size: var(--t-sm); }
 .sl-body { flex: 1; min-height: 0; display: flex; gap: var(--sp-3); }
 
@@ -24,8 +26,8 @@
 
 /* 가운데 큰 장 + 아래 볼 곳·메모 */
 .sl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--sp-2); }
-.sl-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.sl-big { flex: none; overflow: hidden; border-radius: 5px; box-shadow: 0 0 0 1px var(--line-strong); }
+.sl-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: clip; }
+.sl-big { flex: none; overflow: clip; border-radius: 5px; box-shadow: 0 0 0 1px var(--line-strong); }
 .sl-under { flex: none; max-height: 24%; overflow-y: auto; display: flex; flex-direction: column; gap: var(--sp-1); }
 .sl-look { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
 .sl-look:empty { display: none; }
@@ -208,4 +210,19 @@
 .cr-say { flex: 1; color: var(--muted); font-size: var(--t-sm); }
 .cr-foot .btn { flex: none; }
 .sl-pick { display: flex; flex-direction: column; gap: var(--sp-2); }
+.sl-pick .btn { justify-content: flex-start; }
 .sl-pick p { margin: 0; font-size: var(--t-sm); }
+
+/* 직접 고치기 (edit.js): 큰 장에서 누르면 뜨는 작은 창 */
+.sl-foot { flex: none; display: flex; gap: var(--sp-1); }
+.sl-foot .btn { flex: 1; }
+.ed-form { display: flex; flex-direction: column; gap: var(--sp-3); }
+.ed-form p { margin: 0; font-size: var(--t-sm); }
+.ed-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
+.ed-field { display: flex; flex-direction: column; gap: var(--sp-1); }
+.ed-field > span { color: var(--muted); font-size: var(--t-sm); }
+.ed-field textarea { resize: vertical; }
+.ed-step { display: flex; align-items: center; gap: var(--sp-2); margin-right: var(--sp-2); }
+.ed-step span { min-width: 104px; text-align: center; }
+.ed-grid { display: grid; gap: var(--sp-1); max-height: 40vh; overflow: auto; }
+.ed-grid input { min-width: 0; width: 100%; box-sizing: border-box; }

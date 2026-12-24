@@ -62,6 +62,7 @@ export const SHEET_CSS = `
 .key svg g { stroke-width: 26; }
 .bub { display: block; width: fit-content; max-width: 100%; margin-top: 22px; padding: 6px 18px; border: 2px solid var(--bub-line); border-radius: 14px;
     background: var(--bub); color: var(--bub-ink); font-size: var(--small); line-height: 1.4; }
+.bub.free { position: absolute; z-index: 1; max-width: none; margin: 0; }
 .tag { display: inline-block; vertical-align: middle; margin-right: 12px; padding: 0 12px; border-radius: 10px; background: var(--bub); color: var(--bub-ink);
     font-size: 24px; line-height: 34px; }
 .eq > .tag { margin-bottom: 8px; }

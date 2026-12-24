@@ -3,6 +3,7 @@
 - GET    /api/lesson-slides?step=            : 그 차시 원고(없으면 null)와 '차시 없는 슬라이드' 목록
 - POST   /api/lesson-slides/open  (파일 그대로): 원고 묶음(ZIP)·원고.json 열기 {step, rev?} → 원고 + 고친 것·버린 것(said)
 - POST   /api/lesson-slides/image (파일 그대로): 그림 자리에 그림 넣기 {id, item, rev, cut?, page?, also?} (cut: 교과서에서 자른 자리)
+- POST   /api/lesson-slides/<id>/edit        : {ops, rev} 화면에서 고치기(ops 모양은 desk/slideedit.py)
 - GET    /api/lesson-slides/<id>/bundle      : 원고 묶음 ZIP (?plain=1 이면 교과서에서 자른 그림을 뺌)
 - GET    /api/lesson-slides/<id>/img/<이름>  : 걸러 둔 그림
 - GET    /api/lesson-slides/<id>/revs        : 지난 판 목록
@@ -12,7 +13,7 @@
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 등)
-from .. import slidestore
+from .. import slideedit, slidestore
 
 
 def _run(fn, *a, **k):
@@ -24,6 +25,10 @@ def _run(fn, *a, **k):
         raise ApiError(400, str(e))
 
 
+def _show(app, got):
+    return {"slides": slidestore.named(got, app.config.data_dir)}
+
+
 def _int(v, name):
     need(isinstance(v, int) and not isinstance(v, bool), f"{name}이(가) 잘못되었습니다")
     return v
@@ -32,7 +37,7 @@ def _int(v, name):
 @api("GET", "/api/lesson-slides")
 def slides_get(app, q, body):
     need(q.get("step", "").isdigit(), "차시가 잘못되었습니다")
-    return {"slides": slidestore.for_step(app.db, int(q["step"])), "orphans": slidestore.orphans(app.db)}
+    return {**_show(app, slidestore.for_step(app.db, int(q["step"]))), "orphans": slidestore.orphans(app.db)}
 
 
 @api("POST", "/api/lesson-slides/open", raw=True)
@@ -41,7 +46,7 @@ def slides_open(app, q, body):
     need(isinstance(raw, bytes), "원고 파일을 보내 주세요")
     got, said = _run(slidestore.open_bundle, app.db, app.config.data_dir, _int(body.get("step"), "차시"), raw, body.get("rev"))
     app.db.log(f"차시 슬라이드 원고 열기 ({len(got['doc']['slides'])}장)")
-    return {"slides": got, "said": said}
+    return {**_show(app, got), "said": said}
 
 
 @api("POST", "/api/lesson-slides/image", raw=True)
@@ -50,8 +55,13 @@ def slides_image_put(app, q, body):
     need(isinstance(raw, bytes), "그림 파일을 보내 주세요")
     also = body.get("also") or []
     need(isinstance(also, list) and all(isinstance(x, str) for x in also), "그림 자리가 잘못되었습니다")
-    return {"slides": _run(slidestore.put_image, app.db, app.config.data_dir, _int(body.get("id"), "슬라이드"), body.get("item"), raw, body.get("rev"),
-                           cut=body.get("cut"), page=body.get("page"), also=also)}
+    return _show(app, _run(slidestore.put_image, app.db, app.config.data_dir, _int(body.get("id"), "슬라이드"), body.get("item"), raw, body.get("rev"),
+                           cut=body.get("cut"), page=body.get("page"), also=also))
+
+
+@api("POST", r"/api/lesson-slides/(\d+)/edit")
+def slides_edit(app, q, body, sid):
+    return _show(app, _run(slideedit.edit, app.db, app.config.data_dir, sid, body.get("ops"), body.get("rev")))
 
 
 @api("GET", r"/api/lesson-slides/(\d+)/bundle")
@@ -72,12 +82,12 @@ def slides_revs(app, q, body, sid):
 
 @api("POST", r"/api/lesson-slides/(\d+)/revert")
 def slides_revert(app, q, body, sid):
-    return {"slides": _run(slidestore.revert, app.db, app.config.data_dir, sid, _int(body.get("to"), "판"), body.get("rev"))}
+    return _show(app, _run(slidestore.revert, app.db, app.config.data_dir, sid, _int(body.get("to"), "판"), body.get("rev")))
 
 
 @api("POST", r"/api/lesson-slides/(\d+)/attach")
 def slides_attach(app, q, body, sid):
-    return {"slides": _run(slidestore.attach, app.db, sid, _int(body.get("step"), "차시"))}
+    return _show(app, _run(slidestore.attach, app.db, sid, _int(body.get("step"), "차시")))
 
 
 @api("DELETE", r"/api/lesson-slides/(\d+)")
