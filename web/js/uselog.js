@@ -36,6 +36,9 @@ export function flush(keepalive = false) {
 function buttonLabel(b) {
     if (b.classList.contains('tab')) return '탭 바꾸기';   // 탭 제목은 자료 제목이라 남기지 않음
     if (b.closest('#tab-list')) return '탭 닫기';
+    if (b.classList.contains('modal-up')) return '앞 창으로';
+    const own = b.closest('[data-log]');   // 단추 이름이 자료 내용(교과서 소단원·슬라이드 제목)인 곳은 정해 둔 이름만
+    if (own) return own.dataset.log;
     const text = (b.getAttribute('aria-label') || b.textContent || b.getAttribute('title') || '').replace(/\s+/g, ' ').trim();
     if (!text) return '(이름 없는 단추)';
     return text.length > LABEL_MAX ? '(긴 단추)' : text;

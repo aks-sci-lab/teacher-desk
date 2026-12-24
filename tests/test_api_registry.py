@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 RAW = {"/api/ai/chat/extract", "/api/ai/chat/read-page", "/api/curriculum/backup", "/api/curriculum/original",
        "/api/evalwb/from-doc", "/api/hwpedit/save", "/api/hwpedit/saveas",
-       "/api/lesson-slides/open", "/api/lesson-slides/image", "/api/messenger/upload", "/api/mydata/restore", "/api/xlsxedit/open"}
+       "/api/lesson-books/add", "/api/lesson-slides/open", "/api/lesson-slides/image", "/api/messenger/upload", "/api/mydata/restore", "/api/xlsxedit/open"}
 QUIET = {"/api/log/client", "/api/logs", "/api/ui/bye"}
 CAPTURE = {("GET", "/capture/ping"), ("POST", "/capture"), ("POST", "/capture/structure"), ("GET", "/capture/pumui"),
            ("POST", "/capture/pumui/done"), ("POST", "/capture/item"), ("POST", "/capture/form"), ("GET", "/capture/fill"), ("POST", "/capture/fill/result")}
