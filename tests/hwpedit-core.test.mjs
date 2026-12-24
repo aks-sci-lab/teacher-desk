@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { diff, pageSlots, readSlot, writeSlot, TABLE, PIC, HU_PER_CM, applyChar, charProps } from '../web/js/hwp/core.js';
 import { composeStyleCss } from '../web/js/hwp/caret.js';
 import * as C from '../web/js/hwp/caret.js';
+import { withPast } from '../web/js/hwp/inline.js';
 import * as CB from '../web/js/hwp/cellblock.js';
 import * as RC from '../web/js/hwp/rowcol.js';
 import * as TX from '../web/js/hwp/textops.js';
@@ -121,7 +122,7 @@ test('0.6.91 PIC.insertAt 은 커서 자리(줄 가운데·표 칸)에 사진을
     TABLE.newTable(doc, pageSlots(doc, 0).find(s => s.kind === 'para' && s.text.includes('회의록')), 2, 2);
     const cell = pageSlots(doc, 0).find(s => s.kind === 'cell');
     const pos = { sec: cell.sec, para: cell.para, off: 0, cell: { pp: cell.para, path: cell.path } };
-    assert.deepEqual(PIC.insertAt(doc, pos, png, 'png', 10, 10, 30 * HU_PER_CM, '칸', cell.cellBox.w), pos);
+    assert.deepEqual(PIC.insertAt(doc, pos, png, 'png', 10, 10, 30 * HU_PER_CM, '칸', cell.cellBox.w), withPast(pos, 1), '넣은 그림 바로 뒤');
     assert.throws(() => PIC.insertAt(doc, null, png, 'png', 10, 10, 1000), /자리/);
     const out = new HwpDocument(doc.exportHwpx());
     assert.ok(out.pageCount() >= 1);

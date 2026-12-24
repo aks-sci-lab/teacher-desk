@@ -2,6 +2,9 @@
 // 문서 위 한 자리 = { sec, para, off, cell }  — cell 이 있으면 표 칸 안: { pp: 표가 든 본문 문단, path: [{controlIndex, cellIndex, cellParaIndex}, …] }
 // 여기 함수들은 DOM 없이 rhwp 문서(doc)만 다뤄서 Node 에서도 시험할 수 있음 (tests/hwp_caret.test.mjs).
 
+import { toView, fromView, past, withPast, countAt, objectsAt, afterAll, atPoint, batch, open, close, fixRect } from './inline.js';
+export { toView } from './inline.js';   // 화면 자리 ↔ 글 자리 (수식·그림·각주가 낀 줄)
+
 const J = JSON.stringify;
 const NONE = 0xFFFFFFFF;
 
@@ -24,29 +27,17 @@ export function fromHit(r) {
     return { sec: r.sectionIndex, para: r.parentParaIndex, off: r.charOffset || 0, cell: { pp: r.parentParaIndex, path } };
 }
 
-// 글자 겹침(네모 속 ✔ 등): 엔진이 화면 자리(hitTest·커서 좌표·위아래 옮기기)에서는 한 글자로 세고 글(넣기·지우기·읽기)에서는 안 셈.
-// 우리 자리의 off 는 늘 '글' 번호 → 화면 쪽 함수에 넘길 때 toView, 받을 때 fromView (2026-12-22: 커서보다 한 글자 뒤에 글이 들어가던 것)
-const OVERLAP = J(['글자 겹치기']);
-function overlaps(doc, pos) {
-    if (typeof doc.getControlCodes !== 'function') return [];
-    try {
-        const path = pos.cell?.path || [], para = pos.cell ? pos.cell.pp : pos.para;
-        return JSON.parse(doc.getControlCodes(OVERLAP)).filter(c => c.section === pos.sec && c.para === para && c.path.length === path.length
-            && c.path.every((s, i) => s.controlIndex === path[i].controlIndex && s.cellIndex === path[i].cellIndex && s.cellParaIndex === path[i].cellParaIndex))
-            .map(c => c.offset).sort((a, b) => a - b);
-    } catch { return []; }
-}
-export function toView(doc, pos) {
-    return pos.off + overlaps(doc, pos).filter(o => o < pos.off).length;   // 겹침 바로 앞뒤는 같은 글 번호 — 글은 그 앞에 들어가므로 커서도 앞에
-}
-function fromView(doc, pos) {
-    if (!pos?.off) return pos;
-    const n = overlaps(doc, pos).filter((o, i) => o + i < pos.off).length;
-    return n ? { ...pos, off: pos.off - n } : pos;
-}
-
 export function hit(doc, page, x, y) {
-    try { return fromView(doc, fromHit(JSON.parse(doc.hitTest(page, x, y)))); } catch { return null; }
+    try {
+        const p = fromView(doc, fromHit(JSON.parse(doc.hitTest(page, x, y))));
+        const n = p ? countAt(doc, p) : 0;
+        if (!n) return p;
+        // 엔진은 수식·그림 위를 누르면 늘 그 뒤(겹치면 모두 뒤, 개체만 든 줄이면 맨 앞)를 줌 → 그 자리 개체들 앞·사이·뒤 가운데 가장 가까운 곳으로
+        const all = Array.from({ length: n + 1 }, (_, i) => withPast(p, i)).map(q => [q, rect(doc, q)])
+            .filter(([, r]) => r && r.pageIndex === page && y >= r.y - 2 && y <= r.y + r.height + 2);
+        const d = ([, r]) => Math.abs(r.x - x);
+        return all.length ? all.reduce((a, b) => (d(b) < d(a) ? b : a))[0] : p;
+    } catch { return null; }
 }
 
 export function paraLen(doc, pos) {
@@ -59,11 +50,13 @@ function cellParaCount(doc, pos) {
 
 // 화면 자리 { pageIndex, x, y, height } (쪽 px)
 export function rect(doc, pos) {
+    let r = null;
     try {
         const off = toView(doc, pos);
-        return JSON.parse(pos.cell ? doc.getCursorRectByPath(pos.sec, pos.cell.pp, J(pos.cell.path), off)
+        r = JSON.parse(pos.cell ? doc.getCursorRectByPath(pos.sec, pos.cell.pp, J(pos.cell.path), off)
             : doc.getCursorRect(pos.sec, pos.para, off));
-    } catch { return null; }
+    } catch { /* 개체만 든 칸은 엔진이 못 줌 → fixRect */ }
+    return fixRect(doc, pos, r);
 }
 
 // 표가 들어 있는 본문 문단인지 (그런 문단과 합치면 표가 망가질 수 있어 건너뜀)
@@ -76,6 +69,7 @@ export function flushPagination(doc) {
 }
 
 export function insert(doc, pos, text, opt = {}) {
+    if (past(pos)) return atPoint(doc, pos, p => insert(doc, p, text));   // 수식·그림 바로 뒤에 쓰기
     if (opt.deferred && pos.cell && pos.cell.path.length === 1 && typeof doc.insertTextInCellDeferredPagination === 'function') {
         const c = pos.cell.path[0];
         const r = ok(doc.insertTextInCellDeferredPagination(pos.sec, pos.cell.pp, c.controlIndex, c.cellIndex, c.cellParaIndex, pos.off, text));
@@ -98,43 +92,100 @@ export function delRange(doc, pos, n) {
 // endBatch 는 엔진이 고칠 때마다 쌓는 기록도 비움 → 오래 써도 안 쌓임
 export function replaceRange(doc, pos, n, text) {
     doc.beginBatch();
-    try { delRange(doc, pos, n); return text ? insert(doc, pos, text) : pos; } finally { doc.endBatch(); }
+    try {
+        // 그 자리에 수식·그림이 있으면 새 글을 옛 글 뒤에 먼저 넣고 옛 글을 지움 (지운 뒤 넣으면 개체 앞으로 감)
+        const k = n > 0 ? countAt(doc, pos) : 0;
+        if (k) {
+            if (text) insert(doc, withPast({ ...pos, off: pos.off + n }, 0), text);
+            delRange(doc, pos, n);
+            return withPast({ ...pos, off: pos.off + (text || '').length }, text ? 0 : k);
+        }
+        delRange(doc, pos, n); return text ? insert(doc, pos, text) : pos;
+    } finally { doc.endBatch(); }
 }
 
 // Enter: 그 자리에서 문단 나누기 → 다음 문단 맨 앞
 export function split(doc, pos) {
+    const at = toView(doc, pos);   // 엔진의 나누기는 화면 번호(개체 = 한 글자)로 셈 → 수식·그림 바로 뒤에서 나누면 개체는 윗줄에 남음
     if (pos.cell) {
-        const r = ok(doc.splitParagraphInCellByPath(pos.sec, pos.cell.pp, J(pos.cell.path), pos.off));
+        const r = ok(doc.splitParagraphInCellByPath(pos.sec, pos.cell.pp, J(pos.cell.path), at));
         return { ...withIdx(pos, r.cellParaIndex ?? last(pos).cellParaIndex + 1), off: 0 };
     }
-    const r = ok(doc.splitParagraph(pos.sec, pos.para, pos.off));
+    const r = ok(doc.splitParagraph(pos.sec, pos.para, at));
     return { ...pos, para: r.paraIdx ?? pos.para + 1, off: 0 };
 }
 
 // Backspace: 앞 글자 지우기, 문단 맨 앞이면 앞 문단에 붙이기. 바뀐 것이 없으면 null
 export function backspace(doc, pos, opt = {}) {
+    if (past(pos)) return cutObject(doc, pos, past(pos) - 1);
     if (pos.off > 0) {
+        const to = afterAll(doc, { ...pos, off: pos.off - 1 });   // 지울 글자 앞의 수식·그림은 커서 앞에 그대로
         if (opt.deferred && pos.cell && pos.cell.path.length === 1 && typeof doc.deleteTextInCellDeferredPagination === 'function') {
             const c = pos.cell.path[0];
             const r = ok(doc.deleteTextInCellDeferredPagination(pos.sec, pos.cell.pp, c.controlIndex, c.cellIndex, c.cellParaIndex, pos.off - 1, 1));
             if (r.cellFlowChanged) flushPagination(doc);
-            return { ...pos, off: pos.off - 1, _deferred: !r.cellFlowChanged };
+            return { ...to, _deferred: !r.cellFlowChanged };
         }
         ok(pos.cell ? doc.deleteTextInCellByPath(pos.sec, pos.cell.pp, J(pos.cell.path), pos.off - 1, 1)
             : doc.deleteText(pos.sec, pos.para, pos.off - 1, 1));
-        return { ...pos, off: pos.off - 1 };
+        return to;
     }
     if (pos.cell) {
         const i = last(pos).cellParaIndex;
         if (i === 0) return null;
-        const prevLen = paraLen(doc, withIdx(pos, i - 1));
+        const prev = withIdx(pos, i - 1), to = afterAll(doc, { ...prev, off: paraLen(doc, prev) });
         ok(doc.mergeParagraphInCellByPath(pos.sec, pos.cell.pp, J(pos.cell.path)));
-        return { ...withIdx(pos, i - 1), off: prevLen };
+        return to;
     }
     if (pos.para > 0 && holdsTable(doc, pos.sec, pos.para - 1) && !holdsTable(doc, pos.sec, pos.para)) return afterTable(doc, pos);
     if (pos.para === 0 || holdsTable(doc, pos.sec, pos.para)) return null;
-    const r = ok(doc.mergeParagraph(pos.sec, pos.para));
-    return { ...pos, para: r.paraIdx ?? pos.para - 1, off: r.charOffset ?? 0 };
+    const prev = { ...pos, para: pos.para - 1 }, to = afterAll(doc, { ...prev, off: paraLen(doc, prev) });
+    ok(doc.mergeParagraph(pos.sec, pos.para));
+    return to;
+}
+
+// 커서 바로 앞(k = 지금 - 1)·바로 뒤(k = 지금)의 수식·그림·각주 하나 지우기 (한컴처럼). 표는 지우지 않고 넘어가기만
+function cutObject(doc, pos, k) {
+    const o = objectsAt(doc, pos)[k], from = withPast(pos, k);
+    if (!o) return null;
+    if (o.kind === '표') return k < past(pos) ? from : withPast(pos, k + 1);
+    return cutBetween(doc, from, withPast(pos, k + 1)) ? from : null;
+}
+// 두 자리 사이(같은 칸·본문)를 개체까지 지우기: 엔진의 범위 지우기는 한 문단 안의 수식·각주를 남기거나(표 칸) 겹친 개체를 거절함(본문)
+// → 끝과 시작에서 문단을 나눠 지울 것을 통째 문단으로 만든 뒤 지우면 앞뒤가 다시 한 문단으로 붙음. 엔진이 거절하면 되돌리고 false
+export function cutBetween(doc, start, end) {
+    const snap = doc.saveSnapshot();
+    try {
+        batch(doc, () => {
+            // 바로 앞·뒤에 남길 개체까지 지워지지 않게 표시 글자를 사이에
+            const e = countAt(doc, end) > past(end) ? open(doc, end) : end;
+            split(doc, e);
+            const s = past(start) ? open(doc, start) : start;
+            split(doc, s);
+            const no = end.cell ? last(end).cellParaIndex : end.para;   // 나눈 뒤 끝 문단의 뒷부분 = 두 칸 뒤
+            rangeDel(doc, s, end.cell ? { ...withIdx(end, no + 2), off: 0 } : { ...end, para: no + 2, off: 0 });
+            const marks = (s !== start) + (e !== end);
+            if (marks) close(doc, start, marks);
+        });
+        return true;
+    } catch {
+        doc.restoreSnapshot(snap);
+        return false;
+    } finally { doc.discardSnapshot(snap); }
+}
+// 엔진 범위 지우기 (같은 칸·본문) → 커서 자리
+export function rangeDel(doc, s, e) {
+    if (s.cell) {
+        const r = ok(doc.deleteRangeInCellByPath(s.sec, s.cell.pp, J(s.cell.path), last(s).cellParaIndex, s.off, last(e).cellParaIndex, e.off));
+        return { ...withIdx(s, r.paraIdx ?? last(s).cellParaIndex), off: r.charOffset ?? s.off };
+    }
+    const r = ok(doc.deleteRangeLogical(s.sec, s.para, toView(doc, s), e.para, toView(doc, e)));   // 본문 deleteRange 는 한 문단 안의 수식을 남김
+    return { sec: s.sec, para: r.paraIdx ?? s.para, off: r.charOffset ?? s.off, cell: null };
+}
+// 다음에 지울 것이 보통 글자인지 (수식·그림이면 줄 높이가 바뀌어 그 줄만 그리는 빠른 길을 못 씀)
+export function nextIsChar(doc, pos, d) {
+    if (d < 0) return pos.off > 0 && !past(pos);
+    return pos.off < paraLen(doc, pos) && countAt(doc, pos) <= past(pos);
 }
 
 // 표 바로 뒤 문단 처음에서 Backspace (12-15 선생님 "백스페이스를 누르면 빈페이지가 삭제되지 않고 유지되").
@@ -160,6 +211,7 @@ function afterTable(doc, pos) {
 // Delete: 뒤 글자 지우기, 문단 끝이면 다음 문단을 붙이기
 export function del(doc, pos, opt = {}) {
     const len = paraLen(doc, pos);
+    if (countAt(doc, pos) > past(pos)) return cutObject(doc, pos, past(pos));
     if (pos.off < len) {
         if (opt.deferred && pos.cell && pos.cell.path.length === 1 && typeof doc.deleteTextInCellDeferredPagination === 'function') {
             const c = pos.cell.path[0];
@@ -192,6 +244,9 @@ function tableCtrl(doc, sec, para) {
     return -1;
 }
 
+// 문단 끝 (끝에 놓인 수식·그림 뒤)
+export const endOf = (doc, p) => afterAll(doc, { ...p, off: paraLen(doc, p) });
+
 // 옆 본문 문단(← 면 그 끝, → 면 처음). 표 문단을 만나면 enter=true 면 그 표 안으로(→ 첫 칸 처음, ← 끝 칸 끝), 아니면 건너뜀. 없으면 null
 function bodyStep(doc, sec, from, d, enter = false) {
     let count = 0;
@@ -207,10 +262,10 @@ function bodyStep(doc, sec, from, d, enter = false) {
             let k = 1;
             try { k = cellParaCount(doc, edge); } catch { /* 모름 */ }
             const q = withIdx(edge, Math.max(0, k - 1));
-            return { ...q, off: paraLen(doc, q) };
+            return endOf(doc, q);
         }
         const p = { sec, para, off: 0, cell: null };
-        return { ...p, off: d < 0 ? paraLen(doc, p) : 0 };
+        return d < 0 ? endOf(doc, p) : p;
     }
     return null;
 }
@@ -227,22 +282,24 @@ export function sideCell(doc, pos, d) {
     if (d > 0) return { ...p, off: 0 };
     let k = 1;
     try { k = cellParaCount(doc, p); } catch { /* 모름 */ }
-    const q = withIdx(p, Math.max(0, k - 1));
-    return { ...q, off: paraLen(doc, q) };
+    return endOf(doc, withIdx(p, Math.max(0, k - 1)));
 }
 
 // ← →: 글자 하나씩, 문단 끝에서는 옆 문단으로. 표 칸 안에서 칸 끝이면 옆 칸으로, 표 첫·끝 칸이면 표 밖 본문으로 (한글처럼).
 // cross=false(Shift 로 고르는 중)면 칸 안에서만 — 칸을 넘는 고르기는 칸 블록(F5)이 맡음
 export function moveH(doc, pos, d, cross = true) {
     const len = paraLen(doc, pos);
-    if (d < 0 && pos.off > 0) return { ...pos, off: pos.off - 1 };
-    if (d > 0 && pos.off < len) return { ...pos, off: pos.off + 1 };
+    const n = past(pos);   // 수식·그림·각주도 한 글자처럼 하나씩 넘어감
+    if (d < 0 && n) return withPast(pos, n - 1);
+    if (d > 0 && countAt(doc, pos) > n) return withPast(pos, n + 1);
+    if (d < 0 && pos.off > 0) return afterAll(doc, { ...pos, off: pos.off - 1 });
+    if (d > 0 && pos.off < len) return withPast({ ...pos, off: pos.off + 1 }, 0);
     if (pos.cell) {
         const i = last(pos).cellParaIndex + d;
         if (i >= 0 && i < cellParaCount(doc, pos)) {
             const p = withIdx(pos, i);
             if (cross) { const q = intoInner(doc, p, d); if (q) return q; }   // 표 속 표가 든 문단이면 그 표 첫·끝 칸으로
-            return { ...p, off: d < 0 ? paraLen(doc, p) : 0 };
+            return d < 0 ? endOf(doc, p) : { ...p, off: 0 };
         }
         if (!cross) return pos;
         const side = sideCell(doc, pos, d);
@@ -283,7 +340,7 @@ function intoInner(doc, p, d, x = null) {
     let n = 1;
     try { n = cellParaCount(doc, q); } catch { /* 모름 */ }
     const z = withIdx(q, Math.max(0, n - 1));
-    return { ...z, off: x == null ? paraLen(doc, z) : 0 };
+    return x == null ? endOf(doc, z) : { ...z, off: 0 };
 }
 
 // ↑ ↓: 한 줄 위·아래 (줄·문단·표 칸 경계는 엔진이 처리). prefX 는 위아래로 계속 갈 때 처음 가로 자리
@@ -316,12 +373,18 @@ export function lineEdge(doc, pos, end) {
         const len = paraLen(doc, pos);
         // 줄 끝이 다음 줄 처음과 같으면(줄바꿈 자리) 한 칸 앞에
         const e = r.lineIndex < r.lineCount - 1 ? Math.max(r.charStart, r.charEnd - 1) : len;
-        return { ...pos, off: end ? Math.min(e, len) : r.charStart };
-    } catch { return { ...pos, off: end ? paraLen(doc, pos) : 0 }; }
+        const p = withPast({ ...pos, off: end ? Math.min(e, len) : r.charStart }, 0), n = countAt(doc, p);
+        if (!n) return p;
+        if (end) return p.off === len ? withPast(p, n) : p;
+        // 줄 처음에 놓인 수식·그림이 실은 앞줄 끝에 있으면 그것을 넘어선 자리가 이 줄 처음
+        const y = rect(doc, withPast(p, n))?.y;
+        for (let k = 0; k < n; k++) { const b = rect(doc, withPast(p, k)); if (b && y != null && b.y + b.height > y) return withPast(p, k); }
+        return withPast(p, n);
+    } catch { return end ? endOf(doc, pos) : { ...pos, off: 0 }; }
 }
 
 export function same(a, b) {
-    return !!a && !!b && a.sec === b.sec && a.para === b.para && a.off === b.off && J(a.cell) === J(b.cell);
+    return !!a && !!b && a.sec === b.sec && a.para === b.para && a.off === b.off && past(a) === past(b) && J(a.cell) === J(b.cell);
 }
 
 // 0.6.84 한글 조합 미리 보기(.hwp-compose)의 서식을 커서 자리 글자 모양(fontFamily) +

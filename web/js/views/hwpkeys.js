@@ -128,10 +128,11 @@ function cut(ed, how) {
             if (how === 'rest') r = { ...r, start: { ...p }, whole: false };
         } else r = HO.wordRange(d, p, how === 'wordNext');
         if (!r) return how === 'wordNext' ? C.del(d, p) : C.backspace(d, p);   // 문단 끝·처음: 보통 Delete·Backspace 처럼
-        const at = r.end.off > r.start.off ? S.deleteSelection(d, r.start, r.end) : { ...p, off: r.start.off };
+        const some = !!S.normalize(r.start, r.end);   // 글 없이 수식·그림만 있는 줄도 지울 것이 있음
+        const at = some ? S.deleteSelection(d, r.start, r.end) : r.start;
         // 한 줄짜리 문단을 통째로 지웠으면 그 빈 줄도 없앰 (다음 문단이 제 모양 그대로 올라옴)
-        if (how === 'line' && r.whole) return HO.dropEmptyPara(d, at) || (r.end.off > r.start.off ? at : null);
-        return r.end.off > r.start.off ? at : null;
+        if (how === 'line' && r.whole) return HO.dropEmptyPara(d, at) || (some ? at : null);
+        return some ? at : null;
     });
 }
 

@@ -4,6 +4,7 @@
 // 자리(pos)는 caret.js 와 같은 모양 { sec, para, off, cell: null | { pp, path } }.
 import * as C from './caret.js';
 import * as S from './selection.js';
+import { past, afterAll, countAt, toView } from './inline.js';
 import { applyPara, paraProps } from './core.js';
 
 const J = JSON.stringify;
@@ -34,7 +35,7 @@ export function matchRange(m) {
 // 문서 순서 비교 열쇠: 구역 → 본문 문단 → (본문 글이 표보다 먼저) 칸 번호 → 칸 문단 → 글자 자리
 function orderKey(pos) {
     const l = pos.cell?.path?.[pos.cell.path.length - 1];
-    return [pos.sec, pos.cell ? pos.cell.pp : pos.para, l ? l.controlIndex : -1, l ? l.cellIndex : -1, l ? l.cellParaIndex : -1, pos.off];
+    return [pos.sec, pos.cell ? pos.cell.pp : pos.para, l ? l.controlIndex : -1, l ? l.cellIndex : -1, l ? l.cellParaIndex : -1, pos.off, past(pos)];
 }
 export function before(a, b) {
     const x = orderKey(a), y = orderKey(b);
@@ -44,7 +45,8 @@ export function before(a, b) {
 
 export function findAll(doc, q, caseSensitive = false) {
     if (!q) return [];
-    try { return JSON.parse(doc.searchAllText(q, !!caseSensitive, true)).map(matchRange); } catch { return []; }
+    // 찾은 말 바로 앞에 수식·그림이 있으면 그 뒤부터 (지우거나 바꿀 때 개체가 딸려 가지 않게)
+    try { return JSON.parse(doc.searchAllText(q, !!caseSensitive, true)).map(matchRange).map(m => ({ ...m, start: afterAll(doc, m.start) })); } catch { return []; }
 }
 
 // from(커서) 다음(또는 앞)에 있는 것. 끝까지 가면 처음부터 다시 (wrapped)
@@ -61,6 +63,7 @@ export function findNext(doc, q, from, forward = true, caseSensitive = false) {
 
 // 고른 것 하나 바꾸기 → 바꾼 글 끝 자리
 export function replaceRange(doc, start, end, text) {
+    if (countAt(doc, start)) return C.replaceRange(doc, start, end.off - start.off, text);   // 바로 앞이 수식·그림: 새 글이 그 뒤에 남게
     if (!start.cell) {
         const r = ok(doc.replaceText(start.sec, start.para, start.off, end.off - start.off, text));
         return { ...start, off: (r.charOffset ?? start.off) + text.length };
@@ -69,15 +72,22 @@ export function replaceRange(doc, start, end, text) {
     return text ? C.insert(doc, p, text) : p;
 }
 
+const HOLD = '\uE0A8';
 export function replaceAll(doc, q, text, caseSensitive = false) {
     if (!q) return 0;
-    return ok(doc.replaceAll(q, text, !!caseSensitive)).count || 0;
+    // 엔진 '모두 바꾸기'는 수식·그림 바로 뒤의 말을 바꾸면 새 글을 개체 앞에 둠 → 그런 곳만 따로 바꿈
+    // (바꿀 말에 찾는 말이 들어 있어도 두 번 안 바뀌게, 표시 글자로 두었다가 마지막에 새 글로)
+    const near = findAll(doc, q, caseSensitive).filter(m => past(m.start)).reverse();
+    for (const m of near) C.replaceRange(doc, m.start, m.end.off - m.start.off, HOLD);
+    const n = ok(doc.replaceAll(q, text, !!caseSensitive)).count || 0;
+    if (near.length) for (const m of findAll(doc, HOLD, true).reverse()) C.replaceRange(doc, m.start, HOLD.length, text);
+    return n + near.length;
 }
 
 // ---- 쪽 나누기 (한글 Ctrl+Enter) — 본문에서만. 새 쪽 첫 자리 돌려줌 ----
 export function pageBreak(doc, pos) {
     if (!pos || pos.cell) throw new Error('쪽 나누기는 표 밖 본문에서만 돼요.');
-    const r = ok(doc.insertPageBreak(pos.sec, pos.para, pos.off));
+    const r = ok(doc.insertPageBreak(pos.sec, pos.para, toView(doc, pos)));
     return { sec: pos.sec, para: r.paraIdx ?? pos.para + 1, off: r.charOffset ?? 0, cell: null };
 }
 

@@ -8,6 +8,7 @@
 import { writeKeep } from './writekeep.js';
 import { fitTables, shifted } from './fitpages.js';
 import { heads, cellHint } from './tablecols.js';
+import { moved, cellsSplit } from './formulas.js';
 
 const J = JSON.stringify;
 const HU_PER_MM = 7200 / 25.4;
@@ -216,6 +217,7 @@ export function runOp(doc, t, op) {
     const cells = gridCells(doc, t);
     const { rows, cols } = gridSize(cells);
     const at = (r, c) => covering(cells, r, c);
+    const shift = (axis, i, n) => { if (!t.prefix.length) moved(doc, t.sec, t.para, t.ctrl, axis, i, n); };   // 합계 같은 계산식의 칸 주소도
     switch (op.op) {
     case 'add_rows': case 'add_cols': {
         const isRow = op.op === 'add_rows';
@@ -224,6 +226,7 @@ export function runOp(doc, t, op) {
         for (let i = 0; i < count; i++) {
             const idx = after === 0 ? 0 : after - 1, below = after !== 0;
             check(isRow ? doc.insertTableRowByPath(t.sec, t.para, path, idx, below) : doc.insertTableColumnByPath(t.sec, t.para, path, idx, below));
+            shift(isRow ? 'row' : 'col', after, 1);
         }
         return;
     }
@@ -234,7 +237,10 @@ export function runOp(doc, t, op) {
         const a = pos(op.from ?? op.row ?? op.col, total, what), b = pos(op.to ?? op.from ?? op.row ?? op.col, total, what);
         const lo = Math.min(a, b) - 1, hi = Math.max(a, b) - 1;
         if (hi - lo + 1 >= total) throw new Error(isRow ? '표의 줄을 모두 지울 수는 없어요' : '표의 칸을 모두 지울 수는 없어요');
-        for (let i = hi; i >= lo; i--) check(isRow ? doc.deleteTableRowByPath(t.sec, t.para, path, i) : doc.deleteTableColumnByPath(t.sec, t.para, path, i));
+        for (let i = hi; i >= lo; i--) {
+            check(isRow ? doc.deleteTableRowByPath(t.sec, t.para, path, i) : doc.deleteTableColumnByPath(t.sec, t.para, path, i));
+            shift(isRow ? 'row' : 'col', i, -1);
+        }
         return;
     }
     case 'merge': {
@@ -252,7 +258,9 @@ export function runOp(doc, t, op) {
             if (k.rowSpan === 1 && k.colSpan === 1) throw new Error('합친 칸이 아니라 나눌 게 없어요');
             return check(doc.splitTableCellByPath(t.sec, t.para, path, k.row, k.col));
         }
-        return check(doc.splitTableCellIntoByPath(t.sec, t.para, path, k.row, k.col, nr, nc, true, false));
+        const made = check(doc.splitTableCellIntoByPath(t.sec, t.para, path, k.row, k.col, nr, nc, true, false));
+        if (!t.prefix.length) cellsSplit(doc, t.sec, t.para, t.ctrl, { r1: k.row, r2: k.row + k.rowSpan - 1, c1: k.col, c2: k.col + k.colSpan - 1 }, { rows, cols }, gridSize(gridCells(doc, t)));
+        return made;
     }
     case 'width': case 'height': {
         const isW = op.op === 'width';
