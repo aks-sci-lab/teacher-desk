@@ -808,3 +808,17 @@ test("블록 늘리기 제안 적용: 적용하기 직전에 지금 남는 주 �
   await ctx.classSectionsApplySuggestion(0);
   assert.equal(entry.blocks, 3);
 });
+
+test("[회귀] 예전 '올해 파일 넣기'가 대문자로 적은 블록 시간: 빈 칸이면 소문자 칸으로 옮기고, 화면에 없는 블록 시간은 겹침 검사에 쓰지 않는다", () => {
+  const ctx = twoGroupContext();
+  const source = ctx.classSectionsSource("1");
+  const [first, second] = source.groups; // 택2(블록 2개) · 택1(블록 1개)
+  ctx.classSectionsEntry("1", second.key, true).blockTimes = { A: "월1,화2", B: "수3", a: "", E: "금7" };
+  assert.deepEqual(plain(ctx.classSectionsEntry("1", second.key).blockTimes), { a: "월1,화2", b: "수3", e: "금7" });
+  const kept = ctx.classSectionsEntry("1", first.key, true);
+  kept.blockTimes = { A: "월1", a: "목4" };
+  assert.deepEqual(plain(ctx.classSectionsEntry("1", first.key).blockTimes), { a: "목4" }, "선생님이 칸에 적은 것이 먼저");
+  assert.deepEqual(plain(ctx.classSectionsBlockLetters(source, second, ctx.classSectionsEntry("1", second.key))), ["a"]);
+  const input = plain(ctx.classSectionsBuildInput("1", first, ctx.classSectionsEntry("1", first.key)));
+  assert.deepEqual(input.cohortTimes.map((item) => [item.label.slice(-3), item.times.length]), [["A블록", 2]]);
+});
