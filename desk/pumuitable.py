@@ -17,11 +17,13 @@ HEADS = {
     "unit": ("단위",),
     "qty": ("수량", "개수", "수"),
     "price": ("단가", "예상단가", "예정단가", "구입단가", "구매단가", "가격", "판매가"),
-    "amount": ("금액", "합계", "소계", "공급가액", "예상금액", "합계금액", "총액"),
+    "amount": ("금액", "합계", "소계", "공급가액", "공급가", "공급금액", "총금액", "예상금액", "합계금액", "총액"),
+    "tax": ("세액", "부가세", "부가가치세", "부가세액", "VAT", "vat"),
     "ship": ("배송비", "택배비"),
     "seller": ("판매처", "구입처", "쇼핑몰", "업체"),
     "url": ("링크", "주소", "url", "URL"),
 }
+TOTAL_HEADS = ("합계", "합계금액", "총액", "총금액")   # 세액 칸이 따로 있는 견적서에서 세금까지 더한 금액
 WEAK_NAMES = ("이름", "내용", "내역")   # 품명 칸이 따로 없을 때만 품명으로 봄 (에듀파인 양식의 첫 칸이 '내용')
 WEAK_PRICES = ("정가", "할인가", "할인단가", "할인가격", "소비자가", "행사가", "구매가", "구입가")
 # 규격 칸에 덧붙이는 칸(여럿 가능): 도서 목록의 출판사·저자 등이 말없이 빠지던 것(12-10 가상 부장 점검 어-20)
@@ -31,8 +33,8 @@ ORDER_HEADS = ("번호", "연번", "순번", "순", "no", "no.", "NO", "No", "No
 ASK = {"name": "품명", "qty": "수량", "price": "단가"}
 SUM_WORD = re.compile(r"(총\s*)?(합\s*계|소\s*계|총\s*계|누\s*계|중\s*계|계|총\s*액|공급\s*가액)(\s*금\s*액)?"
                       r"\s*(\d+\s*(건|종|개|품목|점))?\s*([:：(（\[].*)?")
-SHIP_WORD = re.compile(r"(배송비|택배비|배송료|운송비|운임)\s*([:：(（\[].*)?")   # '배송비 포함 비커' 는 물건
-EXTRA_WORD = re.compile(r"(부가세|부가가치세|세액|VAT)\s*([:：(（\[].*)?", re.I)
+SHIP_WORD = re.compile(r"(배\s*송\s*비|택\s*배\s*비|배\s*송\s*료|운\s*송\s*비|운\s*임)\s*([:：(（\[].*)?")   # '배송비 포함 비커' 는 물건
+EXTRA_WORD = re.compile(r"(부\s*가\s*세|부\s*가\s*가\s*치\s*세|세\s*액|V\.?A\.?T\.?)\s*([:：(（\[].*)?", re.I)
 NUMBER = re.compile(r"[₩￦\\]?\s*\d[\d,]*(\.\d+)?\s*만?\s*"
                     r"(원|개|권|EA|세트|박스|상자|병|통|대|장|자루|벌|식|조|팩|부|본|묶음|켤레)?", re.I)
 
@@ -88,6 +90,11 @@ def _head_map(cells):
     prices = sorted(set(sure + sale)) if sure else weak
     if len(m) + len(extra) + (not sure and bool(weak)) < 2 or any(_num(c) is not None for c in cells):
         return None
+    if "tax" in m:   # 금액 칸이 둘(공급가액·합계)이면 나눠 기억
+        total = next((i for i, k in enumerate(keys) if k in TOTAL_HEADS), None)
+        base = next((i for i, k in enumerate(keys) if k in HEADS["amount"] and i != total), None)
+        m.pop("amount", None)
+        m |= {f: i for f, i in (("amount", base), ("total", total)) if i is not None}
     m.pop("price", None)
     if len(prices) == 1:
         m["price"] = prices[0]
@@ -129,6 +136,16 @@ def _no_head(rows):
             continue   # 끝 칸이 수량 × 단가가 아니면 무슨 숫자인지 모름
         return m
     return {}
+
+
+def _with_tax(qty, price, base, tax, total):
+    """세액 칸이 따로 있는 줄에서 세금까지 더한 금액. 모르면 0."""
+    if total:
+        return total
+    before = base or qty * price
+    if base and price and qty * price + tax == base:   # 금액 칸이 이미 세금 포함
+        return base
+    return before + tax if before else 0
 
 
 def _columns(rows, m, names, pick):
@@ -188,7 +205,7 @@ def read(text, pick=None, limit=200):
         m, ask = _columns([r for r in rows if not SHIP_WORD.fullmatch(_first(r))], m, names, pick)
     m = {f: i for f, i in m.items() if f.startswith("_") or i >= 0}
     book = "name" in m and names and re.search(r"도서|책", names[m["name"]])
-    out = []
+    out, taxed = [], 0   # taxed: 단가에 더한 세액
     for cells in rows:
         get = lambda f: cells[m[f]] if f in m and m[f] < len(cells) else ""  # noqa: E731,B023
         line = " · ".join(c for c in cells if c)
@@ -225,7 +242,12 @@ def read(text, pick=None, limit=200):
         if get("price") and p is None:
             price = to_int(get("price"))
             check.append(f"단가 '{get('price')}' 확인")
-        if not price and a:
+        tax = to_int(get("tax"))
+        if tax or get("total"):   # 견적서: 단가를 세금 포함으로 (에듀파인 예상단가는 실제 낼 금액)
+            a = _with_tax(qty, price, a or 0, tax, _num(get("total")) or 0)
+            if a and qty * price != a:
+                price, taxed = a // qty, taxed + tax
+        elif not price and a:
             price = a // qty
         if a and qty * price != a and not check:
             check.append(f"표의 금액은 {a:,}원")
@@ -235,9 +257,14 @@ def read(text, pick=None, limit=200):
     if len(out) > limit:
         warn.append(f"한 번에 {limit}개까지 담을 수 있어 나머지 {len(out) - limit}개는 빠져요")
         out = out[:limit]
+    if taxed and not ask:
+        warn.append(f"세액 {taxed:,}원을 단가에 더해 부가세 포함 금액으로 담아요")
     if sums and not ask:   # 표에 적힌 마지막 합계와 견줌
         last = sums[-1]
         said = _num(last[m["amount"]]) if m.get("amount", 99) < len(last) else None
+        if "tax" in m:
+            cell = lambda f: (_num(last[m[f]]) or 0) if m.get(f, 99) < len(last) else 0  # noqa: E731
+            said = cell("total") or (cell("amount") and cell("amount") + cell("tax"))
         said = said or next((n for n in (_num(c) for c in reversed(last)) if n), 0)
         mine = sum(r["qty"] * r["price"] for r in out)
         with_ship = mine + sum(r["ship"] for r in out)
