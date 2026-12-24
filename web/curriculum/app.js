@@ -4055,9 +4055,10 @@
       $("#curriculumMergeToggle").disabled = !state.curriculumImportedLayout;
       $("#curriculumSplitMerged").disabled = !state.curriculumImportedLayout;
       $("#curriculumAddSubject").disabled = !state.curriculumImportedLayout;
+      // 이 두 단추는 다시 켜 주는 곳이 여기뿐이라, 전학년 편제표를 보고 돌아왔을 때도 켜지게 늘 새로 정한다.
+      for (const id of ["addCurriculumPlanRow", "openCurriculumVersionSave"]) $(`#${id}`).disabled = isDerivedAnnualPlan();
       if (isDerivedAnnualPlan()) {
-        for (const id of ["curriculumMergeToggle", "curriculumSplitMerged", "curriculumAddSubject", "addCurriculumPlanRow",
-          "openCurriculumVersionSave", "clearCurriculumPlan"]) $(`#${id}`).disabled = true;
+        for (const id of ["curriculumMergeToggle", "curriculumSplitMerged", "curriculumAddSubject", "clearCurriculumPlan"]) $(`#${id}`).disabled = true;
         $("#curriculumMergeControls").classList.add("hidden");
       }
       if (typeof syncCurriculumDataControls === "function") syncCurriculumDataControls(state.curriculumImportedLayout);
@@ -9492,10 +9493,7 @@
     });
     window.addEventListener("afterprint", () => { $("#printBatch").innerHTML = ""; });
     window.addEventListener("storage", (event) => {
-      if (event.key !== STORAGE_KEY || event.newValue === lastSavedWorkspace || !statePersistenceReady) return;
-      statePersistenceBlocked = true;
-      protectedStoredState = event.newValue;
-      updateWorkspaceSaveStatus("다른 창에서 자료가 변경되었습니다. 덮어쓰기를 막기 위해 자동 저장을 중지했습니다.", true);
+      if (event.key === STORAGE_KEY && statePersistenceReady) workspaceFollowStored(event.newValue);
     });
     window.addEventListener("beforeunload", (event) => {
       if (workspaceResetting || !statePersistenceReady) return;

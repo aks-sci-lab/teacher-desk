@@ -101,7 +101,8 @@ test("6단계에 넣을 모양: 학번 열쇠·배정표·학급 편성 자료(�
   assert.ok(!JSON.stringify(data).includes("김가온"), "이름은 저장하지 않음");
   assert.deepEqual(data.separate, [["2-1-1", "2-1-2"]], "맞추지 못한 학번 쌍은 뺌");
   assert.ok(data.issues.length === 1);
-  assert.deepEqual(Y.yearfileBlockTimes({ blocks: { B: ["월2"], A: ["월5", "화2"] } }), { A: "월5,화2", B: "월2" });
+  // 6단계 칸은 소문자 글자로 찾는다(대문자로 넣으면 칸에 안 보이고 겹침 검사에만 쓰였음)
+  assert.deepEqual(Y.yearfileBlockTimes({ blocks: { B: ["월2"], A: ["월5", "화2"] } }), { a: "월5,화2", b: "월2" });
 });
 
 test("블록 배정 파일 → 6단계 분반·학생 고정(같은 블록 두 분반 = 순번대로)", () => {

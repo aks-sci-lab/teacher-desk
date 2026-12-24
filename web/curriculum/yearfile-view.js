@@ -181,9 +181,14 @@ async function yearfileApply() {
   }
   const t = read.timetable && !read.timetable.error ? read.timetable : null;
   if (t && entry && yearfileChecked("yfTimes")) {
-    const times = yearfileBlockTimes(t);
-    Object.assign(entry.blockTimes, times);
-    done.push(`블록 요일·교시 ${Object.keys(times).length}개 넣음`);
+    // 이 그룹에 있는 블록만 넣는다(없는 블록의 시간은 화면에 안 보여 고칠 수 없으므로 넣지 않고 알린다).
+    const shown = classSectionsBlockLetters(context.source, context.group, entry);
+    const all = Object.entries(yearfileBlockTimes(t));
+    const fit = all.filter(([letter]) => shown.includes(letter));
+    const extra = all.filter(([letter]) => !shown.includes(letter)).map(([letter]) => letter.toUpperCase());
+    Object.assign(entry.blockTimes, Object.fromEntries(fit));
+    if (fit.length) done.push(`블록 요일·교시 ${fit.length}개 넣음`);
+    if (extra.length) done.push(`이 그룹은 블록이 ${shown.length}개라 ${extra.join("·")}블록 시간은 넣지 않음`);
   }
   if (!done.length) return;
   YEARFILE_VIEW.undo = undo;
