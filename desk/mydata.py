@@ -39,7 +39,7 @@ SECRET_LABELS = {
     "gcal_ical_url": "구글 캘린더 주소", "gcal_push_url": "구글 캘린더 올리기 주소", "gcal_push_key": "구글 캘린더 올리기 키",
     "capture_key": "브라우저 연결 키", "evalcloud_token": "평가 클라우드 로그인",
 }
-# 백업 파일(desk.db 하나)에 안 들어가는 자료: (화면 이름, data 폴더 안 이름들). 새 폴더를 만들면 여기에도(시험 test_mydata)
+# 백업 파일(desk.db 하나)에 안 들어가는 자료: (화면 이름, data 폴더 안 이름들). 새 자료 폴더를 만들면 여기에도
 NOT_IN_BACKUP = (
     ("채점 답안 그림", ("exam-img",)),
     ("교육과정 자료", ("curriculum-backups", "course-results")),

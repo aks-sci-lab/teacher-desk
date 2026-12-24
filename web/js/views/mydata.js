@@ -200,7 +200,7 @@ function secretsBox() {
         const labels = (last?.secrets || []).map(x => x.label).join(', ');
         if (!await askConfirm({
             title: '키·토큰을 모두 지울까요?',
-            message: `${labels}\n쓰던 기능은 다시 연결해야 하고, 예약해 둔 평가도 저절로 열리고 닫히지 않아요. 클라우드에 올린 평가와 답은 그대로 있어요.\n이 PC 에 남는 것: 학생 자료, 드라이브 복구 키, 구글 로그인`,
+            message: `${labels}\n쓰던 기능은 다시 연결해야 해요. 평가 클라우드에 올린 평가와 학생 답은 클라우드에 그대로 있고, 다시 로그인하기 전에는 받아 올 수 없어요.\n이 PC 에 남는 것: 학생 자료, 드라이브 복구 키, 구글 로그인`,
             ok: '키·토큰 지우기', danger: true,
         })) return;
         const r = await api.post('/api/mydata/clear-secrets', {});
