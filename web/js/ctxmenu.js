@@ -19,9 +19,10 @@ export function closeMenu() {
     document.removeEventListener('keydown', onKey, true);
     window.removeEventListener('blur', closeMenu);
     window.removeEventListener('resize', closeMenu);
-    window.removeEventListener('scroll', closeMenu, true);
+    window.removeEventListener('scroll', onScroll, true);
 }
 const onAway = e => { if (current && !current.contains(e.target)) closeMenu(); };
+const onScroll = e => { if (current && !current.contains(e.target)) closeMenu(); };   // 긴 메뉴 안을 굴리는 것은 그대로 둠 (노트북 화면, 12-25 기능 검증 42)
 const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); closeMenu(); } };
 
 function row(it) {
@@ -52,7 +53,7 @@ export function showMenu(x, y, items) {
     document.addEventListener('keydown', onKey, true);
     window.addEventListener('blur', closeMenu);
     window.addEventListener('resize', closeMenu);
-    window.addEventListener('scroll', closeMenu, true);
+    window.addEventListener('scroll', onScroll, true);
     menu.querySelector('.ctx-item:not([disabled])')?.focus({ preventScroll: true });
     menu.addEventListener('keydown', e => {
         const list = [...menu.querySelectorAll('.ctx-item:not([disabled])')];

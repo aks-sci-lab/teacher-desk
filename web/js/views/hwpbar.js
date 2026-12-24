@@ -64,7 +64,7 @@ export function buildBar(ed) {
         ed.redoBtn = tile('redo', '다시 실행', 'Ctrl+Shift+Z', () => ed.redo(), { kind: 'big', need: () => ed.future.length > 0 || '다시 할 것이 없어요' });
         ed.size = el('span.hwp-size-val', '–');
         // 0.6.119 글꼴 (한글 서식 막대의 글꼴 칸처럼). 문서에 쓰인 글꼴은 고를 때 맨 앞에 덧붙임
-        ed.fontSel = el('select.hwp-font', { 'aria-label': '글꼴', title: '글꼴 — 고른 글(없으면 고른 칸)에',
+        ed.fontSel = el('select.hwp-font', { 'aria-label': '글꼴', title: '글꼴 — 고른 글에, 없으면 지금부터 치는 글자에',
             onchange: guarded(() => { const f = ed.fontSel.value; if (f) ed.tool(s => ed.applyCharTarget(s, TX.fontPatch(ed.doc, f))); }) },
             ...TX.FONTS.map(f => el('option', { value: f }, f)));
         ed.tools.push([ed.fontSel, needSlot]);

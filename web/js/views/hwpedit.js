@@ -8,6 +8,8 @@ import { el, clear, toast, guarded, download, makeDraggable, errorState } from '
 import { icon } from '../icons.js';
 import { openTab, closeTab, on, emit, activeTabInfo, showTabWhere } from '../shell.js';
 import { setDockHelper } from '../aidock.js';
+import * as NF from '../hwp/nextfmt.js';
+import * as MV from './hwpmove.js';
 import * as C from '../hwp/caret.js';
 import * as S from '../hwp/selection.js';
 import * as CB from '../hwp/cellblock.js';
@@ -35,6 +37,7 @@ import { cleanText } from '../hwp/cleantext.js';
 import { fitAt } from '../hwp/fitpages.js';
 import { brokenText, exportChecked, lossText, lossFields } from '../hwp/exportcheck.js';
 
+const charKey = c => JSON.stringify([c?.fontFamily, c?.fontSize, c?.bold, c?.italic, c?.underline, c?.strikethrough, c?.textColor, c?.shadeColor]);
 const editors = new Map();   // 탭 id → 편집기 (AI 채팅창이 지금 탭의 고른 칸을 알게)
 let seq = 0;
 const openIds = new Map();   // 파일 키 → 탭 id
@@ -455,12 +458,22 @@ class Editor {
                     : this.doc.getCharPropertiesAt(p.sec, p.para, p.off);
                 return JSON.parse(r);
             }
+            if (this.caret && !s?.cells) return NF.current(this);
             return s ? charProps(this.doc, s) : {};
         } catch { return {}; }
     }
 
     applyCharTarget(s, props) {
         if (this.hasSel()) return S.applyCharRange(this.doc, this.anchor, this.caret, props);
+        if (this.caret && !s?.cells) {   // 고른 글이 없으면 한컴처럼 지금부터 치는 글자에만 (hwp/nextfmt.js)
+            const r = NF.put(this, props);
+            if (r) return r;
+            this.typingAt = 0;   // 모양을 바꾼 앞뒤 글은 되돌리기도 따로
+            this.refreshTools();
+            if (!this.fmtHint) toast('지금부터 치는 글자에 적용돼요. 이미 쓴 글을 바꾸려면 먼저 그 글을 고르세요.', 'info', 4000);
+            this.fmtHint = true;
+            return null;
+        }
         if (s) return applyChar(this.doc, s, props);
     }
 
@@ -484,9 +497,13 @@ class Editor {
         }
         this.size.textContent = cp.fontSize ? `${(cp.fontSize / 100).toFixed(1).replace(/\.0$/, '')}pt` : '–';
         if (this.caret && cp.fontSize) this.composeProps = cp;
+        this.charKey = charKey(cp);
         this.menuTabs?.inTable(!!this.doc && (!!this.cellBlock || s?.table != null));
         if (this.colorBtn) this.colorBtn.style.setProperty('--c', /^#[0-9a-f]{6}$/i.test(cp.textColor || '') ? cp.textColor : '#000000');
     }
+
+    // 커서를 옮겨 글자 모양이 달라졌으면 막대(크기·굵게 …)도 커서 자리 것으로
+    syncChar() { if (this.caret && charKey(this.hasSel() ? this.curCharProps() : this.composeProps) !== this.charKey) this.refreshTools(); }
 
     bump(s, d) {
         const now = this.curCharProps(s).fontSize || 1000;
@@ -1282,6 +1299,7 @@ class Editor {
         const s = this.cellBlock ? CB.blockSlot(this.doc, this.cellBlock.b, this.curSlot()) : this.curSlot();
         if (!s && !this.hasSel()) { toast('먼저 문서에서 글이나 표 칸을 누르세요.'); return; }
         this.change(() => fn(s), opt);
+        if (this.caret && document.activeElement?.matches('.hwp-tool, .hwp-font')) this.ime.focus({ preventScroll: true });   // 막대 단추를 누른 뒤 바로 치게
     }
 
     // 되돌리기·다시 실행: 지금 모양을 반대쪽 더미에 찍어 두고 스냅숏으로 돌아감
@@ -1296,7 +1314,7 @@ class Editor {
         this.doc.discardSnapshot(h.snap);
         this.rev = h.rev;
         this.typingAt = 0;
-        this.anchor = null;
+        this.anchor = null; this.nextFmt = null;
         // 커서와 칸 블록은 늘 하나만: 그 일을 할 때 있던 것으로 (블록이 다른 칸에 남으면 이어 지울 때 엉뚱한 칸이 지워짐, 12-24 기능 검증)
         if (h.caret !== undefined) this.caret = h.caret;
         this.cellBlock = this.caret ? null : h.block || this.cellBlock;
@@ -1712,14 +1730,7 @@ class Editor {
     readComposeStyle() {
         this.composeProps = null;
         if (!this.caret || !this.doc) return;
-        try {
-            const p = this.caret;
-            const off = Math.max(0, p.off > 0 ? p.off - 1 : 0);
-            const r = p.cell
-                ? this.doc.getCellCharPropertiesAtByPath(p.sec, p.cell.pp, JSON.stringify(p.cell.path), off)
-                : this.doc.getCharPropertiesAt(p.sec, p.para, off);
-            this.composeProps = JSON.parse(r);
-        } catch { this.composeProps = null; }
+        try { this.composeProps = NF.current(this); } catch { this.composeProps = null; }
     }
 
     setCaret(pos, keepX = false, extend = false) {
@@ -1737,6 +1748,7 @@ class Editor {
         const s = this.slotOf(pos);
         if (s && s.key !== this.cur) this.select(s.key);
         this.readComposeStyle();
+        this.syncChar();
         this.drawSelection();
         this.drawCaret(true);
         this.ime.focus({ preventScroll: true });
@@ -1778,13 +1790,14 @@ class Editor {
     // 한글 조합 중 글자를 문서에 바로 넣고 조합마다 바꿈 (2026-12-10 "겹쳐서 보여": 끼워 칠 때 미리 보기가 뒤 글자에 겹쳤음)
     applyCompose(t) {
         if (this.viewing || !this.caret || !this.doc) return this.showCompose(t);
-        const live = this.live ||= { pos: this.caret, len: 0 }; if (live.text === t || (!live.len && !t)) return;   // 조합 끝은 마지막 글자가 한 번 더 옴
+        const live = this.live ||= { pos: this.caret, len: 0, fmt: NF.take(this) }; if (live.text === t || (!live.len && !t)) return;   // 조합 끝은 마지막 글자가 한 번 더 옴
         const keep = this.caret !== live.pos ? this.caret : null;   // 조합 중 커서를 딴 곳으로 옮겼으면 그대로 둠
         this.caret = live.pos;
         this.caretEdit(p => {
             const n = live.len; live.len = t.length; live.text = t;
-            return C.replaceRange(this.doc, { ...p, off: p.off - n }, n, t);
+            return NF.paint(this.doc, C.replaceRange(this.doc, { ...p, off: p.off - n }, n, t), p.off - n, live.fmt);
         }, true, true);
+        if (!t && live.fmt) this.nextFmt = { at: this.caret, props: live.fmt };   // 조합을 지웠으면 고른 모양은 다음 글자 몫으로
         live.pos = this.caret; if (keep) this.caret = keep;
     }
 
@@ -1825,6 +1838,7 @@ class Editor {
             if (s && s.key !== this.cur) this.select(s.key);
         }
         this.readComposeStyle();
+        this.syncChar();
         this.drawSelection();
         this.drawCaret(true);
     }
@@ -1846,7 +1860,7 @@ class Editor {
 
     typeText(t) {
         if (!this.caret || !this.doc) return;
-        const lines = cleanText(t).split('\n');
+        const lines = cleanText(t).split('\n'), fmt = NF.take(this);
         const hadSel = this.hasSel();
         const a = this.anchor, b = this.caret;
         if (hadSel) { this.anchor = null; this.drawSelection(); }
@@ -1855,7 +1869,7 @@ class Editor {
             if (hadSel) p = S.deleteSelection(this.doc, a, b) || p;
             const put = () => lines.forEach((line, i) => {
                 if (i) p = C.split(this.doc, p);
-                if (line) p = C.insert(this.doc, p, line);
+                if (line) p = NF.paint(this.doc, C.insert(this.doc, p, line), p.off, fmt);
             });
             if (fast) put(); else batch(this.doc, put);   // 쪽 나누기는 다 넣고 한 번만 — 긴 글 붙이기가 멈춘 듯 느리지 않게
             if (!fast) fitAt(this.doc, p);   // 칸에 여러 줄을 붙여 표가 쪽보다 길어지면 나뉘게
@@ -1882,9 +1896,9 @@ class Editor {
             return true;
         }
         if (k === 'Enter') {
-            const hadSel = this.hasSel(), a = this.anchor, b = this.caret;
+            const hadSel = this.hasSel(), a = this.anchor, b = this.caret, fmt = NF.take(this);
             if (hadSel) { this.anchor = null; this.drawSelection(); }
-            go(() => this.caretEdit(p => { if (hadSel) p = S.deleteSelection(d, a, b) || p; return C.split(d, p); }, false, false));
+            go(() => this.caretEdit(p => { if (hadSel) p = S.deleteSelection(d, a, b) || p; p = C.split(d, p); NF.paintEmpty(d, p, fmt); return p; }, false, false));
             return true;
         }
         if (k === 'ArrowLeft' || k === 'ArrowRight') {
@@ -1903,6 +1917,7 @@ class Editor {
             move(r.pos, true);
             return true;
         }
+        if (k === 'PageUp' || k === 'PageDown') { go(() => MV.page(this, k === 'PageDown' ? 1 : -1, sh)); return true; }
         if (k === 'Home' || k === 'End') { move(C.lineEdge(d, this.caret, k === 'End')); return true; }
         if (k === 'Tab' && this.caret.cell) {   // 표 칸 안: 다음·앞 칸 (한글처럼)
             this.flushTyping();

@@ -383,6 +383,20 @@ export function lineEdge(doc, pos, end) {
     } catch { return end ? endOf(doc, pos) : { ...pos, off: 0 }; }
 }
 
+// 문서의 처음·끝 (표로 시작하거나 끝나면 그 표의 첫 칸·끝 칸)
+export function docEdge(doc, end) {
+    let secs = 1;
+    try { secs = doc.getSectionCount() || 1; } catch { /* 모름 */ }
+    for (let i = 0; i < secs; i++) {
+        const sec = end ? secs - 1 - i : i;
+        let n = 0;
+        try { n = doc.getParagraphCount(sec); } catch { /* 모름 */ }
+        const p = bodyStep(doc, sec, end ? n : -1, end ? -1 : 1, true);
+        if (p) return p;
+    }
+    return null;
+}
+
 export function same(a, b) {
     return !!a && !!b && a.sec === b.sec && a.para === b.para && a.off === b.off && past(a) === past(b) && J(a.cell) === J(b.cell);
 }
