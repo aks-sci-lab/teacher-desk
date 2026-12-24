@@ -6,6 +6,7 @@ foldersearch.is_personal 은 파일 이름('상담'·'성적'·'명렬' …)과 
 ② 글 모양: 번호·학번·'3반' 옆에 이름이 줄줄이 나오는 명단, '○○○ 학생' 이 여럿인 글, 상담 기록 칸 이름
 ③ 이 PC 가 아는 학생 이름이 셋 넘게 나옴
 색인에 읽어 둔 글만 봄. 저절로 고를 때만 빼고, 선생님이 직접 고른 파일은 씀. 헷갈리면 빼는 쪽(화면에서 다시 고를 수 있음).
+④ 한 학생이 채워 넣은 조사지('학번 10315 … 이름 김가온') ⑤ 괄호 안 '3-6 김가온' 이 여럿(청소 구역)
 못 잡는 것: 이름이 한두 번만 나오는 평범한 글, 그림으로만 된 문서. 완벽하지 않으므로 화면이 읽을 파일을 늘 보여 줌.
 """
 
@@ -29,9 +30,12 @@ PERSON_HEAD = re.compile(r"성\s*명|이\s*름|학번|학생")
 THING_HEAD = re.compile(r"품\s*명|수량|규격|단가|물품|비품|교구")
 COUNSEL = re.compile(r"상담\s*(일시|일자|날짜|내용|기록|학생|대상|결과|교사)")
 NUM = re.compile(r"\d{1,2}(?:\.0)?[.)번]?")
-ID = re.compile(r"[1-3]\d{4}(?:\.0)?|[1-3]-\d{1,2}-\d{1,2}")
+ID = re.compile(r"[1-3]\d{4}(?:\.0)?|[1-3]-\d{1,2}-\d{1,2}|20[12]\d{7}(?:\.0)?")   # 끝은 나이스 열 자리 번호(수행평가 일람표)
 CLASS = re.compile(r"\d{1,2}반|[1-3]-\d{1,2}")
 JOINED = re.compile(r"(\d{1,2}(?:\.0)?[.)번]?|[1-3]\d{4}|\d{1,2}반)([가-힣]{2,4})")   # '10315김가온'
+DUTY = re.compile(r"\(\s*[1-3]-\d{1,2}[\s,:]*([가-힣]{2,4})(?![가-힣])")   # 청소 구역 '(3-6 김가온, 이하늘)'
+DUTY_MIN = 5
+FILLED = re.compile(r"학번[\s|:]*[1-3](?:0[1-9]|1\d)(?:[0-3]\d)(?:\.0)?(?!\d)(?:[^가-힣]|(?!이\s*름|성\s*명)[가-힣]){0,40}(?:이\s*름|성\s*명)[\s|:]*([가-힣]{2,4})(?![가-힣])")
 SKIP = {"남", "여", "남자", "여자", "남학생", "여학생"}
 TITLED = re.compile(r"(?<![가-힣])([가-힣]{3})[ \t]?(?:학생|군)(?=[은는이가을를의도와과에,.·)\s]|$)")
 SPACED = re.compile(r"(?<![가-힣])([가-힣])[ \t]([가-힣])[ \t]([가-힣])(?![가-힣]|[ \t][가-힣](?![가-힣]))")
@@ -113,6 +117,10 @@ def has_students(path, text, names=()):
     if names and sum(1 for n in names if n and len(n) >= 3 and n in text) >= 3:
         return True
     if len({m.group(1) for m in COUNSEL.finditer(text)}) >= 2 and not foldersearch.counsel_plan(path, text, names):
+        return True
+    if any(m.group(1) != "홍길동" and privacynames._looks_name(m.group(1), True) for m in FILLED.finditer(text)):
+        return True
+    if len({m.group(1) for m in DUTY.finditer(text) if privacynames._looks_name(m.group(1), True)}) >= DUTY_MIN:
         return True
     titled = {m.group(1) for m in TITLED.finditer(text)}
     if sum(1 for n in titled if n[-1] not in VERB_END and privacynames._looks_name(n, False)) >= 3:
