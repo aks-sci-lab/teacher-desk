@@ -42,13 +42,13 @@ class Read(unittest.TestCase):
     def test_tidy_ids_symbols_and_bare_subscripts(self):
         got = json.loads(answer(page(1, {"id": "a1", "t": "card", "head": "x_1 이란", "text": "$x_1$ 과 v_{0} 의 곱", "step": 0},
                                      {"id": "a2", "t": "table", "head": ["K_f"], "rows": [["값 a_1", "$b_1$"]], "step": 0},
-                                     {"id": "a3", "t": "fig", "page": 3, "src": "img:x.png", "step": 0}, note="U_s 를 본다")))
+                                     {"id": "a3", "t": "fig", "page": 3, "src": "img:x.png", "cut": {"p": 3}, "step": 0}, note="U_s 를 본다")))
         slides, _, said = slidedraft.tidy(got, "p3")
         a, b, c = slides[0]["cols"][0]
         self.assertEqual((slides[0]["id"], a["id"]), ("p3-s01", "p3-a1"))
         self.assertEqual((a["head"], a["text"], slides[0]["note"]), ("$x_1$ 이란", "$x_1$ 과 $v_{0}$ 의 곱", "$U_s$ 를 본다"))
         self.assertEqual((b["head"], b["rows"]), (["$K_f$"], [["값 $a_1$", "$b_1$"]]))
-        self.assertNotIn("src", c)
+        self.assertFalse({"src", "cut"} & set(c))
         self.assertEqual(said, ["식으로 감싸지 않은 기호 5곳을 식으로 바꿨어요"])
 
     def test_units(self):
@@ -65,6 +65,15 @@ class Read(unittest.TestCase):
         self.assertEqual(([s["tex"] for s in doc["symbols"]], len(said)), (["m", "k"], 1))
         slidedraft.merge(doc, [{"id": "p5-s01", "new": 1}], [], [5, 6, 7])          # 다시 쓰면 그 자리에서 바뀜
         self.assertEqual([s["id"] for s in doc["slides"]], ["mine", "p2-s01", "p5-s01"])
+
+    def test_rewriting_keeps_pictures_of_the_same_name(self):
+        fig = lambda ref, page=3, **k: {"t": "fig", "ref": ref, "page": page, **k}
+        pic = {"src": "img:a.png", "cut": {"p": 3}}
+        doc = {"slides": [{"id": "p2-s01", "cols": [[fig("그림 Ⅲ. 1-2", **pic), fig("탐구 사진", src="img:b.png")]]}], "symbols": []}
+        new = [fig("그림 III.1-2", 4), fig("그림 Ⅲ. 1-2(가)"), fig("탐구 사진", 9), fig("탐구 사진")]
+        slidedraft.merge(doc, [{"id": "p2-s01", "cols": [new]}], [], [2, 3])
+        self.assertEqual([x.get("src") for x in new], ["img:a.png", None, None, "img:b.png"])
+        self.assertEqual((new[0]["cut"], new[0]["page"]), ({"p": 3}, 4))
 
     def test_fix_must_keep_numbers_answers_and_pictures(self):
         old = {"id": "p2-s01", "sec": "가", "cols": [[{"id": "e", "t": "eq", "tex": "a=b", "no": "(1)"}, {"id": "f", "t": "fig", "src": "img:1.png"}]]}

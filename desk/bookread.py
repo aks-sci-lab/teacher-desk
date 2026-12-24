@@ -275,6 +275,10 @@ def view(data_dir, bid):
             "blank": sorted(p for p, t in texts.items() if len(t.strip()) < scanread.SCAN_MIN_CHARS)}
 
 
+def title(data_dir, bid):
+    return _meta(data_dir, bid)["title"]
+
+
 def file(data_dir, bid):
     _meta(data_dir, bid)
     return _path(data_dir, bid, ".pdf").read_bytes()

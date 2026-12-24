@@ -1,6 +1,6 @@
 // 차시 슬라이드 창 (PR 1, 2026-12-24): 진도표 차시의 [슬라이드] 를 누르면 뜨는 큰 팝업 하나.
 // 왼쪽 장 목록 · 가운데 큰 장 · 아래 볼 곳과 발표자 메모 · 위 [발표] [교실용 파일] [메모 인쇄] / 원고 열기·저장·지난 판.
-// 원고가 없으면 놓는 칸 하나. 교과서 쪽 고르기는 book.js. AI 로 원고 쓰기는 make.js·draft.js, 교과서 밖 추천은 beyond.js. 화면에서 고치기는 다음 PR. 원고 검사와 보관은 desk/lessonslides.py·slidestore.py.
+// 원고가 없으면 놓는 칸 하나. 교과서 쪽 고르기는 book.js. AI 로 원고 쓰기는 make.js·draft.js, 교과서 밖 추천은 beyond.js, 교과서 그림 잘라 넣기는 crop.js. 화면에서 고치기는 다음 PR. 원고 검사와 보관은 desk/lessonslides.py·slidestore.py.
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, toast, guarded, oneAtATime, askConfirm, loadingState, errorState, download, whenLabel } from '../ui.js';
@@ -17,6 +17,8 @@ import { isolated, present } from './present.js';
 import { isPdf, openBook, pickLine } from './book.js';
 import { Draft } from './draft.js';
 import { Beyond } from './beyond.js';
+import { Crop } from './crop.js';
+import { isHole } from './cutmath.js';
 
 const THUMB = 176;   // 목록 작은 그림 너비(px)
 const AI_WARN = 'AI 가 쓴 원고예요. 설명이 어긋난 곳이 있을 수 있으니, 수업에 쓰기 전에 식·답·설명을 교과서와 꼭 견줘 주세요';
@@ -51,9 +53,10 @@ class SlideWin {
         this.sizer = new ResizeObserver(() => this.fit());
         this.draft = new Draft(this);
         this.far = new Beyond(this);
+        this.crop = new Crop(this);
     }
 
-    close() { this.closed = true; this.draft.close(); this.far.close(); this.sizer.disconnect(); this.show?.quit(); closePopover(); }
+    close() { this.closed = true; this.draft.close(); this.far.close(); this.crop.close(); this.sizer.disconnect(); this.show?.quit(); closePopover(); }
 
     load = async () => {
         clear(this.pane, loadingState('슬라이드를 불러오는 중…'));
@@ -120,8 +123,11 @@ class SlideWin {
         this.showPick();
     }
 
+    holes = list => list.flatMap(s => s.cols.flat()).filter(x => isHole(x, this.pic)).length;
+    fill = guarded(async id => { if (this.far.open) this.far.toggle(); await this.crop.at(id); });
+
     // 교과서 쪽 고르기(book.js). 고른 쪽은 [교과서] 단추에 적어 둠
-    book(f) { openBook(this.step, { file: f, onClose: () => { if (!this.closed) this.showPick(); } }); }
+    book(f) { openBook(this.step, { file: f, onClose: () => { if (!this.closed) { this.crop.forget(); this.showPick(); } } }); }
 
     showPick = async () => {
         const line = await pickLine(this.step.id).catch(() => '');   // 못 읽어도 슬라이드는 그대로 씀
@@ -139,7 +145,7 @@ class SlideWin {
                 host, el('span.sl-cap', el('b', i + 1), el('span.sl-flag')));
         });
         this.sheets = sheets;
-        this.big = el('div.sl-big');
+        this.big = el('div.sl-big', { onclick: e => { const n = this.holeAt(e); if (n) this.fill(n.dataset.id); } });
         this.bigRoot = isolated(this.big, SHEET_CSS);
         this.stage = el('div.sl-stage', this.big);
         this.look = el('div.sl-look');
@@ -155,18 +161,18 @@ class SlideWin {
                 btn('', 'download', '교실용 파일', '교실 PC·전자칠판에서 인터넷 없이 여는 파일 하나', guarded(() => this.busy(() => this.export()))),
                 btn('', 'printer', '메모 인쇄', '작은 그림과 발표자 메모', guarded(() => this.busy(async () => (await import('./print.js')).printNotes(doc, this.pic)))),
                 el('span.spacer'),
-                btn('', 'ai', 'AI 원고', '고른 교과서 쪽으로 AI 가 원고를 써요', () => this.draft.open()),
-                btn('', 'globe', '교과서 밖 추천', '이 차시와 이어지는 바깥 이야기를 출처까지 확인해 보여 줘요', this.far.toggle),
+                btn('', 'ai', 'AI 원고', '고른 교과서 쪽으로 AI 가 원고를 써요', () => { this.crop.forget(); this.draft.open(); }),
+                btn('', 'globe', '교과서 밖 추천', '이 차시와 이어지는 바깥 이야기를 출처까지 확인해 보여 줘요', () => { this.crop.shut(); this.far.toggle(); }),
                 btn('', 'book', this.bookText = el('span', '교과서'), '이 차시에 쓸 교과서 쪽 고르기', () => this.book()),
                 btn('', 'folder', '원고 열기', '원고 묶음(ZIP)·원고.json 을 새 판으로 (이 창에 끌어 놓아도 돼요)', () => this.fileIn.click()),
-                btn('', 'save', '원고 저장', '원고와 그림을 ZIP 하나로', guarded(() => this.busy(() => this.saveBundle()))),
+                btn('', 'save', '원고 저장', '원고와 그림을 ZIP 하나로', guarded(a => this.saveBundle(a))),
                 btn('', 'history', '지난 판', '전에 열었던 판으로 되돌리기', guarded(a => this.revPop(a))),
                 this.orphans.length ? btn('', 'slides', `차시 없는 슬라이드 ${this.orphans.length}`, '차시가 지워져 남은 슬라이드', a => this.orphanPop(a)) : null,
                 btn('', 'trash', '지우기', '이 차시의 슬라이드 지우기 (되돌릴 수 있어요)', guarded(() => this.busy(() => this.remove())))),
             this.draft.line,
             doc.ai ? el('div.sl-warn', AI_WARN) : null,
             warn ? el('div.sl-warn', warn) : null,
-            el('div.sl-body', el('div.sl-side', this.count, this.list), el('div.sl-main', this.stage, el('div.sl-under', this.look, this.note)), this.far.box));
+            el('div.sl-body', el('div.sl-side', this.count, this.list), el('div.sl-main', this.stage, el('div.sl-under', this.look, this.note)), this.far.box, this.crop.box));
         this.far.dropOn(this.list);
         if (this.far.data) this.far.render();
         this.checks = sheets.map((s, i) => measure(s, doc.slides[i].kind));
@@ -180,9 +186,9 @@ class SlideWin {
     // 장마다 볼 곳: 그려서 잰 것(넘침·겹침·식 오류) + 원고에서 찾은 것(서버 marks) + 빈 곳
     looks(i) {
         const s = this.data.doc.slides[i], c = this.checks[i];
-        const holes = s.cols.flat().filter(x => x.t === 'fig' && !(x.src && this.pic(x.src.slice(4)))).length;
+        const holes = this.holes([s]);
         return { bad: c?.say || [], see: [...this.data.marks.filter(m => m.slide === s.id).map(m => m.text),
-            ...(holes ? [`그림 자리 ${holes}곳이 비어 있어요. 그림 파일을 그 칸에 끌어 놓으세요`] : []),
+            ...(holes ? [`그림 자리 ${holes}곳이 비어 있어요. 누르면 교과서에서 잘라 넣고, 그림 파일을 끌어 놓아도 돼요`] : []),
             ...(c?.sparse && !c.say.length && !s.beyond ? [`내용 자리의 ${Math.round(c.fill * 100)}%만 찼어요. 앞뒤 장과 합칠지 봐 주세요`] : [])] };
     }
 
@@ -204,14 +210,22 @@ class SlideWin {
         this.thumbs.forEach((t, k) => { t.classList.toggle('on', k === this.at); t.tabIndex = k === this.at ? 0 : -1; });
         this.thumbs[this.at].scrollIntoView({ block: 'nearest' });
         if (focus) this.thumbs[this.at].focus({ preventScroll: true });
-        this.bigRoot.querySelector('.sheet')?.remove();
-        this.bigSheet = this.sheets[this.at].cloneNode(true);
-        this.bigRoot.append(this.bigSheet);
-        this.fit();
-        const l = this.looks(this.at), s = doc.slides[this.at];
-        clear(this.look, l.bad.map(t => el('span.bad', t)), l.see.map(t => el('span', t)));
+        this.showBig();
+        this.crop.redraw();
+        const l = this.looks(this.at), s = doc.slides[this.at], holes = this.holes(doc.slides);
+        clear(this.look, holes && !this.crop.open ? el('button.btn.small', { type: 'button', onclick: () => this.fill() }, icon('pic'), `빈 그림 ${holes}곳 채우기`) : null,
+            l.bad.map(t => el('span.bad', t)), l.see.map(t => el('span', t)));
         if (s.beyond) clear(this.note, this.far.note(s));
         else clear(this.note, el('b', '메모'), el('p', s.note ? rich(s.note) : '적어 둔 메모가 없어요'));
+    }
+
+    // 가운데 큰 장. slide 를 주면 아직 저장하지 않은 모습(crop.js 가 자른 그림을 얹어 봄)
+    showBig(slide = null, img = this.pic) {
+        this.bigRoot.querySelector('.sheet')?.remove();
+        this.bigSheet = slide ? drawSlide(slide, { img }) : this.sheets[this.at].cloneNode(true);
+        for (const n of this.bigSheet.querySelectorAll('.fig')) { n.style.cursor = 'pointer'; n.title = '눌러서 교과서 그림 잘라 넣기'; }
+        this.bigRoot.append(this.bigSheet);
+        this.fit();
     }
 
     fit() {
@@ -317,16 +331,26 @@ class SlideWin {
 
     async export() {
         if (this.data.doc.ai && !await askConfirm({ title: '확인이 필요한 원고예요', message: AI_WARN, ok: '확인했어요, 저장' })) return;
-        const holes = this.data.doc.slides.flatMap(s => s.cols.flat()).filter(x => x.t === 'fig' && !(x.src && this.pic(x.src.slice(4)))).length;
+        const holes = this.holes(this.data.doc.slides);
         if (holes && !await askConfirm(`그림 자리 ${holes}곳이 비어 있어요. 빈 칸 그대로 저장할까요?`, { title: '교실용 파일', ok: '그대로 저장' })) return;
         const { exportDeck } = await import('./export.js');
         const r = await exportDeck(this.data.doc, this.pic);
         download(r.blob, fileName(this.data.title || this.step.title, '.html'));
-        toast(`교실 PC 용입니다. 누르면 나오는 답이 들어 있으니 학생에게 주지 마세요.${r.fonts ? '' : ' 글꼴을 받지 못해 글꼴 없이 저장했어요.'}`, 'info', 9000);
+        toast(`교실 PC 용입니다. 누르면 나오는 답이 들어 있으니 학생에게 주지 마세요.${this.cuts() ? ' 교과서 그림도 들어 있어 인터넷에 올리면 안 돼요.' : ''}${r.fonts ? '' : ' 글꼴을 받지 못해 글꼴 없이 저장했어요.'}`, 'info', 9000);
     }
 
-    async saveBundle() {
-        const res = await api.get(`/api/lesson-slides/${this.data.id}/bundle`);
-        download(await res.blob(), fileName(this.data.title || this.step.title, ' 원고.zip'));
+    cuts = () => this.data.doc.slides.flatMap(s => s.cols.flat()).filter(x => x.cut && x.src).length;
+
+    async saveBundle(anchor) {
+        const save = guarded(plain => this.busy(async () => {
+            closePopover();
+            const res = await api.get(`/api/lesson-slides/${this.data.id}/bundle${plain ? '?plain=1' : ''}`);
+            download(await res.blob(), fileName(this.data.title || this.step.title, ' 원고.zip'));
+        }));
+        if (!this.cuts()) return save(false);
+        openPopover(anchor, { title: '교과서 그림도 넣을까요', width: 340, body: el('div.sl-pick',
+            el('button.btn', { type: 'button', onclick: () => save(false) }, '그림 넣어서 (내 다른 PC)'),
+            el('button.btn', { type: 'button', onclick: () => save(true) }, '교과서 그림 빼고 (다른 선생님)'),
+            el('p.muted', '빼고 저장해도 자른 자리는 남아, 같은 교과서가 있으면 [넣기]만 눌러 채워요')) });
     }
 }

@@ -2,8 +2,8 @@
 
 - GET    /api/lesson-slides?step=            : 그 차시 원고(없으면 null)와 '차시 없는 슬라이드' 목록
 - POST   /api/lesson-slides/open  (파일 그대로): 원고 묶음(ZIP)·원고.json 열기 {step, rev?} → 원고 + 고친 것·버린 것(said)
-- POST   /api/lesson-slides/image (파일 그대로): 그림 자리에 그림 넣기 {id, item, rev}
-- GET    /api/lesson-slides/<id>/bundle      : 원고 묶음 ZIP
+- POST   /api/lesson-slides/image (파일 그대로): 그림 자리에 그림 넣기 {id, item, rev, cut?, page?, also?} (cut: 교과서에서 자른 자리)
+- GET    /api/lesson-slides/<id>/bundle      : 원고 묶음 ZIP (?plain=1 이면 교과서에서 자른 그림을 뺌)
 - GET    /api/lesson-slides/<id>/img/<이름>  : 걸러 둔 그림
 - GET    /api/lesson-slides/<id>/revs        : 지난 판 목록
 - POST   /api/lesson-slides/<id>/revert      : {to, rev} 그 판으로 새 판
@@ -48,12 +48,15 @@ def slides_open(app, q, body):
 def slides_image_put(app, q, body):
     raw = body.get(RAW_KEY)
     need(isinstance(raw, bytes), "그림 파일을 보내 주세요")
-    return {"slides": _run(slidestore.put_image, app.db, app.config.data_dir, _int(body.get("id"), "슬라이드"), body.get("item"), raw, body.get("rev"))}
+    also = body.get("also") or []
+    need(isinstance(also, list) and all(isinstance(x, str) for x in also), "그림 자리가 잘못되었습니다")
+    return {"slides": _run(slidestore.put_image, app.db, app.config.data_dir, _int(body.get("id"), "슬라이드"), body.get("item"), raw, body.get("rev"),
+                           cut=body.get("cut"), page=body.get("page"), also=also)}
 
 
 @api("GET", r"/api/lesson-slides/(\d+)/bundle")
 def slides_bundle(app, q, body, sid):
-    return (200, _run(slidestore.bundle, app.db, app.config.data_dir, sid), "application/zip", {"Cache-Control": "no-store"})
+    return (200, _run(slidestore.bundle, app.db, app.config.data_dir, sid, q.get("plain") == "1"), "application/zip", {"Cache-Control": "no-store"})
 
 
 @api("GET", r"/api/lesson-slides/(\d+)/img/([0-9a-z.]+)")

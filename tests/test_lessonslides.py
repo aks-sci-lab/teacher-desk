@@ -13,6 +13,10 @@ from tests.test_classroom_api import ApiBase
 from tests.test_collect import Env
 
 
+BOOK = "0123456789abcdef"
+CUT = {"book": BOOK, "p": 4, "box": [0.1, 0.2, 0.5, 0.6]}
+
+
 def one(*items, kind="explain", **k):
     """항목 몇 개만 든 한 장짜리 원고를 검사에 통과시킴."""
     doc, said = lessonslides.check({"v": 1, "title": "가", "slides": [{"id": "s1", "kind": kind, "title": "나", "cols": [list(items)], **k}]})
@@ -82,6 +86,15 @@ class Check(unittest.TestCase):
         self.assertEqual([m["item"] for m in lessonslides.marks({"slides": [s]})], ["a", "b", "d"])
         s, _ = one({"id": "a", "t": "card", "text": "답", "step": 0}, {"id": "b", "t": "eq", "tex": "a=b", "hl": True, "step": 1}, kind="derive")
         self.assertEqual([m["item"] for m in lessonslides.marks({"slides": [s]})], ["a"])
+
+
+    def test_cut_place(self):
+        fig = lambda cut: one({"id": "f", "t": "fig", "page": 3, "cut": cut})[0]["cols"][0][0].get("cut")
+        good = {"book": BOOK, "name": "가짜 물리", "p": 3, "box": [0.1, 0.2, 0.5, 0.61239]}
+        self.assertEqual(fig(good), {**good, "box": [0.1, 0.2, 0.5, 0.6124]})
+        for bad in ("x", {**good, "book": "../a"}, {**good, "p": 0}, {**good, "box": [0.5, 0.2, 0.1, 0.6]}, {**good, "box": [0, 0, 1, 1.2]}, {**good, "box": [0, 0, True, 1]}):
+            with self.subTest(bad=bad):
+                self.assertIsNone(fig(bad))
 
 
 class Svg(unittest.TestCase):
@@ -203,6 +216,60 @@ class Store(unittest.TestCase):
         self.assertEqual((len(revs), revs[0]["rev"]), (slidestore.KEEP_REVS, rev))
         self.assertEqual(len(list(folder.iterdir())), 1)       # 어느 판도 안 쓰는 그림은 지움
 
+    def with_book(self):
+        """지어낸 교과서와, 같은 그림 자리가 셋 있는 원고."""
+        folder = self.dir / "books"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{BOOK}.json").write_text(json.dumps({"title": "가짜 물리", "pages": 9, "nos": {}, "sections": []}), encoding="utf-8")
+        (folder / f"{BOOK}.pdf").write_bytes(b"%PDF-")
+        deck = fake_deck()
+        deck["slides"][6]["cols"].append([{"id": k, "t": "fig", "page": 4, "ref": "그림 1-2", "step": 0} for k in ("x5", "x6")])
+        return self.opened(self.steps()[1][0], fake_bundle(deck))
+
+    def figs(self, got):
+        return {x["id"]: x for s in got["doc"]["slides"] for c in s["cols"] for x in c if x["t"] == "fig"}
+
+    def test_cut_from_book_fills_twins_at_once(self):
+        got = self.with_book()
+        new = slidestore.put_image(self.db, self.dir, got["id"], "x4", PNG, 1, cut={**CUT, "name": "보낸 이름"}, page=72, also=["x5", "x6", "f1", "e2"])
+        figs = self.figs(new)
+        self.assertEqual(new["rev"], 2)                                    # 여러 자리도 한 판
+        self.assertEqual({k: (x["cut"]["name"], x["page"], x["src"]) for k, x in figs.items() if k != "f1"},
+                         {k: ("가짜 물리", 72, figs["x4"]["src"]) for k in ("x4", "x5", "x6")})
+        self.assertNotIn("cut", figs["f1"])                                # 이미 그림이 있는 자리는 그대로
+        self.assertEqual(slidestore.revert(self.db, self.dir, got["id"], 1, 2)["doc"], got["doc"])
+        with self.assertRaises(slidestore.SlideConflict):
+            slidestore.put_image(self.db, self.dir, got["id"], "x4", PNG, 1, cut=CUT)
+
+    def test_cut_needs_a_known_book_and_place(self):
+        got = self.with_book()
+        for bad in ({**CUT, "book": "f" * 16}, {**CUT, "box": [1, 1, 0, 0]}, "x"):
+            with self.subTest(bad=bad), self.assertRaises(SlideError):
+                slidestore.put_image(self.db, self.dir, got["id"], "x4", PNG, 1, cut=bad)
+        self.assertEqual(slidestore.for_step(self.db, self.db.one("SELECT step_id FROM lesson_slides")["step_id"])["rev"], 1)
+
+    def test_own_picture_over_a_cut_one_has_no_source(self):
+        got = self.with_book()
+        slidestore.put_image(self.db, self.dir, got["id"], "x4", PNG, 1, cut=CUT)
+        self.assertNotIn("page", self.figs(slidestore.view(slidestore._row(self.db, got["id"])))["x4"])      # 찍힌 번호를 모르는 쪽
+        new = slidestore.put_image(self.db, self.dir, got["id"], "x4", SVG.encode(), 2)
+        self.assertNotIn("cut", self.figs(new)["x4"])
+
+    def test_plain_bundle_leaves_out_book_pictures(self):
+        got = self.with_book()
+        slidestore.put_image(self.db, self.dir, got["id"], "x4", PNG, 1, cut=CUT)
+        doc, files, _ = slidestore.read_bundle(slidestore.bundle(self.db, self.dir, got["id"], True))
+        figs = {x["id"]: x for s in doc["slides"] for c in s["cols"] for x in c if x["t"] == "fig"}
+        self.assertEqual(("src" in figs["x4"], figs["x4"]["cut"]["box"], len(files)), (False, CUT["box"], 1))
+        self.assertEqual(len(slidestore.read_bundle(slidestore.bundle(self.db, self.dir, got["id"]))[1]), 2)
+
+    def test_many_pictures_do_not_push_out_older_revs(self):
+        why, put = "AI 원고", slidestore.PUT_IMAGE
+        revs = [(n, why) for n in range(1, 29)] + [(n, put) for n in range(29, 34)]
+        gone = slidestore._spare(revs)
+        self.assertEqual(gone, [30, 31, 1])                                # 이어진 그림 넣기의 가운데 → 그래도 넘치면 가장 오래된 것
+        self.assertEqual(slidestore._spare([(n, why) for n in range(1, 33)]), [1, 2])
+
     def test_step_deleted_and_restored(self):
         _, (a, b) = self.steps()
         got = self.opened(a)
@@ -258,6 +325,8 @@ class Api(ApiBase):
         self.assertEqual(self.raw("/api/lesson-slides/open", {"step": step, "rev": 99}, fake_bundle())[0], 409)
         self.assertEqual(self.raw("/api/lesson-slides/open", {"step": step, "rev": 1}, b"{}")[0], 400)
         sid = got["slides"]["id"]
+        for more in ({"cut": {"book": "x"}}, {"also": "x4"}):
+            self.assertEqual(self.raw("/api/lesson-slides/image", {"id": sid, "item": "x4", "rev": 1, **more}, PNG)[0], 400)
         code, gone = self.req("DELETE", f"/api/lesson-slides/{sid}")
         self.assertEqual(code, 200)
         self.assertEqual(self.req("POST", "/api/undo", {"undo": gone["undo"]})[0], 200)
