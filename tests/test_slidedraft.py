@@ -78,6 +78,10 @@ class Read(unittest.TestCase):
 
 
 class Prompt(unittest.TestCase):
+    def test_no_facts_from_outside_the_book(self):
+        """확인 안 된 사실이 원고에 섞이지 않게(선생님 2026-12-24 "확인 된것만 출처를 밝히고")."""
+        self.assertIn("교과서에 없는 사실(연도, 사람, 기관, 사례, 수치)은 쓰지 않는다", slideprompt.rules("한국사"))
+
     def test_name_masking_leaves_the_rules_alone(self):
         """늘 같은 지시 글이 이름·학번 가림에 걸리면 AI 가 규칙을 못 읽음."""
         for text in (slideprompt.rules("고급 물리학"), slideprompt.fix("{}", ["아래로 48px 넘쳐요"], '{"p25-a1": 113}', 680)):
