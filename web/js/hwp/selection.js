@@ -1,7 +1,8 @@
 // 한글 편집기 드래그 선택 범위 (0.6.67, 선생님 "드래그 기능도 없어"):
 // 두 자리(anchor, caret) 사이의 선택 사각형·글자 읽기·범위 지우기·범위 글자 모양 바꾸기·단어/문단/전체 선택.
 // DOM 없이 rhwp 문서(doc)만 다뤄 Node 에서도 바로 시험할 수 있음 (tests/hwp_caret.test.mjs).
-import { paraLen, toView, rect as caretRect } from './caret.js';
+import { paraLen, cutBetween, endOf, rect as caretRect } from './caret.js';
+import { toView, past, withPast, objects, countAt, afterAll, touches, runPara } from './inline.js';
 
 const J = JSON.stringify;
 
@@ -31,10 +32,10 @@ export function sameContainer(a, b) {
 export function compare(a, b) {
     if (a.cell) {
         const dp = last(a).cellParaIndex - last(b).cellParaIndex;
-        return dp !== 0 ? dp : a.off - b.off;
+        return dp !== 0 ? dp : a.off - b.off || past(a) - past(b);
     }
     const dp = a.para - b.para;
-    return dp !== 0 ? dp : a.off - b.off;
+    return dp !== 0 ? dp : a.off - b.off || past(a) - past(b);
 }
 
 // 시작 ≤ 끝으로 정렬. 비었거나 다른 칸이면 null
@@ -53,8 +54,9 @@ export function rects(doc, a, b) {
     if (!rng) return [];
     const { start, end } = rng;
     try {
-        if (start.cell || (start.para === end.para && hasControl(doc, start))) {
-            const r = runRects(doc, start, end);
+        const objs = objects(doc, start).length || objects(doc, end).length;   // 수식·그림이 낀 줄은 엔진의 두 자리 셈이 달라 그려진 조각으로
+        if (start.cell || objs || (start.para === end.para && hasControl(doc, start))) {
+            const r = withObjects(doc, start, end, runRects(doc, start, end));
             if (r.length) return r;
         }
         if (start.cell) {
@@ -66,18 +68,27 @@ export function rects(doc, a, b) {
     } catch { return []; }
 }
 
-function hasControl(doc, pos) {
-    try { return JSON.parse(doc.getControlTextPositions(pos.sec, pos.para)).length > 0; } catch { return false; }
+// 범위 맨 앞·맨 뒤에 놓인 수식·그림도 칠함 (글 조각이 없는 자리라 커서 자리로 셈)
+function withObjects(doc, start, end, out) {
+    const span = (a, b) => {
+        const p = caretRect(doc, a), q = caretRect(doc, b);
+        if (!p || !q || p.pageIndex !== q.pageIndex || q.x <= p.x) return;
+        const y = Math.min(p.y, q.y), height = Math.max(p.y + p.height, q.y + q.height) - y;
+        const near = out.find(r => r.pageIndex === p.pageIndex && Math.min(r.y + r.height, y + height) > Math.max(r.y, y) && r.x <= q.x + 2 && r.x + r.width >= p.x - 2);
+        if (!near) return out.push({ pageIndex: p.pageIndex, x: p.x, y, width: q.x - p.x, height });
+        const x2 = Math.max(near.x + near.width, q.x);
+        near.x = Math.min(near.x, p.x); near.width = x2 - near.x;
+    };
+    if (compare({ ...start, past: null }, { ...end, past: null }) === 0) span(start, end);
+    else {
+        if (countAt(doc, start) > past(start)) span(start, afterAll(doc, start));
+        if (past(end)) span(withPast(end, 0), end);
+    }
+    return out;
 }
 
-// 이 글 조각이 pos 와 같은 칸(또는 본문)이면 그 문단 번호, 아니면 -1
-function runPara(r, pos) {
-    if (r.charStart == null || r.secIdx !== pos.sec) return -1;   // charStart 없음 = 글머리표 같은 표시용 글자
-    if (!pos.cell) return r.cellPath ? -1 : r.paraIdx;
-    const p = pos.cell.path, q = r.cellPath, n = p.length - 1;
-    if (!q || q.length !== p.length || r.parentParaIdx !== pos.cell.pp) return -1;
-    const same = p.every((c, i) => c.controlIndex === q[i].controlIndex && c.cellIndex === q[i].cellIndex && (i === n || c.cellParaIndex === q[i].cellParaIndex));
-    return same ? q[n].cellParaIndex : -1;
+function hasControl(doc, pos) {
+    try { return JSON.parse(doc.getControlTextPositions(pos.sec, pos.para)).length > 0; } catch { return false; }
 }
 
 const EMPTY_W = 4;   // 고른 범위 안 빈 줄에 보일 너비(px)
@@ -158,6 +169,7 @@ export function deleteSelection(doc, a, b) {
     const rng = normalize(a, b);
     if (!rng) return null;
     const { start, end } = rng;
+    if (touches(doc, start, end) && cutBetween(doc, start, end)) return start;   // 고른 범위 안의 수식·그림·각주도 함께
     if (start.cell) {
         const si = last(start).cellParaIndex, ei = last(end).cellParaIndex;
         const path = J(start.cell.path);
@@ -214,15 +226,15 @@ export function wordRange(doc, pos) {
     const isWord = WORD.test(chars[idx]);
     const match = ch => isWord ? WORD.test(ch) : !WORD.test(ch) && /\s/.test(ch) === /\s/.test(chars[idx]);
     let s = idx, e = idx + 1;
-    while (s > 0 && match(chars[s - 1])) s--;
-    while (e < n && match(chars[e])) e++;
-    return { anchor: { ...pos, off: s }, caret: { ...pos, off: e } };
+    const objs = new Set(objects(doc, pos).map(o => o.offset));   // 수식·그림에서 낱말이 끊김
+    while (s > 0 && !objs.has(s) && match(chars[s - 1])) s--;
+    while (e < n && !objs.has(e) && match(chars[e])) e++;
+    return { anchor: afterAll(doc, { ...pos, off: s }), caret: withPast({ ...pos, off: e }, 0) };
 }
 
 // 세 번 클릭: 문단 전체 고르기
 export function paraRange(doc, pos) {
-    const len = paraLen(doc, pos);
-    return { anchor: { ...pos, off: 0 }, caret: { ...pos, off: len } };
+    return { anchor: withPast({ ...pos, off: 0 }, 0), caret: endOf(doc, pos) };
 }
 
 // Ctrl+A: 표 칸 안이면 그 칸 전체, 본문이면 본문 전체
@@ -230,11 +242,11 @@ export function allRange(doc, pos) {
     if (pos.cell) {
         const count = doc.getCellParagraphCountByPath(pos.sec, pos.cell.pp, J(withIdx(pos, 0).cell.path));
         const endPos = withIdx(pos, Math.max(0, count - 1));
-        return { anchor: { ...withIdx(pos, 0), off: 0 }, caret: { ...endPos, off: paraLen(doc, endPos) } };
+        return { anchor: { ...withIdx(pos, 0), off: 0 }, caret: endOf(doc, endPos) };
     }
     let count = 1;
     try { count = doc.getParagraphCount(pos.sec); } catch { /* 모름 */ }
     const lastPara = Math.max(0, count - 1);
     const endPos = { sec: pos.sec, para: lastPara, off: 0, cell: null };
-    return { anchor: { sec: pos.sec, para: 0, off: 0, cell: null }, caret: { ...endPos, off: paraLen(doc, endPos) } };
+    return { anchor: { sec: pos.sec, para: 0, off: 0, cell: null }, caret: endOf(doc, endPos) };
 }

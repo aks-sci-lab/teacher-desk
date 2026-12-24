@@ -6,6 +6,9 @@ import { cleanText, guardText } from './cleantext.js';
 import { guardBoxes } from './cellboxes.js';
 import { letSplit } from './fitpages.js';
 import { groupLines, paraEdits, linesIn } from './paralines.js';
+import { split as splitAt, replaceRange, endOf } from './caret.js';
+import { past, atPoint, countAt, toView } from './inline.js';
+import { recount } from './formulas.js';
 
 const J = JSON.stringify;
 export const PX_TO_HWPUNIT = 75;   // 96dpi 화면 1px = 7200/96 HWPUNIT
@@ -161,19 +164,31 @@ export function readSlot(doc, s) {
 
 const oneLine = t => t.replace(/\s*\n\s*/g, ' ');
 
+// 수식·그림 바로 뒤의 글을 바꾸는 고침이면 새 글이 개체 뒤에 남게 (지우고 넣으면 개체 앞으로 감). 했으면 true
+function afterObject(doc, pos, d) {
+    if (!d.del || !d.ins || !countAt(doc, pos)) return false;
+    replaceRange(doc, pos, d.del, d.ins);
+    return true;
+}
+
 // 칸 글을 새 글로. 본문 문단은 줄마다 새 문단(0.6.54), '문단 n' 은 한 줄(줄바꿈은 띄어쓰기로), 표 칸은 줄마다 문단
 export function writeSlot(doc, s, text) {
+    writeText(doc, s, text);
+    if (s.kind !== 'para' && s.path?.length === 1) recount(doc, s.sec, s.para, s.path[0].controlIndex, s.path[0].cellIndex);
+}
+function writeText(doc, s, text) {
     text = cleanText(text);
     if (s.kind === 'para') {
         // 0.6.54 여러 줄이면 첫 줄은 이 문단, 나머지는 바로 아래 새 문단으로 (빈 문서에 글 쓰기, Shift+Enter). 문단 안 줄 바꿈은 그대로(paralines.js)
         const old = readSlot(doc, s), [first, ...more] = groupLines([old], text.replace(/\r/g, '').split('\n'));
         for (const d of paraEdits(old, first, diff)) {
+            if (afterObject(doc, { sec: s.sec, para: s.para, off: d.off, cell: null }, d)) continue;
             if (d.del) check(doc.deleteText(s.sec, s.para, d.off, d.del));
             if (d.ins) check(doc.insertText(s.sec, s.para, d.off, d.ins));
         }
         let p = s.para;
         for (const [line] of more) {
-            check(doc.splitParagraph(s.sec, p, doc.getParagraphLength(s.sec, p)));
+            splitAt(doc, endOf(doc, { sec: s.sec, para: p, off: 0, cell: null }));
             p += 1;
             if (line) check(doc.insertText(s.sec, p, 0, line));
         }
@@ -182,6 +197,7 @@ export function writeSlot(doc, s, text) {
     const at = i => J(cellParaPath(s, i));
     const edit = (i, old, lines) => {
         for (const d of paraEdits(old, lines, diff)) {
+            if (afterObject(doc, { sec: s.sec, para: s.para, off: d.off, cell: { pp: s.para, path: cellParaPath(s, i) } }, d)) continue;
             if (d.del) check(doc.deleteTextInCellByPath(s.sec, s.para, at(i), d.off, d.del));
             if (d.ins) check(doc.insertTextInCellByPath(s.sec, s.para, at(i), d.off, d.ins));
         }
@@ -199,7 +215,7 @@ export function writeSlot(doc, s, text) {
         check(doc.mergeParagraphInCellByPath(s.sec, s.para, at(n - 1)));
     }
     for (; n < groups.length; n++) {   // 문단이 모자라면 마지막 문단 끝에서 나눔 (같은 문단 모양을 이어 씀)
-        check(doc.splitParagraphInCellByPath(s.sec, s.para, at(n - 1), doc.getCellParagraphLengthByPath(s.sec, s.para, at(n - 1))));
+        splitAt(doc, endOf(doc, { sec: s.sec, para: s.para, off: 0, cell: { pp: s.para, path: cellParaPath(s, n - 1) } }));
     }
     groups.forEach((g, i) => edit(i, olds[i] || '', g));
 }
@@ -324,7 +340,7 @@ export const TABLE = {
     },
     newTable(doc, s, rows = 3, cols = 3) {
         if (s.kind !== 'para') throw new Error('본문 줄을 누른 뒤 표를 넣으세요 (그 줄 끝에 생깁니다)');
-        const made = check(doc.createTable(s.sec, s.para, doc.getParagraphLength(s.sec, s.para), rows, cols));
+        const made = check(doc.createTable(s.sec, s.para, toView(doc, endOf(doc, { sec: s.sec, para: s.para, off: 0, cell: null })), rows, cols));
         letSplit(doc, s.sec, made.paraIdx, made.controlIdx);
         return made;
     },
@@ -491,22 +507,21 @@ export const PIC = {
         const cap = pos.cell && cellWidthPx ? Math.floor(cellWidthPx * PX_TO_HWPUNIT * 0.92) : null;
         const { width, height } = PIC.fit(naturalW, naturalH, Math.min(widthHu, cap ?? widthHu));
         const nw = Math.max(1, Math.round(width / PX_TO_HWPUNIT)), nh = Math.max(1, Math.round(height / PX_TO_HWPUNIT));
+        // 돌려주는 자리는 넣은 그림 바로 뒤 (글자 번호는 그림을 세지 않아 그대로 — inline.js past. 이어 친 글·Enter 가 그림 뒤에 가게)
         if (!pos.cell) {
-            const r = check(doc.insertPicture(pos.sec, pos.para, pos.off, '', bytes, width, height, nw, nh, ext, desc));
-            check(doc.setPictureProperties(pos.sec, r.paraIdx, r.controlIdx, J({ treatAsChar: true })));
-            return { ...pos };   // 글자 자리 번호는 그림을 세지 않으므로 그대로 (엔진이 주는 logicalOffset 은 그림을 센 번호라 쓰면 한 글자 건너뜀)
+            return atPoint(doc, pos, p => {
+                const r = check(doc.insertPicture(p.sec, p.para, p.off, '', bytes, width, height, nw, nh, ext, desc));
+                check(doc.setPictureProperties(p.sec, r.paraIdx, r.controlIdx, J({ treatAsChar: true })));
+                return { ...p };
+            });
         }
         // 0.6.136: 칸 너비의 반이 넘는 그림을 글 뒤에 붙이면 엔진이 다음 줄로 넘기지 않아 오른쪽이 칸 밖으로 잘림
         // → 한글처럼 그림이 제 줄에 오게 커서 앞에서 문단을 나눠 그 줄 맨 앞에 넣음
-        let at = pos;
-        if (cap && width > cap / 2 && pos.off > 0) {
-            const r = check(doc.splitParagraphInCellByPath(pos.sec, pos.cell.pp, J(pos.cell.path), pos.off));
-            const last = pos.cell.path.length - 1;
-            const path = pos.cell.path.map((c, k) => (k === last ? { ...c, cellParaIndex: r.cellParaIndex ?? c.cellParaIndex + 1 } : c));
-            at = { ...pos, off: 0, cell: { ...pos.cell, path } };
-        }
-        cellInline(doc, at.sec, at.cell.pp, J(at.cell.path), check(doc.insertPictureInCell(at.sec, at.cell.pp, at.off, J(at.cell.path), bytes, width, height, nw, nh, ext, desc)));
-        return { ...at };
+        const at = cap && width > cap / 2 && (pos.off > 0 || past(pos)) ? splitAt(doc, pos) : pos;
+        return atPoint(doc, at, p => {
+            cellInline(doc, p.sec, p.cell.pp, J(p.cell.path), check(doc.insertPictureInCell(p.sec, p.cell.pp, p.off, J(p.cell.path), bytes, width, height, nw, nh, ext, desc)));
+            return { ...p };
+        });
     },
     // 0.6.96: 쪽 위 그림 목록 (위치·크기·본문/표 칸 구분)
     listOnPage(doc, page) {

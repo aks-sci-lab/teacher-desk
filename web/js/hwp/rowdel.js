@@ -2,13 +2,18 @@
 // 한글처럼 빈 칸에서 Backspace 로는 앞 칸과 못 합치므로, 줄 전체가 비었으면 '이 줄 지울까요?' 를 물어 표의 줄을 지움.
 // 엔진 일(DOM 없음)은 emptyRow·deleteRow, 팝업은 ask.
 
+import { objects, past } from './inline.js';
+import { moved } from './formulas.js';
+
 const J = JSON.stringify;
 const cellsOf = (doc, sec, pp, ctrl) => JSON.parse(doc.getTableCellBboxes(sec, pp, ctrl, 0));
 
 function cellEmpty(doc, sec, pp, ctrl, cellIdx) {
     const n = doc.getCellParagraphCountByPath(sec, pp, J([{ controlIndex: ctrl, cellIndex: cellIdx, cellParaIndex: 0 }]));
     for (let i = 0; i < n; i++) {
-        if (doc.getCellParagraphLengthByPath(sec, pp, J([{ controlIndex: ctrl, cellIndex: cellIdx, cellParaIndex: i }])) > 0) return false;
+        const path = [{ controlIndex: ctrl, cellIndex: cellIdx, cellParaIndex: i }];
+        if (doc.getCellParagraphLengthByPath(sec, pp, J(path)) > 0) return false;
+        if (objects(doc, { sec, para: pp, off: 0, cell: { pp, path } }, true).length) return false;   // 글 없이 그림·수식·표만 든 칸
     }
     return true;
 }
@@ -17,7 +22,7 @@ function cellEmpty(doc, sec, pp, ctrl, cellIdx) {
 export function emptyRow(doc, pos) {
     if (!pos?.cell || pos.cell.path.length !== 1) return null;
     const { controlIndex: ctrl, cellIndex } = pos.cell.path[0];
-    if (pos.off !== 0 || pos.cell.path[0].cellParaIndex !== 0) return null;
+    if (pos.off !== 0 || past(pos) || pos.cell.path[0].cellParaIndex !== 0) return null;
     try {
         const cells = cellsOf(doc, pos.sec, pos.cell.pp, ctrl);
         const me = cells.find(c => c.cellIdx === cellIndex);
@@ -37,6 +42,7 @@ export function deleteRow(doc, info) {
     const before = cellsOf(doc, info.sec, info.pp, info.ctrl);
     const r = JSON.parse(doc.deleteTableRow(info.sec, info.pp, info.ctrl, info.row));
     if (r.ok === false) throw new Error(r.error || r.message || '줄을 지우지 못했어요');
+    moved(doc, info.sec, info.pp, info.ctrl, 'row', info.row, -1);
     const after = cellsOf(doc, info.sec, info.pp, info.ctrl);
     const keep = widths(before.filter(c => c.row < info.row));
     if (widths(after.filter(c => c.row < info.row)).join() !== keep.join()) throw new Error('이 표는 줄을 지우면 모양이 틀어져서 지우지 않았어요. 한글 프로그램에서 지워 주세요.');

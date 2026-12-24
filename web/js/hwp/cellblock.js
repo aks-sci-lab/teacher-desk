@@ -4,6 +4,7 @@
 // 여기 함수들은 DOM 없이 rhwp 문서(doc)만 다뤄 Node 에서 시험함 (tests/hwp_cellblock.test.mjs).
 
 import { dropEmptyRows } from './tablecheck.js';
+import { moved, cellsSplit } from './formulas.js';
 
 const J = JSON.stringify;
 function check(r) {
@@ -35,6 +36,7 @@ export function tableApi(doc, table) {
     const r = tableRef(table), { sec: a, pp: p } = r;
     if (!r.path) {
         const c = r.ctrl;
+        const shift = (made, axis, at, n) => { moved(doc, a, p, c, axis, at, n); return made; };
         return {
             r, nested: false,
             bboxes: () => doc.getTableCellBboxes(a, p, c, 0),
@@ -47,10 +49,11 @@ export function tableApi(doc, table) {
             getTable: () => doc.getTableProperties(a, p, c),
             setTable: json => doc.setTableProperties(a, p, c, json),
             resize: json => doc.resizeTableCells(a, p, c, json),
-            insRow: (i, below) => doc.insertTableRow(a, p, c, i, below),
-            insCol: (i, right) => doc.insertTableColumn(a, p, c, i, right),
-            delRow: i => doc.deleteTableRow(a, p, c, i),
-            delCol: i => doc.deleteTableColumn(a, p, c, i),
+            // 줄·칸이 바뀌면 그 표 계산식(블록 합계)의 칸 주소도 옮김 — formulas.js
+            insRow: (i, below) => shift(doc.insertTableRow(a, p, c, i, below), 'row', i + (below ? 1 : 0), 1),
+            insCol: (i, right) => shift(doc.insertTableColumn(a, p, c, i, right), 'col', i + (right ? 1 : 0), 1),
+            delRow: i => shift(doc.deleteTableRow(a, p, c, i), 'row', i, -1),
+            delCol: i => shift(doc.deleteTableColumn(a, p, c, i), 'col', i, -1),
             delTable: () => doc.deleteTableControl(a, p, c),
             dropRows: () => dropEmptyRows(doc, a, p, c),
         };
@@ -198,7 +201,10 @@ export function split(doc, b, rows = 1, cols = 2) {
         for (const k of merged) check(t.splitOne(k.row, k.col));
         return true;
     }
-    return check(t.splitRange(b.r1, b.c1, b.r2, b.c2, rows, cols));
+    const grid = () => tableCells(doc, b.table).reduce((g, k) => ({ rows: Math.max(g.rows, k.row + k.rowSpan), cols: Math.max(g.cols, k.col + k.colSpan) }), { rows: 0, cols: 0 });
+    const before = grid(), made = check(t.splitRange(b.r1, b.c1, b.r2, b.c2, rows, cols));
+    if (!t.nested) cellsSplit(doc, t.r.sec, t.r.pp, t.r.ctrl, b, before, grid());
+    return made;
 }
 export function equalize(doc, b, axis) {
     if (axis === 'width' ? b.c1 === b.c2 : b.r1 === b.r2) throw new Error(axis === 'width' ? '칸을 가로로 두 개 넘게 고르세요' : '줄을 세로로 두 개 넘게 고르세요');

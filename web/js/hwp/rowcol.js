@@ -7,6 +7,7 @@
 // 여기 함수들은 DOM 없이 rhwp 문서(doc)만 다뤄 Node 에서 시험함 (tests/hwp_rowcol.test.mjs). 돌려주는 값은 지운 뒤 커서 자리.
 import { tableCells, tableApi, cellPath } from './cellblock.js';
 import { fitAt } from './fitpages.js';
+import { tableSplit, tableJoined } from './formulas.js';
 import { fileEven, widthsEven, FILE_TOL, ADD_ERR } from './tablecheck.js';
 
 function check(r) {
@@ -132,11 +133,12 @@ function keepWidth(doc, table, w0) {
 export function splitTable(doc, b) {
     const t = tableApi(doc, b.table);
     if (t.nested) throw new Error('표 속 표는 아직 나눌 수 없어요.');
-    const at = b.r1;
+    const at = b.r1, rows = gridSize(tableCells(doc, b.table)).rows;
     if (at <= 0) throw new Error('맨 윗줄에서는 나눌 수 없어요. 아래 표의 첫 줄이 될 칸을 누르세요.');
     if (tableCells(doc, b.table).some(k => k.row < at && k.row + k.rowSpan > at)) throw new Error('위아래로 합친 칸이 나눌 자리에 걸쳐 있어요. 그 칸을 먼저 나누세요(셀 나누기 S).');
     const { sec, pp, ctrl } = t.r;
     const r = run(() => doc.splitTable(sec, pp, ctrl, at), '표를 나누지 못했어요.');
+    tableSplit(doc, sec, pp, ctrl, r.backParaIdx, at, rows);
     return caretAt(doc, `${sec}|${r.backParaIdx}|0`, 0, b.c1);
 }
 // 붙이기: 고른 표와 바로 아래 표를 하나로 (사이에 빈 문단만 있어야 함). 두 표 너비가 달라 줄마다 너비가 틀어지면 되돌림
@@ -144,8 +146,9 @@ export function joinNext(doc, b) {
     const t = tableApi(doc, b.table);
     if (t.nested) throw new Error('표 속 표는 아직 붙일 수 없어요.');
     const { sec, pp, ctrl } = t.r;
-    const wasEven = widthsEven(fileWidths(doc, b.table).sum);
+    const wasEven = widthsEven(fileWidths(doc, b.table).sum), rows = gridSize(tableCells(doc, b.table)).rows;
     run(() => doc.mergeTableWithNext(sec, pp, ctrl), '바로 아래에 붙일 표가 없어요. 두 표 사이에 글이 있으면 그 글을 먼저 지우세요.');
+    tableJoined(doc, sec, pp, ctrl, rows);
     if (wasEven && !widthsEven(fileWidths(doc, b.table).sum)) throw new Error('두 표의 너비가 달라 붙이면 모양이 틀어져요. 표 너비를 맞춘 뒤 붙이세요.');
     return caretAt(doc, b.table, b.r1, b.c1);
 }

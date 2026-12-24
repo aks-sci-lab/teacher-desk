@@ -40,7 +40,7 @@ export function list(doc) {
 }
 
 // 같은 문단(본문 문단 또는 같은 칸의 같은 문단)인지
-const samePara = (a, b) => !!a && !!b && J({ ...a, off: 0 }) === J({ ...b, off: 0 });
+const samePara = (a, b) => !!a && !!b && J({ ...a, off: 0, past: 0 }) === J({ ...b, off: 0, past: 0 });
 
 // 커서 자리가 걸친 메모 (메모 범위 안, 빈 범위면 그 자리)
 export function at(doc, pos, memos = list(doc)) {

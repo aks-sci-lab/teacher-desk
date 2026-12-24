@@ -19,7 +19,7 @@ function grab(ed) {
         lastCopy = { doc: null, text: norm(r.text) };
         return r;
     }
-    const a = ed.anchor, b = ed.caret, text = S.selectedText(ed.doc, a, b);
+    const a = ed.anchor, b = ed.caret, text = S.selectedText(ed.doc, a, b) || K.objectLabel(ed.doc, a, b);   // 수식·그림만 골랐으면 이름표라도 (빈 글은 클립보드에 못 실음)
     try { K.copyInternal(ed.doc, a, b); lastCopy = { doc: ed.doc, text: norm(text) }; } catch { lastCopy = { doc: null, text: norm(text) }; }
     let html = '';
     try { html = K.selectionHtml(ed.doc, a, b); } catch { html = ''; }
