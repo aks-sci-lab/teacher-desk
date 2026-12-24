@@ -97,9 +97,28 @@ def _int(v):
     return v if isinstance(v, int) and 0 <= v < 100000 else None
 
 
+P_ID = re.compile(r"[A-Za-z0-9_-]+")
+
+
+def ids(slides):
+    """장과 항목에 이미 적힌 번호들. 아직 다듬지 않은 원고에도 씀."""
+    rows = lambda v: v if isinstance(v, list) else [v]
+    out = [s for s in slides if isinstance(s, dict)]
+    out += [x for s in out for col in rows(s.get("cols")) for x in rows(col) if isinstance(x, dict)]
+    return {v for v in (_str(x.get("id"), 40) for x in out) if P_ID.fullmatch(v)}
+
+
+def yield_ids(slides, keep):
+    """새로 끼우는 장의 항목 번호가 남는 장(keep)의 것과 같으면 비움 → check 가 새 번호를 줌. 있던 항목의 번호는 바뀌지 않음."""
+    used = ids(keep)
+    new = lambda x: {**x, "id": ""} if isinstance(x, dict) and _str(x.get("id"), 40) in used else x
+    return [{**s, "cols": [[new(x) for x in col] if isinstance(col, list) else new(col) for col in s["cols"]]} if isinstance(s.get("cols"), list) else s for s in slides]
+
+
 class _Check:
-    def __init__(self):
-        self.ids, self.used, self.n = set(), 0, {}
+    def __init__(self, taken=(), key=""):
+        self.ids, self.taken, self.key, self.n = set(), taken, key, {}
+        self.used = max((int(m[1]) for v in taken if (m := re.fullmatch(re.escape(key) + r"[is](\d{1,9})", v))), default=0)   # 지운 번호를 되도록 다시 쓰지 않게 가장 큰 것 뒤부터
         self.unknown = set()
 
     def count(self, what, k=1):
@@ -112,17 +131,17 @@ class _Check:
         return {k: v for k, v in d.items() if k in known}
 
     def new_id(self, raw, prefix):
-        """덱에서 하나뿐인 번호. 비었거나 겹치면 새로 매김."""
+        """덱에서 하나뿐인 번호. 비었거나 겹치면 새로 매김. 새 번호는 뒤에 나올 것까지 피함: 안 그러면 뒤 항목들의 번호가 줄줄이 밀림."""
         v = _str(raw, 40)
-        if re.fullmatch(r"[A-Za-z0-9_-]+", v) and v not in self.ids:
+        if P_ID.fullmatch(v) and v not in self.ids:
             self.ids.add(v)
             return v
         if v:
             self.count("id")
         while True:
             self.used += 1
-            v = f"{prefix}{self.used}"
-            if v not in self.ids:
+            v = f"{self.key}{prefix}{self.used}"
+            if v not in self.ids and v not in self.taken:
                 self.ids.add(v)
                 return v
 
@@ -314,15 +333,15 @@ def parse(raw):
         raise SlideError("원고 파일이 중간에 끊겼거나 모양이 달라서 읽지 못했어요")
 
 
-def check(doc):
-    """원고 → (다듬은 원고, 알릴 말 목록). 받을 수 없으면 SlideError."""
+def check(doc, avoid=(), key=""):
+    """원고 → (다듬은 원고, 알릴 말 목록). 받을 수 없으면 SlideError. avoid: 새 번호로 쓰지 않을 것들, key: 새 번호 앞에 붙일 글."""
     if not isinstance(doc, dict) or not isinstance(doc.get("slides"), list):
         raise SlideError("슬라이드 원고가 아니에요. 장 목록(slides)이 없어요")
     if doc.get("v", VERSION) != VERSION:
         raise SlideError("이 앱보다 새로운 모양의 원고예요. 업무 데스크를 업데이트한 뒤 다시 열어 주세요")
     if len(doc["slides"]) > MAX_SLIDES:
         raise SlideError(f"한 차시에 {MAX_SLIDES}장까지 넣을 수 있어요")
-    c = _Check()
+    c = _Check(ids(doc["slides"]) | set(avoid), key)
     d = c.drop_unknown(doc, DECK_KEYS)
     out = {"v": VERSION, "title": _str(d.get("title"), 300)}
     if d.get("ai") is True:   # AI 가 쓴 장이 있음 → 화면이 '확인이 필요해요' 를 보임

@@ -200,6 +200,11 @@ def open_bundle(db, data_dir, step, raw, rev=None):
         return view(_row(db, sid)), said
 
 
+def noted(db, sid):
+    """의견이 달린 항목 번호들. 그 항목을 지웠어도 새 항목이 이 번호를 받으면 의견이 엉뚱한 곳에 붙음."""
+    return {r["item"] for r in db.query("SELECT DISTINCT item FROM lesson_slide_notes WHERE slide_id = ?", (sid,))}
+
+
 def put(db, data_dir, step, doc, why):
     """앱이 고친 원고를 차시의 새 판으로(AI 원고, 넘친 장 나누기). 없으면 새로 만듦. 부르는 쪽이 db.lock 을 잡고 지금 판을 읽어 고친 것이어야 함."""
     lessons.ensure_schema(db)

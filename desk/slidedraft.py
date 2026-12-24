@@ -117,7 +117,7 @@ def tidy(got, key, taken=()):
     def rename(d):
         v = str(d.get("id") or "")
         if v not in taken:
-            d["id"] = f"{key}-{v}"
+            d["id"] = v and f"{key}-{v}"
     for s in got["slides"]:
         if not isinstance(s, dict):
             continue
@@ -133,7 +133,7 @@ def tidy(got, key, taken=()):
                 fix(x, "text", "head", "say", "items", "rows")
                 if isinstance(x.get("bubble"), dict):
                     fix(x["bubble"], "text")
-    doc, said = lessonslides.check({"v": 1, "symbols": got.get("symbols"), "slides": got["slides"]})
+    doc, said = lessonslides.check({"v": 1, "symbols": got.get("symbols"), "slides": got["slides"]}, key=f"{key}-")
     if wrapped:
         said.append(f"식으로 감싸지 않은 기호 {wrapped}곳을 식으로 바꿨어요")
     return doc["slides"], doc["symbols"], said
@@ -195,7 +195,7 @@ def merge(doc, slides, symbols, pages):
         at = before[-1] + 1 if before else keys[0][0] if keys else len(old)
     keep_pictures([s for s in old if _of(s["id"], pages)], slides)
     keep = [s for s in old[:at] if not _of(s["id"], pages)], [s for s in old[at:] if not _of(s["id"], pages)]
-    doc["slides"] = [*keep[0], *slides, *keep[1]]
+    doc["slides"] = [*keep[0], *lessonslides.yield_ids(slides, keep[0] + keep[1]), *keep[1]]
     said, have = [], {s["tex"]: s for s in doc["symbols"]}
     for s in symbols:
         mine = have.get(s["tex"])
@@ -458,7 +458,7 @@ def replace(db, data_dir, step, doc, swap, why, tries=None):
             out.append(s)
             continue
         n = fit.pop(s["id"], 0) if tries is None else (fit.pop(s["id"], 0), tries)[1]
-        for i, new in enumerate(swap[s["id"]]):
+        for i, new in enumerate(lessonslides.yield_ids(swap[s["id"]], [x for x in doc["slides"] if x["id"] not in swap])):
             sid = s["id"]
             if i:
                 sid = next(x for x in (f"{s['id']}{c}" for c in (*"bcdefghijklmnopqrstuvwxyz", *(f"x{k}" for k in range(1000)))) if x not in used)

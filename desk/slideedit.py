@@ -182,6 +182,7 @@ def op_split(doc, op):
     new = [x for s in pair for c in s["cols"] for x in c if isinstance(x, dict)]
     if not {x["id"] for x in _items(old)} <= {x.get("id") for x in new}:
         raise SlideError("나누다가 빠진 항목이 있어 그대로 두었어요")
+    pair = lessonslides.yield_ids(pair, doc["slides"][:i] + doc["slides"][i + 1:])
     doc["slides"][i:i + 1] = [{**old, "title": pair[0].get("title"), "cols": pair[0]["cols"]}, {**old, "id": "", "title": pair[1].get("title"), "note": "", "cols": pair[1]["cols"]}]   # 메모는 앞 장에만(인쇄에 두 번 나오지 않게)
 
 
@@ -207,7 +208,7 @@ def edit(db, data_dir, sid, ops, rev):
         row = slidestore._row(db, sid)
         slidestore._check_rev(row, rev)
         old = json.loads(row["doc"])
-        doc, _ = lessonslides.check(apply(copy.deepcopy(old), ops))
+        doc, _ = lessonslides.check(apply(copy.deepcopy(old), ops), lessonslides.ids(old["slides"]) | slidestore.noted(db, sid))
         if doc == old:
             return slidestore.view(row)
         return slidestore.save(db, data_dir, row, doc, WHY.get(ops[0]["op"], slidestore.EDIT))

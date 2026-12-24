@@ -246,12 +246,12 @@ export class Notes {
         this.picks.set(id, pick);
         const shut = done => guarded(async () => { this.look = null; this.take(await api.post(this.url('/close'), { page: id, done })); });
         const row = (c, i) => el('label.nt-change', el('input', { type: 'checkbox', checked: pick.has(i), onchange: e => { if (e.target.checked) pick.add(i); else pick.delete(i); this.look = null; this.preview(null, a); this.apply.disabled = !pick.size; } }),
-            el('span', el('b', c.say), c.why ? el('span.muted', ` ${c.why}`) : null));
+            el('span', el('b', c.say), c.why ? el('span.muted', ' ', rich(c.why)) : null));
         const all = a.changes.map((c, i) => [c, i]), on = all.filter(([c]) => c.on), off = all.filter(([c]) => !c.on);
         this.both = el('div.nt-both', { role: 'group', 'aria-label': '전과 후' });
         this.over = el('div.sl-warn', { hidden: true });
         this.apply = el('button.btn.primary', { type: 'button', disabled: !pick.size, onclick: () => this.use(id, pick) }, '적용');
-        return el('div.by-card.nt-answer', notes.map(n => this.noteRow(n, true)), a.reply ? el('p.nt-reply', a.reply) : null,
+        return el('div.by-card.nt-answer', notes.map(n => this.noteRow(n, true)), a.reply ? el('p.nt-reply', rich(a.reply)) : null,
             a.old ? el('div.sl-warn', '의견을 보낸 뒤에 이 장이 바뀌어 고칠 수 없어요. 다시 보내 주세요') : null,
             a.old || !a.changes.length ? null : [on.map(([c, i]) => row(c, i)), off.length ? el('p.muted', '함께 바꾸기: 의견을 단 곳이 아니라 꺼 두었어요') : null, off.map(([c, i]) => row(c, i)), this.both, this.over],
             el('div.by-foot', el('span.spacer'), a.old ? [el('button.btn.small', { type: 'button', onclick: shut(false) }, '답 지우기'), el('button.btn.primary', { type: 'button', onclick: this.send }, '다시 보내기')]
