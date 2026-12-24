@@ -1,6 +1,10 @@
 """쪽지를 원문처럼 (선생님 2026-12-09 "원문처럼 보이게", "링크도 깨졌어"): 원문 HTML 을 허용 목록으로 거름. 가짜 쪽지만."""
 
+import faulthandler
 import os
+import re
+import sys
+import time
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -27,6 +31,20 @@ MEMO = """<html><head><style>p{color:red}</style><script>alert(1)</script></head
 
 
 class SafeHtmlTests(unittest.TestCase):
+    def test_broken_memo_ends_soon(self):
+        """모양이 깨진 쪽지 하나가 쪽지 받기를 멈추지 않게 (파이썬 3.12 의 HTMLParser 는 '<a <a …' 에서 멈췄음)."""
+        faulthandler.dump_traceback_later(120, exit=True, file=sys.__stderr__)
+        self.addCleanup(faulthandler.cancel_dump_traceback_later)
+        for h, tail in (("<a ", ""), ("<!--", ""), ("</a ", ""), ('<a b="', ""), ("<b>", "</i>"), ("<script>", "")):
+            began = time.monotonic()
+            memohtml.safe_html("<p>안내</p>" + h * (900_000 // len(h)) + tail * 200_000)
+            self.assertLess(time.monotonic() - began, 15, h)
+
+    def test_outside_html_never_uses_htmlparser(self):
+        for f in sorted((Path(memohtml.__file__).parent).rglob("*.py")):
+            self.assertIsNone(re.search(r"^\s*(from html\.parser|import html\.parser)", f.read_text(encoding="utf-8"), re.M),
+                              f"{f.name}: 깨진 HTML 에서 멈출 수 있어요. desk/htmlscan.py 의 Scanner 를 쓰세요")
+
     def test_keeps_look_and_removes_danger(self):
         out = memohtml.safe_html(MEMO)
         for keep in ("<table", "<th>기수</th>", 'rowspan="2"', 'bgcolor="#e8dff5"', "<u><b>1) 신청기간",
