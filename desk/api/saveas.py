@@ -24,6 +24,7 @@ def post_saveas_suggest(app, q, body):
     p, here = None, None
     try:   # 글이 닮은 폴더를 찾으려고 읽을 뿐이라, 파일을 못 찾으면 이름만으로 추천
         if rel:
+            rel = xl.movedpaths.follow(app.db, app.config["folderdoc_folder"], rel) or rel   # 연 뒤에 옮긴 파일
             _, p = xl._resolve_in_folder(app, rel)
             here = rel.rsplit("/", 1)[0] if "/" in rel else ""
         elif out:
@@ -86,11 +87,12 @@ def post_xlsxedit_saveas(app, q, body):
     to = body.get("saveas")
     need(isinstance(to, dict), "저장할 폴더를 골라 주세요")
     stem = _stem(to.get("name"), ".xlsx")
-    data = xl.out_bytes(app, body)
+    data = xl.out_bytes(app, body, new_file=True)
     with _LOCK:
         r = _write_new(app, to, stem, ".xlsx", data)
     if not r["ok"]:
         return r
     xl._record_created(app, "folder", r["path"])   # 색인 전이라도 바로 열고 이어 저장하게
+    xl.xlsxbase.put(app.config.data_dir, xl._sha(data), data)
     applog.event("xlsxedit", "다른 폴더에 저장", size=len(data))
     return {**r, "saved_as": r["name"], "target_path": r["path"], "sha": xl._sha(data)}

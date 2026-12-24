@@ -481,8 +481,9 @@ def _file_hash(p):
 
 
 def _tags_follow(db, old, new):
-    """옮긴 파일의 태그(0.6.37)도 새 자리로."""
-    from . import filetags
+    """옮긴 파일의 태그(0.6.37)도 새 자리로. 열어 둔 편집기가 옛 경로로 저장해도 찾게 적어 둠(movedpaths)."""
+    from . import filetags, movedpaths
+    movedpaths.note(db, old, new)
     filetags.rename_path(db, old, new)
 
 

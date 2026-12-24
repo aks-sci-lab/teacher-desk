@@ -14,7 +14,7 @@ import time
 import urllib.parse
 
 from ..server import *  # noqa: F401,F403
-from .. import xlsx, xlsxedit, xlsxpatch, xlsxshift
+from .. import movedpaths, xlsx, xlsxbase, xlsxedit, xlsxpatch, xlsxshift
 from .files import _folderdoc_dir
 from . import hwpedit as hwpedit_api
 
@@ -28,7 +28,19 @@ VERSION_KEEP = 30   # 파일마다 남기는 옛 판 수
 
 
 def _vers_dir(app, rel):
-    return _data_dir(app) / "xlsxedit_versions" / hashlib.sha1(rel.encode("utf-8")).hexdigest()[:16]
+    """판 기록 폴더 (경로마다 하나). 옮긴 파일이면 옛 자리의 판 기록을 새 자리 것으로 이름만 바꿈."""
+    at = lambda r: _data_dir(app) / "xlsxedit_versions" / hashlib.sha1(r.encode("utf-8")).hexdigest()[:16]
+    d = at(rel)
+    if not d.is_dir():
+        root = Path(app.config["folderdoc_folder"] or ".")
+        for old in movedpaths.olds(app.db, rel):
+            if at(old).is_dir() and not (root / old).exists():
+                try:
+                    at(old).rename(d)
+                except OSError:
+                    return at(old)
+                break
+    return d
 
 
 def _keep_version(app, rel, p, why="저장 전"):
@@ -111,7 +123,8 @@ def _record_created(app, kind, key):
 
 
 def _is_created(app, kind, key):
-    return bool(key) and key in _load_created(app).get(kind, [])
+    made = _load_created(app).get(kind, []) if key else []
+    return key in made or (kind == "folder" and bool(made) and any(o in made for o in movedpaths.olds(app.db, key)))
 
 
 def _resolve_in_folder(app, rel):
@@ -127,13 +140,32 @@ def _resolve_in_folder(app, rel):
     return root, p
 
 
+GONE = "파일이 그 자리에 없어요 (지웠거나 앱 밖에서 옮김). [다른 폴더에](F12)나 [받기]를 누르면 고친 내용을 지킬 수 있어요"
+
+
+def _folder_at(app, rel, base_sha="", saving=False):
+    """(지금 상대 경로, 실제 파일). 연 뒤에 옮기거나 이름을 바꿨으면 그 자리로 따라감 (12-24)."""
+    from .. import examlock
+    root = app.config["folderdoc_folder"]
+    now = movedpaths.follow(app.db, root, rel) or rel
+    moved = movedpaths.moved_to(app.db, root, rel) if base_sha and now == rel else None
+    if moved:   # 옛 자리에 다른 파일이 새로 생김: 연 파일과 내용이 같은 쪽
+        _, here = _resolve_in_folder(app, rel)
+        _, there = _resolve_in_folder(app, moved)
+        if _sha(here.read_bytes()) != base_sha and _sha(there.read_bytes()) == base_sha:
+            now = moved
+    if saving and not examlock.is_locked(app.db, now) and not _resolve_in_folder(app, now)[1].is_file():
+        raise ApiError(400, GONE)
+    return now, _folder_xlsx(app, now)
+
+
 def _folder_xlsx(app, rel):
-    from .. import filetags
+    from .. import examlock, filetags
     try:
         p = filetags.file_path(app.db, app.config["folderdoc_folder"], rel)
     except filetags.TagError as e:
         # 편집기가 방금 만든 파일은 색인 전이라도 바로 열 수 있게
-        if _is_created(app, "folder", rel):
+        if _is_created(app, "folder", rel) and not examlock.is_locked(app.db, rel):
             _, cand = _resolve_in_folder(app, rel)
             p = cand if cand.is_file() else None
         else:
@@ -229,12 +261,22 @@ def _sha(data):
     return hashlib.sha256(data).hexdigest()[:20]
 
 
-def _read_orig_bytes(app, body):
-    """저장·내보내기 시 기존 파일의 처음 원본 바이트를 읽습니다."""
+def _read_orig_bytes(app, body, new_file=False):
+    """저장·내보내기 시 기존 파일의 처음 원본 바이트를 읽습니다.
+    new_file: 원본을 덮지 않는 것(다른 폴더에 저장·받기·사본) → 원본이 없거나 바뀌었으면 연 때의 내용으로."""
     source = text_field(body.get("source"), "원본 종류", 20, required=False) or ""
     if source == "folder":
         rel = text_field(body.get("path"), "파일 경로", 500, required=True)
-        return _folder_xlsx(app, rel).read_bytes()
+        base_sha = str(body.get("base_sha") or "")
+        try:
+            data = _folder_at(app, rel, base_sha, saving=True)[1].read_bytes()
+        except (ApiError, OSError):
+            data = xlsxbase.get(_data_dir(app), base_sha) if new_file else None
+            if data is None:
+                raise
+        if new_file and base_sha and _sha(data) != base_sha:
+            data = xlsxbase.get(_data_dir(app), base_sha) or data
+        return data
     if source == "output":
         out_name = text_field(body.get("output"), "만든 문서", 200, required=True)
         try:
@@ -265,7 +307,7 @@ def get_xlsxedit_file(app, q, body):
         return {"name": p.name, "source": "output", "output": p.name, "editable_existing": True, "sheets": sheets, "sha": _sha(p.read_bytes()), "xfs": xlsxedit.read_xfs_bytes(p.read_bytes())}
 
     rel = text_field(q.get("path"), "파일", 500, required=True)
-    p = _folder_xlsx(app, rel)
+    rel, p = _folder_at(app, rel)
     from ..cloudfs import read_bytes
     data = read_bytes(p)
     try:
@@ -274,6 +316,7 @@ def get_xlsxedit_file(app, q, body):
         raise ApiError(400, str(e))
     from .. import fileopened
     fileopened.record(app.db, rel, "app")
+    xlsxbase.put(_data_dir(app), _sha(data), data)
     return {"name": p.name, "source": "folder", "path": rel, "editable_existing": True, "sheets": sheets, "sha": _sha(data), "xfs": xlsxedit.read_xfs_bytes(data)}
 
 
@@ -297,13 +340,13 @@ def post_xlsxedit_open(app, q, body):
     return {"tmp_id": tmp_id, "name": name, "source": "local", "editable_existing": True, "sheets": sheets, "sha": _sha(raw), "xfs": xlsxedit.read_xfs_bytes(raw)}
 
 
-def out_bytes(app, body):
+def out_bytes(app, body, new_file=False):
     """화면이 보낸 고침(diffs) 또는 새 시트(sheets) → 저장할 .xlsx 내용 (저장·다른 폴더에 저장 saveas.py 가 같이 씀)."""
     source = text_field(body.get("source"), "원본 종류", 20, required=False) or "blank"
     if source in ("folder", "output", "local"):
         diffs = body.get("diffs")
         need(isinstance(diffs, list), "바뀐 칸 목록이 필요합니다")
-        orig_bytes = _read_orig_bytes(app, body)
+        orig_bytes = _read_orig_bytes(app, body, new_file or bool(body.get("as_copy")))
         # 화면은 '마지막으로 저장한(연) 파일'과 비교한 차이만 보냄 → 그 사이 디스크 파일이 바뀌었으면(엑셀에서 고침·판 되돌리기) 덮지 않음
         base_sha = str(body.get("base_sha") or "")
         if base_sha and base_sha != _sha(orig_bytes) and not body.get("as_copy"):
@@ -327,14 +370,16 @@ def post_xlsxedit_save(app, q, body):
 
     with _SAVE_LOCK:
         if source == "folder":
-            rel = text_field(body.get("path"), "파일 경로", 500, required=True)
-            orig_p = _folder_xlsx(app, rel)
+            asked = text_field(body.get("path"), "파일 경로", 500, required=True)
+            rel, orig_p = _folder_at(app, asked, str(body.get("base_sha") or ""), saving=True)
             root = Path(app.config["folderdoc_folder"]).resolve()
             target_rel = text_field(body.get("target_path"), "저장 경로", 500, required=False) or ""
+            target_rel = rel if target_rel == asked else (movedpaths.follow(app.db, root, target_rel) or target_rel)
             as_copy = bool(body.get("as_copy"))
             if not as_copy and not hwpedit_api.is_form_rel(rel) and not (target_rel and target_rel != rel):   # 그 파일에 바로 (옛 판은 판 기록)
                 _write_in_place(app, rel, orig_p, data)
-                return {"ok": True, "where": "folder", "saved_as": orig_p.name, "path": rel, "target_path": rel, "in_place": True, "sha": _sha(data)}
+                xlsxbase.put(_data_dir(app), _sha(data), data)
+                return {"ok": True, "where": "folder", "saved_as": orig_p.name, "path": rel, "target_path": rel, "in_place": True, "moved": rel != asked, "sha": _sha(data)}
             if not as_copy and target_rel and _is_created(app, "folder", target_rel):
                 _, target = _resolve_in_folder(app, target_rel)
             else:
@@ -342,15 +387,17 @@ def post_xlsxedit_save(app, q, body):
                 target_rel = target.resolve().relative_to(root).as_posix()
             _atomic_write(target, data)
             _record_created(app, "folder", target_rel)
+            xlsxbase.put(_data_dir(app), _sha(data), data)
             return {"ok": True, "where": "folder", "saved_as": target.name, "path": target_rel, "target_path": target_rel, "sha": _sha(data)}
 
         rel = text_field(body.get("target_path"), "저장 경로", 500, required=False) or ""
         if source == "blank" and rel and not body.get("as_copy") and _is_created(app, "folder", rel):   # 새 엑셀을 '다른 폴더에' 저장한 뒤: 그 파일에 이어서
-            target = _folder_xlsx(app, rel)
+            asked = rel
+            rel, target = _folder_at(app, rel, str(body.get("base_sha") or ""), saving=True)
             if str(body.get("base_sha") or "") != _sha(target.read_bytes()):
                 raise ApiError(409, "그 사이 파일이 바뀌었어요(엑셀에서 고쳤거나 옛 판으로 되돌림). [다시 열기]나 [사본으로 저장]을 골라 주세요.")
             _write_in_place(app, rel, target, data)
-            return {"ok": True, "where": "folder", "saved_as": target.name, "path": rel, "target_path": rel, "in_place": True, "sha": _sha(data)}
+            return {"ok": True, "where": "folder", "saved_as": target.name, "path": rel, "target_path": rel, "in_place": True, "moved": rel != asked, "sha": _sha(data)}
 
         out_dir = Path(_folderdoc_dir(app))
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -371,7 +418,7 @@ def post_xlsxedit_shiftcheck(app, q, body):
     ops = _ops(body)
     need(ops, "줄·열 넣기 목록이 필요합니다")
     try:
-        xlsxshift.apply_ops(_read_orig_bytes(app, body), ops)
+        xlsxshift.apply_ops(_read_orig_bytes(app, body, new_file=True), ops)
     except xlsx.XlsxError as e:
         raise ApiError(400, str(e))
     return {"ok": True}
@@ -384,7 +431,7 @@ def post_xlsxedit_export(app, q, body):
     if source in ("folder", "output", "local"):
         diffs = body.get("diffs")
         need(isinstance(diffs, list), "바뀐 칸 목록이 필요합니다")
-        orig_bytes = _read_orig_bytes(app, body)
+        orig_bytes = _read_orig_bytes(app, body, new_file=True)
         try:
             data = xlsxpatch.patch(orig_bytes, diffs, _layouts(body), _ops(body))
         except xlsx.XlsxError as e:
@@ -402,7 +449,7 @@ def post_xlsxedit_export(app, q, body):
 def get_xlsxedit_versions(app, q, body):
     """?path=업무 폴더 엑셀 → 옛 판 목록 [{id, at, size}] (새것 먼저)."""
     rel = text_field(q.get("path"), "파일", 500, required=True)
-    d = _vers_dir(app, rel)
+    d = _vers_dir(app, movedpaths.follow(app.db, app.config["folderdoc_folder"], rel) or rel)
     out = []
     for p in sorted(d.glob("*.xlsx"), reverse=True) if d.is_dir() else ():
         at = datetime.strptime(p.stem[:15], "%Y%m%d-%H%M%S")
@@ -416,9 +463,9 @@ def post_xlsxedit_restore(app, q, body):
     rel = text_field(body.get("path"), "파일", 500, required=True)
     vid = text_field(body.get("id"), "판", 40, required=True)
     need(re.fullmatch(r"\d{8}-\d{6}-\d{6}", vid), "판 번호가 바르지 않습니다")
+    rel, target = _folder_at(app, rel)
     src = _vers_dir(app, rel) / f"{vid}.xlsx"
     need(src.is_file(), "그 판을 찾을 수 없습니다", 404)
-    target = _folder_xlsx(app, rel)
     with _SAVE_LOCK:
         _write_in_place(app, rel, target, src.read_bytes())
     return {"ok": True, "saved_as": target.name, "path": rel}

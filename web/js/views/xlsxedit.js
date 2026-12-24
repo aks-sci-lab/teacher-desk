@@ -141,6 +141,12 @@ class XlsxEditor {
             else if (this.source === 'output') { res = await api.get(`/api/xlsxedit/file?output=${encodeURIComponent(this.src.output)}`); this.sheets = (res.sheets || []).map(normalizeSheet); }
             else { res = await api.get(`/api/xlsxedit/file?path=${encodeURIComponent(this.src.path)}`); this.sheets = (res.sheets || []).map(normalizeSheet); }
             if (!this.sheets.length) this.sheets = [normalizeSheet({ name: 'Sheet1', rows: [['']] }, 0)];
+            if (this.source === 'folder' && res?.path && res.path !== this.src.path) {   // 연 뒤에 옮긴 파일: 새 자리로
+                this.src.path = this.targetPath = res.path;
+                this.tab.spec.file = { path: res.path, name: res.name, ext: '.xlsx' };
+                this.savedName = res.name;
+                if (this.rekey(this.src, res.name)) { this.tab.setFile?.(this.tab.spec.file); syncHead(this, res.path); }
+            }
             if (this.existing) { this.origSnap = snapshotOrig(this.sheets); this.baseSha = res?.sha || ''; }
             this.xfs = res?.xfs?.length ? res.xfs : [{}];
             snapshotFmt(this.sheets); snapshotLayout(this.sheets);
@@ -423,7 +429,7 @@ class XlsxEditor {
             const payload = this.payload();
             const res = await api.post('/api/xlsxedit/save', payload);
             this.afterSave(res, payload);
-            toast(res.in_place ? `${res.saved_as} 에 바로 저장했어요. 저장 전 내용은 [판 기록]에서 되돌릴 수 있어요.` : `저장했습니다: ${res.saved_as}`);
+            toast(res.moved ? `파일이 옮겨져 있어서 그 자리에 저장했어요: ${res.path}` : res.in_place ? `${res.saved_as} 에 바로 저장했어요. 저장 전 내용은 [판 기록]에서 되돌릴 수 있어요.` : `저장했습니다: ${res.saved_as}`);
             return true;
         } catch (err) {
             this.asCopy = false;
