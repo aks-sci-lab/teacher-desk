@@ -1,7 +1,7 @@
 // 차시 슬라이드 한 장 그리기 (1920×1080). 목록 작은 그림·보기·발표·교실용 파일·메모 인쇄가 모두 이 함수 하나로 그림 → 어디서나 같은 모양.
 // 원고(desk/lessonslides.py '원고 모양 v1')의 글은 글자로만 넣음(HTML 로 읽지 않음). 모양은 theme.js.
 import { drawTex } from './math.js';
-import { richParts, halves, eqGroups } from './split.js';
+import { richParts, blanks, halves, eqGroups } from './split.js';
 
 const SVG_MARK = /tdsvg-/g;   // desk/slidesvg.py PRE
 let svgNo = 0;
@@ -27,7 +27,7 @@ export const raise = text => String(text ?? '').split(/(?<=[\w)\]])\^([-+]?\w+)/
 
 // 글 속 $식$ 을 그림. 식과 바로 붙은 글자, 뒤따르는 짧은 조사('를'·'에서')는 줄이 갈리지 않게 묶음
 export function rich(text) {
-    const parts = richParts(text), out = [];
+    const parts = richParts(text).map(p => (p.text ? { text: blanks(p.text) } : p)), out = [];
     parts.forEach((p, i) => {
         if (!p.tex) { if (p.text) out.push(p.text); return; }
         const box = h('span.nb');
@@ -101,6 +101,7 @@ function itemNode(x, ctx) {
         if (x.answer) n.classList.add('key');
         if (x.again) n.classList.add('again');
     }
+    else if (x.answer) n.classList.add('w7');
     if (x.t === 'fig' && x.at) place(n, x.at);
     n.dataset.s = x.step;
     if (ctx.ids) n.dataset.id = x.id;

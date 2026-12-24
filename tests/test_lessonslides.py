@@ -52,6 +52,29 @@ class Check(unittest.TestCase):
             with self.subTest(tex=tex):
                 self.assertEqual(lessonslides.lhs(tex), left)
 
+    def test_folded_equation_comes_at_once(self):
+        """접어 쓴 식 하나는 함께, 유도의 다음 줄은 따로."""
+        eq = lambda i, tex, step, **k: {"id": i, "t": "eq", "tex": tex, "step": step, **k}
+        steps = lambda *items: (lambda got: ([x["step"] for x in got[0]["cols"][0]], got[1]))(one(*items, kind="derive"))
+        for tail in ("+c", r"{}+\frac{c}{d}", r"\qquad + c", r"\times c", "-c"):
+            got, said = steps(eq("a", "A=b", 0, of="(1)"), {"id": "l", "t": "label", "text": "이어서", "step": 1}, eq("b", tail, 1, of="(1)", no="(1)"), eq("c", "=e", 2))
+            self.assertEqual((got, said), ([0, 0, 0, 1], ["두 줄로 나눈 식 1개가 한 번에 나오게 맞췄어요"]), tail)
+        self.assertEqual(steps(eq("a", "A=b+", 0), eq("b", "c", 1))[0], [0, 0])
+        for nxt in ("=c", "A=c", "-B=c", "c"):
+            self.assertEqual(steps(eq("a", "A=b", 0, of="(1)"), eq("b", nxt, 1, of="(1)")), ([0, 1], []), nxt)
+        self.assertEqual(steps(eq("a", r"W\approx b", 0), eq("b", r"-\Delta U=W", 1))[0], [0, 1])   # 음의 부호로 시작하는 새 식
+        self.assertEqual(steps(eq("a", "A+B", 0), eq("b", "-C=D", 1))[0], [0, 0])                   # 긴 왼쪽 변을 접은 것
+        s, _ = one(eq("a", "A=b", 0), eq("b", "+c", 1, no="(1)"), kind="derive")
+        self.assertEqual([x["of"] for x in s["cols"][0]], ["(1)", "(1)"])
+
+    def test_answer_on_words(self):
+        s, said = one({"id": "q", "t": "text", "text": "물은 (    ) 에서 끓는다", "step": 0}, {"id": "a", "t": "card", "text": "100도", "answer": True, "step": 1},
+                                           {"id": "b", "t": "list", "items": ["가"], "answer": True, "step": 0}, kind="check")
+        doc = {"slides": [s]}
+        self.assertEqual(([x.get("answer") for x in doc["slides"][0]["cols"][0]], said), ([None, True, True], []))
+        self.assertIn("(    )", doc["slides"][0]["cols"][0][0]["text"])
+        self.assertEqual([m["item"] for m in lessonslides.marks(doc)], ["b"])
+
     def test_marks(self):
         s, _ = one({"id": "a", "t": "text", "text": "값은 $x 이다", "step": 0}, {"id": "b", "t": "text", "text": "x_1 과 $x_2$", "step": 0},
                    {"id": "c", "t": "eq", "tex": "a=b", "no": "(1)", "step": 0}, {"id": "d", "t": "eq", "tex": "a=c", "no": "(1)", "step": 0},

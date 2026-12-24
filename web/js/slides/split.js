@@ -21,6 +21,9 @@ export function richParts(text) {
     return out;
 }
 
+// 빈칸 문제의 '(  )': 띄어쓰기가 한 칸으로 줄지 않고 줄도 갈리지 않게, 적어도 답을 떠올릴 만한 너비로
+export const blanks = text => text.replace(/\((\s+)\)/g, (_, gap) => `(${'\u00a0'.repeat(Math.max(14, gap.length))})`);
+
 // 맨 바깥 첫 '=' 의 자리. 괄호 {}·\left…\right·\begin…\end 안은 건너뜀. 없으면 -1 (desk/lessonslides.py lhs 와 같은 규칙)
 export function eqAt(tex) {
     let depth = 0, pair = 0;

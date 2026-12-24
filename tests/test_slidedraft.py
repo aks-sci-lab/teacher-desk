@@ -82,6 +82,12 @@ class Prompt(unittest.TestCase):
         """확인 안 된 사실이 원고에 섞이지 않게(선생님 2026-12-24 "확인 된것만 출처를 밝히고")."""
         self.assertIn("교과서에 없는 사실(연도, 사람, 기관, 사례, 수치)은 쓰지 않는다", slideprompt.rules("한국사"))
 
+    def test_answers_and_conditions_stay_on_screen(self):
+        """실제 AI 로 써 보니 질문 18개 가운데 답이 화면에 온전한 것이 3개뿐이었음(2026-12-24)."""
+        for want in ("답의 자리도 둔다", "note 에만 두지 말고", "두 줄의 step 을 같게", "note 첫 줄에 '확인 필요'와 까닭"):
+            self.assertIn(want, slideprompt.rules("화학"))
+        self.assertIn("질문의 답, 작도 단계는 하나도", slideprompt.fix("{}", [], "", 680))
+
     def test_name_masking_leaves_the_rules_alone(self):
         """늘 같은 지시 글이 이름·학번 가림에 걸리면 AI 가 규칙을 못 읽음."""
         for text in (slideprompt.rules("고급 물리학"), slideprompt.fix("{}", ["아래로 48px 넘쳐요"], '{"p25-a1": 113}', 680)):
