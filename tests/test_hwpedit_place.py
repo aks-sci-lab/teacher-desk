@@ -158,3 +158,43 @@ class SavedFileFollowsTests(HwpEditBase):
         st, x = self.req("POST", "/api/tidy/trash", {"paths": [r["path"]]})
         self.assertEqual(st, 200, x)
         self.assertEqual(self.save("더 씀", doc=r["doc"])["path"], r["path"])
+
+    def test_original_renamed_before_first_save(self):
+        st, x = self.req("POST", "/api/tidy/rename", {"path": self.SRC, "name": "새 회의록.hwpx"})
+        self.assertEqual(st, 200, x)
+        r = self.save("고친 글", path=self.SRC)             # 화면은 아직 옛 자리로 보냄
+        self.assertEqual(r["path"], "2026학년도/과학과·협의회/새 회의록_고침.hwpx")
+
+    def test_moved_in_explorer_then_indexed(self):
+        r = self.save("탐색기에서 옮길 글", path=self.SRC)
+        new = "2026학년도/양식/탐색기에서 바꾼 이름.hwpx"
+        (self.root / r["path"]).rename(self.root / new)
+        folderdoc.index_folder(self.env.db, self.root)       # [다시 읽기]
+        self.assertEqual(self.req("GET", "/api/hwpedit/versions?path=" + quote(new))[1]["doc"], r["doc"])
+        two = self.save("이어 씀", doc=r["doc"], base_sha=r["sha"])
+        self.assertEqual(two["path"], new)
+        self.assertFalse((self.root / r["path"]).exists())
+
+    def test_excel_saved_file_is_listed_right_away(self):
+        st, r = self.req("POST", "/api/xlsxedit/saveas", {"source": "blank", "sheets": [{"name": "Sheet1", "rows": [["너구리 관찰표"]]}],
+                                                          "saveas": {"name": "관찰", "dir": "2026학년도/양식"}})
+        self.assertEqual(st, 200, r)
+        self.assertIn(r["path"], self.found("너구리 관찰표"))
+        st, r = self.req("POST", "/api/xlsxedit/save", {"source": "blank", "sheets": [{"name": "Sheet1", "rows": [["두더지 관찰표"]]}],
+                                                        "target_path": r["path"], "base_sha": r["sha"]})
+        self.assertEqual(st, 200, r)
+        self.assertIn(r["path"], self.found("두더지 관찰표"))
+
+    def test_auto_tidy_moves_open_file(self):
+        """새 파일 자동 정리가 열어 둔 문서를 옮긴 뒤: 처음 저장도, 이어 저장도 옮긴 자리로 (자동 정리와 같은 FileOrg._moved 길)."""
+        def tidy(a, b):
+            (self.root / b).parent.mkdir(parents=True, exist_ok=True)
+            (self.root / a).rename(self.root / b)
+            self.app.fileorg._moved(self.root, [(a, b)])
+        tidy(self.SRC, "2026학년도/정리됨/2학기 협의회 회의록.hwpx")
+        r = self.save("처음", path=self.SRC)
+        self.assertEqual(r["path"], "2026학년도/정리됨/2학기 협의회 회의록_고침.hwpx")
+        tidy(r["path"], "2026학년도/또 정리/회의록.hwpx")
+        two = self.save("이어", doc=r["doc"], base_sha=r["sha"], auto=True)
+        self.assertEqual(two["path"], "2026학년도/또 정리/회의록.hwpx")
+        self.assertFalse((self.root / r["path"]).exists())
