@@ -16,7 +16,7 @@
 
 ## 수업·진도
 - 지금: 시간표 [✓ 진도표], 브리핑 '오늘 수업' 교시 카드, 텔레그램 '3반 진도'(R4), 전자칠판 짧은 주소·폰 QR·번호(R3, `pass/board/`), [수업] 메뉴는 자리·아이콘만.
-- 다음: **차시 슬라이드**(개발자 모드, `web/js/slides/`·`desk/slidestore.py`): 보기·발표·교실용 파일, 교과서 PDF 에서 쪽 고르기(`desk/bookread.py`, 사본은 `data/books/` 에만), AI 원고(`desk/slidedraft.py`)까지 됨 → 교실 PC·전자칠판에서 파일 열기, 진짜 AI 로 원고 써 보기(관문 1) → 화면에서 고치기. R2 드라이브 고르기 열쇠 넣음(개발자 모드) → 학교 PC 확인 뒤 숨김 풀기. [수업] 메뉴(L1~L6).
+- 다음: **차시 슬라이드**(개발자 모드, `web/js/slides/`·`desk/slidestore.py`): 보기·발표·교실용 파일, 교과서 PDF 에서 쪽 고르기(`desk/bookread.py`, 사본은 `data/books/` 에만), AI 원고(`desk/slidedraft.py`), 교과서 밖 추천(`desk/slidebeyond.py`, Claude API 연결만)까지 됨 → 교실 PC·전자칠판에서 파일 열기, 진짜 AI 로 원고 쓰기·추천 찾기(관문 1) → 화면에서 고치기. R2 드라이브 고르기 열쇠 넣음(개발자 모드) → 학교 PC 확인 뒤 숨김 풀기. [수업] 메뉴(L1~L6).
 
 ## 파일 정리
 - 지금: 정리 한 곳('🧹 정리 N' 팝업), 파일 줄 한 부품(`web/js/filerow.js`), 끌어 놓아 옮기기(`web/js/tidydrag.js`), 윈도우 탐색기용 '_최근 정리된 파일' 바로 가기(`desk/recentlinks.py`, 학교 PC 확인 전).

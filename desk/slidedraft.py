@@ -65,8 +65,8 @@ def _clean(v):
     return v
 
 
-def loads(text):
-    """AI 의 답 → 원고 dict. 앞뒤 말과 ``` 는 떼고, 역슬래시를 한 번만 쓴 것은 고침."""
+def loads(text, key="slides"):
+    """AI 의 답 → 원고 dict(목록 key 가 든 것). 앞뒤 말과 ``` 는 떼고, 역슬래시를 한 번만 쓴 것은 고침."""
     if text.rstrip().endswith(docmeta.CUT_NOTE):
         raise DraftCut("답이 길어서 중간에 끊겼어요. 쪽을 둘로 나눠 다시 써 주세요")
     a, b = text.find("{"), text.rfind("}")
@@ -76,7 +76,7 @@ def loads(text):
             got = json.loads(t, strict=False)
         except (ValueError, RecursionError):
             continue
-        if isinstance(got, dict) and isinstance(got.get("slides"), list):
+        if isinstance(got, dict) and isinstance(got.get(key), list):
             return _clean(got)
     raise DraftError("AI 의 답이 원고 모양이 아니에요. 다시 써 주세요")
 
@@ -117,6 +117,7 @@ def tidy(got, key, taken=()):
         if not isinstance(s, dict):
             continue
         fix(s, "title", "eye", "note")
+        s.pop("beyond", None)   # 교과서 밖 장은 출처를 확인한 카드로만 들어옴(slidebeyond.py)
         rename(s)
         for x in (x for col in (s.get("cols") if isinstance(s.get("cols"), list) else []) for x in (col if isinstance(col, list) else [col])):
             if isinstance(x, dict):
@@ -340,7 +341,7 @@ class Writer:
         deck = slidestore.for_step(db, step)
         doc = deck["doc"] if deck else {"v": 1, "title": v["title"], "slides": [], "symbols": [], "rules": [], "source": {"pages": []}, "skip": []}
         others = [s for s in doc["slides"] if not _of(s["id"], pages)]
-        eqs = list({x["no"]: x["tex"] for s in others for c in s["cols"] for x in c if x.get("no") and not x.get("again")}.items())
+        eqs = list({x["no"]: x["tex"] for s in lessonslides.core({"slides": others})["slides"] for c in s["cols"] for x in c if x.get("no") and not x.get("again")}.items())
         name = lambda u: u["title"] or f"교과서 {', '.join(str(n) for n in u['nos'])}쪽"
         prompt = slideprompt.lesson(
             course=v["course"], lesson=v["title"], title=" ".join(x for x in (name(me), f"({me['part']})" if me["part"] else "") if x),
@@ -366,7 +367,7 @@ class Writer:
     def _fit(self, task):
         db, step, sid = self.db, task["step"], task["key"]
         slide = _slide(slidestore.for_step(db, step), sid)
-        if not slide:
+        if not slide or slide["kind"] == "beyond":   # 출처와 맞춰 둔 글은 AI 가 고치지 않음
             return _drop_fit(db, step, [sid])
         ids = {sid, *(x["id"] for c in slide["cols"] for x in c)}
         prompt = slideprompt.fix(json.dumps(slide, ensure_ascii=False), task["say"], json.dumps(task["sizes"]), task["room"])
@@ -442,6 +443,8 @@ def fitted(db, config, step, rev, ok, swap, asks):
         if deck["rev"] != rev:
             raise slidestore.SlideConflict("그사이 원고가 바뀌었어요")
         _drop_fit(db, step, ok)
+        beyond = {s["id"] for s in deck["doc"]["slides"] if s["kind"] == "beyond"}
+        swap = {k: v for k, v in swap.items() if k not in beyond}
         if swap:
             replace(db, config.data_dir, step, deck["doc"], swap, "넘친 장 나누기")
     if asks and not who(config)["why"]:

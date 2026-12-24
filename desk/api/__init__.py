@@ -35,6 +35,7 @@ MODULES = (
     "files",
     "hwpedit",
     "itemraw",
+    "lessonbeyond",
     "lessonbook",
     "lessons",
     "lessonslides",
