@@ -5,6 +5,7 @@
 // - 칸 누르기 = 그 반이 '여기까지' 함(앞 차시도 ✓), 마지막 ✓ 를 다시 누르면 한 칸 되돌림. 오른쪽 클릭 = 그 칸만 켜고 끄기
 // - 차시는 여러 줄 붙여 넣기(엑셀 표도), 줄 ⠿ 를 끌어 순서 바꾸기, 자료는 주소·업무 폴더 파일(R5, 자리만)을 끌어 놓거나 [+ 자료]
 // - 차시 줄 오른쪽 클릭 = 복사(바로 아래에)·자료·지우기 (12-16)
+// - 평가계획서를 이으면 지필·수행평가가 차시 사이에 한 줄씩(lesson-evals.js, 차시 번호는 안 먹음)
 // - 지우기·체크는 묻지 않고 하고 알림의 [되돌리기] (UI 규칙 13). 학생 정보는 없음
 import { api } from '../api.js';
 import { icon } from '../icons.js';
@@ -15,6 +16,8 @@ import { qrDataUrl } from './passes.js';
 import { DESK_FILE_MIME, currentDeskDrag, clearDeskFileDrag } from '../filedrag.js';
 import { rowMenu, copyItem } from '../ctxmenu.js';
 import { BASE } from '../desk-link.js';
+import { rowsOf, dropSpot } from '../lesson-order.js';
+import { evalRow, evalName, planButton, markSeen } from './lesson-evals.js';
 
 // 시간표 칸의 반 글('2-3'·'2학년 3반'·'203')을 진도표 반 이름으로 (desk/lessons.py class_key 와 같게)
 export function classKey(v) {
@@ -28,11 +31,12 @@ export function classKey(v) {
 // 시간표 칸 안 '다음 N차시' 칩. slot = /api/lessons/slots 의 한 칸
 export function nextChip(slot, subj, cls) {
     if (!slot || !slot.total) return null;
-    const end = slot.no == null;
+    const ev = slot.eval;   // 다음 수업이 수행평가
+    const end = slot.no == null && !ev;
     return el('button', { type: 'button', className: `lp-next${end ? ' end' : ''}`,
-        title: end ? `${cls} ${subj} 진도 끝` : `다음 ${slot.no}차시 ${slot.title} — 눌러서 자료 열기·진도 체크`,
+        title: ev ? `다음 수업은 ${evalName(ev)} — 눌러서 진도표 열기` : end ? `${cls} ${subj} 진도 끝` : `다음 ${slot.no}차시 ${slot.title} — 눌러서 자료 열기·진도 체크`,
         onclick: e => { e.stopPropagation(); openLessons({ subj, cls: classKey(cls) }); } },
-        end ? '진도 끝' : `다음 ${slot.no}차시`);
+        ev ? `다음 ${ev.name}` : end ? '진도 끝' : `다음 ${slot.no}차시`);
 }
 
 export const KIND_ICON = { doc: '📄', sheet: '📊', slide: '📽', form: '📝', drive: '📁', video: '▶', web: '🔗', file: '🗂' };
@@ -71,6 +75,7 @@ const load = guarded(async () => {
     if (st !== state) return;
     state.courses = r.courses;
     state.need = r.need;
+    state.plans = r.plans;
     state.drive = r.drive;
     if (state.want) {
         state.cid = (r.courses.find(c => c.subj === state.want) || {}).id ?? state.cid;
@@ -110,6 +115,7 @@ function head(c) {
         c && el('button.icon-btn.lp-more', { type: 'button', title: '과목 이름·반 바꾸기, 지우기', 'aria-label': '과목 설정',
             onclick: e => courseForm(e.currentTarget, cur()) }, icon('edit')),
         c && el('button.btn.small.lp-add', { type: 'button', onclick: e => courseForm(e.currentTarget) }, icon('plus'), '과목'),
+        c && planButton(c, state.plans, load),
         el('span.spacer'),
         c?.steps.length ? el('button.btn.small', { type: 'button', title: '진도 계획을 붙여 넣어 차시 더하기', onclick: e => addPop(e.currentTarget, cur()) },
             icon('plus'), '차시 넣기') : null,
@@ -169,9 +175,14 @@ function focusBar(c) {
     const sid = c.next[cls];
     const s = c.steps.find(x => x.id === sid);
     const doneN = Object.keys(c.done[cls] || {}).length;
+    const ev = c.evals.find(e => e.area_id === c.due[cls]);
     return el('div.lp-focus',
         el('div.lp-pick', c.classes.map(k => classChip(c, k))),
-        s ? el('div.lp-now',
+        ev ? el('div.lp-now',
+            el('b', '다음 수업은 평가'), el('span.lp-now-t', { title: evalName(ev) }, evalName(ev)),
+            s ? el('span.muted.lp-then', `그다음 ${s.no}차시`) : null, el('span.spacer'),
+            el('button.btn.primary', { type: 'button', onclick: guarded(() => markSeen(ev.area_id, ev.cells[cls].key, `${cls} ${ev.name}`, load)) }, icon('check'), '오늘 봤어요'))
+          : s ? el('div.lp-now',
             el('b', `${s.no}차시`), el('span.lp-now-t', { title: s.title }, s.title || '(내용 없음)'),
             el('span.lp-links', s.links.map(linkChip)),
             el('span.spacer'),
@@ -184,9 +195,10 @@ function focusBar(c) {
 function classChip(c, k) {
     const sid = c.next[k];
     const s = c.steps.find(x => x.id === sid);
+    const ev = c.evals.find(e => e.area_id === c.due[k]);
     return el('button', { type: 'button', className: `lp-cls${state.cls === k ? ' on' : ''}`,
         onclick: () => { state.cls = state.cls === k ? '' : k; render(); } },
-        el('b', k), el('span', s ? `다음 ${s.no}` : c.steps.length ? '끝' : '—'));
+        el('b', k), el('span', ev ? `다음 ${ev.name}` : s ? `다음 ${s.no}` : c.steps.length ? '끝' : '—'));
 }
 
 // 자료 칩 하나(웹 주소는 새 탭, R5 업무 폴더 파일은 이 PC 프로그램으로) — 브리핑 '오늘 수업' 카드도 씀
@@ -275,10 +287,12 @@ function table(c) {
             el('button', { type: 'button', title: `${k} 고르기`, onclick: () => { state.cls = state.cls === k ? '' : k; render(); } }, k))),
         el('th.lp-x'));
     let prevUnit = null;
-    const rows = c.steps.map(s => {
+    const order = rowsOf(c);
+    const rows = order.map(({ kind, row: s }) => {
+        if (kind === 'eval') return dragRow(evalRow(c, s, { cls: state.cls, load }), c, order, { kind, id: s.area_id });
         const same = s.unit && s.unit === prevUnit;
         prevUnit = s.unit;
-        return stepRow(c, s, same);
+        return dragRow(stepRow(c, s, same), c, order, { kind, id: s.id }, s);
     });
     return el('div.lp-wrap', el('table.lp-table', el('thead', head), el('tbody', rows)));
 }
@@ -315,24 +329,41 @@ function stepRow(c, s, sameUnit) {
         '-',
         { label: '이 차시 지우기', danger: true, onclick: () => dropStep(s) },
     ], { skip: e => !!e.target.closest('.lp-d') || (e.target.matches('input') && e.target === document.activeElement) });
-    // 순서 바꾸기(⠿ 끌기) + 주소 끌어 놓기
+    return tr;
+}
+
+// 순서 바꾸기(⠿ 끌기, 차시·평가 줄 모두) + 차시 줄(s)에는 주소·파일 끌어 놓기
+const ROW_DRAG = { step: 'text/x-lesson-step', eval: 'text/x-lesson-eval' };
+function dragRow(tr, c, order, me, s = null) {
+    const isRow = t => Object.values(ROW_DRAG).some(x => t.includes(x));
     tr.addEventListener('dragstart', e => {
-        e.dataTransfer.setData('text/x-lesson-step', String(s.id));
+        e.dataTransfer.setData(ROW_DRAG[me.kind], String(me.id));
         e.dataTransfer.effectAllowed = 'move';
         tr.classList.add('lp-dragging');
     });
     tr.addEventListener('dragend', () => { tr.draggable = false; tr.classList.remove('lp-dragging'); clearDrop(); });
     tr.addEventListener('dragover', e => {
         const t = e.dataTransfer.types;
-        if (!t.includes('text/x-lesson-step') && !t.includes('text/x-lesson-inbox') && !t.includes(DESK_FILE_MIME) && !t.includes('text/uri-list') && !t.includes('text/plain')) return;
+        if (!isRow(t) && !s) return;
+        if (!isRow(t) && !t.includes('text/x-lesson-inbox') && !t.includes(DESK_FILE_MIME) && !t.includes('text/uri-list') && !t.includes('text/plain')) return;
         e.preventDefault();
         clearDrop();
-        tr.classList.add(t.includes('text/x-lesson-step') ? (lowerHalf(e, tr) ? 'lp-drop-after' : 'lp-drop-before') : 'lp-drop-link');
+        tr.classList.add(isRow(t) ? (lowerHalf(e, tr) ? 'lp-drop-after' : 'lp-drop-before') : 'lp-drop-link');
     });
     tr.addEventListener('dragleave', e => { if (!tr.contains(e.relatedTarget)) tr.classList.remove('lp-drop-before', 'lp-drop-after', 'lp-drop-link'); });
     tr.addEventListener('drop', guarded(async e => {
         e.preventDefault();
         clearDrop();
+        for (const kind of Object.keys(ROW_DRAG)) {
+            const id = Number(e.dataTransfer.getData(ROW_DRAG[kind]));
+            if (!id) continue;
+            const spot = dropSpot(order, { kind, id }, me, lowerHalf(e, tr));
+            if (!spot) return;
+            if (kind === 'step') await api.post(`/api/lessons/steps/${id}/move`, spot);
+            else await api.put(`/api/lessons/courses/${c.id}/evals/${id}`, spot);
+            return load();
+        }
+        if (!s) return;
         const picked = Number(e.dataTransfer.getData('text/x-lesson-inbox'));
         if (picked) {
             await api.post(`/api/lessons/inbox/${picked}/place`, { step: s.id });
@@ -347,15 +378,6 @@ function stepRow(c, s, sameUnit) {
             let n = 0;
             for (const f of desk.files) { await api.post(`/api/lessons/steps/${s.id}/links`, { path: f.path, title: f.name }); n++; }
             toast(`${s.no}차시에 업무 폴더 파일 ${n}개를 붙였어요`);
-            return load();
-        }
-        const moved = Number(e.dataTransfer.getData('text/x-lesson-step'));
-        if (moved) {
-            if (moved === s.id) return;
-            const ids = c.steps.map(x => x.id);
-            const before = lowerHalf(e, tr) ? (ids[ids.indexOf(s.id) + 1] ?? null) : s.id;
-            if (before === moved) return;
-            await api.post(`/api/lessons/steps/${moved}/move`, { before });
             return load();
         }
         const url = (e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain') || '').split('\n').map(x => x.trim()).find(x => /^https?:\/\//i.test(x));
@@ -373,7 +395,7 @@ const clearDrop = () => state?.body.querySelectorAll('.lp-drop-before, .lp-drop-
 
 function doneCell(c, s, k) {
     const at = (c.done[k] || {})[s.id];
-    const next = c.next[k] === s.id;
+    const next = c.next[k] === s.id && !c.due[k];   // 바로 앞에 볼 평가가 있으면 '다음' 은 그 줄에
     const skipped = !at && (c.skipped?.[k] || []).includes(s.id);   // 12-10 점검 정할 것 라: 뒤 차시만 하고 건너뛴 칸
     return el('td', { className: `lp-c${state.cls === k ? ' on' : ''}` },
         el('button', { type: 'button', className: `lp-d${at ? ' done' : ''}${next ? ' next' : ''}`,

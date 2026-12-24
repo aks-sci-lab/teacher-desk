@@ -325,13 +325,13 @@ def all_courses(db):
     return [course(db, i) for i in ids]
 
 
-def slot_map(db):
+def slot_map(db, courses=None):
     """시간표 칸·브리핑 '오늘 수업' 에 띄울 '다음 차시' : {'과목|반': {course, step, no, title, links}} (반은 class_key).
     step·links 는 브리핑 수업 작은 창의 [N차시 했어요]·자료 열기용 (12-09 학사), done_today 는 오늘 체크했는지."""
     ensure_schema(db)
     out = {}
     today = date.today().isoformat()
-    for c in all_courses(db):
+    for c in all_courses(db) if courses is None else courses:
         by_id = {s["id"]: s for s in c["steps"]}
         for cls in c["classes"]:
             sid = c["next"].get(cls)
@@ -429,10 +429,12 @@ def delete_step(db, sid):
     book = db.one("SELECT book, pages FROM lesson_book_picks WHERE step_id = ?", (sid,))   # 고른 교과서 쪽
     plan = db.one("SELECT plan FROM lesson_slide_drafts WHERE step_id = ?", (sid,))   # AI 원고에서 고른 것(가린 문제 등)
     ids = [s["id"] for s in db.query("SELECT id FROM lesson_steps WHERE course_id = ? ORDER BY ord, id", (r["course_id"],))]
+    from . import lessonevals   # 저쪽이 이 파일을 씀
+    evals = lessonevals.shift(db, r["course_id"], sid, next(iter(ids[ids.index(sid) + 1:]), None))   # 이 차시 앞의 평가 줄은 다음 차시 앞으로
     db.execute("DELETE FROM lesson_steps WHERE id = ?", (sid,))
     _renumber(db, [i for i in ids if i != sid])
     return {"course_id": r["course_id"], "pos": ids.index(sid), "unit": r["unit"], "title": r["title"],
-            "links": links, "done": done, "slides": slides["id"] if slides else None, "book": dict(book) if book else None, "plan": plan["plan"] if plan else None}
+            "links": links, "done": done, "slides": slides["id"] if slides else None, "book": dict(book) if book else None, "evals": evals, "plan": plan["plan"] if plan else None}
 
 
 def restore_step(db, saved):
@@ -449,6 +451,8 @@ def restore_step(db, saved):
         _renumber(db, [sid] + ids)
     else:
         sid = add_steps(db, cid, [(str(saved.get("unit") or ""), str(saved.get("title") or ""))], after=after)[0]
+    from . import lessonevals
+    lessonevals.anchor(db, cid, sid, saved.get("evals"))
     lost = 0
     for l in (saved.get("links") or [])[:MAX_LINKS]:
         try:   # 12-23 고침: 업무 폴더 파일(kind 'file')은 add_link(http 만 받음)로 되살리면 말없이 사라졌음
@@ -476,17 +480,20 @@ def restore_step(db, saved):
     return sid, lost
 
 
-def move_step(db, sid, before):
-    """끌어 놓기: sid 차시를 before 차시 앞으로(before 가 None 이면 맨 끝)."""
+def move_step(db, sid, before, evals=None):
+    """끌어 놓기: sid 차시를 before 차시 앞으로(before 가 None 이면 맨 끝). evals: 놓은 자리 바로 위에 있던 평가 줄 번호들(차시와 평가 사이로 놓을 때)."""
     r = _step_row(db, sid)
     ids = [s["id"] for s in db.query("SELECT id FROM lesson_steps WHERE course_id = ? ORDER BY ord, id", (r["course_id"],))]
+    _need(before is None or (before in ids and before != sid), "놓을 자리가 잘못되었습니다")
+    from . import lessonevals
+    lessonevals.shift(db, r["course_id"], sid, next(iter(ids[ids.index(sid) + 1:]), None))   # 앞에 있던 평가 줄은 제자리에
     ids.remove(sid)
     if before is None:
         ids.append(sid)
     else:
-        _need(before in ids, "놓을 자리가 잘못되었습니다")
         ids.insert(ids.index(before), sid)
     _renumber(db, ids)
+    lessonevals.anchor(db, r["course_id"], sid, evals)
 
 
 def add_link(db, sid, url, title=""):
