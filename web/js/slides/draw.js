@@ -133,5 +133,5 @@ export function drawSlide(slide, { img = () => null, ids = true } = {}) {
     return h(`div.sheet.${slide.kind}`, h('div.in',
         h('div.hd', eye && h('p.eye.w7', ...rich(eye)), slide.title && h('h2.tt.w7', ...rich(slide.title))),
         cols.length ? h(`div.cols${shape}`, ...cols) : null),
-    slide.beyond && h('p.src', `출처: ${slide.beyond.sources.map(s => [s.org, s.title, s.date].filter(Boolean).join(', ')).join(' / ')}`));   // 글자까지만. 주소·근거 문장은 창에서
+    slide.beyond && h('p.src', `출처: ${slide.beyond.sources.map(s => [s.org, s.title, s.date].filter(Boolean).join(', ')).join(' / ')}${slide.beyond.edited ? ' · 선생님이 고침' : ''}`));   // 글자까지만. 주소·근거 문장은 창에서
 }

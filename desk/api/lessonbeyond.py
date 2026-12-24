@@ -10,7 +10,7 @@
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 등)
 from .. import slidebeyond
-from .lessonslides import _run
+from .lessonslides import _run, _show
 from .slidedraft import _step
 
 
@@ -41,10 +41,10 @@ def beyond_stop(app, q, body):
 @api("POST", r"/api/lesson-slides/(\d+)/beyond")
 def beyond_put(app, q, body, sid):
     need(isinstance(body.get("card"), str), "넣을 카드가 잘못되었습니다")
-    return {"slides": _run(slidebeyond.put, app.db, app.config.data_dir, sid, body["card"], body.get("at"), body.get("rev"))}
+    return _show(app, _run(slidebeyond.put, app.db, app.config.data_dir, sid, body["card"], body.get("at"), body.get("rev")))
 
 
 @api("POST", r"/api/lesson-slides/(\d+)/recheck")
 def beyond_recheck(app, q, body, sid):
     got, said = _run(slidebeyond.recheck, app.db, app.config.data_dir, sid, body.get("slide"), body.get("rev"))
-    return {"slides": got, "said": said}
+    return {**_show(app, got), "said": said}

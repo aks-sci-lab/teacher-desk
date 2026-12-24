@@ -21,7 +21,7 @@ from .lessonslides import SlideError
 
 KEEP_REVS = 30
 UNDO_KIND = "slides"
-PUT_IMAGE = "그림 넣기"
+PUT_IMAGE, EDIT = "그림 넣기", "고치기"
 MAX_FILES, MAX_JSON, MAX_IMG, MAX_TOTAL = 300, 5 * 1024 * 1024, 20 * 1024 * 1024, 150 * 1024 * 1024
 DOC_NAME = "원고.json"
 TYPES = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "svg": "image/svg+xml"}
@@ -61,6 +61,14 @@ def view(row):
     doc = json.loads(row["doc"])
     return {"id": row["id"], "step": row["step_id"], "title": row["title"], "rev": row["rev"], "updated_at": row["updated_at"],
             "doc": doc, "marks": lessonslides.marks(doc)}
+
+
+def named(got, data_dir):
+    """교과서에서 자른 그림의 출처를 지금 교과서 이름으로: 이름을 한 번 고치면 그 교과서의 그림 모두에 반영됨. 이 PC 에 없는 교과서면 적힌 이름 그대로."""
+    names = {b["id"]: b["title"] for b in bookread.books(data_dir)}
+    for cut in (x["cut"] for s in (got or {"doc": {"slides": []}})["doc"]["slides"] for col in s["cols"] for x in col if x.get("cut")):
+        cut["name"] = names.get(cut["book"], cut["name"])
+    return got
 
 
 def for_step(db, step):
@@ -128,10 +136,10 @@ def _new_rev(db, sid, rev, doc, why):
 
 
 def _spare(revs):
-    """KEEP_REVS 를 넘을 때 지울 판. 그림을 줄줄이 넣으면 판이 그만큼 생기므로, 이어진 '그림 넣기' 의 가운데 판부터(마지막 둘은 바로 되돌릴 수 있게 둠)."""
+    """KEEP_REVS 를 넘을 때 지울 판. 그림을 줄줄이 넣거나 글을 고치면 판이 그만큼 생기므로, 이어진 '그림 넣기'·'고치기' 의 가운데 판부터(마지막 둘은 바로 되돌릴 수 있게 둠)."""
     revs, out = list(revs), []
     while len(revs) > KEEP_REVS:
-        i = next((i for i in range(1, len(revs) - 2) if all(revs[k][1] == PUT_IMAGE for k in (i - 1, i, i + 1))), 0)
+        i = next((i for i in range(1, len(revs) - 2) if all(revs[k][1] in (PUT_IMAGE, EDIT) for k in (i - 1, i, i + 1))), 0)
         out.append(revs.pop(i)[0])
     return out
 
@@ -369,7 +377,7 @@ def read_bundle(raw):
 def bundle(db, data_dir, sid, plain=False):
     """원고.json + img/ 를 넣은 ZIP 바이트. plain: 교과서에서 자른 그림은 빼고(다른 선생님께 줄 때). 자른 자리(cut)는 남아 같은 교과서로 다시 자를 수 있음."""
     row = _row(db, sid)
-    doc = json.loads(row["doc"])
+    doc = named(view(row), data_dir)["doc"]
     for x in (x for s in doc["slides"] for col in s["cols"] for x in col if plain and x.get("cut")):
         x.pop("src", None)
     buf = io.BytesIO()

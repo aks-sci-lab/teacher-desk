@@ -43,6 +43,18 @@ function cutAt(slide, k) {
     return [{ ...slide, title: ta, cols: a.filter(c => c.length) }, { ...slide, title: tb, cols: b.filter(c => c.length) }, cut];
 }
 
+// 선생님이 고른 항목부터 새 장으로 → [앞 장, 뒤 장]. 그 항목이 나오는 차례부터 뒤가 넘어감. 처음부터 보이는 것이면 자리(그 아래와 오른쪽 단)로 나눔. 못 나누면 null
+export function splitHere(slide, id) {
+    const x = slide.cols.flat().find(n => n.id === id);
+    let [a, b] = x.step > 0 ? cutAt(slide, x.step) : [{ cols: [] }, { cols: [] }];
+    if (!a.cols.length) {
+        const c = slide.cols.findIndex(col => col.includes(x)), i = slide.cols[c].indexOf(x), [ta, tb] = titles(slide.title);
+        a = { ...slide, title: ta, cols: [...slide.cols.slice(0, c), slide.cols[c].slice(0, i)].filter(n => n.length) };
+        b = { ...slide, title: tb, cols: [slide.cols[c].slice(i), ...slide.cols.slice(c + 1)] };
+    }
+    return a.cols.length && b.cols.length ? [a, b] : null;
+}
+
 // 넘친 장 → [앞 장, 뒤 장]. 나눠도 안 들어가면 null. sizes: { 항목 번호: 높이 }, room: 단 높이, low: 양쪽이 적어도 찰 비율
 export function splitSlide(slide, sizes, room, low = 0) {
     const items = slide.cols.flat();

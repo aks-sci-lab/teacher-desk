@@ -222,7 +222,7 @@ class _Check:
         if not out or len(out) > 3 or v.get("type") not in BEYOND_KINDS:
             return None
         got = {"type": v["type"], "page": _int(v.get("page")), "min": v["min"] if v.get("min") in MINUTES else None, "level": _str(v.get("level"), 10), "sources": out}
-        return {**got, "changed": True} if v.get("changed") is True else got
+        return {**got, **{k: True for k in ("changed", "edited") if v.get(k) is True}}   # changed: 출처의 글이 바뀜, edited: 선생님이 글을 고침
 
     # ---- 한 장 ----
     def slide(self, raw):

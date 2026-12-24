@@ -238,7 +238,8 @@ def add(data_dir, name, raw):
     bid = hashlib.sha256(raw).hexdigest()[:16]
     path = _path(data_dir, bid, ".pdf")
     reader, total = _open_pdf(safezip.as_file(raw))
-    title = re.sub(r"\.pdf$", "", str(name or "").strip(), flags=re.I).replace("_", " ")[:80] or "교과서"
+    title = re.sub(r"\.pdf$", "", str(name or "").strip(), flags=re.I).replace("_", " ")
+    title = re.sub(r"(?:[ -]+\d{6,8})+$", "", title)[:80] or "교과서"   # 파일 이름 끝에 붙은 날짜·시각은 뺌(그림 출처에 그대로 나오므로)
     with _LOCK:
         path.parent.mkdir(parents=True, exist_ok=True)
         try:

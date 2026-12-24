@@ -8,11 +8,11 @@ export function measure(sheet, kind) {
     const join = list => list.reduce((a, b) => ({ l: Math.min(a.l, b.l), t: Math.min(a.t, b.t), r: Math.max(a.r, b.r), b: Math.max(a.b, b.b) }));
     const items = [], cols = [], sizes = {};
     const inked = root => {   // 글 줄 + 상자·그림이 실제로 차지한 자리
-        const out = [...root.querySelectorAll('.bx, .no, .bub, .pic, table, .tag')].map(n => conv(n.getBoundingClientRect()));
+        const out = [...root.querySelectorAll('.bx, .no, .bub:not(.free), .pic, table, .tag')].map(n => conv(n.getBoundingClientRect()));
         if (root.classList.contains('card')) out.push(conv(root.getBoundingClientRect()));
         const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
         for (let n; (n = walk.nextNode());) {
-            if (!n.data.trim() || n.parentElement.closest('svg, style')) continue;
+            if (!n.data.trim() || n.parentElement.closest(root.classList.contains('bub') ? 'svg, style' : 'svg, style, .bub.free')) continue;
             const r = document.createRange();
             r.selectNodeContents(n);
             out.push(...[...r.getClientRects()].filter(x => x.width > 1).map(conv));
@@ -26,6 +26,8 @@ export function measure(sheet, kind) {
         if (!ink.length) continue;
         const col = conv(n.parentElement.getBoundingClientRect());
         items.push({ id: n.dataset.id, t: n.classList[1], box: join(ink), col, free: n.classList.contains('free') });
+        const bub = n.querySelector('.bub.free');   // 손으로 놓은 말풍선은 식과 따로 잼
+        if (bub) items.push({ id: n.dataset.id, t: 'bub', box: conv(bub.getBoundingClientRect()), col, free: true });
     }
     for (const n of sheet.querySelectorAll('.col')) cols.push(conv(n.getBoundingClientRect()));
     const body = sheet.querySelector('.cols');
