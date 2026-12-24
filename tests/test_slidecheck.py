@@ -60,6 +60,21 @@ class Read(unittest.TestCase):
         self.assertEqual(got, [("s1", "a", "[틀린 곳] 속력이 아니라 속도의 변화예요 → $v_x$ 로 적어요"), ("s1", "", "[빠진 설명] 속력이 아니라 속도의 변화예요")])
         self.assertEqual(slidecheck.finds([f(slide="s2", quote="글")], s, {"s1"}), [])   # 점검하지 않는 장
 
+    def test_later_group_knows_earlier_equations(self):
+        """뒤 묶음에 앞 장의 식·번호·조건이 감. 실제 AI: 앞 장에 있는 조건을 모르고 '처음 나오는데 조건이 없다'고 알림."""
+        doc = deck({"id": "s1", "title": "얇은 용수철", "cols": [[T("a", "조금만 늘어날 때"), E("b", "F=kx", no="(1-1)", bubble={"text": "크기만"})]]}, {"id": "s2", "cols": [[T("c", "식 없는 장")]]},
+                   {"id": "s3", "cols": [[E("d", "F=kx", again=True)]]}, {"id": "s4", "cols": [[E("e", "U=1")]]})
+        got = slidecheck.before(doc, doc["slides"][2:])
+        self.assertEqual(got, ["얇은 용수철: $F=kx$ (1-1) | 조금만 늘어날 때 / 크기만"])
+        self.assertEqual(slidecheck.before(doc, doc["slides"]), [])
+        ask = lambda b: slideprompt.review(course="", lesson="", slides=[], look=["s3"], titles=[], symbols=[], passed=[], pages=[], pics=[], before=b)
+        self.assertIn("- " + got[0], ask(got))
+        self.assertNotIn("이미 나온 식", ask([]))
+        long = deck(*({"id": f"s{n}", "title": f"{n}장", "cols": [[T(f"t{n}", "가" * 3000), E(f"e{n}", "x=1")]]} for n in range(60)))
+        got = slidecheck.before(long, long["slides"][-1:])
+        self.assertLessEqual(sum(map(len, got)), slidecheck.MAX_BEFORE_ALL)
+        self.assertTrue(got[-1].startswith("58장"))   # 가까운 장을 남김
+
     def test_problem_goes_without_the_solution(self):
         s = deck({"id": "s1", "kind": "example", "title": "일 구하기 (1/2)", "cols": [[T("q", "힘 3 N 으로 2 m 밀었다"), T("h", "먼저 식을 세운다", 1), E("e", "W=Fs", 1)]]},
                  {"id": "s2", "kind": "example", "title": "일 구하기 (2/2)", "cols": [[E("r", "W=Fs", again=True), E("a", "W = 6\\ \\text{J}", 1, answer=True, unit="J")]]},

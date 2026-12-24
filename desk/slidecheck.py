@@ -13,6 +13,7 @@ from . import bookread, lessonslides, slidedraft, slideprompt, sliderules
 from .lessonslides import SlideError
 
 MAX_GROUP, MAX_PAGES, MAX_FIND = 16, 6, 12
+MAX_BEFORE, MAX_BEFORE_ALL = 600, 12000   # 앞 묶음의 장 하나, 모두의 글자 수
 KINDS = {"wrong": "틀린 곳", "copy": "교과서와 다름", "cond": "빠진 조건", "gap": "빠진 설명", "answer": "답", "symbol": "기호"}
 MUST_QUOTE = ("wrong", "copy", "symbol")
 HIDE = ("src", "cut", "alt", "at")   # AI 에 보내지 않는 그림 칸
@@ -69,6 +70,23 @@ def plan(db, config, sid, doc, step):
     out = [{"slides": g["slides"], "look": look, "pages": pages_of(v, [s for s in g["slides"] if s["id"] in look])}
            for g in out if (look := [s["id"] for s in g["slides"] if s["id"] in todo])]
     return out, v
+
+
+def before(doc, slides):
+    """이 묶음보다 앞에서 식이 나온 장들의 식과 글(한 장에 한 줄). 뒤 묶음이 앞에서 조건과 함께 나온 식을 처음 나온 것으로 알지 않게."""
+    out, left = [], MAX_BEFORE_ALL
+    every = lessonslides.core(doc)["slides"]
+    for s in reversed(every[:next(i for i, x in enumerate(every) if x["id"] == slides[0]["id"])]):   # 넘치면 먼 장부터 뺌
+        eqs = [f"${x['tex']}$" + (f" {x['no']}" if x.get("no") else "") for x in _items(s) if x["t"] == "eq" and not x.get("again")]
+        if not eqs:
+            continue
+        words = [t for x in _items(s) if x["t"] != "eq" for t in sliderules._shown(x)] + [x["bubble"]["text"] for x in _items(s) if x.get("bubble")]
+        line = f"{s['title']}: {', '.join(eqs)} | {' / '.join(words)}"[:MAX_BEFORE]
+        left -= len(line)
+        if left < 0:
+            break
+        out.append(line)
+    return out[::-1]
 
 
 # ---------------------------------------------------------------- 답 읽기
@@ -151,7 +169,7 @@ def run(db, config, sid, group, doc, step, book, texts, pics):
     info = db.one("SELECT s.title, COALESCE(NULLIF(c.title, ''), c.subj) course FROM lesson_steps s JOIN lesson_courses c ON c.id = s.course_id WHERE s.id = ?", (step,)) or {}
     passed = [r["text"] for r in db.query("SELECT page, text FROM lesson_slide_notes WHERE slide_id = ? AND state = 'skip'", (sid,)) if r["page"] in look]
     prompt = slideprompt.review(course=info.get("course"), lesson=info.get("title") or doc["title"], slides=[lean(s) for s in slides], look=group["look"],
-                                titles=[s["title"] for s in lessonslides.core(doc)["slides"]], symbols=doc["symbols"][-80:], passed=passed,
+                                titles=[s["title"] for s in lessonslides.core(doc)["slides"]], symbols=doc["symbols"][-80:], passed=passed, before=before(doc, slides),
                                 pages=[(no, t) for no, t, _ in pages], pics=[no for no, _, x in pages if x])
     found = finds(slidedraft.loads(slidedraft.ask(db, config, prompt, slideprompt.REVIEW, images), "finds")["finds"], slides, look)
     if asked := problems(slides, look):
