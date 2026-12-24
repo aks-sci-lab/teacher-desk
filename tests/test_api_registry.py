@@ -50,6 +50,7 @@ class ApiRegistryTests(unittest.TestCase):
 
     def test_flags_same_as_before(self):
         self.assertEqual(server.RAW_PATHS, RAW, "파일 그대로 받는 길(@api raw=True)")
+        self.assertEqual(server.RAW_FILE_PATHS, {"/api/mydata/restore"}, "임시 파일로 받는 길(@api raw=\"file\")")
         self.assertEqual(server.QUIET_PATHS, QUIET, "기록 안 남기는 길(@api quiet=True)")
         self.assertEqual(set(server.CAPTURE), CAPTURE, "확장 길(@capture_api)")
         self.assertEqual(server.CLOUD_OPEN_PATHS, {"/api/startnote/seen"},

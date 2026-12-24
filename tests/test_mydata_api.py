@@ -27,15 +27,18 @@ class MyDataApiTests(ApiBase):
         st, data, disp = self.call("GET", "/api/mydata/backup")
         self.assertEqual(st, 200)
         self.assertIn("attachment", disp)
-        self.assertTrue(data.startswith(b"SQLite format 3\x00"))
+        self.assertIn(".zip", disp)
+        self.assertTrue(data.startswith(b"PK"))
         self.env.db.replace_students([{"number": 1, "name": "이하늘"}])
         st, body, _ = self.call("POST", "/api/mydata/restore", data, raw=True)
         self.assertEqual(st, 200, body)
         self.assertEqual(len(self.env.db.query("SELECT 1 FROM students")), 12)
+        self.assertEqual(list(self.env.config.data_dir.glob("*.tmp")), [])   # 만든 파일·받은 파일이 남지 않음
 
     def test_restore_rejects_junk(self):
         st, body, _ = self.call("POST", "/api/mydata/restore", b"not a database", raw=True)
         self.assertEqual(st, 400)
+        self.assertEqual(list(self.env.config.data_dir.glob("*.tmp")), [])
         self.assertEqual(len(self.env.db.query("SELECT 1 FROM students")), 12)
 
     def test_clear_secrets(self):

@@ -69,54 +69,68 @@ export function savedPopup() {
     refresh().then(() => paint(last));
 }
 
-function movePopup(s) {
-    const m = modal({ title: '새 PC 로 모두 옮기는 방법', body: el('div.modal-pad',
+function movePopup() {
+    const m = modal({ title: '새 PC 로 옮기는 방법', body: el('div.modal-pad',
         el('ol',
-            el('li', '이 PC 에서 업무 데스크를 완전히 꺼요. 켜 둔 채 복사하면 자료가 상할 수 있어요.'),
-            el('li', '아래 두 가지를 USB 에 복사해요.', el('br'), '📁 자료 폴더 ', el('code', s.folder), el('br'), '📄 설정 파일 ', el('code', s.settings)),
-            el('li', '새 PC 에 업무 데스크를 설치해 한 번 켰다가 완전히 꺼요.'),
-            el('li', '새 PC 의 업무 데스크 폴더에 있는 같은 이름의 data 폴더와 config.json 을 복사해 온 것으로 바꿔요.')),
-        el('p.small.muted', '설정 파일에는 AI 키와 로그인이, 자료 폴더에는 학생 정보가 들어 있어요. 옮긴 뒤 USB 에서는 지우세요.'),
+            el('li', '이 PC 에서 [백업 파일 내려받기]를 누르고, 받은 파일을 USB 에 복사해요.'),
+            el('li', '새 PC 에 업무 데스크를 설치하고 여기(⚙ 설정 → 내 자료)에서 [백업 파일에서 되살리기]로 그 파일을 골라요.'),
+            el('li', 'AI 키·텔레그램·구글 드라이브·평가 클라우드는 새 PC 에서 다시 연결하고, 업무 폴더 자리도 다시 골라 주세요.'),
+            el('li', '교육과정은 되살린 뒤 아래 [교육과정 백업] → [PC 백업 보기]에서 한 번 더 되살려 주세요.')),
+        el('p.small.muted', '백업 파일에는 학생 정보가 들어 있어요. 옮긴 뒤 USB 에서는 지우세요.'),
         el('p.small.muted', '업무 폴더의 한글·엑셀 파일은 원래 자리에 있어서 따로 복사해야 해요.')),
     foot: [el('button.btn', { type: 'button', onclick: () => m.close() }, '닫기')] });
 }
 
+// 만들고 옮기는 데 오래 걸릴 수 있어(답안 그림 등) 단추를 잠그고 하는 일을 적음
+async function working(btn, text, job) {
+    const was = btn.textContent;
+    btn.disabled = true;
+    btn.textContent = text;
+    try { return await job(); } finally { btn.disabled = false; btn.textContent = was; }
+}
+
 function backupBox() {
-    const pick = el('input', { type: 'file', accept: '.db', style: 'display: none' });
+    const pick = el('input', { type: 'file', accept: '.zip,.db', style: 'display: none' });
+    const restoreBtn = el('button.btn.small', { type: 'button', onclick: () => pick.click() }, '백업 파일에서 되살리기');
     pick.addEventListener('change', guarded(async () => {
         const f = pick.files[0];
         pick.value = '';
         if (!f) return;
+        const old = /\.db$/i.test(f.name);
         if (!await askConfirm({
             title: '백업 파일로 되살릴까요?',
-            message: `'${f.name}' 으로 지금 자료를 통째로 바꿔요.\n지금 자료는 data/backups 에 먼저 남겨 둬요(최근 5개). 바꾼 뒤 화면이 새로 열려요.\n답안 그림·만든 문서·설정은 백업 파일에 없어서 되살아나지 않아요.`,
+            message: `'${f.name}' 으로 지금 자료를 통째로 바꿔요.\n지금 자료는 data/backups 에 먼저 남겨 둬요(최근 5개). 바꾼 뒤 화면이 새로 열려요.\n${old
+                ? '예전 백업 파일이라 업무 기록만 들어 있어요. 답안 그림·만든 문서·설정은 지금 것이 그대로 남아요.'
+                : 'AI 키와 로그인은 백업 파일에 없어요. 새 PC 라면 되살린 뒤 다시 연결해 주세요.'}`,
             ok: '되살리기',
         })) return;
-        afterRestore(await api.postBytes('/api/mydata/restore', {}, new Uint8Array(await f.arrayBuffer())), '되살렸어요.');
+        afterRestore(await working(restoreBtn, '되살리는 중… 끄지 마세요', () => api.postBytes('/api/mydata/restore', {}, f)), '되살렸어요.');
     }));
     const auto = el('p.small.muted.md-auto');
-    // 백업 파일은 업무 기록 하나뿐이라, 안 들어가는 것과 옮기는 법을 그대로 적음(2026-12-25)
-    const left = el('div');
+    const holds = el('div');   // 백업 파일에 든 것과 안 든 것을 그대로 적음(2026-12-25)
     const savedBtn = el('button.btn.small', { type: 'button', onclick: savedPopup }, '저장된 백업 보기');
     painters.push(s => {
         const a = s?.backups?.find(b => b.kind === '자동 백업');
-        auto.textContent = a ? `날마다 자동 백업을 남겨요(최근 7일). 마지막 ${shortAt(a.at)}` : '날마다 한 번 자동 백업을 남겨요(최근 7일).';
-        clear(left, s && el('p.small.md-auto', el('b', '백업 파일에 안 들어가요: '),
-            [...s.left_out.map(g => `${g.label} ${mb(g.bytes)}`), '학교·학년·반 같은 설정', 'AI 키와 로그인'].join(' · ')),
-        s && el('div.row.md-where', el('span.small', '새 PC 로 옮기거나 모두 보관할 때는 폴더째 복사해 주세요.'),
-            el('button.btn.small', { type: 'button', onclick: () => movePopup(s) }, '옮기는 방법')));
+        auto.textContent = `날마다 자동 백업을 이 PC 에 남겨요(업무 기록만, 최근 7일).${a ? ` 마지막 ${shortAt(a.at)}` : ''}`;
+        clear(holds, s && el('p.small.md-auto', el('b', '들어가요: '),
+            ['업무 기록', ...s.in_backup.map(g => `${g.label} ${mb(g.bytes)}`), '학교·학년·반 같은 설정'].join(' · ')),
+        s && el('p.small.md-auto', el('b', '안 들어가요: '),
+            ['AI 키와 로그인', s.books && `교과서 사본 ${mb(s.books)}`, '업무 폴더의 파일'].filter(Boolean).join(' · ')));
         savedBtn.textContent = `저장된 백업 보기${s?.backups?.length ? ` (${s.backups.length})` : ''}`;
     });
-    return item('백업 파일 만들기 내려받기 내보내기 되살리기 가져오기 복원 이사 새 PC 자동 백업',
-        el('div.field', el('span', '백업'), el('span.hint', '학생 명단·출결·상담·수신함·일정·평가와 점수가 든 파일이에요. 학생 정보가 있으니 본인만 보관하세요.')),
+    return item('백업 파일 만들기 내려받기 내보내기 되살리기 가져오기 복원 이사 옮기기 새 PC 자동 백업',
+        el('div.field', el('span', '백업'), el('span.hint', '새 PC 로 옮기거나 학년도 끝에 보관할 때 내려받으세요. 학생 정보가 든 파일이니 본인만 보관하세요.')),
         el('div.row',
-            el('button.btn.small.primary', { type: 'button', onclick: guarded(async () => {
-                const res = await api.get('/api/mydata/backup');
-                download(await res.blob(), `teacher-desk-backup-${new Date().toISOString().slice(0, 10)}.db`);
+            el('button.btn.small.primary', { type: 'button', onclick: guarded(async e => {
+                const btn = e.currentTarget;
+                await working(btn, '백업 파일을 만드는 중…', async () => {
+                    const res = await api.get('/api/mydata/backup');
+                    const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '')?.[1] || 'teacher-desk-backup.zip';
+                    download(await res.blob(), name);
+                });
             }) }, '백업 파일 내려받기'),
-            el('button.btn.small', { type: 'button', onclick: () => pick.click() }, '백업 파일에서 되살리기'),
-            savedBtn, pick),
-        auto, left);
+            restoreBtn, savedBtn, el('button.btn.small', { type: 'button', onclick: movePopup }, '새 PC 로 옮기는 방법'), pick),
+        holds, auto);
 }
 
 // 교육과정 PC 자동 백업(교육과정 C1): 교육과정 창이 저장할 때 이 PC 로 보낸 작업 자료(최근 7일, desk/curbackup.py).

@@ -50,8 +50,8 @@ from .ics import to_ics
 from .scheduler import next_slot
 from .webget import is_loopback as _is_loopback   # 이름을 남김: 시험이 이 이름을 바꿔 끼움
 from .webguard import (  # HTTP 문지기(뼈대 S2b): 옮긴 이름을 그대로 다시 내보냄 — api/*.py 의 `from ..server import *`·시험이 씀
-    CAPTURE, CLOUD_OPEN, CLOUD_OPEN_PATHS, CSP, CURRICULUM_CSP, MAX_BODY, PASS_DIR, QUIET_PATHS, RAW_KEY, RAW_MAX, RAW_PATHS,
-    ROUTES, SLOW_GET_MS, WEB_DIR, ApiError, api, capture_api, cloud_block_message, desk_csp, html_escape, log_path,
+    CAPTURE, CLOUD_OPEN, CLOUD_OPEN_PATHS, CSP, CURRICULUM_CSP, MAX_BODY, PASS_DIR, QUIET_PATHS, RAW_FILE_PATHS, RAW_KEY, RAW_MAX,
+    RAW_PATHS, ROUTES, SLOW_GET_MS, WEB_DIR, ApiError, SendFile, api, capture_api, cloud_block_message, desk_csp, html_escape, log_path,
     make_handler, need, route,
 )
 

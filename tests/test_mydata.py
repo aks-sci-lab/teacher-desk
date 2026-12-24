@@ -5,7 +5,7 @@ import unittest
 from datetime import date, datetime
 from pathlib import Path
 
-from desk import lessons, mydata
+from desk import dbread, lessons, mydata
 from desk.config import Config
 from desk.db import DB
 
@@ -30,6 +30,13 @@ class Env:
         return [r["name"] for r in self.db.query("SELECT name FROM students ORDER BY id")]
 
 
+def db_copy(env):
+    """예전 모양 백업 파일(desk.db 하나)."""
+    path = Path(env.tmp.name) / "copy.db"
+    dbread.backup_to(env.db, path)
+    return path
+
+
 class MyDataTests(unittest.TestCase):
     def setUp(self):
         self.env = Env()
@@ -46,22 +53,21 @@ class MyDataTests(unittest.TestCase):
         self.assertNotIn("gdrive_passphrase", [x["key"] for x in s["secrets"]])
         self.assertIn("evalcloud_token", [x["key"] for x in s["secrets"]])
 
-    def test_left_out_tells_what_the_backup_file_misses(self):
-        """백업 파일은 desk.db 하나 — 빠지는 것을 있는 것만 크기와 함께."""
+    def test_summary_tells_what_the_backup_file_holds(self):
+        """백업 파일에 담기는 것을 있는 것만 크기와 함께."""
         d = self.env.config.data_dir
-        self.assertEqual(mydata.summary(self.env.db, self.env.config)["left_out"], [])
-        for name in ("exam-img", "eval_plan_src", "documents"):
+        self.assertEqual(mydata.summary(self.env.db, self.env.config)["in_backup"], [])
+        for name in ("exam-img", "eval_plan_src", "documents", "books"):
             (d / name).mkdir()
             (d / name / "a.bin").write_bytes(b"12345")
         s = mydata.summary(self.env.db, self.env.config)
-        self.assertEqual([g["bytes"] for g in s["left_out"]], [5, 5, 5])
-        self.assertEqual(s["left_out"][0]["label"], "채점 답안 그림")
-        self.assertEqual(s["settings"], str(self.env.config.path))
+        self.assertEqual([g["bytes"] for g in s["in_backup"]], [5, 5, 5])
+        self.assertEqual(s["in_backup"][0]["label"], "채점 답안 그림")
+        self.assertEqual(s["books"], 5)
 
     def test_backup_then_restore_brings_back_old_data_and_keeps_current(self):
         self.env.add_student("김가온")
-        data, name = mydata.backup_bytes(self.env.db, self.env.config)
-        self.assertTrue(name.endswith(".db"))
+        data = db_copy(self.env)
         self.env.add_student("이하늘")
         self.assertEqual(self.env.names(), ["김가온", "이하늘"])
         kept = mydata.restore(self.env.db, self.env.config, data)
@@ -80,7 +86,7 @@ class MyDataTests(unittest.TestCase):
             {"op": "put", "key": key, "blob": base64.b64encode(raw).decode(), "type": "image/jpeg"}])
         read = lambda key: (examstore.get(db, data, "essay-grader-ws", "img", key) or (None, None))[1]   # noqa: E731
         put("first", b"jpg-1")
-        old, _name = mydata.backup_bytes(db, self.env.config)
+        old = db_copy(self.env)
         put("later", b"jpg-2")                                                  # 백업 뒤에 넣은 그림
         examstore.apply(db, data, "essay-grader-ws", "img", [{"op": "delete", "key": "first"}])   # 백업 뒤에 지운 그림(휴지통)
         kept = mydata.restore(db, self.env.config, old)
@@ -94,7 +100,7 @@ class MyDataTests(unittest.TestCase):
     def test_restore_backup_from_before_the_lesson_tables(self):
         # 진도표가 생기기 전 백업으로 되살려도 앱을 껐다 켜지 않고 수업 화면이 열림 (12-23 눌러 보기)
         self.env.add_student("김가온")
-        old = mydata.backup_bytes(self.env.db, self.env.config)[0]
+        old = db_copy(self.env)
         self.assertFalse(self.env.db.query("SELECT 1 FROM sqlite_master WHERE name = 'lesson_courses'"))
         lessons.add_course(self.env.db, "통합과학", ["2-1"])
         mydata.restore(self.env.db, self.env.config, old)
@@ -107,15 +113,17 @@ class MyDataTests(unittest.TestCase):
         self.env.add_student("김가온")
         for bad in (b"hello", b"SQLite format 3\x00" + b"\x00" * 200):
             with self.subTest(bad=bad[:8]):
+                junk = Path(self.env.tmp.name) / "junk.db"
+                junk.write_bytes(bad)
                 with self.assertRaises(mydata.MyDataError):
-                    mydata.restore(self.env.db, self.env.config, bad)
+                    mydata.restore(self.env.db, self.env.config, junk)
         other = Path(self.env.tmp.name) / "other.db"
         c = sqlite3.connect(str(other))
         c.execute("CREATE TABLE x (a)")
         c.commit()
         c.close()
         with self.assertRaises(mydata.MyDataError):
-            mydata.restore(self.env.db, self.env.config, other.read_bytes())
+            mydata.restore(self.env.db, self.env.config, other)
         self.assertEqual(self.env.names(), ["김가온"])
 
     def test_clear_secrets_keeps_drive_recovery_key(self):
