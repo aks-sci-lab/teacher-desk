@@ -255,11 +255,12 @@ function wireTable(ed) {
     t.addEventListener('mousedown', e => {
         if (e.button !== 0 || e.target.classList.contains('xlsx-col-rz')) return;
         if (e.target.classList.contains('xlsx-row-rz')) return startRowResize(ed, e, Number(e.target.closest('th').dataset.r), e.target.closest('tr'));
-        const L = last();
+        const L = last(), at = cellOf(e.target);
+        if (!(at && canPoint(ed))) ed.leaveFx();   // 수식 줄에 쓰던 것은 칸을 옮기기 전에 원래 칸에 넣음
         if (e.target.closest('th.xlsx-corner')) { e.preventDefault(); ed.selectRange(0, 0, L.r, L.c); ed.focusGrid(); return; }
         const rn = e.target.closest('th.xlsx-rn');
         const ch = !rn && e.target.closest('thead th[data-c]');
-        const cell = !rn && !ch && cellOf(e.target);
+        const cell = !rn && !ch && at;
         if (rn) {
             e.preventDefault();
             const r = Number(rn.dataset.r);
@@ -282,7 +283,7 @@ function wireTable(ed) {
     t.addEventListener('mouseover', e => {
         if (!ed.dragMode) return;
         const L = last();
-        if (ed.dragMode === 'ref') { const cell = cellOf(e.target); if (cell && ed.editing) pointAt(ed, cell.r, cell.c, true); return; }
+        if (ed.dragMode === 'ref') { const cell = cellOf(e.target); if (cell) pointAt(ed, cell.r, cell.c, true); return; }
         if (ed.dragMode === 'cell') { const cell = cellOf(e.target); if (cell) ed.selEnd = cell; else return; }
         else if (ed.dragMode === 'row') { const rn = e.target.closest('th.xlsx-rn'); if (rn) ed.selEnd = { r: Number(rn.dataset.r), c: L.c }; else return; }
         else if (ed.dragMode === 'col') { const ch = e.target.closest('thead th[data-c]'); if (ch) ed.selEnd = { r: L.r, c: Number(ch.dataset.c) }; else return; }

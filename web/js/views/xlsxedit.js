@@ -17,7 +17,7 @@ import { renderGrid, renderBody, scrollToCell, watchColumnSnap, measureRows } fr
 import { effStyle, formatValue, asDateText, styleClass, fmtDiffs, snapshotFmt, parseInput, applyFmt, timeText, timeInput } from './xlsxfmt.js';
 import { attachFormulaHelp, formulaKeys, clearRefMarks } from './xlsxfx.js';
 import { layoutSnap, snapshotLayout, layoutDiffs, afterResize } from './xlsxlayout.js';
-import { onGridKey, onPaste, copyRange, historyStep, setupGridExtras, placeGridExtras, editKeys, resetKeyIn, arrowAfterIme, growSheet, xlsxSaveKey } from './xlsxkeys.js';
+import { onGridKey, onPaste, copyRange, cutRange, historyStep, setupGridExtras, placeGridExtras, editKeys, resetKeyIn, arrowAfterIme, growSheet, xlsxSaveKey } from './xlsxkeys.js';
 
 import { printKeyAnywhere } from './docprint.js';
 import { openXlsxPrint } from './xlsxprint.js';
@@ -85,6 +85,7 @@ class XlsxEditor {
                 else if (e.key === 'Escape') { e.preventDefault(); this.syncFx(); this.focusGrid(); }
             },
             onblur: () => {
+                this.pointRef = null; clearRefMarks(this);
                 if (this.isLocked(this.sel.r, this.sel.c)) return;
                 if (this.sheet() && this.fxInp.value !== this.editText(this.sel.r, this.sel.c)) this.setCell(this.sel.r, this.sel.c, this.fxInp.value);
             },
@@ -266,7 +267,11 @@ class XlsxEditor {
         this.syncFmtBar?.();
     }
 
+    // 수식 줄에 쓰던 것을 지금 칸에 넣고 나옴(onblur). 고른 칸이 바뀐 뒤에 하면 쓴 것이 버려짐 (12-24 기능 검증)
+    leaveFx() { if (document.activeElement === this.fxInp) this.fxInp.blur(); }
+
     select(r, c, extend = false) {
+        this.leaveFx();
         if (this.editing) this.finishEdit(true);
         const sh = this.sheet();
         if (!sh) return;
@@ -278,6 +283,7 @@ class XlsxEditor {
     }
 
     selectRange(r1, c1, r2, c2) {
+        this.leaveFx();
         if (this.editing) this.finishEdit(true);
         const sh = this.sheet();
         if (!sh) return;
@@ -377,6 +383,7 @@ class XlsxEditor {
     }
 
     copyRange() { return copyRange(this); }
+    cutRange() { return cutRange(this); }
 
     refreshCell(r, c) {
         const td = this.cellMap.get(`${r},${c}`), txt = td?.querySelector('.xlsx-cell-txt');

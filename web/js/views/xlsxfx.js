@@ -80,17 +80,21 @@ export function attachFormulaHelp(ed, inp) {
     gone.observe(document.body, { childList: true, subtree: true });
 }
 
-// 지금 칸을 눌러 주소를 넣을 수 있나 (칸 안에서 수식을 쓰는 중, 연산자·괄호·쉼표 뒤)
+// 지금 쓰고 있는 칸: 표 안 입력칸이나 위 수식 줄
+const typing = ed => (ed.editing ? ed.editInp : document.activeElement === ed.fxInp && !ed.fxInp.readOnly ? ed.fxInp : null);
+
+// 지금 칸을 눌러 주소를 넣을 수 있나 (칸이나 수식 줄에서 수식을 쓰는 중, 연산자·괄호·쉼표 뒤)
 export function canPoint(ed) {
-    const inp = ed.editInp;
-    return !!(ed.editing && isFormula(inp) && (ed.pointRef || AFTER_OP.test(before(inp))));
+    const inp = typing(ed);
+    return !!(isFormula(inp) && (ed.pointRef || AFTER_OP.test(before(inp))));
 }
 
 const refText = (r, c) => `${colLetter(c)}${r + 1}`;
 
 // 주소 넣기: anchor 부터 (r, c) 까지. 이미 넣어 둔 주소가 있으면 그것을 바꿈
 export function pointAt(ed, r, c, extend = false) {
-    const inp = ed.editInp, p = ed.pointRef;
+    const inp = typing(ed), p = ed.pointRef;
+    if (!inp) return;
     const anchor = extend && p ? p.anchor : { r, c };
     const r1 = Math.min(anchor.r, r), r2 = Math.max(anchor.r, r), c1 = Math.min(anchor.c, c), c2 = Math.max(anchor.c, c);
     const text = r1 === r2 && c1 === c2 ? refText(r1, c1) : `${refText(r1, c1)}:${refText(r2, c2)}`;
