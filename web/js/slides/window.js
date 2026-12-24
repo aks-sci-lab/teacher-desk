@@ -1,6 +1,6 @@
 // 차시 슬라이드 창 (PR 1, 2026-12-24): 진도표 차시의 [슬라이드] 를 누르면 뜨는 큰 팝업 하나.
 // 왼쪽 장 목록 · 가운데 큰 장 · 아래 볼 곳과 발표자 메모 · 위 [발표] [교실용 파일] [메모 인쇄] / 원고 열기·저장·지난 판.
-// 원고가 없으면 놓는 칸 하나. AI 로 원고 쓰기·화면에서 고치기는 다음 PR. 원고 검사와 보관은 desk/lessonslides.py·slidestore.py.
+// 원고가 없으면 놓는 칸 하나. 교과서 쪽 고르기는 book.js. AI 로 원고 쓰기·화면에서 고치기는 다음 PR. 원고 검사와 보관은 desk/lessonslides.py·slidestore.py.
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, toast, guarded, oneAtATime, askConfirm, loadingState, errorState, download, whenLabel } from '../ui.js';
@@ -14,6 +14,7 @@ import { drawSlide, rich } from './draw.js';
 import { measure } from './measure.js';
 import { SHEET_CSS } from './theme.js';
 import { isolated, present } from './present.js';
+import { isPdf, openBook, pickLine } from './book.js';
 
 const THUMB = 176;   // 목록 작은 그림 너비(px)
 const fileName = (s, ext) => `${String(s || '수업 슬라이드').replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 80)}${ext}`;
@@ -98,9 +99,19 @@ class SlideWin {
         this.sizer.disconnect();
         clear(this.pane, this.fileIn, el('div.sl-empty',
             el('div.sl-drop', { role: 'button', tabIndex: 0, onclick: () => this.fileIn.click(), onkeydown: e => { if (e.key === 'Enter') this.fileIn.click(); } },
-                icon('slides'), el('b', '원고 묶음(ZIP)이나 원고.json 을 여기 놓으세요'), el('span', '눌러서 파일을 골라도 돼요')),
+                icon('slides'), el('b', '원고 묶음(ZIP)이나 원고.json 을 여기 놓으세요'), el('span', '눌러서 파일을 골라도 돼요. 교과서 PDF 를 놓으면 이 차시에 쓸 쪽을 골라요')),
+            el('button.btn', { type: 'button', onclick: () => this.book() }, icon('book'), this.bookText = el('span', '교과서 쪽 고르기')),
             this.orphans.length ? el('button.btn', { type: 'button', onclick: e => this.orphanPop(e.currentTarget) }, `차시 없는 슬라이드 ${this.orphans.length}`) : null));
+        this.showPick();
     }
+
+    // 교과서 쪽 고르기(book.js). 고른 쪽은 [교과서] 단추에 적어 둠
+    book(f) { openBook(this.step, { file: f, onClose: () => { if (!this.closed) this.showPick(); } }); }
+
+    showPick = async () => {
+        const line = await pickLine(this.step.id).catch(() => '');   // 못 읽어도 슬라이드는 그대로 씀
+        if (this.bookText) this.bookText.textContent = line ? `교과서 ${line}` : this.data ? '교과서' : '교과서 쪽 고르기';
+    };
 
     render(sheets, warn) {
         const { doc } = this.data;
@@ -119,7 +130,7 @@ class SlideWin {
         this.look = el('div.sl-look');
         this.note = el('div.sl-note');
         this.count = el('div.sl-count');
-        this.list = el('div.sl-list', { onkeydown: e => {
+        this.list = el('div.sl-list', { dataset: { log: '슬라이드 고르기' }, onkeydown: e => {
             const d = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
             if (d) { e.preventDefault(); this.go(this.at + d, true); }
         } }, this.thumbs);
@@ -129,6 +140,7 @@ class SlideWin {
                 btn('', 'download', '교실용 파일', '교실 PC·전자칠판에서 인터넷 없이 여는 파일 하나', guarded(() => this.busy(() => this.export()))),
                 btn('', 'printer', '메모 인쇄', '작은 그림과 발표자 메모', guarded(() => this.busy(async () => (await import('./print.js')).printNotes(doc, this.pic)))),
                 el('span.spacer'),
+                btn('', 'book', this.bookText = el('span', '교과서'), '이 차시에 쓸 교과서 쪽 고르기', () => this.book()),
                 btn('', 'folder', '원고 열기', '원고 묶음(ZIP)·원고.json 을 새 판으로 (이 창에 끌어 놓아도 돼요)', () => this.fileIn.click()),
                 btn('', 'save', '원고 저장', '원고와 그림을 ZIP 하나로', guarded(() => this.busy(() => this.saveBundle()))),
                 btn('', 'history', '지난 판', '전에 열었던 판으로 되돌리기', guarded(a => this.revPop(a))),
@@ -138,6 +150,7 @@ class SlideWin {
             el('div.sl-body', el('div.sl-side', this.count, this.list), el('div.sl-main', this.stage, el('div.sl-under', this.look, this.note))));
         this.checks = sheets.map((s, i) => measure(s, doc.slides[i].kind));
         this.flags();
+        this.showPick();
         this.sizer.disconnect();
         this.sizer.observe(this.stage);
         this.go(this.at);
@@ -207,6 +220,7 @@ class SlideWin {
         this.pane.classList.remove('sl-over');
         if (!f) return;
         const pic = /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp|svg)$/i.test(f.name);
+        if (isPdf(f)) return this.book(f);
         if (!pic) return this.openFile(f);
         if (!hole) return toast(this.data ? '그림은 가운데 큰 장의 그림 자리에 놓아 주세요' : '원고 묶음(ZIP)이나 원고.json 을 먼저 놓아 주세요', 'error');
         this.putImage(f, hole.dataset.id);

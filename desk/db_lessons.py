@@ -35,4 +35,10 @@ CREATE TABLE IF NOT EXISTS lesson_slide_revs (
     at TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (slide_id, rev)
 );
+-- 차시가 쓰는 교과서 쪽(desk/bookread.py). book: 파일 내용 지문, pages: PDF 의 몇 번째 장인지 JSON [25, 26]. 교과서 글은 DB 에 넣지 않음
+CREATE TABLE IF NOT EXISTS lesson_book_picks (
+    step_id INTEGER PRIMARY KEY REFERENCES lesson_steps(id) ON DELETE CASCADE,
+    book TEXT NOT NULL,
+    pages TEXT NOT NULL
+);
 """

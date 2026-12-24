@@ -426,11 +426,12 @@ def delete_step(db, sid):
     links = db.query("SELECT title, url, kind FROM lesson_links WHERE step_id = ? ORDER BY ord, id", (sid,))
     done = db.query("SELECT cls, done_on FROM lesson_done WHERE step_id = ?", (sid,))
     slides = db.one("SELECT id FROM lesson_slides WHERE step_id = ?", (sid,))   # 슬라이드 원고는 남고 차시 번호만 비므로 되살릴 때 다시 잇게 적어 둠
+    book = db.one("SELECT book, pages FROM lesson_book_picks WHERE step_id = ?", (sid,))   # 고른 교과서 쪽
     ids = [s["id"] for s in db.query("SELECT id FROM lesson_steps WHERE course_id = ? ORDER BY ord, id", (r["course_id"],))]
     db.execute("DELETE FROM lesson_steps WHERE id = ?", (sid,))
     _renumber(db, [i for i in ids if i != sid])
     return {"course_id": r["course_id"], "pos": ids.index(sid), "unit": r["unit"], "title": r["title"],
-            "links": links, "done": done, "slides": slides["id"] if slides else None}
+            "links": links, "done": done, "slides": slides["id"] if slides else None, "book": dict(book) if book else None}
 
 
 def restore_step(db, saved):
@@ -465,6 +466,9 @@ def restore_step(db, saved):
                        (cid, d["cls"], sid, d["done_on"]))
     if isinstance(saved.get("slides"), int):   # 그사이 다른 차시에 붙였으면 그대로 둠
         db.execute("UPDATE lesson_slides SET step_id = ? WHERE id = ? AND step_id IS NULL", (sid, saved["slides"]))
+    b = saved.get("book")
+    if isinstance(b, dict) and re.fullmatch(r"[0-9a-f]{16}", str(b.get("book"))) and re.fullmatch(r"\[\d+(, \d+)*\]", str(b.get("pages"))):
+        db.execute("INSERT INTO lesson_book_picks(step_id, book, pages) VALUES(?, ?, ?)", (sid, b["book"], b["pages"]))
     return sid, lost
 
 

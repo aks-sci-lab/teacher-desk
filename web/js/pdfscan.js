@@ -18,10 +18,22 @@ function loadPdfjs() {
     return loading;
 }
 
-async function pageJpeg(doc, n) {
+// PDF 바이트 → pdf.js 문서(다 쓰면 destroy). bytes 는 일꾼(worker)으로 옮겨 가므로 다시 쓰려면 사본을 넘길 것
+export async function openPdf(bytes) {
+    const lib = await loadPdfjs().catch(() => {
+        throw new Error('PDF 그림 읽기 도구(pdf.js)를 불러오지 못했습니다. 업무 데스크를 다시 켜 보세요.');
+    });
+    return lib.getDocument({
+        data: bytes, wasmUrl: VENDOR + 'wasm/', isEvalSupported: false,
+        useSystemFonts: true, disableFontFace: false,
+    }).promise;
+}
+
+// 한 쪽을 긴 변 side 픽셀로 그린 canvas
+export async function pageCanvas(doc, n, side = MAX_SIDE) {
     const page = await doc.getPage(n);
     const base = page.getViewport({ scale: 1 });
-    const scale = Math.min(3, MAX_SIDE / Math.max(base.width, base.height));
+    const scale = Math.min(3, side / Math.max(base.width, base.height));
     const vp = page.getViewport({ scale });
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(vp.width);
@@ -31,6 +43,11 @@ async function pageJpeg(doc, n) {
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     await page.render({ canvasContext: ctx, canvas, viewport: vp }).promise;
     page.cleanup();
+    return canvas;
+}
+
+export async function pageJpeg(doc, n) {
+    const canvas = await pageCanvas(doc, n);
     const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', JPEG_QUALITY));
     canvas.width = canvas.height = 0;
     if (!blob) throw new Error(`${n}쪽을 그림으로 바꾸지 못했습니다.`);
@@ -40,13 +57,7 @@ async function pageJpeg(doc, n) {
 // info: 서버 /api/ai/chat/extract 의 답 (scanned, pages, scan_pages, pages_text, skipped_pages)
 // bytes: PDF 파일 바이트, onProgress(done, total, model), alive(): 사용자가 첨부를 빼면 false → 멈춤
 export async function readScannedPdf(info, bytes, { onProgress, alive = () => true } = {}) {
-    const lib = await loadPdfjs().catch(() => {
-        throw new Error('PDF 그림 읽기 도구(pdf.js)를 불러오지 못했습니다. 업무 데스크를 다시 켜 보세요.');
-    });
-    const doc = await lib.getDocument({
-        data: bytes.slice(), wasmUrl: VENDOR + 'wasm/', isEvalSupported: false,
-        useSystemFonts: true, disableFontFace: false,
-    }).promise;
+    const doc = await openPdf(bytes.slice());
     const pages = info.scan_pages || [];
     const read = {};
     let model = '';

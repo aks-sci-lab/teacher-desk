@@ -66,6 +66,7 @@ def summary(db, config):
         ("교육과정 백업", ["curriculum-backups"]),
         ("채점 답안 그림", ["exam-img"]),   # 평가 앱 옮기기 M3-1(지운 그림 7일 보관 포함)
         ("차시 슬라이드 그림", ["lesson-slides"]),
+        ("교과서 사본", ["books"]),   # 이 PC 에만, 백업·드라이브에 안 들어감(desk/bookread.py)
     ]
     used, rows = set(), []
     for label, names in groups:

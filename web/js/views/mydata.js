@@ -130,6 +130,24 @@ function curriculumBox() {
         el('div.row', btn), line);
 }
 
+// 차시 슬라이드에 쓰는 교과서 PDF 사본(desk/bookread.py). 백업·드라이브에는 안 들어가므로 여기서만 보임. 넣은 책이 없으면 숨김
+function booksBox() {
+    const list = el('div.md-list');
+    const box = item('교과서 PDF 사본 지우기 삭제 용량 슬라이드', el('div.field', el('span', '교과서 사본'),
+        el('span.hint', '차시 슬라이드에 쓰려고 넣은 교과서예요. 이 PC 에만 있고 백업·드라이브에는 들어가지 않아요.')), list);
+    const paint = async () => {
+        const { books } = await api.get('/api/lesson-books');
+        box.style.display = books.length ? '' : 'none';
+        clear(list, books.map(b => el('div.md-row', el('span', el('b', b.title), ` · ${b.pages}쪽 · ${mb(b.bytes)}`),
+            el('button.btn.small.danger', { type: 'button', onclick: guarded(async () => {
+                if (await (await import('../slides/book.js')).removeBook(b)) { await paint(); refresh(); }
+            }) }, '지우기'))));
+    };
+    box.style.display = 'none';
+    paint().catch(() => {});   // 못 읽으면 숨긴 채로 둠
+    return box;
+}
+
 async function cleanYear(y) {
     if (!await askConfirm({
         title: `${y.year}학년도 학생 자료를 지울까요?`,
@@ -183,7 +201,7 @@ function logBox() {
 
 export function mydataBoxes() {
     painters.length = 0;
-    const boxes = [overviewBox(), backupBox(), curriculumBox(), yearsBox(), secretsBox(), logBox()];
+    const boxes = [overviewBox(), backupBox(), curriculumBox(), booksBox(), yearsBox(), secretsBox(), logBox()];
     refresh();
     return boxes;
 }
