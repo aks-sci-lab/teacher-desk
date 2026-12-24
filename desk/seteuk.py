@@ -1,7 +1,7 @@
 """과목 세특 한 번에 쓰기 (선생님 2026-12-16 "수행평가가 두개 이상이고 학생의 소감도 세부능력 특기사항에 한번에 들어가도록 하고싶어").
 
 과목·학기 하나에 학생마다 세특 한 편을 씁니다. 근거 자료(source)는
-① 그 학기 계획서의 내 수행평가 줄마다 이어 둔 채점 앱 평가(eval_link): 점수·요소 수준·채점 의견·그 평가 세특 초안·
+① 그 학기 계획서의 내 수행평가 줄마다 이어진 채점 앱 평가(evalexport.linked_ws: 손으로 이은 것·태블릿 답을 넘겨받은 것): 점수·요소 수준·채점 의견·그 평가 세특 초안·
    학생 보고서 정리·교사 메모 (평가 브리핑 칸의 ⋯ 로 잇기)
 ② 데스크 학기 자기 평가서(계획서 self_id)의 받아 온 답
 ③ 더한 자료(eval_seteuk_src): 자기 평가서 웹앱에서 불러온 글·엑셀/CSV 표 — desk/seteuk_src.py
@@ -221,15 +221,17 @@ def collect(db, sid, year, term, config=None):
     grade0 = evalrun.grade_of(sub["grade"])
     sources = []
     if plan:
+        exams = evalexport.list_evals(db)
         for a in evalplan.areas(db, plan["id"]):
             if a["kind"] != "perf" or a["owner"] == "other":
                 continue
             title = a["title"] or a["label"]
             src = {"key": f"perf:{a['id']}", "kind": "perf", "title": title, "sub": a["label"], "ok": False,
                    "note": "", "ctx": "", "students": {}}
-            link = db.one("SELECT ws FROM eval_link WHERE area_id = ?", (a["id"],))
-            S = _sheet(db, link["ws"]) if link else {}
-            if not link:
+            drafts = [r["id"] for r in db.query("SELECT id FROM eval_draft WHERE area_id = ? ORDER BY id", (a["id"],))]
+            ws = evalexport.linked_ws(db, a["id"], drafts, exams)   # 태블릿 답을 넘겨받은 채점 평가는 저절로 이어짐(한눈에 보기와 같은 규칙)
+            S = _sheet(db, ws) if ws else {}
+            if not ws:
                 src["note"] = "채점 앱 평가를 잇지 않았어요(평가 칸의 ⋯ 에서 잇기)"
             elif not S.get("pages"):
                 src["note"] = "이은 채점 평가에 답안지가 없어요"
@@ -241,6 +243,8 @@ def collect(db, sid, year, term, config=None):
                     name = str((p.get("stu") or {}).get("name") or "")
                     if lines:
                         src["students"][(cls, no)] = {"name": name, "lines": lines, "absent": evalexport.is_absent(p)}
+                if not src["students"] and not src["note"]:
+                    src["note"] = "아직 채점한 학생이 없어요"
             sources.append(src)
         if plan.get("self_id"):
             d = db.one("SELECT id, title FROM eval_draft WHERE id = ?", (plan["self_id"],))
