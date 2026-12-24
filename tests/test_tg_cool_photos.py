@@ -92,6 +92,51 @@ class TelegramCoolPhotoTests(unittest.TestCase):
         self.assertEqual(self.fake.calls.count("sendPhoto"), 10)
         self.assertIn("사진 2장은 한 번에 10장까지", "\n".join(m["text"] for m in self.fake.sent))
 
+    def test_old_photos_do_not_flood_and_failures_are_logged(self):
+        """12-25: 사진 보내기가 고쳐진 판을 켜도 밀린 옛 사진은 안 가고, 실패는 기록에 남음."""
+        from datetime import datetime, timedelta
+
+        def cool(n, days):
+            at = (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+            return add_text_item(self.env.db, "cool", f"옛 쪽지 {n}", title=f"최별빛 {n}", images=[DATA], received_at=at)["id"]
+        logs = lambda: "\n".join(r["message"] for r in self.env.db.query("SELECT message FROM logs"))
+        stored = [cool(n, 0) for n in range(5)]      # 전 판이 이미 읽어 둔(사진은 안 간) 쪽지
+        old, new = [cool(n, 30) for n in range(5, 25)], cool(99, 1)
+        self.run_notify(*old, new)
+        self.assertEqual(self.fake.calls.count("sendPhoto"), 1)
+        self.assertTrue(stored)
+        self.assertIn("3일 넘은 20장은 보내지 않음", logs())
+        self.read.side_effect = NameError("read_item_image")
+        self.run_notify(cool(100, 0), cool(101, 0))
+        self.assertIn("텔레그램 쪽지 사진 보내기: NameError", logs())
+        self.assertIn("2장 보내지 못함", logs())
+        self.assertNotIn("최별빛", logs())
+        self.assertIn("사진 2장은 읽지 못해", "\n".join(m["text"] for m in self.fake.sent))
+
+    def test_desk_py_connects_the_photo_reader(self):
+        """12-25: desk.py 가져오기 한 줄에서 read_item_image 가 빠져 사진이 하나도 안 갔음 → 진짜 켜는 순서로 이어진 것을 불러 봄."""
+        import importlib.util
+        import json
+        import tempfile
+        from pathlib import Path
+        spec = importlib.util.spec_from_file_location("desk_main", Path(__file__).resolve().parent.parent / "desk.py")
+        main = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(main)
+        seen = []
+
+        def stop(app, **k):   # 서버를 열기 바로 전에 멈춤 (그 앞에서 다 이어짐)
+            seen.append(app)
+            raise OSError("시험")
+        with tempfile.TemporaryDirectory() as tmp:
+            cfg = Path(tmp) / "config.json"
+            cfg.write_text(json.dumps({"data_dir": str(Path(tmp) / "data"), "port": 8899}), encoding="utf-8")
+            with patch.object(main, "serve", stop):
+                self.assertEqual(main.main(["--config", str(cfg), "--no-browser", "--no-update-check"]), 1)
+            try:
+                self.assertEqual(seen[0].bot.read_image(DATA), (b"\x89PNG fake", "image/png"))
+            finally:
+                seen[0].db.close()
+
     def test_photo_rejected_by_telegram_is_resent_as_file(self):
         self.fake.fail_photo = True
         self.run_notify(self.item("길쭉한 그림", [DATA]))

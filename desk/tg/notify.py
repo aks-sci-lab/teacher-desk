@@ -98,18 +98,23 @@ class NotifyMixin:
     def send_collect_photos(self, stats):
         """새 쿨메신저 쪽지에 든 사진을 텔레그램으로도 보냄 (사용자 요청 2026-11-02, 설정 telegram_photos).
         쪽지 안 그림·허용한 폴더의 PC 파일·인터넷 주소 사진(이 PC 가 내려받아 보냄, 0.6.2). 한 번에 최대 10장.
+        이번에 새로 들어온 쪽지(new_ids)만, 그중 받은 지 PHOTO_DAYS 일 안의 것만 — 밀린 옛 사진이 한꺼번에 가지 않게 (12-25).
         못 보낸 사진이 있으면 몇 장인지 알려 줌 (예전에는 못 읽은 사진을 말없이 건너뜀)."""
         ids = list(stats.get("new_ids") or [])
         if not (ids and self.chat_id and self.read_image and self.config["telegram_photos"]):
             return 0
         rows = self.db.query(
-            f"SELECT id, title, images FROM items WHERE source = 'cool' AND images IS NOT NULL AND id IN ({','.join('?' * len(ids))}) "
+            f"SELECT id, title, images, received_at FROM items WHERE source = 'cool' AND images IS NOT NULL AND id IN ({','.join('?' * len(ids))}) "
             "ORDER BY received_at", ids)
-        sent = left = failed = 0
+        sent = left = failed = old = 0
+        since = (datetime.now() - timedelta(days=PHOTO_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
         for r in rows:
             try:
                 srcs = json.loads(r["images"] or "[]")
             except ValueError:
+                continue
+            if (r["received_at"] or "") < since:
+                old += len(srcs)
                 continue
             for i, src in enumerate(srcs, 1):
                 if sent >= PHOTO_LIMIT:
@@ -132,8 +137,13 @@ class NotifyMixin:
                         ext = ext or {"image/gif": ".gif", "image/bmp": ".bmp"}.get(ctype, ".bin")
                         self.send_file(self.chat_id, f"photo{ext}", data, caption=caption)
                     sent += 1
-                except (urllib.error.URLError, OSError, RuntimeError):
+                except Exception as e:   # 하나가 실패해도 다음 사진은 보내고, 까닭은 기록에
                     failed += 1
+                    self.note_error(e, "쪽지 사진 보내기")
+        if failed or old:   # 제목·주소는 적지 않음 (개수만)
+            self.db.log("텔레그램 쪽지 사진: " + ", ".join(
+                ([f"{failed}장 보내지 못함"] if failed else []) + ([f"받은 지 {PHOTO_DAYS}일 넘은 {old}장은 보내지 않음"] if old else [])),
+                "warn" if failed else "info")
         notes = []
         if left:
             notes.append(f"사진 {left}장은 한 번에 {PHOTO_LIMIT}장까지라 보내지 않았습니다")
@@ -429,8 +439,8 @@ class NotifyMixin:
             skip = []
         try:
             self.send_collect_photos(stats)
-        except Exception:
-            pass   # 사진 전달이 실패해도 알림은 보냄
+        except Exception as e:   # 사진 전달이 실패해도 알림은 보냄
+            self.note_error(e, "쪽지 사진 보내기")
         try:
             self.send_collect_texts(stats, skip=skip)
         except Exception:
