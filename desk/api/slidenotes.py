@@ -6,11 +6,17 @@
 - POST   /api/slide-notes/<슬라이드>/ask      : {page} 그 장의 의견을 AI 에게(뒤에서)
 - POST   /api/slide-notes/<슬라이드>/look     : {page, pick} 고른 고침을 적용한 모습(저장 안 함)
 - POST   /api/slide-notes/<슬라이드>/use      : {page, pick, rev} 고른 고침을 새 판으로
+- POST   /api/slide-notes/<슬라이드>/<의견>/take : 점검이 찾은 것을 의견으로 하고 바로 물음
+- GET    /api/slide-notes/<슬라이드>/check    : 내용 점검에 보낼 것 {n: 장 수, pages, covers, book}
+- POST   /api/slide-notes/<슬라이드>/check    : {texts: {쪽: 가린 쪽의 글}} 점검 시작(뒤에서). 쪽 그림은 /api/slide-draft/page 로 먼저
+- DELETE /api/slide-notes/<슬라이드>/check    : 남은 점검 멈추기
 - POST   /api/slide-notes/<슬라이드>/close    : {page, done} 답 거두기. done 이면 의견도 끝난 것으로
 """
 
+import json
+
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 등)
-from .. import slidenotes
+from .. import slidecheck, slidenotes, slidestore
 from .lessonslides import _run, _show
 
 
@@ -59,4 +65,33 @@ def notes_use(app, q, body, sid):
 @api("POST", r"/api/slide-notes/(\d+)/close")
 def notes_close(app, q, body, sid):
     _run(slidenotes.seen if body.get("done") is True else slidenotes.close, app.db, sid, _page(body))
+    return _view(app, sid)
+
+
+@api("POST", r"/api/slide-notes/(\d+)/(\d+)/take")
+def notes_take(app, q, body, sid, note):
+    page = _run(slidenotes.take, app.db, sid, note)
+    if app.db.one("SELECT state FROM lesson_slide_notes WHERE id = ?", (note,))["state"] == "open":
+        _run(slidenotes.asker(app.db, app.config).put, int(sid), page)
+    return _view(app, sid)
+
+
+@api("GET", r"/api/slide-notes/(\d+)/check")
+def check_plan(app, q, body, sid):
+    row = _run(slidestore._row, app.db, sid)
+    groups, book = _run(slidecheck.plan, app.db, app.config, sid, json.loads(row["doc"]), row["step_id"])
+    return {"n": sum(len(g["look"]) for g in groups), "pages": sorted({p for g in groups for p in g["pages"]}), "covers": book.get("covers", []), "book": book.get("book")}
+
+
+@api("POST", r"/api/slide-notes/(\d+)/check")
+def check_start(app, q, body, sid):
+    texts = body.get("texts") or {}
+    need(isinstance(texts, dict) and all(str(k).isdigit() and isinstance(v, str) for k, v in texts.items()), "교과서 글이 잘못되었습니다")
+    _run(slidenotes.asker(app.db, app.config).check, int(sid), {int(k): v for k, v in texts.items()})
+    return _view(app, sid)
+
+
+@api("DELETE", r"/api/slide-notes/(\d+)/check")
+def check_stop(app, q, body, sid):
+    slidenotes.asker(app.db, app.config).stop(int(sid))
     return _view(app, sid)

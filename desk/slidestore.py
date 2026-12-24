@@ -15,7 +15,7 @@ import unicodedata
 import zipfile
 import zlib
 
-from . import bookread, lessons, lessonslides, safezip, slidesvg, undo
+from . import bookread, lessons, lessonslides, safezip, sliderules, slidesvg, undo
 from .db import now_str
 from .lessonslides import SlideError
 
@@ -61,7 +61,7 @@ def counts(db):
 def view(row):
     doc = json.loads(row["doc"])
     return {"id": row["id"], "step": row["step_id"], "title": row["title"], "rev": row["rev"], "updated_at": row["updated_at"],
-            "doc": doc, "marks": lessonslides.marks(doc)}
+            "doc": doc, "marks": [*lessonslides.marks(doc), *sliderules.look(doc)]}
 
 
 def named(got, data_dir):

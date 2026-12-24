@@ -120,9 +120,8 @@ class MakeWin {
         return this.saving;
     }
 
-    // 한 쪽을 그리고 가린 자리를 하얗게 덮음
     async sheet(p, side) {
-        return whiteOut(await pageCanvas(this.doc, p, side), this.data.covers.filter(x => x.page === p).map(x => x.box));
+        return covered(this.doc, p, side, this.data.covers);
     }
 
     async paint(only = null) {
@@ -180,24 +179,13 @@ class MakeWin {
     // ---------------------------------------------------------------- 보내기
     async start() {
         if (!this.doc) throw new Error('교과서를 펼치는 중이에요. 잠시 뒤 다시 눌러 주세요');
-        const on = this.chosen(), pages = on.flatMap(u => u.pages), texts = {};
+        const on = this.chosen();
         this.go.disabled = true;
         this.pane.inert = true;   // 보내는 동안 고른 것이 바뀌지 않게
         try {
             await this.saving;
-            for (const [i, p] of pages.entries()) {
-                clear(this.go, el('span.spin'), `쪽 그림 준비 ${i + 1}/${pages.length}`);
-                const boxes = this.data.covers.filter(c => c.page === p).map(c => c.box);
-                if (boxes.length) {
-                    const got = await pageItems(this.doc, p);
-                    texts[p] = textOutside(got.items, got.width, got.height, boxes);
-                }
-                const canvas = await this.sheet(p, SEND);
-                const blob = await new Promise(ok => canvas.toBlob(ok, 'image/jpeg', 0.82));
-                canvas.width = canvas.height = 0;
-                if (this.closed) return;
-                await api.postBytes('/api/slide-draft/page', { step: this.step.id, page: p }, new Uint8Array(await blob.arrayBuffer()));
-            }
+            const texts = await sendPages(this.step, this.doc, on.flatMap(u => u.pages), this.data.covers, { alive: () => !this.closed, tell: t => clear(this.go, el('span.spin'), t) });
+            if (!texts) return;
             await api.post('/api/slide-draft/start', { step: this.step.id, units: on.map(u => u.key), texts });
             this.done();
         } finally {
@@ -205,6 +193,28 @@ class MakeWin {
             if (!this.closed) this.marks();
         }
     }
+}
+
+// 한 쪽을 그리고 가린 자리를 하얗게 덮음
+const covered = async (doc, p, side, covers) => whiteOut(await pageCanvas(doc, p, side), covers.filter(x => x.page === p).map(x => x.box));
+
+// 쪽 그림을 서버 메모리로 → 가린 쪽의 글 {쪽: 글}. 그사이 창을 닫았으면 null. 내용 점검(notes.js)도 씀
+export async function sendPages(step, doc, pages, covers, { alive, tell }) {
+    const texts = {};
+    for (const [i, p] of pages.entries()) {
+        tell(`쪽 그림 준비 ${i + 1}/${pages.length}`);
+        const boxes = covers.filter(c => c.page === p).map(c => c.box);
+        if (boxes.length) {
+            const got = await pageItems(doc, p);
+            texts[p] = textOutside(got.items, got.width, got.height, boxes);
+        }
+        const canvas = await covered(doc, p, SEND, covers);
+        const blob = await new Promise(ok => canvas.toBlob(ok, 'image/jpeg', 0.82));
+        canvas.width = canvas.height = 0;
+        if (!alive()) return null;
+        await api.postBytes('/api/slide-draft/page', { step: step.id, page: p }, new Uint8Array(await blob.arrayBuffer()));
+    }
+    return texts;
 }
 
 // 끊긴 묶음을 가운데에서 나눠 적어 두고 창을 엶

@@ -71,7 +71,7 @@ CREATE TABLE IF NOT EXISTS lesson_book_picks (
     book TEXT NOT NULL,
     pages TEXT NOT NULL
 );
--- 슬라이드에 단 의견(desk/slidenotes.py). state: open(AI 에게 물을 것)·list(그림: Claude 에게 부탁할 목록). 끝난 의견은 지움
+-- 슬라이드에 단 의견(desk/slidenotes.py). state: open(AI 에게 물을 것)·list(그림: Claude 에게 부탁할 목록)·found(내용 점검이 찾은 것)·skip(찾은 것을 선생님이 넘김). 끝난 의견은 지움
 CREATE TABLE IF NOT EXISTS lesson_slide_notes (
     id INTEGER PRIMARY KEY,
     slide_id INTEGER NOT NULL REFERENCES lesson_slides(id) ON DELETE CASCADE,
@@ -88,6 +88,13 @@ CREATE TABLE IF NOT EXISTS lesson_slide_answers (
     notes TEXT NOT NULL,                -- 물은 의견 번호들(JSON)
     reply TEXT NOT NULL,
     ops TEXT NOT NULL,
+    PRIMARY KEY (slide_id, page)
+);
+-- 내용 점검(desk/slidecheck.py)을 한 장과 그때 글의 지문. 바뀐 장만 다시 점검
+CREATE TABLE IF NOT EXISTS lesson_slide_checks (
+    slide_id INTEGER NOT NULL REFERENCES lesson_slides(id) ON DELETE CASCADE,
+    page TEXT NOT NULL,
+    sum TEXT NOT NULL,
     PRIMARY KEY (slide_id, page)
 );
 

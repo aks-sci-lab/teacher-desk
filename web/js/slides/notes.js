@@ -1,12 +1,16 @@
 // 의견 달아 고치기 (PR 4, 2026-12-24 선생님 "슬라이드에 의견을 붙이면서 수정하게"): 슬라이드 창 오른쪽 칸.
 // 칸이 열려 있으면 큰 장에서 누른 것이 의견 달 곳이 됨 → [AI 에게 보내기] → 답과 고칠 것 목록, 큰 장에 '후' 모습 → [적용].
+// [내용 점검] 은 AI 에게 다시 읽혀 찾은 것을 같은 칸에 보임(desk/slidecheck.py) → [고쳐 달라고 하기] 면 의견이 됨, [넘기기].
 // 묻기·고침 계산은 서버(desk/slidenotes.py)가 뒤에서 함. 저절로 바뀌는 것은 없음.
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, toast, guarded, loadingState, errorState } from '../ui.js';
+import { rich } from './draw.js';
 import { measure } from './measure.js';
 import { NAME } from './edit.js';
 import { pagesWith } from './editmath.js';
+import { openPdf } from '../pdfscan.js';
+import { sendPages } from './make.js';
 
 const EVERY = 1500;
 
@@ -56,15 +60,16 @@ export class Notes {
     };
 
     take(got) {
-        const had = this.data?.answers || {};
+        const had = this.data?.answers || {}, ran = this.data?.check;
         this.data = got;
         for (const [k, a] of Object.entries(got.answers)) if (!had[k] || had[k].notes.join() !== a.notes.join() || had[k].reply !== a.reply) this.picks.delete(k);
-        const n = got.notes.length;
+        const n = got.notes.filter(x => x.state !== 'found').length;
         this.label.textContent = n ? `의견 ${n}` : '의견';
         this.win.flags();
         this.render();
+        if (ran && !got.check && !got.errors[''] && !this.stopped) this.checked(got.notes);
         clearTimeout(this.timer);
-        if (Object.keys(got.asking).length) this.timer = setTimeout(this.load, EVERY);
+        if (got.check || Object.keys(got.asking).length) this.timer = setTimeout(this.load, EVERY);
     }
 
     // 목록의 장에 붙일 표시
@@ -73,8 +78,8 @@ export class Notes {
         if (!d) return '';
         if (id in d.asking) return '답 쓰는 중';
         if (d.answers[id]) return '답 옴';
-        const n = d.notes.filter(x => x.page === id).length;
-        return n ? `의견 ${n}` : '';
+        const mine = d.notes.filter(x => x.page === id), found = mine.filter(x => x.state === 'found').length;
+        return mine.length > found ? `의견 ${mine.length - found}` : found ? `점검 ${found}` : '';
     }
 
     // 다른 장으로 갔거나 원고가 바뀜 (window.js go 가 부름)
@@ -107,10 +112,11 @@ export class Notes {
         if (!this.open) return;
         const { win } = this, s = this.page(), a = this.answer(), notes = this.mine(), wait = this.data.asking[s.id], top = this.box.scrollTop;
         win.edit.sel = this.item || null;
-        const asked = new Set(a?.notes || []), left = notes.filter(n => !asked.has(n.id));
-        clear(this.box, this.head(),
+        const asked = new Set(a?.notes || []), left = notes.filter(n => !asked.has(n.id) && n.state !== 'found'), found = notes.filter(n => n.state === 'found');
+        clear(this.box, this.head(), this.checkRow(),
             s.beyond ? el('p.muted', '교과서 밖 추천 장은 출처와 맞춰 둔 글이라 AI 가 고치지 않아요. 직접 눌러 고쳐 주세요') : null,
             a ? this.answerCard(a, notes.filter(n => asked.has(n.id))) : null,
+            found.map(n => this.foundCard(n, wait !== undefined)),
             left.length ? el('div.nt-list', left.map(n => this.noteRow(n))) : null,
             this.data.errors[s.id] ? el('div.sl-warn', this.data.errors[s.id]) : null,
             wait !== undefined ? el('div.by-run', { role: 'status' }, el('span.spin'), el('b', wait < 0 ? '차례를 기다리는 중' : '답을 쓰는 중'), wait < 0 ? null : el('span.muted', `${wait}초`)) : this.sendRow(left),
@@ -120,7 +126,7 @@ export class Notes {
     }
 
     noteRow(n, done = false) {
-        return el('div.nt-note', el('span.by-type', this.say(n.item)), el('span', n.text),
+        return el('div.nt-note', el('span.by-type', this.say(n.item)), el('span', rich(n.text)),
             done ? null : el('button.btn.small', { type: 'button', title: '의견 지우기', 'aria-label': '의견 지우기', onclick: guarded(async () => this.take(await api.del(this.url(`/${n.id}`)))) }, icon('x')));
     }
 
@@ -135,6 +141,56 @@ export class Notes {
         await this.win.edit.wait;   // 방금 고친 것까지 저장된 장을 보냄
         this.take(await api.post(this.url('/ask'), { page: this.page().id }));
     });
+
+    // ---------------------------------------------------------------- 내용 점검
+    checkRow() {
+        const { check, left, ai, errors } = this.data;
+        if (check) return el('div.by-run', { role: 'status' }, el('span.spin'), el('b', `내용 점검 ${check.done + 1}/${check.total}`), el('span.muted', `${check.secs}초`), el('span.spacer'),
+            el('button.btn.small', { type: 'button', onclick: guarded(async () => { this.stopped = true; this.take(await api.del(this.url('/check'))); }) }, '멈추기'));
+        const go = this.go = el('button.btn.small', { type: 'button', disabled: !left || !!ai.why, onclick: () => this.check(),
+            title: ai.why || (left ? `${ai.label} 에게 원고를 교과서와 견줘 다시 읽게 해요. 틀린 말, 빠진 조건·까닭, 먼저 보이는 답을 찾아요` : '점검한 뒤로 바뀐 장이 없어요') }, icon('check'), '내용 점검');
+        const n = this.win.data.doc.slides.length;
+        return [el('div.by-row', go, el('span.muted', !left ? '점검한 뒤로 바뀐 장이 없어요' : left < n - 2 ? `바뀐 ${left}장만 봐요` : `${left}장, 몇 분 걸려요`)), errors[''] ? el('div.sl-warn', `점검이 멈췄어요. ${errors['']}`) : null];
+    }
+
+    check = guarded(() => this.win.busy(async () => {
+        const { win } = this, tell = t => clear(this.go, el('span.spin'), t);
+        await win.edit.wait;
+        this.stopped = false;
+        this.go.disabled = true;
+        let doc = null;
+        try {
+            const plan = await api.get(this.url('/check'));
+            let texts = {};
+            if (plan.pages.length) {
+                tell('교과서 펼치는 중');
+                doc = await openPdf(new Uint8Array(await (await api.get(`/api/lesson-books/${plan.book}/file`)).arrayBuffer()));
+                texts = await sendPages(win.step, doc, plan.pages, plan.covers, { alive: () => !this.closed, tell });
+                if (!texts) return;
+            }
+            this.take(await api.post(this.url('/check'), { texts }));
+        } finally {
+            doc?.destroy();
+            if (!this.closed && !this.data.check) this.render();
+        }
+    }));
+
+    checked(notes) {
+        const pages = this.foundPages(notes);
+        toast(pages.length ? `볼 곳을 ${notes.filter(n => n.state === 'found').length}개 찾았어요. AI 가 본 것이라 틀릴 수 있어요` : '찾은 것이 없어요. AI 가 본 것이라 다 맞다는 뜻은 아니에요', 'info', 8000,
+            pages.length && !(this.open && pages.includes(this.win.at)) ? { action: { label: '보기', onClick: () => { if (!this.open) this.show(); this.win.go(pages[0]); } } } : {});
+    }
+
+    foundPages = notes => this.win.data.doc.slides.flatMap((s, i) => (notes.some(n => n.state === 'found' && n.page === s.id) ? [i] : []));
+
+    foundCard(n, busy) {
+        const [, kind, say, fix] = n.text.match(/^\[([^\]]+)\] ([\s\S]*?)(?: → ([\s\S]*))?$/) || [null, '점검', n.text, ''], fig = this.say(n.item) === NAME.fig;
+        const act = (run) => guarded(async () => { await this.win.edit.wait; this.take(await run()); });
+        return el('div.by-card.nt-answer', { onclick: e => { if (!e.target.closest('button') && n.item) this.pick(n.item); } },
+            el('div.nt-note', el('span.by-type', kind), el('span', rich(say))), fix ? el('p.muted', rich(fix)) : null,
+            el('div.by-foot', el('span.spacer'), el('button.btn.small', { type: 'button', title: '고치지 않고 넘김. 다음 점검에서 다시 알리지 않아요', onclick: act(() => api.del(this.url(`/${n.id}`))) }, '넘기기'),
+                el('button.btn.small.primary', { type: 'button', disabled: busy, onclick: act(() => api.post(this.url(`/${n.id}/take`), {})) }, fig ? '부탁 목록에 담기' : '고쳐 달라고 하기')));
+    }
 
     // ---------------------------------------------------------------- 의견 적기
     form() {
@@ -247,6 +303,7 @@ export class Notes {
     // 답이 와 있는 다른 장으로
     others() {
         const { slides } = this.win.data.doc, list = slides.flatMap((s, i) => (i !== this.win.at && this.data.answers[s.id] ? [i] : []));
-        return list.length ? el('div.by-chips', el('span.muted', '답이 온 장'), list.map(i => el('button.by-kind', { type: 'button', onclick: () => this.win.go(i) }, `${i + 1}장`))) : null;
+        const row = (label, at) => (at.length ? el('div.by-chips', el('span.muted', label), at.map(i => el('button.by-kind', { type: 'button', onclick: () => this.win.go(i) }, `${i + 1}장`))) : null);
+        return [row('답이 온 장', list), row('점검에서 찾은 장', this.foundPages(this.data.notes).filter(i => i !== this.win.at))];
     }
 }
