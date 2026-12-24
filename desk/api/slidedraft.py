@@ -2,7 +2,7 @@
 
 - GET  /api/slide-draft?step=         : 고른 쪽을 소단원으로 묶은 것, 가린 문제, 쓸 AI, 지금 쓰는 상태
 - GET  /api/slide-draft/status?step=  : 쓰는 상태만(화면이 몇 초마다 물음) {job, rev, fit, said}
-- PUT  /api/slide-draft               : {step, levels, covers, cuts} 고른 것 저장
+- PUT  /api/slide-draft               : {step, levels, covers, cuts, link?} 고른 것 저장
 - POST /api/slide-draft/page (그림 그대로): {step, page} 쪽 그림 하나. 메모리에만 둠
 - POST /api/slide-draft/start         : {step, units: [묶음 번호], texts: {쪽: 글}} 쓰기 시작(뒤에서)
 - POST /api/slide-draft/stop          : {step} 남은 것 멈추기
@@ -46,7 +46,7 @@ def draft_status(app, q, body):
 
 @api("PUT", "/api/slide-draft")
 def draft_plan(app, q, body):
-    _run(slidedraft.set_plan, app.db, _step(body.get("step")), body.get("levels"), body.get("covers"), body.get("cuts"))
+    _run(slidedraft.set_plan, app.db, _step(body.get("step")), body.get("levels"), body.get("covers"), body.get("cuts"), body.get("link"))
     return {"ok": True}
 
 

@@ -6,7 +6,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from desk import ai, bookread, docmeta, lessons, privacy, providers, slidedraft, slideprompt, slidestore
+from desk import ai, bookread, docmeta, lessons, lessonslides, privacy, providers, slidedraft, slideprompt, slidestore
 from desk.slidedraft import DraftCut, DraftError
 from tests.fake_slides import fake_deck
 from tests.test_classroom_api import ApiBase
@@ -226,6 +226,18 @@ class Flow(ApiBase):
         self.assertEqual(([u["done"] for u in v["units"]], v["job"]["now"], sorted(v["fit"])), ([2, 1], None, ["p2-s01", "p2-s02", "p5-s01"]))
         self.assertEqual(slidedraft.writer(self.db, self.config).pics, {})
         self.assertFalse(any("page 2" in r["message"] or "F=-kx" in r["message"] for r in self.db.query("SELECT message FROM logs")))
+
+    def test_goal_slide_gets_the_standard_number_from_the_app(self):
+        std = [{"code": "12고물01-01", "text": "힘을 식으로 나타낸다."}]
+        found = {"areas": [{"id": 7, "name": "수행 A", "ratio": 20, "method": "보고서"}], "area": 7, "stds": std, "std": ["12고물01-01"], "goal": "", "file": "", "picked": {}}
+        self.replies = [answer(page(1, kind="goal", eye="학습 목표"), page(2, eye="[12고물09-09]"))]
+        with patch.object(slidedraft.slideplan, "look", return_value=found):
+            self.assertEqual(self.start(["p2"])[0], 200)
+            self.wait()
+        self.assertIn("수행평가 영역: 수행 A (방법: 보고서)", self.asked[0]["prompt"])
+        doc = self.deck()["doc"]
+        self.assertEqual((doc["slides"][0]["eye"], doc["source"]["area"], doc["source"]["std"]), ("학습 목표 [12고물01-01]", "수행 A", std))
+        self.assertEqual([m["slide"] for m in lessonslides.marks(doc) if "성취기준" in m["text"]], ["p2-s02"])
 
     def test_skip_cover_and_plan(self):
         box = [0.1, 0.5, 0.9, 0.7]

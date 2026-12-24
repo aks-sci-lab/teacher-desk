@@ -47,7 +47,8 @@ def _kinds(kinds):
 def words(base, topics, kinds):
     """1: 찾을 말 만들기."""
     return "\n".join([WORDS, f"종류: {_kinds(kinds)}", f"과목: {base['course']}  차시: {base['title']}  소단원: {', '.join(base['sections']) or '없음'}",
-                      f"선생님이 적은 낱말: {', '.join(topics)}", f"빼는 문제: {', '.join(base['skip']) or '없음'}", "교과서:",
+                      f"선생님이 적은 낱말: {', '.join(topics)}", f"빼는 문제: {', '.join(base['skip']) or '없음'}",
+                      *([f"이어지는 수행평가: {base['area']} (여기에 도움이 될 것을 앞에 둔다. 평가 이름은 찾을 말에 쓰지 않는다)"] if base.get("area") else []), "교과서:",
                       *(f"[{no}쪽] {t}" for no, t in base["texts"]), "", '답은 JSON 하나만: {"q": [{"kind": "life", "words": "…", "page": 29}]}'])
 
 

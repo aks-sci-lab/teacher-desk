@@ -6,6 +6,7 @@ import { el, clear, toast, guarded, loadingState, errorState, modal } from '../u
 import { openPopup, findPopup } from '../shell.js';
 import { openPdf, pageCanvas, pageItems } from '../pdfscan.js';
 import { openBook } from './book.js';
+import { linkRow, linkOf } from './link.js';
 import { textOutside } from './fit.js';
 import { whiteOut } from './cutmath.js';
 
@@ -73,6 +74,7 @@ class MakeWin {
             el('div.sl-bar', el('span.muted', '쪽 그림을 누르면 크게 보여요. 수행평가에 낼 문제는 거기서 끌어 가리면 AI 에 보내지 않아요'), el('span.spacer'),
                 el('button.btn.small', { type: 'button', onclick: this.pickPages }, icon('book'), '쪽 다시 고르기')),
             d.ai.why ? el('div.sl-warn', d.ai.why) : null,
+            linkRow(d.link, () => this.save()),
             el('div.mk-list', { dataset: { log: '원고 소단원' } }, this.rows.map(r => r.box)),
             el('div.mk-foot', this.foot, this.go));
         this.marks();
@@ -113,7 +115,7 @@ class MakeWin {
     save() {
         const d = this.data;
         const body = { step: this.step.id, levels: Object.fromEntries(d.units.map(u => [u.key, u.level])), cuts: d.cuts,
-            covers: d.covers.map(({ page, no, box }) => ({ page, no, box })) };
+            covers: d.covers.map(({ page, no, box }) => ({ page, no, box })), link: linkOf(d.link) };
         this.saving = this.saving.then(() => api.put('/api/slide-draft', body)).catch(e => toast(e.message || String(e), 'error', 6000));
         return this.saving;
     }
