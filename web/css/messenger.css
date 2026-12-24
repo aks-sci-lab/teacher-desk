@@ -112,6 +112,7 @@
 .msgr .mc-foot { display: flex; align-items: center; gap: 8px; }
 .msgr .mc-status { flex: 1; min-width: 0; margin: 0; }
 .msgr .mc-send { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.msgr .mc-all { margin: 0; max-height: 5.2em; overflow: auto; font-weight: 700; }   /* 받는 분 모두 — 보내기 전에 꼭 보이게 */
 .msgr .mw-tip { flex: none; padding: 8px 12px 0; }
 .msgr .mc.tall { display: flex; flex-direction: column; max-height: none; flex: 1; min-height: 0; border-top: 0; background: var(--surface); }
 .msgr .mc.tall .mc-body { flex: 1; min-height: 160px; }

@@ -28,6 +28,7 @@ export class Node {
     get innerText() { return this.textContent; }
     set innerHTML(v) { this.textContent = String(v).replace(/<[^>]*>/g, ''); }
     append(...kids) { for (const k of kids) this.insertAt(this.childNodes.length, k); }
+    before(...kids) { for (const k of kids) this.parentElement.insertAt(this.parentElement.childNodes.indexOf(this), k); }
     appendChild(k) { this.append(k); return k; }
     prepend(...kids) { kids.reverse().forEach(k => this.insertAt(0, k)); }
     insertAt(i, k) { const n = k instanceof Node ? k : new Node('#text', String(k)); n.remove(); n.parentElement = this; this.childNodes.splice(i, 0, n); }
