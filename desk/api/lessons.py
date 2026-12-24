@@ -5,7 +5,9 @@
 - POST /api/lessons/courses              : 과목 더하기 {subj, classes, title}
 - PUT  /api/lessons/courses/<id>         : 이름·반 바꾸기 {title?, classes?} → {gone, back} 뺀 반·돌아온 반의 진도 체크 수
 - DELETE /api/lessons/courses/<id>
-- POST /api/lessons/courses/<id>/steps   : 차시 붙여 넣기 {text, after?} 또는 한 줄 {unit, title, after?}
+- POST /api/lessons/paste                : 붙여 넣은 글을 어떻게 읽었나(넣지 않음) {text, cols?} (desk/lessonpaste.py)
+- POST /api/lessons/courses/<id>/steps   : 차시 붙여 넣기 {text, cols?, after?} 또는 한 줄 {unit, title, after?}
+- POST /api/lessons/courses/<id>/unpaste : 방금 넣은 차시 한꺼번에 빼기 {ids}
 - PUT  /api/lessons/steps/<id>           : {unit?, title?}
 - PUT  /api/lessons/steps/<id>/card      : 수업 카드 글 {goal?, flow?} (desk/lessoncard.py)
 - DELETE /api/lessons/steps/<id>         : 지운 내용(되살리기용)을 돌려줌
@@ -26,7 +28,7 @@
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 등)
-from .. import lessons, lessonboard, lessondrive, lessoncard, lessonevals, evalcloud, slidestore
+from .. import lessons, lessonboard, lessonpaste, lessondrive, lessoncard, lessonevals, evalcloud, slidestore
 
 
 def _int(v, name):
@@ -85,13 +87,27 @@ def lessons_course_del(app, q, body, cid):
     return {"ok": True}
 
 
+@api("POST", "/api/lessons/paste")
+def lessons_paste(app, q, body):
+    r = _run(lessonpaste.read, body.get("text"), body.get("cols"))
+    return {**r, "rows": [{"unit": u, "title": t} for u, t in r["rows"]]}
+
+
+@api("POST", r"/api/lessons/courses/(\d+)/unpaste")
+def lessons_unpaste(app, q, body, cid):
+    lessons.ensure_schema(app.db)
+    ids = body.get("ids")
+    need(isinstance(ids, list) and all(isinstance(i, int) and not isinstance(i, bool) for i in ids), "뺄 차시가 잘못되었습니다")
+    return {"removed": _run(lessons.delete_steps, app.db, int(cid), ids)}
+
+
 @api("POST", r"/api/lessons/courses/(\d+)/steps")
 def lessons_steps_add(app, q, body, cid):
     lessons.ensure_schema(app.db)
     after = body.get("after")
     need(after is None or (isinstance(after, int) and not isinstance(after, bool)), "넣을 자리가 잘못되었습니다")
     if isinstance(body.get("text"), str):
-        rows = _run(lessons.parse_lines, body["text"])
+        rows = _run(lessonpaste.parse_lines, body["text"], body.get("cols"))
         need(rows, "차시로 읽을 줄이 없어요. 한 줄에 차시 하나씩 붙여 넣어 주세요")
     else:
         unit, title = body.get("unit") or "", body.get("title") or ""
