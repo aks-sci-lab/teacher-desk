@@ -51,12 +51,20 @@ export function rangeRefText(a, b) {
     return (r1 === r2 && c1 === c2) ? start : `${start}:${colLetter(c2)}${r2 + 1}`;
 }
 
+// 필터로 가린 줄은 뺀 줄 번호 — 복사·합계는 엑셀처럼 보이는 줄만 (손으로 숨긴 줄은 엑셀도 넣음)
+export function shownRows(sh, r1, r2) {
+    const out = [];
+    for (let r = r1; r <= r2; r++) if (!sh.filterHidden?.has(r)) out.push(r);
+    return out;
+}
+
 export function rangeStats(sh, bounds, displayFn) {
     const { r1, c1, r2, c2 } = bounds;
-    const total = (r2 - r1 + 1) * (c2 - c1 + 1);
+    const total = shownRows(sh, r1, r2).length * (c2 - c1 + 1);
     if (total <= 1) return '';
     let nonEmpty = 0, numCount = 0, sum = 0;
     for (let r = r1; r <= r2; r++) {
+        if (sh.filterHidden?.has(r)) continue;
         for (let c = c1; c <= c2; c++) {
             const v = String(displayFn(sh, r, c) ?? '').trim();
             if (!v) continue;
@@ -81,7 +89,7 @@ function tsvCell(v) { return /[\t\n\r"]/.test(v) ? `"${v.replace(/"/g, '""')}"` 
 export function rangeToTsv(sh, bounds, displayFn) {
     const { r1, c1, r2, c2 } = bounds;
     const lines = [];
-    for (let r = r1; r <= r2; r++) {
+    for (const r of shownRows(sh, r1, r2)) {
         const cols = [];
         for (let c = c1; c <= c2; c++) cols.push(tsvCell(String(displayFn(sh, r, c) ?? '')));
         lines.push(cols.join('\t'));

@@ -51,7 +51,7 @@ function measure(ed, sh, picked) {
             if (text === '' && !st.fill && !bd) continue;
             const m = anchor.get(key);
             end[0] = Math.max(end[0], text !== '' && m ? m[2] : r); end[1] = Math.max(end[1], text !== '' && m ? m[3] : c);
-            const num = !asText && isNumericText(val), date = !asText && /^\d{4}-\d{2}-\d{2}$/.test(val);
+            const num = !asText && isNumericText(val), date = !asText && /^\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}|$)/.test(val);
             const f = fontOf(st, base), cell = { r, c, m, st, text, f, num: num || date, h: st.h || (num || date ? 'right' : /^(TRUE|FALSE|#.+[!?A0])$/.test(val) ? 'center' : 'left') };
             cells.push(cell);
             if (text === '' || gone(r)) continue;

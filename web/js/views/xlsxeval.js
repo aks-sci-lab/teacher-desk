@@ -16,14 +16,28 @@ const MAX_DEPTH = 250;   // 수식이 수식을 부르는 깊이 (이어 더하�
 const no = () => { throw new Unsupported(); };
 
 // ── 날짜 ↔ 일련번호 (서버 xlsxedit.date_from_serial 과 같은 규칙) ──
-const DATE_RX = /^(\d{4})-(\d{2})-(\d{2})$/;
+const DATE_RX = /^(\d{4})-(\d{2})-(\d{2})(?: (\d{1,2}):(\d{2})(?::(\d{2}(?:\.\d{1,3})?))?)?$/;   // 시각은 있으면
 export function dateToSerial(s) {
     const m = DATE_RX.exec(s);
     if (!m) return null;
     const t = Date.UTC(+m[1], +m[2] - 1, +m[3]), d = new Date(t);
     if (d.getUTCMonth() !== +m[2] - 1 || d.getUTCDate() !== +m[3]) return null;
     const n = Math.round(t / 86400000) + 25569;
-    return n < 61 ? n - 1 : n;
+    const days = n < 61 ? n - 1 : n;
+    if (m[4] === undefined) return days;
+    const h = +m[4], mi = +m[5], sec = +(m[6] || 0);
+    if (h > 23 || mi > 59 || sec >= 60) return null;
+    return Math.round((days + (h * 3600 + mi * 60 + sec) / 86400) * 1e10) / 1e10;
+}
+const p2 = n => String(n).padStart(2, '0');
+// 천분의 일 초까지의 시각 → '08:30' · '08:30:15' · '08:30:15.250'
+export function clockText(ms) {
+    const s = Math.floor(ms / 1000) % 60, f = ms % 1000;
+    return `${p2(Math.floor(ms / 3600000))}:${p2(Math.floor(ms / 60000) % 60)}${s || f ? `:${p2(s)}${f ? `.${String(f).padStart(3, '0')}` : ''}` : ''}`;
+}
+export function serialToDateTime(n) {   // 시각이 없으면 날짜만
+    const all = Math.round(n * 86400000), day = serialToDate(Math.floor(all / 86400000)), ms = all % 86400000;
+    return day && (ms ? `${day} ${clockText(ms)}` : day);
 }
 export function serialToDate(n) {
     const d = Math.floor(n);

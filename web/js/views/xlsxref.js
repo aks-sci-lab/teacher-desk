@@ -28,14 +28,14 @@ const WEEK_LISTS = [
     ['월요일', '화요일', '수요일', '목요일', '금요일', '토요일', '일요일'],
     ['일', '월', '화', '수', '목', '금', '토'],
 ];
-const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})( \d{1,2}:\d{2}\S*)?$/;
 const NUM_RE = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/;   // 001 같은 앞자리 0 은 글(번호)로 봄
 const TAIL_NUM_RE = /^(.*?)(\d+)(\D*)$/;
 
 function addDays(text, n) {
     const m = DATE_RE.exec(text);
     const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3] + n));
-    return d.toISOString().slice(0, 10);
+    return d.toISOString().slice(0, 10) + (m[4] || '');   // 시각은 그대로
 }
 
 function roundNum(n) { return String(Math.round(n * 1e10) / 1e10); }
@@ -55,7 +55,7 @@ export function fillSeries(seed, n, step = [1, 0]) {
     }
     const allDate = seed.every(v => DATE_RE.test(String(v)));
     if (allDate) {
-        const d = k >= 2 ? Math.round((Date.parse(seed[k - 1]) - Date.parse(seed[0])) / 86400000 / (k - 1)) : 1;
+        const d = k >= 2 ? Math.round((Date.parse(seed[k - 1].slice(0, 10)) - Date.parse(seed[0].slice(0, 10))) / 86400000 / (k - 1)) : 1;
         for (let i = 1; i <= n; i++) out.push(addDays(seed[k - 1], d * i));
         return out;
     }

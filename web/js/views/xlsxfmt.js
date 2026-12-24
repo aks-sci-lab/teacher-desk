@@ -1,34 +1,74 @@
 // 📊 엑셀 편집기 X2 — 칸 서식(굵게·색·테두리·맞춤·표시 형식) 모델·그리기·입력 해석 (화면 없는 계산은 node 시험 가능)
 // 칸 서식 = 서버가 읽은 서식 표(xfs)의 바탕 번호 + 화면에서 바꾼 것(sh.fmt). 저장은 바꾼 것만 보내고 번호는 서버가 정함.
 
-import { serialToDate } from './xlsxeval.js';
+import { serialToDateTime, dateToSerial, clockText } from './xlsxeval.js';
 
-const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})(?: (\d{1,2}):(\d{2})(?::(\d{2}(?:\.\d{1,3})?))?)?$/;
+const NUM_RE = /^-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?$/;
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
 
+// 형식에서 날짜·시각 글자만 남김 ([h] 는 '지난 시간' 이라 남기고 [Red]·[$-412] 는 뺌)
+const bareCode = nf => String(nf || '').split(';')[0].replace(/"[^"]*"|\\.|\[(?!(?:h+|m+|s+)\])[^\]]*\]/gi, '').toLowerCase();
 export function isDateCode(nf) {
-    const s = String(nf || '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, '').toLowerCase();
+    const s = bareCode(nf);
     return /[yd]|aaa/.test(s) || (/m/.test(s) && !/[hs0#]/.test(s));
+}
+// 시각만 있는 형식 (h:mm · [h]:mm · mm:ss)
+export function isTimeCode(nf) {
+    const s = bareCode(nf);
+    return !isDateCode(nf) && /h|s/.test(s) && !/[#?]/.test(s);
+}
+
+// 날짜·시각 그리기. 날짜 { y, mo, d } 와 하루 안의 시각 ms, 지난 시간([h])은 일련번호 전체로 셈
+function drawDate({ y, mo, d, ms, total }, nf) {
+    const p2 = n => String(n).padStart(2, '0'), wd = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
+    const ko = /\[\$-(?:0*412|ko)/i.test(nf), s = String(nf).split(/;(?=(?:[^"]*"[^"]*")*[^"]*$)/)[0].replace(/\[(?!(?:h+|m+|s+)\])[^\]]*\]/gi, '');
+    const half = /am\/pm|a\/p/i.test(s), H = Math.floor(ms / 3600000), h = half ? H % 12 || 12 : H, mi = Math.floor(ms / 60000) % 60, sec = Math.floor(ms / 1000) % 60;
+    const toks = s.match(/"[^"]*"|\\.|\[h+\]|\[m+\]|\[s+\]|am\/pm|a\/p|y+|m+|d+|a{3,}|h+|s+|\.0+|[\s\S]/gi) || [];
+    const kind = t => (/^\[?[hms]/i.test(t) ? t.replace(/[[\]]/g, '')[0].toLowerCase() : /^[yd]/i.test(t) ? 'd' : '');
+    return toks.map((t, i) => {
+        if (t[0] === '"') return t.slice(1, -1);
+        if (t[0] === '\\') return t.slice(1);
+        if (t === '_' || t === '*' || /[_*]/.test(toks[i - 1] || '')) return '';
+        const low = t.toLowerCase(), pad = n => (low.length > 1 ? p2(n) : String(n));
+        if (low[0] === '[') { const n = Math.floor(total / { h: 3600000, m: 60000, s: 1000 }[low[1]]); return String(n).padStart(low.length - 2, '0'); }
+        if (low === 'am/pm') return ko ? (H < 12 ? '오전' : '오후') : H < 12 ? 'AM' : 'PM';
+        if (low === 'a/p') return H < 12 ? 'A' : 'P';
+        if (/^y/.test(low)) return low.length > 2 ? String(y) : p2(y % 100);
+        if (/^aaa/.test(low)) return low.length > 3 ? `${WEEK[wd]}요일` : WEEK[wd];
+        if (/^d/.test(low)) return pad(d);
+        if (/^h/.test(low)) return pad(h);
+        if (/^s/.test(low)) return pad(sec);
+        if (/^\.0/.test(low) && kind(toks[i - 1] || '') === 's') return `.${String(ms % 1000).padStart(3, '0').slice(0, low.length - 1)}`;
+        if (/^m/.test(low)) {   // m 은 h 뒤나 s 앞이면 분, 아니면 달
+            const before = toks.slice(0, i).map(kind).findLast(Boolean), after = toks.slice(i + 1).map(kind).find(Boolean);
+            return low.length < 3 && (before === 'h' || after === 's') ? pad(mi) : pad(mo);
+        }
+        return t;
+    }).join('');
 }
 
 function fmtDate(raw, nf) {
     const m = DATE_RE.exec(raw);
     if (!m) return raw;
-    const [y, mo, d] = [+m[1], +m[2], +m[3]];
-    const wd = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
-    let out = '', i = 0;
-    const s = String(nf).replace(/\[[^\]]*\]/g, '');
-    while (i < s.length) {
-        const rest = s.slice(i), low = rest.toLowerCase();
-        if (rest[0] === '"') { const j = s.indexOf('"', i + 1); out += s.slice(i + 1, j < 0 ? s.length : j); i = j < 0 ? s.length : j + 1; continue; }
-        if (rest[0] === '\\') { out += rest[1] || ''; i += 2; continue; }
-        const tok = [['yyyy', String(y)], ['yy', String(y).slice(2)], ['aaaa', `${WEEK[wd]}요일`], ['aaa', WEEK[wd]],
-            ['mm', String(mo).padStart(2, '0')], ['m', String(mo)], ['dd', String(d).padStart(2, '0')], ['d', String(d)]]
-            .find(([t]) => low.startsWith(t));
-        if (tok) { out += tok[1]; i += tok[0].length; continue; }
-        out += rest[0]; i++;
-    }
-    return out;
+    const ms = Math.round(((+m[4] || 0) * 3600 + (+m[5] || 0) * 60 + (+m[6] || 0)) * 1000);
+    return drawDate({ y: +m[1], mo: +m[2], d: +m[3], ms, total: (dateToSerial(raw) || 0) * 86400000 }, nf);
+}
+
+// 숫자로 든 시각(0.354… = 8:30)
+function fmtTime(n, nf) {
+    const total = Math.round(n * 86400000);
+    return total < 0 ? null : drawDate({ y: 1900, mo: 1, d: 0, ms: total % 86400000, total }, nf);
+}
+
+// 시각 칸의 값을 고칠 때 보일 글 '8:30' ↔ 칸에 넣을 숫자. 시각 칸이 아니거나 시각 글이 아니면 null
+export function timeText(raw, nf) {
+    if (!isTimeCode(nf) || !NUM_RE.test(raw) || Number(raw) < 0) return null;
+    return clockText(Math.round(Number(raw) * 86400000)).replace(/^0/, '');
+}
+export function timeInput(text, nf) {
+    const m = isTimeCode(nf) && /^(\d+):([0-5]?\d)(?::([0-5]?\d(?:\.\d{1,3})?))?$/.exec(String(text).trim());
+    return m ? String(Math.round((+m[1] * 3600 + +m[2] * 60 + +(m[3] || 0)) / 86400 * 1e10) / 1e10) : null;
 }
 
 // 전화번호(000-0000-0000)처럼 숫자 자리 사이에 글이 낀 형식: 오른쪽부터 채움
@@ -80,15 +120,16 @@ export function formatValue(raw, nf, strict = false) {
     const s = String(raw ?? '');
     if (!nf || nf === 'General' || nf === '@' || s === '' || s.startsWith('=')) return s;
     try {
-        if (DATE_RE.test(s)) return isDateCode(nf) ? fmtDate(s, nf) : s;
-        if (!/^-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?$/.test(s) || isDateCode(nf)) return s;
+        if (DATE_RE.test(s)) return isDateCode(nf) || isTimeCode(nf) ? fmtDate(s, nf) : s;
+        if (!NUM_RE.test(s) || isDateCode(nf)) return s;
+        if (isTimeCode(nf)) return fmtTime(Number(s), nf) ?? s;
         return fmtNumber(Number(s), nf) ?? (strict ? null : s);
     } catch { return strict ? null : s; }
 }
 
 // 수식이 낸 날짜 일련번호를 날짜 형식 칸에서는 '2026-03-02' 글로 (서버가 저장된 값을 주는 모양과 같게)
 export function asDateText(val, nf) {
-    return nf && isDateCode(nf) && isNumeric(val) ? serialToDate(Number(val)) ?? val : val;
+    return nf && isDateCode(nf) && isNumeric(val) ? serialToDateTime(Number(val)) ?? val : val;
 }
 const isNumeric = s => /^\d+(?:\.\d+)?$/.test(s);
 
@@ -113,6 +154,10 @@ export function parseInput(text, today = new Date()) {
     else if ((m = /^(\d{4})년\s*(\d{1,2})월\s*(\d{1,2})일$/.exec(t))) date = ymd(+m[1], +m[2], +m[3]);
     else if ((m = /^(\d{1,2})월\s*(\d{1,2})일$/.exec(t)) || (m = /^(\d{1,2})\/(\d{1,2})$/.exec(t))) date = ymd(today.getFullYear(), +m[1], +m[2]);
     if (date) return { v: date, nf: 'yyyy-mm-dd' };
+    if ((m = /^(\S.*\d[.일]?)\s+(\d{1,2}):([0-5]\d)(?::([0-5]\d(?:\.\d{1,3})?))?$/.exec(t)) && +m[2] < 24) {   // 날짜와 시각
+        const day = parseInput(m[1], today);
+        if (day.nf === 'yyyy-mm-dd') return { v: `${day.v} ${m[2].padStart(2, '0')}:${m[3]}${m[4] ? `:${m[4]}` : ''}`, nf: 'yyyy-mm-dd h:mm' };
+    }
     return { v: String(text) };
 }
 
@@ -252,7 +297,7 @@ export function snapshotFmt(sheets) {
 // 소수 자리 늘리기·줄이기 (엑셀 [자릿수 늘림/줄임])
 export function stepDecimals(nf, up) {
     const code = !nf || nf === 'General' ? '0' : nf;
-    if (isDateCode(code)) return null;
+    if (isDateCode(code) || isTimeCode(code)) return null;
     const m = /0(?:\.(0+))?/.exec(code);
     if (!m) return null;
     const n = (m[1] || '').length + (up ? 1 : -1);

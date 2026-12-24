@@ -312,6 +312,19 @@ class XlsxEditAndPatchTests(unittest.TestCase):
         self.assertEqual(sheets[0]["fills"]["0,0"], "#FFF2CC")
         self.assertEqual(sheets[0]["cols"]["0"], 18.0)
 
+    def test_datetime_keeps_time(self):
+        """날짜와 시각이 같이 든 칸: 시각을 버리면 정렬·붙여넣기 뒤 저장할 때 00:00 이 됨 (12-24)."""
+        for serial, text in ((46083.354166666664, "2026-03-02 08:30"), (46083.5001736111, "2026-03-02 12:00:15"), (46083.99999999, "2026-03-02 23:59:59.999"), (46083, "2026-03-02")):
+            self.assertEqual(xlsxedit.date_from_serial(serial), text)
+            self.assertAlmostEqual(xlsxedit.serial_from_date(text), serial, places=7)
+        self.assertEqual(xlsxedit.date_from_serial(46083.9999999999), "2026-03-03")
+        self.assertIsNone(xlsxedit.serial_from_date("2026-03-02 24:00"))
+        rows = [["김가온", "2026-03-02 08:30", "0.3541666667"], ["이하늘", "2026-03-03", "1.5"]]
+        fmts = [{"part": "xl/worksheets/sheet1.xml", "r": r, "c": c, "fmt": {"nf": nf}} for r in (0, 1) for c, nf in ((1, "yyyy-mm-dd h:mm"), (2, "h:mm"))]
+        data = xlsxpatch.patch(xlsxedit.write_blank([{"name": "일정", "rows": rows}]), [{**f, "v": rows[f["r"]][f["c"]]} for f in fmts])
+        self.assertEqual(xlsxedit.read_editable(data)[0]["rows"], rows)
+        self.assertIn(b"46083.3541666667", zipfile.ZipFile(io.BytesIO(data)).read("xl/worksheets/sheet1.xml"))
+
     def test_write_blank_unique_sheet_names(self):
         """같은 시트 이름이 둘이면 엑셀이 '복구' 를 물음 → 뒤엣것에 번호를 붙임."""
         long = "가" * 31
