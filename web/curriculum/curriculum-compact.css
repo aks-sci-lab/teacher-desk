@@ -12,6 +12,7 @@
 .workspace-context .workspace-settings-button{font-size:13px!important;white-space:nowrap}
 .workspace-context .workspace-settings-button::before{content:none!important}
 .workspace-context .workspace-storage{flex:none;flex-wrap:nowrap;gap:8px;margin:0}
+.workspace-context[data-save-state="failed"] .workspace-storage{flex:0 1 auto;flex-wrap:wrap;justify-content:flex-end;max-width:100%}
 .workspace-context .workspace-storage>span{flex-basis:auto;margin-right:0;white-space:nowrap}
 .workspace-context .workspace-data-menu>summary{min-height:26px;padding:1px 8px}
 .workspace-context>.storage-warning{flex-basis:100%}

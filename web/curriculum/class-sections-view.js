@@ -693,12 +693,24 @@ async function classSectionsSolveCurrent(kind = "solve") {
       const pick = compared.results[compared.recommended] || compared.results.move;
       CLASS_SECTIONS_VIEW.compare = { groupKey: group.key, round, rows: compared.rows, recommended: compared.recommended, reason: compared.reason, results: compared.results, input,
         baselineAt: previous?.createdAt || "" };
+      if (!await classSectionsConfirmOverwrite([{ previous, result: pick }])) {
+        classSectionsSetStatus(`편성 방식 비교 완료 · 추천: ${CLASS_SECTIONS_MODE_LABELS[compared.recommended]} · 지금 편성은 그대로 두었습니다`, false, scope);
+        return;
+      }
+      const undo = classSectionsUndoTake(round, [group.key]);
       entry.mode = compared.recommended;
       classSectionsSaveResult(entry, pick, { ...input, mode: compared.recommended }, group, source);
+      classSectionsUndoArm(undo);
       classSectionsSetStatus(`편성 방식 비교 완료 · 추천: ${CLASS_SECTIONS_MODE_LABELS[compared.recommended]}`, false, scope);
     } else {
       const result = await classSectionsRunSolver({ kind: "solve", input });
+      if (!await classSectionsConfirmOverwrite([{ previous, result }], { onlyWorse: kind === "partial" })) {
+        classSectionsSetStatus("새 편성을 쓰지 않고 지금 편성을 그대로 두었습니다.", false, scope);
+        return;
+      }
+      const undo = classSectionsUndoTake(round, [group.key]);
       classSectionsSaveResult(entry, result, input, group, source);
+      classSectionsUndoArm(undo);
       classSectionsSetStatus(result.explain.feasible ? `편성 완료 · ${result.explain.summary}` : `편성 결과 확인 필요 · ${result.explain.summary}`, !result.explain.feasible, scope);
     }
   } catch (error) {
@@ -830,6 +842,11 @@ async function classSectionsSolveSemesterCurrent() {
     const settingsNow = classSectionsSettings();
     const all = await classSectionsRunSolver({ kind: "solveAll", input: { groups: inputs, teachers: joint.teachers, departmentTeachers: joint.departmentTeachers, seed: inputs[0]?.seed || 1,
       pairing: { week: classSectionsWeekCells(settingsNow), forced: classSectionsBlockPairs(round, settingsNow) } } });
+    if (!await classSectionsConfirmOverwrite(all.groups.map((item, index) => ({ label: groups[index].label, previous: classSectionsEntry(round, groups[index].key, true).sectionResult, result: item.result })))) {
+      classSectionsSetStatus("새 편성을 쓰지 않고 지금 편성을 그대로 두었습니다.", false, scope);
+      return;
+    }
+    const undo = classSectionsUndoTake(round, groups.map((item) => item.key));
     let problems = 0;
     const shortageGroups = [];
     const batch = `all-${new Date().toISOString()}`;
@@ -847,6 +864,7 @@ async function classSectionsSolveSemesterCurrent() {
       if (!result.explain?.feasible) problems += 1;
       classSectionsSaveResult(classSectionsEntry(round, groups[index].key, true), result, inputs[index], groups[index], source, batch);
     });
+    classSectionsUndoArm(undo);
     // 교사 부족 그룹: 저장된 다른 그룹 결과(같은 시간 교사 사용량)를 넣고 이 그룹만 다시 풀어 블록 늘리기·학급 단위 제안을 확인한다.
     for (const index of shortageGroups) {
       const entry = classSectionsEntry(round, groups[index].key, true);
@@ -1251,6 +1269,7 @@ function renderClassSectionsView() {
           ? `<button class="button button-primary" id="classSectionsSolveSemester" type="button" title="${group.semester}학기 그룹 ${semesterGroups}개를 함께 풀어 학년 간 교사 겹침까지 맞춥니다. 블록 시간은 7단계 시간표가 정합니다."${CLASS_SECTIONS_VIEW.running ? " disabled" : ""}>자동 편성</button>`
           : `<button class="button button-primary" id="classSectionsAuto" type="button" title="이 그룹을 편성합니다. 블록 시간은 7단계 시간표가 정합니다."${CLASS_SECTIONS_VIEW.running ? " disabled" : ""}>자동 편성</button>`}
         ${result ? `<button class="button" id="classSectionsPartial" type="button"${CLASS_SECTIONS_VIEW.running ? " disabled" : ""}>바뀐 학생만 다시 계산</button>` : ""}
+        ${classSectionsUndoButtonHtml(round, group.key)}
         <span class="cs-status" id="classSectionsStatus" role="status" aria-live="polite" data-state="${statusHere?.error ? "error" : "ok"}">${esc(statusHere?.text || "")}</span>
       </div>
       <p class="cs-note${limit && sum > limit ? " is-warn" : ""}" id="classSectionsAutoSummary">${semesterGroups > 1 ? `${esc(group.semester)}학기 ${semesterGroups}개 그룹을 함께 편성` : "이 그룹을 편성"} · 분반은 4단계 확정 수 그대로(합 ${sum}개${limit ? ` / 블록 ${base.blocks}개 × 최대 ${base.maxSectionsPerBlock}분반 = ${limit}개` : ""}) · 정원 ${base.capacity}명 · ${esc((CLASS_SECTIONS_MODE_OPTIONS.find(([value]) => value === (entry.mode || "move")) || [, "완전 이동"])[1])} · 시간표가 나오는 안만 제안(한 주 칸·교실 수·교과 교사 수)${manualCount ? ` · <strong>직접 조정 ${manualCount}개 적용 중</strong>` : ""}</p>
@@ -1678,6 +1697,7 @@ function classSectionsHandleClick(event) {
   if (typeof classSectionsEditClick === "function" && classSectionsEditClick(target)) return;
   if (target.dataset.csGroup) { CLASS_SECTIONS_VIEW.group = target.dataset.csGroup; CLASS_SECTIONS_VIEW.search = ""; CLASS_SECTIONS_VIEW.status = null; renderClassSections(); return; }
   if (target.id === "classSectionsSolve" || target.id === "classSectionsAuto") return void classSectionsSolveCurrent("solve");
+  if (target.id === "classSectionsUndoAuto") return classSectionsUndoRun();
   if (target.id === "classSectionsCompare") return void classSectionsSolveCurrent("compare");
   if (target.id === "classSectionsPartial") return void classSectionsSolveCurrent("partial");
   if (target.id === "classSectionsSolveSemester") return void classSectionsSolveSemesterCurrent();
@@ -1687,10 +1707,12 @@ function classSectionsHandleClick(event) {
   if (target.dataset.csUseMode) {
     const context = classSectionsCurrent();
     const compare = CLASS_SECTIONS_VIEW.compare;
+    const undo = classSectionsUndoTake(context.round, [context.group.key], { keep: true });
     context.entry.mode = target.dataset.csUseMode;
     const picked = compare?.results?.[target.dataset.csUseMode];
     if (picked && compare.groupKey === context.group.key) {
       classSectionsSaveResult(context.entry, picked, { ...compare.input, mode: target.dataset.csUseMode }, context.group, context.source);
+      classSectionsUndoArm(undo);
       classSectionsSetStatus(`${CLASS_SECTIONS_MODE_LABELS[target.dataset.csUseMode]} 결과로 바꿨습니다.`);
       return classSectionsChanged();
     }

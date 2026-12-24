@@ -43,6 +43,18 @@ def curriculum_backup_get(app, q, body):
     return (200, raw, "application/gzip", {"Cache-Control": "no-store"})
 
 
+@api("POST", "/api/curriculum/wipe")
+def curriculum_backup_wipe(app, q, body):
+    """교육과정 창의 [전체 초기화]에서만 부름. 화면에서 '초기화'를 직접 친 글이 함께 와야 지움."""
+    need(body.get("confirm") == "초기화", "전체 초기화 확인 글이 없습니다.")
+    try:
+        r = curbackup.wipe(app.config.data_dir)
+    except curbackup.CurBackupError as e:
+        raise _err(e)
+    app.db.log(f"교육과정: 전체 초기화로 PC 사본 {r['removed']}개 지움")
+    return r
+
+
 @api("POST", "/api/curriculum/original", raw=True)   # 파일 그대로(octet-stream) 받음
 def curriculum_original_save(app, q, body):
     try:

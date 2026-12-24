@@ -49,6 +49,7 @@ CURRENT = "current.json"
 def current(data_dir):
     """{'version', 'saved_at', 'name'} — 아직 없으면(옛 C1 백업만 있음) 가장 새 백업을 version 0 으로."""
     p = folder(data_dir) / CURRENT
+    cur = None
     try:
         cur = json.loads(p.read_text(encoding="utf-8"))
         if isinstance(cur, dict) and isinstance(cur.get("version"), int) and NAME_RE.match(str(cur.get("name", ""))) \
@@ -57,7 +58,12 @@ def current(data_dir):
     except (OSError, ValueError, TypeError):
         pass
     files = _files(data_dir)
-    return {"version": 0, "saved_at": 0, "name": files[0].name} if files else {}
+    if not files:
+        # 전체 초기화로 지운 뒤: 판 번호는 이어 감(지우기 전 자료를 든 다른 창이 모르고 다시 올리지 못하게)
+        if isinstance(cur, dict) and cur.get("wiped") is True and isinstance(cur.get("version"), int):
+            return {"version": cur["version"], "saved_at": 0, "name": "", "wiped": True}
+        return {}
+    return {"version": 0, "saved_at": 0, "name": files[0].name}
 
 
 def _write_current(data_dir, cur):
@@ -175,6 +181,31 @@ def save(data_dir, raw, saved_at=None, base=None):
     version += 1
     _write_current(data_dir, {"version": version, "saved_at": at, "name": name})
     return {"saved": True, "name": name, "students": _students(data), "version": version, "saved_at": at}
+
+
+def wipe(data_dir):
+    """교육과정 창의 [전체 초기화]: 이 폴더에 우리가 남긴 사본(날짜별 백업·원본 엑셀)만 지움. 지운 수를 돌려줌.
+    다른 이름의 파일(선생님이 넣어 둔 것)은 그대로. 하나라도 못 지우면 '지움' 표시를 남기지 않고 오류."""
+    version = current(data_dir).get("version", 0) + 1
+    d = folder(data_dir)
+    originals = d / "originals"
+    targets = [p for p in d.iterdir() if p.is_file() and NAME_RE.match(p.name.removesuffix(".tmp"))] if d.is_dir() else []
+    if originals.is_dir():
+        targets += [p for p in originals.iterdir() if p.is_file() and p.name.removesuffix(".tmp").endswith(".bin")
+                    and KEY_RE.match(p.name.removesuffix(".tmp")[:-4].replace("_", ":", 1))]
+    left = 0
+    for p in targets:
+        try:
+            p.unlink()
+        except FileNotFoundError:
+            pass
+        except OSError:
+            left += 1
+    if left:
+        raise CurBackupError(f"PC 에 저장된 교육과정 사본 {left}개를 지우지 못했습니다. 그 파일을 연 프로그램을 닫고 다시 해 주세요")
+    d.mkdir(parents=True, exist_ok=True)
+    _write_current(data_dir, {"version": version, "saved_at": 0, "name": "", "wiped": True})
+    return {"removed": len(targets), "version": version}
 
 
 def listing(data_dir):

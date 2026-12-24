@@ -37,4 +37,6 @@ test("머리 줄은 늘 한 줄(작업 대상·결과 차수·설정·저장됨�
   assert.ok(findRule(css, ".workspace-context > .workspace-context-divider", { display: "none!important" }));
   assert.ok(findRule(css, ".workspace-context .workspace-context-heading", { "flex-wrap": "nowrap!important" }));
   assert.ok(findRule(css, ".workspace-context .workspace-storage", { "flex-wrap": "nowrap" }));
+  // 저장이 막히면 푸는 단추 셋이 더 나오므로 그때만 줄을 바꾼다(1280 화면 밖으로 나가 못 누르던 고장 2026-12-24)
+  assert.ok(findRule(css, '.workspace-context[data-save-state="failed"] .workspace-storage', { "flex-wrap": "wrap" }));
 });

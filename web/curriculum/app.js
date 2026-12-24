@@ -962,43 +962,43 @@
 
     async function resetWorkspaceAll() {
       if (!requireLocalWorkspaceAccess()) return;
-      const recentBackup = Date.now() - lastWorkspaceBackup() < 10 * 60 * 1000;
-      if (workspaceHasWork() && !recentBackup &&
-          await appConfirm("전체 초기화 전에 지금 작업 자료를 백업 파일로 내려받을까요?\n(권장: 초기화하면 되돌릴 수 없습니다)", { title: "전체 초기화", ok: "백업 내려받기", cancel: "건너뛰기" })) {
+      // 백업 받을 길은 늘 먼저 보여 준다: 초기화하면 PC 에 저절로 남긴 사본까지 지워지므로.
+      if (workspaceHasWork() &&
+          await appConfirm("초기화하면 이 브라우저의 자료와 이 PC 에 저절로 저장해 둔 사본까지 모두 지워져 되돌릴 수 없습니다.\n먼저 백업 파일을 내려받을까요? (권장)", { title: "전체 초기화", ok: "백업 내려받기", cancel: "건너뛰기" })) {
         await downloadWorkspaceBackup();
       }
       const linkedFile = typeof workspaceFileHandle !== "undefined" && workspaceFileHandle ? `'${workspaceFileHandle.name}' ` : "";
-      if (!await appConfirm("모든 작업 자료를 이 브라우저에서 삭제합니다.\n\n· 편제표(입학생별·전학년)와 변경 이력, 보관된 원본 엑셀\n· 모든 차수의 신청 결과·개설/폐강 결정·확정 상태\n· 선택 그룹 설정과 학교·학년도 설정\n" +
-        `· PC 파일 자동 저장 연결 ${linkedFile}— 연결된 PC 파일은 지우지 않고 연결만 끊습니다\n\n되돌릴 수 없습니다. 계속할까요?`, { title: "전체 초기화", ok: "계속", danger: true })) return;
+      if (!await appConfirm("모든 작업 자료를 이 브라우저와 이 PC 의 업무 데스크에서 삭제합니다.\n\n· 편제표(입학생별·전학년)와 변경 이력, 보관된 원본 엑셀\n· 모든 차수의 신청 결과·개설/폐강 결정·확정 상태\n· 선택 그룹 설정과 학교·학년도 설정\n· 업무 데스크가 저절로 저장해 둔 교육과정 사본(최근 7일)\n" +
+        `· PC 파일 자동 저장 연결 ${linkedFile}— 연결된 PC 파일은 지우지 않고 연결만 끊습니다\n\n따로 내려받은 백업 파일은 지우지 않습니다.\n되돌릴 수 없습니다. 계속할까요?`, { title: "전체 초기화", ok: "계속", danger: true })) return;
       if (await appPrompt("확인을 위해 '초기화'를 입력하세요.", { title: "전체 초기화", ok: "모두 삭제", danger: true }) !== "초기화") {
-        showAppToast("입력이 달라 전체 초기화를 취소했습니다.", "error");
-        return;
+        return void showAppToast("입력이 달라 전체 초기화를 취소했습니다.", "error");
       }
       try {
-        workspaceResetting = true;
-        statePersistenceBlocked = true;
-        if (statePersistenceTimer !== null) {
-          window.clearTimeout(statePersistenceTimer);
-          statePersistenceTimer = null;
-        }
-        // 빈 자료가 연결된 PC 파일에 저장되지 않도록 먼저 연결을 끊는다(파일 자체는 지우지 않는다).
-        if (typeof disconnectWorkspaceFile === "function") await disconnectWorkspaceFile();
-        // 새 저장소(IndexedDB)에 쓰던 것이 끝나기를 기다린 뒤 연결을 닫고 함께 지운다.
-        if (typeof workspaceStoreState !== "undefined") await workspaceStoreState.writing?.catch(() => {});
-        if (typeof workspaceStoreClose === "function") await workspaceStoreClose();
-        clearWorkspaceStorage();
-        for (const name of ["curriculum-workspace-file", "curriculum-original-workbooks", "curriculum-workspace-db"]) {
-          await new Promise((resolve) => {
-            if (typeof indexedDB === "undefined") { resolve(); return; }
-            const request = indexedDB.deleteDatabase(name);
-            request.onsuccess = request.onerror = request.onblocked = () => resolve();
-          });
-        }
-        window.location.reload();
+        if (typeof window.deskCurriculumBackup?.wipe === "function") await window.deskCurriculumBackup.wipe();
+        await clearWorkspaceBrowser();
       } catch (error) {
         workspaceResetting = false;
         showAppToast(`전체 초기화 실패: ${error.message}`, "error");
       }
+    }
+
+    // 이 브라우저의 작업 자료를 모두 지우고 다시 연다(전체 초기화, 다른 창에서 초기화했을 때 desk-backup.js).
+    async function clearWorkspaceBrowser() {
+      workspaceResetting = statePersistenceBlocked = true;
+      if (statePersistenceTimer !== null) window.clearTimeout(statePersistenceTimer);
+      statePersistenceTimer = null;
+      // 빈 자료가 연결된 PC 파일에 저장되지 않도록 먼저 연결을 끊는다(파일 자체는 지우지 않는다). 새 저장소(IndexedDB)는 쓰던 것이 끝난 뒤 지운다.
+      if (typeof disconnectWorkspaceFile === "function") await disconnectWorkspaceFile();
+      if (typeof workspaceStoreState !== "undefined") await workspaceStoreState.writing?.catch(() => {});
+      if (typeof workspaceStoreClose === "function") await workspaceStoreClose();
+      clearWorkspaceStorage();
+      for (const name of ["curriculum-workspace-file", "curriculum-original-workbooks", "curriculum-workspace-db"]) {
+        await new Promise((resolve) => {
+          const request = typeof indexedDB === "undefined" ? (resolve(), {}) : indexedDB.deleteDatabase(name);
+          request.onsuccess = request.onerror = request.onblocked = () => resolve();
+        });
+      }
+      window.location.reload();
     }
 
     // 백업 형식 2: workspace.students가 현재 차수 rounds[currentRound].students와 같으면 빼고 omitted에 적는다(복원할 때 채움).
