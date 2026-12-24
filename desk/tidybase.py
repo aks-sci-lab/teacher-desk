@@ -21,6 +21,7 @@ SKIP_EXT = (".tmp", ".crdownload", ".part", ".download", ".partial", ".lnk", ".i
 AUTO_META_DIRS = "fileorg_auto_dirs"       # 자동 정리에 넣을 하위 폴더 (업무 폴더 기준 상대 경로 목록)
 AUTO_META_SINCE = "fileorg_auto_since"     # 켠 시각 (그 뒤에 생긴 파일만)
 AUTO_SETTLE = 120                          # 만든 지 2분 안 된 파일은 아직 받는·올리는 중일 수 있어 기다림
+OPEN_KEEP = 30 * 60                        # 앱에서 연 지 30분 안 된 파일은 고치는 중일 수 있어 치우지 않음 (그 뒤 옮겨도 저장은 movedpaths 가 따라감)
 AUTO_SCAN = 60
 AUTO_BATCH = 20                            # 한 번에 옮기는 최대 수 (남은 것은 다음 1분에)
 AUTO_KEEP_DAYS = 30
