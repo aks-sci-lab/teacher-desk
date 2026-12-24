@@ -71,7 +71,7 @@ export function createMemory({ menuOf, onStatus, headOf }) {
         const t = input.value.trim();
         if (!t) { input.focus(); return; }
         const r = await change({ action: 'add', text: t, menu: menuOf() }, null);
-        if (r) { input.value = ''; onStatus?.(r.merged ? '비슷한 기억을 새 글로 고쳤어요.' : '기억했어요.'); }
+        if (r) { input.value = ''; onStatus?.(r.merged ? '이미 기억하고 있어요.' : '기억했어요.'); }
     }
     async function remove(item) {
         const r = await change({ action: 'delete', id: item.id }, null);
@@ -163,8 +163,8 @@ export function createMemory({ menuOf, onStatus, headOf }) {
         for (const it of saved || []) {
             const undo = el('button.dock-copy', { type: 'button', onclick: async () => {
                 if (await change({ action: 'delete', id: it.id }, '그 기억을 지웠어요.')) { undo.disabled = true; undo.textContent = '지움'; }
-            } }, it.merged ? '지우기' : '되돌리기');
-            out.push(el('div.dock-note.dock-mem-note', el('span', `🧠 ${it.merged ? '기억을 고쳤어요' : '기억했어요'}: ${it.text}`), undo));
+            } }, '되돌리기');
+            out.push(el('div.dock-note.dock-mem-note', el('span', `🧠 기억했어요: ${it.text}`), undo));
         }
         if (saved?.length) refresh();
         return out;
@@ -173,7 +173,7 @@ export function createMemory({ menuOf, onStatus, headOf }) {
     // "기억해 줘: …"·"… 잊어 줘" 결과 (AI 없이)
     function saidText(m) {
         if (m.action === 'forget') return `🧠 잊었어요: ${m.item.text}`;
-        return `🧠 ${m.merged ? '비슷한 기억을 새 글로 고쳤어요' : '기억했어요'}: ${m.item.text}\n모든 메뉴의 AI 가 이 내용을 알고 답해요.`;
+        return `🧠 ${m.merged ? '이미 기억하고 있어요' : '기억했어요'}: ${m.item.text}\n모든 메뉴의 AI 가 이 내용을 알고 답해요.`;
     }
     function saidNote(m) {
         const btn = el('button.dock-copy', { type: 'button', onclick: async () => {
@@ -183,7 +183,7 @@ export function createMemory({ menuOf, onStatus, headOf }) {
             if (ok) { btn.disabled = true; btn.textContent = '되돌림'; }
         } }, '되돌리기');
         refresh();
-        return el('div.dock-note', el('span', 'AI 없이 바로 했어요 · '), btn,
+        return el('div.dock-note', el('span', 'AI 없이 바로 했어요 · '), m.merged ? null : btn,   // 전부터 있던 기억은 되돌려 지우지 않음
             el('button.dock-copy', { type: 'button', onclick: () => openSheet() }, '기억 창 보기'));
     }
 

@@ -20,7 +20,7 @@ class MemoryStoreTests(unittest.TestCase):
         self.assertFalse(merged)
         self.assertEqual(a["text"], "협의회 자료는 교육과정부 공유 폴더에 올림")
         self.assertEqual(a["label"], "브리핑")
-        # 거의 같은 줄은 새로 만들지 않고 글만 새것으로
+        # 똑같은 줄(끝 마침표만 다름)은 새로 만들지 않음
         b, merged = chatmem.add(self.db, "협의회 자료는 교육과정부 공유 폴더에 올림.", "messenger", "ai", now=NOW)
         self.assertTrue(merged)
         self.assertEqual(b["id"], a["id"])
@@ -39,6 +39,31 @@ class MemoryStoreTests(unittest.TestCase):
             chatmem.add(self.db, " ")
         with self.assertRaises(chatmem.MemoError):
             chatmem.update(self.db, 9999, "없는 기억")
+
+    def test_different_facts_stay_apart(self):
+        """12-24 기능 검증: 한두 낱말만 다른 사실이 앞 기억을 덮어 사라지던 것."""
+        for t in ("1학년 2반 담임은 정다온 선생님", "1학년 3반 담임은 정다온 선생님", "수행평가 채점 기준은 내용 40 구성 30", "수행평가 채점 기준은 내용 30 구성 40"):
+            self.assertFalse(chatmem.add(self.db, t, now=NOW)[1], t)
+        self.assertEqual(chatmem.count(self.db), 4)
+        # 이미 있는 기억을 AI 가 또 적으면 알리지 않음 → [되돌리기] 로 전부터 있던 것이 지워지지 않음
+        saved = chatmem.save_auto(self.db, ["1학년 2반 담임은 정다온 선생님.", "종례는 4시 20분"], now=NOW)
+        self.assertEqual([x["text"] for x in saved], ["종례는 4시 20분"])
+
+    def test_leading_numbers_kept(self):
+        for t in ("3번 학생은 앞자리에 앉힘", "12. 5. 협의회는 도서실", "-3도 아래면 난방을 켬", "2026학년도 부장은 정다온"):
+            self.assertEqual(chatmem.clean(t), t)
+            self.assertEqual(chatmem.clean("- " + t), t)
+        facts = chatmem.split_answer("답\n[기억할 것]\n1. 3번 학생은 앞자리에 앉힘\n2) 종례는 4시 20분\n[/기억할 것]")[1]
+        self.assertEqual(facts, ["3번 학생은 앞자리에 앉힘", "종례는 4시 20분"])
+        self.assertEqual(chatmem.split_answer("답\n[기억할 것]\n12. 5. 협의회는 도서실")[1], ["12. 5. 협의회는 도서실"])
+
+    def test_dates_tell_newer_fact_and_survive_undo(self):
+        old, _ = chatmem.add(self.db, "학년 협의회는 둘째 주 화요일", now=datetime(2025, 11, 3, 9, 0))
+        chatmem.add(self.db, "학년 협의회는 셋째 주 화요일", now=NOW)
+        chatmem.restore(self.db, chatmem.delete(self.db, old["id"]), now=NOW)
+        text, _ = chatmem.pick(self.db, "학년 협의회 언제야?", budget=1000, now=NOW)
+        self.assertIn("- 학년 협의회는 둘째 주 화요일 (2025/11/3 적음)", text)
+        self.assertIn("- 학년 협의회는 셋째 주 화요일 (12/5 적음)", text)
 
     def test_full_drops_old_ai_first_then_refuses(self):
         with patch.object(chatmem, "MAX_ITEMS", 3):

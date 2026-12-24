@@ -297,9 +297,16 @@ class ProviderApiTests(unittest.TestCase):
             self.assertEqual(self.req("POST", "/api/ai/question", body, token=False)[0], 401)
             ask.assert_not_called()
             self.assertEqual(self.req("POST", "/api/ai/question", body),
-                             (200, {"text": "답변", "provider": "openai"}))
+                             (200, {"text": "답변", "provider": "openai", "refs": []}))
             self.assertEqual(ask.call_args.args[2], "공개 질문")
             self.assertTrue(ask.call_args.kwargs["confirmed"])
+            # 채팅창 일반 질문은 🧠 기억을 함께 보내고(12-05 선생님), 보낸 그대로를 화면에 돌려줌 (12-24)
+            from desk import chatmem
+            chatmem.add(self.env.db, "학년 협의회는 매달 둘째 주 화요일")
+            r = self.req("POST", "/api/ai/question", {**body, "menu": "general"})[1]
+            self.assertEqual([(x["kind"], x["label"]) for x in r["refs"]], [("memory", "기억 1")])
+            self.assertEqual(r["refs"][0]["text"], ask.call_args.kwargs["memory"])
+            self.assertIn("둘째 주 화요일", r["refs"][0]["text"])
         for body in ({}, {"provider": "local", "question": ["bad"]},
                      {"provider": "local", "question": "x" * 4001},
                      {"provider": "browser", "question": "hello"},

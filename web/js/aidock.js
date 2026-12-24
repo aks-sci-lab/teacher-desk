@@ -86,7 +86,7 @@ function askExternalConsent() {
             onClose: () => finish(false),
             body: el('div.modal-pad',
                 el('p', '이 질문은 외부 AI(Claude·Gemini·Codex·API)로 전송되고, 서비스에 따라 요금이 들 수 있어요.'),
-                el('p.small.muted', '한 번 동의하면 다시 묻지 않습니다. 설정 → AI 의 "일반 질문 외부 전송 동의"에서 언제든 끌 수 있어요. 학생 이름·연락처가 든 글은 이 경로로 보내지지 않고 막힙니다.')),
+                el('p.small.muted', '한 번 동의하면 다시 묻지 않습니다. 설정 → AI 의 "일반 질문 외부 전송 동의"에서 언제든 끌 수 있어요. 학생 이름·연락처가 든 글은 이 경로로 보내지지 않고 막히고, 🧠 기억은 이름을 가려 함께 보냅니다.')),
             actions: [],
         });
         m.box.querySelector('.modal-pad').append(el('div.row',
@@ -157,7 +157,7 @@ function build() {
         if (screen) {
             where.textContent = `보낼 곳: ${WORK[g] || GENERAL[g] || g} · ${g === 'local' ? '학생 이름 가림' : '개인정보 가려서 보냄'}` + (s.ai_enabled ? '' : ' · ⚠ 설정 → AI 에서 AI 쓰기가 꺼져 있음');
         } else {
-            where.textContent = `보낼 곳: ${GENERAL[g] || WORK[g] || g} · 일반 질문 (화면·업무 폴더·앞 대화 안 보냄)`;
+            where.textContent = `보낼 곳: ${GENERAL[g] || WORK[g] || g} · 일반 질문 (화면·업무 폴더 안 보냄, 🧠 기억은 함께)`;
         }
         where.classList.toggle('warn', screen && !s.ai_enabled);
     };
@@ -419,7 +419,7 @@ function build() {
             } else {
                 // 리뷰 반영: 같은 AI 로 나눈 일반 질문만 이어 붙임 (로컬 AI 대화가 외부로 자동으로 가지 않게)
                 const history = turns.filter(t => !t.screen && t.provider === g).slice(-4).map(({ q, a }) => ({ q, a }));
-                answer = (await api.post('/api/ai/question', { provider: g, question: text, confirmed, history, menu: menuScope?.current().menu || 'general' })).text;
+                ({ text: answer, refs: refList = [] } = await api.post('/api/ai/question', { provider: g, question: text, confirmed, history, menu: menuScope?.current().menu || 'general' }));
             }
             if (!String(answer || '').trim()) throw new Error('AI 가 빈 답을 보냈어요. 한 번 더 물어봐 주세요.'); turns.push({ q: text, a: answer, screen, provider: screen ? '' : g });
             saveTurn(text, answer, { screen, note: [model, notes].filter(Boolean).join(' · ') });
