@@ -81,6 +81,24 @@ class NamesStillHidden(unittest.TestCase):
         self.hidden("3반 정뮤즈\n1-1 힘\n1-2 운동\n1-3 가속도 운동", ["정뮤즈"])
         self.hidden("1-1 주제\n1-2 배경\n1-3 갈등\n1-4 문체\n1-5 박서준 발표", ["박서준"])
 
+    def test_surnames_that_are_also_common_syllables(self):
+        """'나'씨처럼 흔한 말과 겹치는 성씨도 이름 자리가 분명하면 가림."""
+        rare = "나하영 나성은 나지은 피서윤 좌은우 태민준 동하준 범수아 복지훈 승유진 온유리 시현우 형민서 림가은 판도윤".split()
+        for n in rare:
+            for fmt in ("3반 {} 지각", "1-3 {}은 조퇴", "10315 {}", "이름: {}", "{} 학생 상담", "{}학생이 옴", "성명: {}"):
+                self.hidden(fmt.format(n), [n])
+        for i in range(0, len(rare), 5):
+            part = rare[i:i + 5]
+            self.hidden("번호\t이름\n" + "\n".join(f"{k}.0\t{n}" for k, n in enumerate(part, 1)), part)
+        self.hidden("번호\t이름\n1.0\t김가온\n2.0\t이하늘\n3.0\t나하영\n4.0\t박서준\n5.0\t최유나", ["나하영", "김가온"])
+
+    def test_common_words_with_those_syllables_stay(self):
+        text = ("3반 동아리 활동, 3반 나머지 학생, 3반 나눔은 금요일, 3반 화요일 수업, 3반 자리 배치, 3반 시연은 내일, 3반 나라가 이김, "
+                "3반 단원평가, 3반 상장은 5개, 3반 태도 점수, 3반 자율학습, 3반 피구는 체육관, 나오는 학생, 상세한 학생 안내, 해당 학생, "
+                "나라가 넓다. 나하고 하자. 나무가 자란다. 상위권 학생, 단체로 학생, 동일한 학생, 시험 학생, 후보 학생, 자원 학생, 나온 학생, "
+                "1. 나비 2. 단위 3. 동사 4. 형용사 5. 상대성 6. 시나리오 7. 화산재 8. 태양계 9. 해안선 10. 자연수")
+        self.assertEqual(masked(text), text)
+
     def test_ids_next_to_grades_names_and_known_ids(self):
         for text in ("10315 A", "20415 C 등급", "10315\tN", "10315 장 서윤", "10315 명 하늘", "학번=10315 A", "10315 Kim"):
             self.assertIn("[학번1]", masked(text), text)

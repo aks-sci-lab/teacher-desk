@@ -26,6 +26,13 @@ import sqlite3
 SURNAMES = frozenset("김이박최정강조윤장임한오서신권황안송류유전홍고문양손배백허남심노하곽성차주우구민진지엄채원천방공현함변염"
                      "여추도소석선설마길연위표명기반라왕금옥육인맹제모탁국어은편용예경봉사부")
 SURNAMES2 = frozenset(("남궁", "황보", "제갈", "선우", "서문", "독고", "사공"))
+# 흔한 말의 첫 글자이기도 한 성씨. 이름 자리가 분명한 곳(번호·학번·'3반'·'이름:'·'학생')에서 세 글자이고 이름다운 글자일 때만 이름으로 봄
+SURNAMES_RARE = frozenset("나피좌감견계당동두리림범복빈상시승온옹음창초태판팽평포필형호화")
+RARE_COMMON = frozenset("나피좌림")   # 그 가운데 낱말과 덜 겹치는 성: 아래 RARE_END 로 끝나도('나성은'·'나은서') 이름으로 봄
+RARE_END = "로라다지기해한하용별인일나식보안성소명"   # 낱말 뒤에 흔한 끝 글자('단계로'·'평가서') — 드문 성은 이걸로 끝나면 이름으로 안 봄
+RARE_WORDS = frozenset("나라 나무 나이 나비 나눔 나물 나중 나열 나선 피해 피부 피로 피고 피구 피자 피난 좌석 좌우 좌표".split())
+RARE_VERBS = frozenset("나가 나오 나누 나아 나와 나란 피하 피우".split())   # '나오지'·'나누기'·'나란한'
+RARE_NOT = frozenset("동아리 화요일 평가서 동의서 상위권 하위권 초기화 동기화 호환성 필요성 빈자리 초소형 나온다 나간다 나눈다 상중하 온라인 초승달 초마다 창마다 판마다 갈무리 시나리".split())
 TOKEN_WORDS = frozenset(("학생", "이름", "학번", "전화", "주민번호", "이메일", "개인정보"))
 # 성씨 글자로 시작하지만 이름이 아닌 낱말 — 학번 옆·'○○○ 학생' 자리에 자주 오는 것. 두 글자 낱말에 토씨·뒷가지가 붙은
 # 세 글자('조퇴는'·'기준이'·'안내문')도 이름으로 안 봄(_word_plus). '이하늘'·'백지영'·'정상훈' 처럼 이름인 것은 그대로 봄
@@ -250,6 +257,19 @@ def looks_given(name):
     return g in GIVEN_ONE if len(g) == 1 else g[:1] in GIVEN_FIRST and g[-1:] in GIVEN_LAST
 
 
+def _rare_name(c):
+    """'나하영'·'피서윤' 처럼 흔한 말과 겹치는 성씨의 세 글자 이름인가. 이름 자리가 분명한 곳에서만 부름."""
+    if len(c) != 3 or c[0] not in SURNAMES_RARE or not looks_given(c) or c in RARE_NOT or c in NOT_NAMES or c in SUBJECT:
+        return False
+    if c[-1] in P_NOT_LAST or (c[:2] in RARE_VERBS and c[2] in "가지기나진서도라한히은는"):
+        return False
+    if c[0] not in RARE_COMMON and c[-1] in RARE_END:
+        return False
+    closed = bool((ord(c[1]) - 0xAC00) % 28)
+    josa = c[2] in ("은이과을도만의" if closed else "가는를와로도만의")   # '나라가'·'시연은' 은 낱말 + 토씨
+    return not (josa and (c[:2] in RARE_WORDS or c[0] not in RARE_COMMON))
+
+
 def _is_quantity(text, start, end):
     """text[start:end] 의 다섯 자리 숫자가 학번이 아니라 단위가 붙은 값인가."""
     if P_UNIT.match(text, end) or P_UNIT_SP.match(text, end):
@@ -257,11 +277,13 @@ def _is_quantity(text, start, end):
     return bool(P_UNIT_AC.match(text, end) and P_EQUALS.search(text, max(0, start - 6), start))
 
 
-def _split(run, two_ok):
-    """'김가온은'·'김가온학생이' 같은 한글 덩어리의 앞머리 이름. 없으면 ''."""
+def _split(run, two_ok, rare=False):
+    """'김가온은'·'김가온학생이' 같은 한글 덩어리의 앞머리 이름. 없으면 ''. rare: 이름 자리가 분명해 '나'씨 등도 봄."""
     for k in (3, 4, 2):
         if len(run) >= k and P_TAIL.fullmatch(run[k:]) and _looks_name(run[:k], two_ok):
             return run[:k]
+    if rare and P_TAIL.fullmatch(run[3:]) and _rare_name(run[:3]):
+        return run[:3]
     return ""
 
 
@@ -295,18 +317,18 @@ def _detect(text):
     """명단에 없어도 글 모양으로 이름인 것: 학번 앞뒤, '3반'·'1-3' 뒤, '이름:' 뒤, '○○○ 학생·군·양' 앞."""
     found = set()
     for m in P_AFTER_ID.finditer(text):
-        found.add(_split(m.group(1), True))
+        found.add(_split(m.group(1), True, True))
     sections = _is_sections(text)
     for m in P_AFTER_CLASS.finditer(text):
-        n = _split(m.group(1), False)
+        n = _split(m.group(1), False, True)
         doubtful = "-" in text[m.start():m.start(1)] and (sections or P_FIG_LABEL.search(text, max(0, m.start() - 8), m.start()))
         if n and n not in SUBJECT and (looks_given(n) or not doubtful):   # '그림 1-3 전기장' 은 이름이 아님
             found.add(n)
     for m in P_LABEL.finditer(text):
         run = re.sub(r"[ \t]", "", m.group(1))
-        found.add(_split(run, True) if run == m.group(1) else (run if _looks_name(run, False) else ""))
+        found.add(_split(run, True, True) if run == m.group(1) else (run if _looks_name(run, False) or _rare_name(run) else ""))
     for m in P_BEFORE_ID.finditer(text):
-        if _looks_name(m.group(1), False):
+        if _looks_name(m.group(1), False) or _rare_name(m.group(1)):
             found.add(m.group(1))
     for m in P_WORD.finditer(text):
         w = m.group(0)
@@ -314,7 +336,7 @@ def _detect(text):
         t = P_TITLE_END.search(w)
         if t:
             cands.append(w[:t.start()])
-        found.update(c for c in cands if 3 <= len(c) <= 4 and _looks_name(c, False))
+        found.update(c for c in cands if 3 <= len(c) <= 4 and (_looks_name(c, False) or _rare_name(c)))
     found.discard("")
     return found
 
