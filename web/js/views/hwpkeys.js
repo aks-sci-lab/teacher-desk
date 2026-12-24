@@ -13,6 +13,7 @@ import * as PG from './hwppage.js';
 import * as TV from './hwptable.js';
 import { saveAsHwp } from './saveas.js';
 import { printHwp, isPrintKey } from './docprint.js';
+import * as MV from './hwpmove.js';
 import * as CODES from './hwpcodes.js';
 import * as TX from '../hwp/textops.js';
 import * as HO from '../hwp/hanops.js';
@@ -27,7 +28,7 @@ import { pickLocal } from './hwpedit.js';
 const APP = '(앱 전용 창에서)';   // 크롬 보통 탭에서는 브라우저가 먼저 가져가는 글쇠
 export const KEYS = [
     ['파일', [['Alt+S · Ctrl+S', '저장 (원본은 그대로, _고침 새 파일)'], ['Alt+V', '다른 이름으로 저장 (폴더·이름 고르기, 원래 파일은 그대로)'], ['Alt+O', '내 PC 에서 불러오기'], ['Ctrl+P', '인쇄']]],
-    ['편집', [['드래그 · Shift+방향키', '글자 범위 고르기 (두 번 누르면 낱말, 세 번 누르면 문단)'], ['F3', '블록 설정 — 방향키로 넓히기 (두 번 낱말, 세 번 문단, 네 번 전체)'],
+    ['편집', [['드래그 · Shift+방향키', '글자 범위 고르기 (두 번 누르면 낱말, 세 번 누르면 문단)'], ['PageUp · PageDown', '한 화면 위 · 아래로'], ['Ctrl+Home · End', '문서 처음 · 끝으로 (Ctrl+PageUp · PageDown 도)'], ['Ctrl+← · →', '앞 · 다음 낱말로'], ['F3', '블록 설정 — 방향키로 넓히기 (두 번 낱말, 세 번 문단, 네 번 전체)'],
         ['Ctrl+C · X · V', '고른 글 복사 · 잘라내기 · 붙여넣기'], ['Ctrl+A', '칸(또는 본문) 전체 고르기'], ['Ctrl+Z', '되돌리기'], ['Ctrl+Shift+Z', '다시 실행'],
         ['Ctrl+Y', '한 줄 지우기'], ['Alt+Y', '줄 뒤 지우기'], ['Ctrl+Delete · Ctrl+T', `낱말 지우기 · Ctrl+T 는 ${APP}`], ['Ctrl+Backspace', '앞 낱말 지우기 (표 칸에서는 줄 지우기)'],
         ['Enter', '고른 칸 고치기'], ['Tab · Shift+Tab', '다음 칸 · 앞 칸'], ['F2 · Ctrl+F', '찾기 (작은 창, Enter = 다음)'], ['Ctrl+L', '다시 찾기'], ['Ctrl+F2 · Ctrl+H', '찾아 바꾸기'],
@@ -169,7 +170,9 @@ export function editorKey(ed, e) {
     if (ed.pendingText && !(e.key?.length === 1 && !ctrl && !alt)) ed.flushText();   // 지우기·방향키·단축키 전에 모아 둔 글자 먼저
     // F3 블록: 블록 중 방향키·Home·End 는 Shift 를 누른 것처럼 넓힘
     const blk = ed.blockMode && ed.anchor === ed.blockMode.anchor && ed.caret;
-    if (blk && !ctrl && !alt && /^(Arrow|Home|End)/.test(c)) { ed.caretKey({ key: e.key, shiftKey: true }, go); ed.blockMode.anchor = ed.anchor; return; }
+    if (blk && !ctrl && !alt && /^(Arrow|Home|End|Page)/.test(c)) { ed.caretKey({ key: e.key, shiftKey: true }, go); ed.blockMode.anchor = ed.anchor; return; }
+    const far = ime && ed.caret && ctrl && !alt && MV.ctrlMove(ed, c, shift || !!blk);   // 문서 처음·끝·낱말로
+    if (far) { go(far); if (blk) ed.blockMode.anchor = ed.anchor; return; }
     if (c !== 'F3') ed.blockMode = null;
     if (ime && ed.caret && !ctrl && !alt && c !== 'F3' && c !== 'F2' && ed.caretKey(e, go)) return;
     // 어디서든 (글 고치는 칸 안에서도)

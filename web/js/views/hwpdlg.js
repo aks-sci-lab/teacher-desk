@@ -50,7 +50,7 @@ export function charDialog(ed) {
     let color = null, mark = null;
     const colors = COL.swatchRow(COL.TEXT, { current: c.textColor || '#000000', other: true, onPick: v => { color = v || '#000000'; } });
     const marks = COL.swatchRow(COL.MARK, { current: mark0 === TX.NO_MARK ? null : mark0, none: '없음', onPick: v => { mark = v || TX.NO_MARK; } });
-    ed.dialog(`글자 모양 — ${ed.hasSel() ? '고른 글' : slotLabel(s)}`, el('div.hwp-dlg-body',
+    ed.dialog(`글자 모양 — ${ed.hasSel() ? '고른 글' : ed.caret ? '지금부터 치는 글자' : slotLabel(s)}`, el('div.hwp-dlg-body',
         el('label.hwp-field', el('span', '글꼴'), font),
         el('label.hwp-field', el('span', '기준 크기 (pt)'), size),
         el('label.hwp-field', el('span', '자간 (%)'), spacing),

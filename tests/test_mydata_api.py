@@ -1,6 +1,7 @@
 """내 자료 관리 서버 길 시험 (0.6.152, 가짜 학생만): 용량·백업 내려받기·되살리기(파일 그대로)·비밀값 지우기."""
 import http.client
 import json
+import time
 from urllib.parse import quote
 
 from tests.test_classroom_api import ApiBase
@@ -18,6 +19,14 @@ class MyDataApiTests(ApiBase):
         c.close()
         return r.status, body, r.getheader("Content-Disposition")
 
+    def assert_no_tmp(self):
+        """받은 파일은 서버가 답을 보낸 바로 뒤에 지우므로(webguard 의 finally) 지워질 때까지 잠깐 기다려 본다."""
+        left = lambda: list(self.env.config.data_dir.glob("*.tmp"))
+        until = time.monotonic() + 5
+        while left() and time.monotonic() < until:
+            time.sleep(0.02)
+        self.assertEqual(left(), [])
+
     def test_summary_needs_token_and_counts_students(self):
         st, r = self.req("GET", "/api/mydata")
         self.assertEqual(st, 200)
@@ -33,12 +42,12 @@ class MyDataApiTests(ApiBase):
         st, body, _ = self.call("POST", "/api/mydata/restore", data, raw=True)
         self.assertEqual(st, 200, body)
         self.assertEqual(len(self.env.db.query("SELECT 1 FROM students")), 12)
-        self.assertEqual(list(self.env.config.data_dir.glob("*.tmp")), [])   # 만든 파일·받은 파일이 남지 않음
+        self.assert_no_tmp()   # 만든 파일·받은 파일이 남지 않음
 
     def test_restore_rejects_junk(self):
         st, body, _ = self.call("POST", "/api/mydata/restore", b"not a database", raw=True)
         self.assertEqual(st, 400)
-        self.assertEqual(list(self.env.config.data_dir.glob("*.tmp")), [])
+        self.assert_no_tmp()
         self.assertEqual(len(self.env.db.query("SELECT 1 FROM students")), 12)
 
     def test_clear_secrets(self):

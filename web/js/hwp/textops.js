@@ -107,8 +107,12 @@ export function setHead(doc, s, kind) {
 export function fontPatch(doc, name) {
     const id = doc.findOrCreateFontId(String(name));
     if (!(id >= 0)) throw new Error(`글꼴 '${name}' 을 넣지 못했어요.`);
+    if (!names.has(doc)) names.set(doc, new Map());
+    names.get(doc).set(id, String(name));
     return { fontId: id };
 }
+const names = new WeakMap();   // 번호로 넣은 글꼴의 이름 (아직 안 친 글자의 글꼴을 막대에 보이려고)
+export const fontName = (doc, id) => names.get(doc)?.get(id) || '';
 
 // 글자 모양 props 를 엔진에 넣을 모양으로 (fontFamily → fontId)
 export function charPatch(doc, props) {

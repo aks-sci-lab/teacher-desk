@@ -2193,7 +2193,7 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .td-pending { border: 1px solid var(--line-strong); }
 
 /* 오른쪽 클릭 메뉴 하나 (0.6.94, D1 2026-12-14 에 한글 편집기 빠른 메뉴와 합침 — ctxmenu.js: 단축키 오른쪽, 켜진 것 ✓, 못 쓰면 흐리게) */
-.ctx-menu { position: fixed; z-index: 3000; min-width: 200px; max-height: calc(100vh - 12px); overflow-y: auto; padding: 4px; display: flex; flex-direction: column; gap: 1px;
+.ctx-menu { position: fixed; z-index: 3000; min-width: 200px; max-height: calc(100vh - 12px); overflow-y: auto; overscroll-behavior: contain; padding: 4px; display: flex; flex-direction: column; gap: 1px;
     background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-sm); box-shadow: var(--shadow-float); }
 .ctx-item { display: flex; align-items: center; justify-content: space-between; gap: 18px; position: relative; padding: 4px 10px; line-height: 1.35;
     border: 0; background: none; border-radius: var(--r-sm); font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
