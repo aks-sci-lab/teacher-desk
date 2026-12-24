@@ -277,7 +277,8 @@ button.wb-el[aria-pressed="true"] { background: var(--ok-soft); color: var(--ok)
 /* 응답 기간 팝업 */
 .wb-period { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px 14px; align-items: start; color: var(--ink); }
 .wb-period > b { padding-top: 6px; }
-.wb-period input[type="datetime-local"] { font: inherit; padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); }
+.wb-period input:is([type="datetime-local"], [type="date"], [type="time"]) { font: inherit; padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); }
+.wb-period .wb-picks { align-items: center; }
 .wb-period .wb-picks + .wb-picks { margin-top: 6px; }
 .wb-period .wb-class[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 /* 답 받은 때 한 줄(2026-12-22, evalwb-pull.js) — [답 받아 오기] 단추 대신. 누르면 다시 받음 */

@@ -508,6 +508,7 @@ function eventCard(e, it, tab) {
     const edit = () => {
         const f = {
             date: el('input', { type: 'date', value: e.date }),
+            end: el('input', { type: 'date', value: e.end_date || '' }),
             time: el('input', { type: 'time', value: e.time || '' }),
             kind: el('select', el('option', { value: 'deadline', selected: e.kind === 'deadline' }, '마감'),
                 el('option', { value: 'event', selected: e.kind === 'event' }, '일정')),
@@ -517,12 +518,13 @@ function eventCard(e, it, tab) {
         clear(card,
             el('div.evc-edit',
                 el('label.field', el('span', '날짜'), f.date),
+                el('label.field', { title: '기간이면 끝나는 날 (마감은 이 날이 기준)' }, el('span', '끝 날짜 (기간)'), f.end),
                 el('label.field', el('span', '시각'), f.time),
                 el('label.field', el('span', '종류'), f.kind),
                 el('label.field', el('span', '분류'), f.category),
                 el('label.field.wide', el('span', '내용'), f.text),
                 el('div.row',
-                    el('button.btn.primary.small', { onclick: () => save({ date: f.date.value, time: f.time.value || null, kind: f.kind.value, category: f.category.value, text: f.text.value }) }, '저장'),
+                    el('button.btn.primary.small', { onclick: () => save({ date: f.date.value, end_date: f.end.value || null, time: f.time.value || null, kind: f.kind.value, category: f.category.value, text: f.text.value }) }, '저장'),
                     el('button.btn.small', { onclick: view }, '취소'))));
         f.text.focus();
     };
