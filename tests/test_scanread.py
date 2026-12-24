@@ -165,7 +165,7 @@ class ReadPageTests(unittest.TestCase):
             with patch("desk.cliai.find", return_value=prov), patch("desk.cliai._run", side_effect=fake_run):
                 text, _ = self.read()
             self.assertEqual(text, "옮긴 글")
-            pages = [f for f in seen["files"] if f != cliai.GEMINI_POLICY]   # Gemini 는 도구 막기 규칙 파일도 함께
+            pages = [f for f in seen["files"] if f not in (cliai.GEMINI_POLICY, ".gemini")]   # Gemini 는 도구 막기 규칙·설정 파일도 함께
             self.assertEqual(pages, ["page1.jpg"])
             if prov == "codex_cli":
                 self.assertEqual(seen["cmd"][:4], ["codex_cli", "exec", "--image", "page1.jpg"])
