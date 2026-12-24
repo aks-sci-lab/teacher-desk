@@ -14,6 +14,12 @@ CREATE TABLE IF NOT EXISTS lesson_inbox (
 """
 
 LESSON_SLIDES_SCHEMA = """
+-- 교과서 밖 추천(desk/slidebeyond.py): 마지막에 찾아 확인한 카드. 웹 글 전체는 두지 않고 근거 문장만. 학생 정보 없음
+CREATE TABLE IF NOT EXISTS lesson_beyond (
+    step_id INTEGER PRIMARY KEY REFERENCES lesson_steps(id) ON DELETE CASCADE,
+    at TEXT NOT NULL DEFAULT '',
+    doc TEXT NOT NULL
+);
 -- 차시 슬라이드 원고(desk/slidestore.py). 학생 정보 없음. 차시를 지워도 원고는 남아 '차시 없는 슬라이드' 로 보임
 -- 번호를 다시 쓰지 않게 AUTOINCREMENT (지운 원고의 그림 폴더·되돌리기와 섞이지 않게)
 CREATE TABLE IF NOT EXISTS lesson_slides (

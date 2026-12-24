@@ -9,7 +9,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import ai, aicache, aihealth, applog, cliai, docmeta, privacy
+from . import ai, aicache, aihealth, applog, cliai, docmeta, privacy, websearch
 
 PROVIDERS = {"local": "로컬", "browser": "브라우저 내장", "openai": "OpenAI",
              "anthropic": "Claude", "gemini": "Gemini", "compat": "OpenAI 호환",
@@ -58,7 +58,7 @@ def check_public(db, config, question):
 LOCAL_TIMEOUT = 300       # 이 PC 의 LM Studio 일반 질문 (0.6.7 전에는 90초라 Gemma 4 가 끊겼음)
 
 
-def _request(url, headers, payload, timeout=90):
+def _request(url, headers, payload, timeout=90, limit=MAX_RESPONSE):
     """payload 가 None 이면 GET (모델 목록 읽기), 아니면 POST."""
     data = None if payload is None else json.dumps(payload).encode("utf-8")
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json", **headers},
@@ -66,7 +66,7 @@ def _request(url, headers, payload, timeout=90):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     host = urllib.parse.urlsplit(url).hostname or ""
     with applog.timed("ai", f"외부 AI {'목록' if payload is None else '질문'}", host=host):   # 0.6.15 주소의 호스트·시간만
-        return _send(opener, req, timeout, stream=bool(payload and payload.get("stream")))
+        return _send(opener, req, timeout, stream=bool(payload and payload.get("stream")), limit=limit)
 
 
 # ---------------- 긴 답 나눠 받기 (차시 원고) ----------------
@@ -110,13 +110,13 @@ def _read_stream(response, timeout):
     raise ai.AIError("외부 AI 의 답이 오다가 끊겼습니다. 인터넷 연결을 확인하고 다시 해 주세요.", kind="net")
 
 
-def _send(opener, req, timeout, stream=False):
+def _send(opener, req, timeout, stream=False, limit=MAX_RESPONSE):
     try:
         with opener.open(req, timeout=timeout) as response:
             if stream:
                 return _read_stream(response, timeout)
-            data = response.read(MAX_RESPONSE + 1)
-        if len(data) > MAX_RESPONSE:
+            data = response.read(limit + 1)
+        if len(data) > limit:
             raise ai.AIError("외부 AI의 응답이 너무 큽니다.")
         return json.loads(data)
     except urllib.error.HTTPError as e:
@@ -500,3 +500,22 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
     if truncated:
         return f"{text}\n\n{docmeta.CUT_NOTE}"
     return text
+
+
+def anthropic_search(config, model, words, news=False):
+    """웹 검색 도구만 켠 Claude API 한 번(desk/websearch.py). 받은 답을 통째로 돌려줌: 부르는 쪽이 결과 칸의 주소만 꺼냄."""
+    key = config["ai_anthropic_key"]
+    if not key or not MODEL_NAME.fullmatch(model or "") or not _key_ok(key):
+        raise ai.AIError("설정 → AI 에서 Claude 의 API 키와 모델 이름을 저장하세요.")
+    for narrow in (False, True):
+        try:
+            data = _request("https://api.anthropic.com/v1/messages", {"x-api-key": key, "anthropic-version": "2023-06-01"},
+                            {"model": model, "max_tokens": 4096, "messages": [{"role": "user", "content": websearch.lines(words)}],
+                             "tools": [websearch.tool(news, narrow)]}, timeout=120, limit=MAX_STREAM)   # 결과마다 암호문이 딸려 와 큼
+        except APIError as e:
+            if e.status != 400 or e.kind != "other" or news or narrow:   # 사용 한도도 400 으로 옴
+                raise
+            continue   # 좁힌 곳 가운데 받아 주지 않는 곳이 생김 → 가장 확실한 곳만으로 한 번 더
+        if not websearch.from_api(data) and (code := websearch.error_code(data)):
+            raise ai.AIError(f"Claude 가 웹을 찾지 못했습니다 (사유: {code[:40]}). 잠시 뒤 다시 해 주세요.")
+        return data

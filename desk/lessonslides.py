@@ -7,15 +7,21 @@
 
 import json
 import re
+from datetime import date, timedelta
+
+from . import webcheck
 
 VERSION = 1
-KINDS = ("cover", "ask", "goal", "explain", "derive", "example", "check", "summary")
+KINDS = ("cover", "ask", "goal", "explain", "derive", "example", "check", "summary", "beyond")
+# 교과서 밖 추천으로 넣은 장(kind "beyond", desk/slidebeyond.py): 확인한 출처가 꼭 있어야 하고 글만 받음
+BEYOND_KINDS = {"life": "실생활·기술", "recent": "최근 연구·소식", "history": "역사·배경", "link": "다른 과목·진로", "demo": "실험·시범"}
+BEYOND_ITEMS, MINUTES, FRESH_DAYS = ("text", "label", "list", "card"), (5, 10, 15, 20), 30
 MAX_SLIDES, MAX_ITEMS, MAX_COLS = 300, 60, 3
 MAX_TEXT, MAX_NOTE = 4000, 20000
 IMG_NAME = re.compile(r"[^/\\:*?\"<>|\x00-\x1f]{1,120}")
 
 DECK_KEYS = {"v", "ai", "title", "rules", "source", "symbols", "skip", "slides"}
-SLIDE_KEYS = {"id", "sec", "kind", "eye", "title", "cols", "note"}
+SLIDE_KEYS = {"id", "sec", "kind", "eye", "title", "cols", "note", "beyond"}
 COMMON = {"id", "t", "step", "extra"}
 ITEM_KEYS = {
     "text": {"text"}, "label": {"text"}, "list": {"items"}, "card": {"head", "text"},
@@ -114,6 +120,9 @@ class _Check:
             self.count("item")
             return None
         t = raw["t"]
+        if kind == "beyond" and t not in BEYOND_ITEMS:
+            self.count("item")
+            return None
         d = self.drop_unknown(raw, COMMON | ITEM_KEYS[t])
         out = {"id": "", "t": t}
         for k in ("text", "head", "no", "of", "calc", "unit", "ref", "say", "alt"):
@@ -171,6 +180,23 @@ class _Check:
                if isinstance(v.get(k), (int, float)) and not isinstance(v.get(k), bool) and 0 <= v[k] <= 1920}
         return out if len(out) == 3 and out["w"] >= 20 else None
 
+    @staticmethod
+    def beyond(v):
+        """교과서 밖 장의 출처. 출처가 없거나 믿을 곳이 아니면 None(그 장을 버림)."""
+        v = v if isinstance(v, dict) else {}
+        out = []
+        for s in v.get("sources") if isinstance(v.get("sources"), list) else []:
+            if not isinstance(s, dict) or not webcheck.trust(s.get("url")):
+                return None
+            day = lambda k: _str(s.get(k), 10) if re.fullmatch(r"\d{4}(-\d\d){1,2}", _str(s.get(k), 10)) else ""
+            out.append({"org": _str(s.get("org"), 80), "title": _str(s.get("title"), 200), "date": day("date"), "date_from": _str(s.get("date_from"), 20),
+                        "url": s["url"][:1000], "checked": day("checked"),
+                        "quotes": [q for q in (_str(x, 400) for x in (s.get("quotes") if isinstance(s.get("quotes"), list) else [])) if q][:12]})
+        if not out or len(out) > 3 or v.get("type") not in BEYOND_KINDS:
+            return None
+        got = {"type": v["type"], "page": _int(v.get("page")), "min": v["min"] if v.get("min") in MINUTES else None, "level": _str(v.get("level"), 10), "sources": out}
+        return {**got, "changed": True} if v.get("changed") is True else got
+
     # ---- 한 장 ----
     def slide(self, raw):
         if not isinstance(raw, dict):
@@ -181,7 +207,13 @@ class _Check:
         if kind not in KINDS:
             self.count("kind")
             kind = "explain"
+        beyond = self.beyond(d.get("beyond")) if kind == "beyond" else None
+        if kind == "beyond" and not beyond:
+            self.count("beyond")
+            return None
         out = {"id": self.new_id(d.get("id"), "s"), "kind": kind}
+        if beyond:
+            out["beyond"] = beyond
         for k, limit in (("sec", 200), ("eye", 200), ("title", 300), ("note", MAX_NOTE)):
             out[k] = _str(d.get(k), limit)
         cols = []
@@ -218,7 +250,7 @@ class _Check:
         words = {"col": "빈 단 {}개를 뺐어요", "item": "쓸 수 없는 항목 {}개를 뺐어요", "empty": "내용이 없는 항목 {}개를 뺐어요",
                  "slide": "빈 장 {}개를 뺐어요", "cols": "단이 셋을 넘는 장 {}개는 셋으로 모았어요", "id": "겹치거나 잘못된 번호 {}개를 새로 매겼어요",
                  "kind": "모르는 장 종류 {}개는 '설명'으로 두었어요", "step": "{}장의 누르는 차례를 0부터 다시 매겼어요",
-                 "src": "쓸 수 없는 그림 주소 {}개를 비웠어요"}
+                 "beyond": "출처를 믿을 수 없는 교과서 밖 장 {}개를 뺐어요", "src": "쓸 수 없는 그림 주소 {}개를 비웠어요"}
         out = [t.format(self.n[k]) for k, t in words.items() if self.n.get(k)]
         if self.n.get("key"):
             out.append(f"모르는 칸 {self.n['key']}개를 버렸어요 ({', '.join(sorted(self.unknown)[:4])})")
@@ -270,6 +302,27 @@ def check(doc):
     return out, c.said()
 
 
+def core(doc):
+    """교과서 밖 장을 뺀 원고. AI 에게 원고를 보낼 때는 늘 이것(교과서 밖 내용이 문제·정답에 섞이지 않게)."""
+    return {**doc, "slides": [s for s in doc["slides"] if s["kind"] != "beyond"]}
+
+
+def forget_checks(doc):
+    for s in doc["slides"]:
+        for src in s.get("beyond", {}).get("sources", ()):
+            src["checked"] = ""
+
+
+def _source_mark(b):
+    """교과서 밖 장에서 볼 곳 한 줄. 없으면 ''."""
+    days = [s["checked"] for s in b["sources"]]
+    if b.get("changed"):
+        return "출처의 글이 바뀌었어요. 출처를 열어 내용이 아직 맞는지 봐 주세요"
+    if not all(days):
+        return "출처를 확인한 날이 없어요. [다시 확인]을 눌러 주세요"
+    return f"출처를 확인한 지 {FRESH_DAYS}일이 지났어요. [다시 확인]을 눌러 주세요" if min(days) < f"{date.today() - timedelta(FRESH_DAYS):%Y-%m-%d}" else ""
+
+
 def images(doc):
     """원고가 쓰는 그림 이름들."""
     return {x["src"][4:] for s in doc["slides"] for col in s["cols"] for x in col if x.get("src")}
@@ -293,6 +346,8 @@ def marks(doc):
             for x in doc.get("skip") or [] if x.get("no")]
     for s in doc["slides"]:
         add = lambda item, text: out.append({"slide": s["id"], "item": item, "text": text})
+        if s.get("beyond") and (t := _source_mark(s["beyond"])):
+            add("", t)
         items = [x for col in s["cols"] for x in col]
         words = "\n".join([s.get("eye") or "", s["title"], s.get("note") or "", *(t for x in items for t in _texts(x))])
         for x, p in skip:

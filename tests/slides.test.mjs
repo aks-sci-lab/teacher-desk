@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { richParts, eqAt, halves, eqGroups, judge } from '../web/js/slides/split.js';
 import { parseFaces, inRange } from '../web/js/slides/fonts.js';
 import { buildHtml, playScript } from '../web/js/slides/export.js';
-import { drawSlide } from '../web/js/slides/draw.js';
+import { drawSlide, raise } from '../web/js/slides/draw.js';
 import { player } from '../web/js/slides/player.js';
 import { Node } from './fake_dom.mjs';
 
@@ -96,4 +96,15 @@ test('넘기는 함수는 바깥 이름을 부르지 않음 (글로 옮겨 넣�
     assert.equal(play.at(), 1);
     play.prev();
     assert.equal(play.at(), 0);
+});
+
+test('교과서 밖 장: 출처는 글자 한 줄까지. 주소·근거 문장·확인한 날은 저장 파일에 안 들어감', () => {
+    globalThis.document = { createElement: t => new Node(t) };
+    const slide = { id: 'b1', kind: 'beyond', eye: '교과서 밖', title: '도는 의자', note: '', cols: [[{ id: 'b1a', t: 'text', text: '빛은 3×10^8 m/s', step: 0 }]],
+        beyond: { type: 'life', sources: [{ org: '가짜 과학관', title: '의자 이야기', date: '2025-03-04', checked: '2026-12-24', url: 'https://sci.go.kr/chair', quotes: ['근거비밀'] }] } };
+    const html = dump(drawSlide(slide, { ids: false }));
+    assert.match(html, /출처: 가짜 과학관, 의자 이야기, 2025-03-04/);
+    for (const bad of ['sci.go.kr', '비밀', '2026-12-24', '^8']) assert.ok(!html.includes(bad), bad);
+    assert.deepEqual(raise('10^-19 C와 cm^2, a^').map(x => (typeof x === 'string' ? x : x.tagName || x.tag || '')).length, 5);
+    delete globalThis.document;
 });

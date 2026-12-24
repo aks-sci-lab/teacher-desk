@@ -440,12 +440,13 @@ def vision_model(config):
     return pick_model(config)
 
 
-def ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM, max_tokens=2500, db=None, images=()):
+def ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM, max_tokens=2500, db=None, images=(), restore=True):
     """LM Studio 에 요약(또는 텔레그램 질문의 답)을 부탁하고 글만 돌려줌.
     images: 함께 보낼 사진 바이트(jpg·png) — 사진을 읽는 모델(예: Gemma 4)만 (0.6.11 텔레그램 참고자료 사진).
+    restore=False: 가렸던 이름을 답에 되살리지 않음(그 답을 다시 밖으로 보낼 때 — PR 2c 웹에서 찾을 말).
     0.6.15 사용 기록: 모델·글자 수·걸린 시간·부른 곳만 남김 (보낸 글·답은 남기지 않음)."""
     if is_external(model):
-        return _ask_external(model, prompt, timeout, system, max_tokens, db, images)
+        return _ask_external(model, prompt, timeout, system, max_tokens, db, images, restore)
     names = [s["name"] for s in db.students()] if db is not None else []
     with applog.timed("ai", "LM Studio 요청", model=model, chars_in=len(prompt), images=len(images) or None,
                       timeout=timeout, **{"from": applog.caller({"ask", "_ask_lm", "<lambda>"})}) as extra:
@@ -454,7 +455,7 @@ def ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM, max_tokens=2500, db
         return unmask_names(text, names)
 
 
-def _ask_external(model, prompt, timeout, system, max_tokens, db, images):
+def _ask_external(model, prompt, timeout, system, max_tokens, db, images, restore=True):
     """0.6.24 CLI · 0.6.50 API: 업무자료를 외부 AI 로. privacy.protect 로 규칙 가림(+ 켜 두면 로컬 LLM 거치기) 뒤 보내고,
     답의 자리표는 이 PC 안에서 원래 글자로 되돌림."""
     from . import cliai, privacy, providers
@@ -472,7 +473,18 @@ def _ask_external(model, prompt, timeout, system, max_tokens, db, images):
         text = cliai.ask(provider, name, safe_prompt, safe_system, timeout=timeout, images=images)
     else:
         text = providers.api_chat(config, provider, name, safe_system, safe_prompt, max_tokens, timeout, images=images, db=db)
-    return masker.restore(text)
+    return masker.restore(text) if restore else text
+
+
+def web_search(model, words, news=False, db=None):
+    """웹에서 찾기(PR 2c). 검색 도구가 켜지는 부름은 이것 하나 — 나가는 것은 낱말 목록뿐이고 돌려받는 것은 주소·제목뿐(desk/websearch.py)."""
+    from . import providers, websearch
+    _, provider, name = model.split(":", 2) if is_external(model) else ("", "", "")
+    if provider not in websearch.PROVIDERS or websearch.clean(words, _ACTIVE["config"], db, own=words) != list(words):
+        raise AIError("웹에서 찾을 수 없는 연결이거나 내보낼 수 없는 낱말이 있어 멈췄습니다.")
+    applog.event("ai", "웹 찾기", to=provider, words=len(words))   # 낱말은 남기지 않음
+    # CLI 연결을 열 때는 여기에 한 갈래 더하고 websearch.PROVIDERS 에 이름을 넣음(왜 닫아 뒀는지는 websearch.py 맨 위)
+    return websearch.from_api(providers.anthropic_search(_ACTIVE["config"], name, words, news))
 
 
 def _ask_lm(base, model, prompt, timeout, system, max_tokens, db, images):

@@ -20,8 +20,6 @@ from urllib.request import url2pathname
 
 import base64
 import binascii
-import ipaddress
-import socket
 import urllib.error
 import urllib.request
 
@@ -50,6 +48,7 @@ from .config import APP_DIR, folder_on, folder_off_text, tidy_on
 from .db import now_str
 from .ics import to_ics
 from .scheduler import next_slot
+from .webget import is_loopback as _is_loopback   # 이름을 남김: 시험이 이 이름을 바꿔 끼움
 from .webguard import (  # HTTP 문지기(뼈대 S2b): 옮긴 이름을 그대로 다시 내보냄 — api/*.py 의 `from ..server import *`·시험이 씀
     CAPTURE, CLOUD_OPEN, CLOUD_OPEN_PATHS, CSP, CURRICULUM_CSP, MAX_BODY, PASS_DIR, QUIET_PATHS, RAW_KEY, RAW_MAX, RAW_PATHS,
     ROUTES, SLOW_GET_MS, WEB_DIR, ApiError, api, capture_api, cloud_block_message, desk_csp, html_escape, log_path,
@@ -701,29 +700,6 @@ def _local_image(app, src):
 
 
 WEB_IMAGE_MAX = 10 * 1024 * 1024   # 인터넷 주소 사진 하나의 최대 크기 (텔레그램 사진 한도)
-
-
-def _is_loopback(host):
-    """인터넷이 아닌 곳을 가리키는 주소인지: 이 PC 자신(127.0.0.1 등, 업무 데스크·LM Studio)과
-    0.6.29 부터 학교 안 네트워크(192.168.·10.·172.16~31. 공유기·프린터 같은 장비)·특수 주소도.
-    쪽지를 보낸 사람이 그림 주소로 학교 안 장비를 대신 읽게 만들지 못하게."""
-    host = (host or "").strip("[]").lower()
-    if not host or host == "localhost" or host.endswith(".localhost"):
-        return True
-    try:
-        infos = socket.getaddrinfo(host, None)
-    except (OSError, UnicodeError):
-        return False   # 이름을 못 찾으면 어차피 내려받기가 실패함
-    for info in infos:
-        try:
-            ip = ipaddress.ip_address(info[4][0].split("%", 1)[0])
-        except ValueError:
-            continue
-        if getattr(ip, "ipv4_mapped", None):
-            ip = ip.ipv4_mapped
-        if not ip.is_global or ip.is_multicast:   # 사설·링크로컬·예약·이 PC 자신 등 인터넷 주소가 아닌 것
-            return True
-    return False
 
 
 class _SafeRedirect(urllib.request.HTTPRedirectHandler):

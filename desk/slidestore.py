@@ -143,6 +143,7 @@ def open_bundle(db, data_dir, step, raw, rev=None):
     if not db.one("SELECT id FROM lesson_steps WHERE id = ?", (step,)):
         raise SlideError("없는 차시예요. 진도표를 다시 열어 주세요")
     doc, files, said = read_bundle(raw)
+    lessonslides.forget_checks(doc)   # 묶음에 적힌 '확인한 날' 은 이 앱이 확인한 것이 아님
     with db.lock:
         row = db.one("SELECT * FROM lesson_slides WHERE step_id = ?", (step,))
         if row:
@@ -190,6 +191,14 @@ def put(db, data_dir, step, doc, why):
             db.execute("INSERT INTO lesson_slides(step_id, doc, made_at) VALUES(?, ?, ?)", (step, json.dumps(doc, ensure_ascii=False), now_str())), 1)
         _new_rev(db, sid, n, doc, why)
         _sweep(db, data_dir, sid)
+
+
+def save(db, data_dir, row, doc, why):
+    """고친 원고를 새 판으로 → view. 부르는 쪽이 db.lock 안에서 읽고 판을 견준 row 여야 함."""
+    doc, _ = lessonslides.check(doc)
+    _new_rev(db, row["id"], row["rev"] + 1, doc, why)
+    _sweep(db, data_dir, row["id"])
+    return view(_row(db, row["id"]))
 
 
 def put_image(db, data_dir, sid, item, raw, rev):
