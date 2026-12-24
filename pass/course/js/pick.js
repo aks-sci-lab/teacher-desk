@@ -105,8 +105,8 @@ export function twinOf(sel, course) {
 
 export const sameSel = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
 
-// 지금 고칠 수 있나 → '' 이면 됨, 아니면 까닭
-export function lockReason(meta, seat, now = Date.now()) {
+// 지금 고칠 수 있나 → '' 이면 됨, 아니면 까닭. now = 서버 시각(course.js now()) — 기기 시계는 틀릴 수 있어 기본값을 두지 않음
+export function lockReason(meta, seat, now) {
     if (meta.status !== 'open') return meta.status === 'draft' ? '아직 신청이 열리지 않았어요.' : '신청이 마감됐어요. 낸 과목은 아래에서 볼 수 있어요.';
     if (meta.closesAt && now >= meta.closesAt) return '신청 마감 시각이 지났어요.';
     if (seat.canChange === false) return '이번 차수에는 다시 고를 과목이 없어요. 지난 신청 그대로예요.';
