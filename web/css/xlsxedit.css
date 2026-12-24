@@ -239,6 +239,7 @@
 .xlsx-cell {
     position: relative;
     background: var(--surface);
+    color: var(--ink);   /* 글 칸이 아니라 여기: 칸 글자 색(서식 클래스)이 이 값을 이기고 안쪽 글이 물려받음 */
     cursor: cell;
     vertical-align: middle;
 }
@@ -250,7 +251,6 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    color: var(--ink);
     font-size: var(--t-sm);
     line-height: 1.35;
 }

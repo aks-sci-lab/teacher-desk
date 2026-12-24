@@ -321,6 +321,20 @@ def _clean_sheet_name(name, idx):
     return (bad or f"Sheet{idx + 1}")[:31]
 
 
+def _unique_sheet_names(sheets):
+    """시트 이름 목록. 같은 이름이 둘이면(대소문자 안 가림) 엑셀이 파일을 '복구'하므로 뒤엣것에 (2) 를 붙임."""
+    out, seen = [], set()
+    for i, sh in enumerate(sheets):
+        base = name = _clean_sheet_name(sh.get("name"), i)
+        n = 2
+        while name.lower() in seen:
+            tail = f" ({n})"
+            name, n = base[:31 - len(tail)] + tail, n + 1
+        seen.add(name.lower())
+        out.append(name)
+    return out
+
+
 def _cell_xml_blank(ref, val, style_idx=0):
     s_attr = f' s="{style_idx}"' if style_idx else ""
     if val is None or val == "":
@@ -367,9 +381,10 @@ def write_blank(sheets):
         return xf_map[key]
 
     ct_sheets, wb_sheets, wb_rels, sheet_xmls = [], [], [], []
+    names = _unique_sheet_names(sheets)
     for i, sh in enumerate(sheets):
         sid = i + 1
-        name = _clean_sheet_name(sh.get("name"), i)
+        name = names[i]
         rows = sh.get("rows") or []
         merges = sh.get("merges") or []
         sh_fills = sh.get("fills") or {}
