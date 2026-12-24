@@ -7,7 +7,7 @@
 // - 출처 칩은 선생님 평소 크롬 새 탭으로 엶(/api/pumui/open). 데스크는 쇼핑몰에 접속하지 않음.
 // 에듀파인에 넣기는 확장 단추로만(E3). 저장·결재는 늘 선생님이 누름.
 import { api } from '../api.js';
-import { el, clear, toast, guarded, modal, download } from '../ui.js';
+import { askConfirm, el, clear, toast, guarded, modal, download } from '../ui.js';
 import { icon } from '../icons.js';
 import { josa } from '../josa.js';
 
@@ -19,6 +19,8 @@ let onChange = null;      // 에듀파인 화면 왼쪽 목록에 알림(제목�
 // 에듀파인 개요 칸 바이트(한글 3바이트, 학교 PC 에서 잴 때까지 — 12-11 계획 EF0)
 export const BYTE_LIMIT = 300;
 export const byteLen = s => new TextEncoder().encode(String(s || '')).length;
+
+const LOCKED = ['approval', 'inspect', 'done'];   // 결재 올린 뒤 (desk/pumui.py LOCKED 와 같게)
 
 const won = n => `${Number(n || 0).toLocaleString('ko-KR')}원`;
 const num = v => {
@@ -45,7 +47,7 @@ async function refresh() {
     if (!r || !parts || r.draft.fp === st.draft.fp) return;
     const a = document.activeElement;
     if (a && parts.list.contains(a) && a.matches('input, textarea')) return;
-    const before = st.items.length;
+    const before = st.items.length, was = st.draft;
     setState(r);
     for (const k of ['title', 'budget', 'summary', 'due']) {
         if (document.activeElement === parts[k]) continue;
@@ -54,7 +56,8 @@ async function refresh() {
     drawBytes();
     drawList();
     drawSum();
-    if (st.items.length > before) toast(`🧾 물건 ${st.items.length - before}개가 새로 담겼어요`, 'info', 3000);
+    if (st.draft.id !== was.id) toast(`앞 품의는 '${was.stage_name}' 단계라 그대로 두고, 새 품의에 담았어요`, 'info', 6000);
+    else if (st.items.length > before) toast(`🧾 물건 ${st.items.length - before}개가 새로 담겼어요`, 'info', 3000);
 }
 
 // 칸 하나 고치기: 목록을 통째로 다시 그리지 않고(쓰던 칸 초점 유지) 그 줄 금액·합계만
@@ -163,9 +166,12 @@ function addForm() {
     const url = el('input', { type: 'url', placeholder: '링크 (있으면)', 'aria-label': '새 물건 링크', autocomplete: 'off' });
     const go = guarded(async () => {
         if (!name.value.trim()) { name.focus(); return toast('품명을 적어 주세요'); }
-        const r = await api.post('/api/pumui/items', { name: name.value, spec: spec.value, qty: num(qty.value) || 1, price: num(price.value), url: url.value.trim() });
+        const locked = LOCKED.includes(st.draft.stage);   // 결재 올린 금액이 바뀌지 않게
+        if (locked && !await askConfirm({ title: '새 품의에 담을까요?', ok: '새 품의에 담기', cancel: '그만두기',
+            message: `이 품의는 '${st.draft.stage_name}' 단계라 물건을 더하지 않아요. 이 품의는 그대로 두고 새 품의를 열어 담아요.` })) return;
+        const r = await api.post('/api/pumui/items', { name: name.value, spec: spec.value, qty: num(qty.value) || 1, price: num(price.value), url: url.value.trim(), fresh: locked });
         setState(r);
-        drawList(); drawSum();
+        if (r.started) { draw(); toast('새 품의를 시작해 담았어요. 앞 품의는 그대로 있어요'); } else { drawList(); drawSum(); }
         name.value = spec.value = price.value = url.value = ''; qty.value = '1';
         name.focus();
     });
@@ -175,34 +181,54 @@ function addForm() {
 }
 
 // 엑셀·한글 표 붙여 넣기: 읽은 줄을 먼저 보여 주고 [N개 담기]
+// 뺀 줄은 까닭과 함께 보여 주고, 어느 칸이 품명·수량·단가인지 모르면 짐작하지 않고 고르게 함 (12-24 기능 검증)
 // fresh: 쪽지 표에서 왔음 → 지금 품의가 이미 넣은·결재 올린 것이면 새 품의에 담음(서버가 정함)
 async function openPaste(text = '', { fresh = false } = {}) {
     const ta = el('textarea.pm-paste', { rows: 6, placeholder: '엑셀·한글·견적서 표를 복사해 여기에 붙여 넣으세요 (Ctrl+V)\n품명·규격·수량·단가 칸이 있으면 알아서 맞춰요', value: text });
     const prev = el('div.pm-prev');
     const okBtn = el('button.btn.primary', { type: 'button', disabled: true }, '담기');
-    let rows = [], stage = '';
+    let rows = [], stage = '', pick = {}, asked = [], seq = 0;
     const read = guarded(async () => {
+        const mine = ++seq;
         rows = [];
+        okBtn.disabled = true;
         if (!ta.value.trim()) { clear(prev); okBtn.disabled = true; okBtn.textContent = '담기'; return; }
+        let r;
         try {
-            const r = await api.post('/api/pumui/paste', { text: ta.value, preview: true, fresh });
-            rows = r.rows;
-            stage = r.fresh;
+            r = await api.post('/api/pumui/paste', { text: ta.value, preview: true, fresh, pick });
         } catch (e) {
-            clear(prev, el('p.muted', e.message)); okBtn.disabled = true; return;
+            if (mine === seq) clear(prev, el('p.muted', e.message));
+            return;
         }
-        clear(prev, stage ? el('p.hint', `지금 품의는 '${stage}' 단계라 새 품의에 담아요`) : null, el('table.pm-prev-t',
+        if (mine !== seq) return;   // 그 사이 글이나 칸을 바꿈
+        rows = r.rows;
+        stage = r.fresh;
+        for (const a of r.ask) if (!asked.some(x => x.f === a.f)) asked.push(a);
+        const need = r.ask.length > 0;
+        clear(prev, asked.length ? el('div.pm-ask', el('p', el('b', '확인이 필요해요. '), '표의 어느 칸인지 골라 주세요'),
+            el('div.pm-ask-row', ...asked.map(({ f, label }) => {
+                const sel = el('select', { 'aria-label': `${label} 칸`, onchange: () => { pick = { ...pick, [f]: Number(sel.value) }; read(); } },
+                    f in pick ? null : el('option', { value: '', selected: true, disabled: true }, '고르기'),
+                    ...r.cols.map(c => el('option', { value: String(c.i), selected: pick[f] === c.i }, c.name)),
+                    f === 'name' ? null : el('option', { value: '-1', selected: pick[f] === -1 }, f === 'qty' ? '없음 (모두 1개)' : '없음 (나중에 적기)'));
+                return el('label', label, sel);
+            }))) : null,
+        ...r.warn.map(w => el('p.pm-warn', w)),
+        need ? null : stage ? el('p.hint', `지금 품의는 '${stage}' 단계라 새 품의에 담아요`) : null, need || !rows.length ? null : el('table.pm-prev-t',
             el('thead', el('tr', ...['품명', '규격', '수량', '단가', '금액'].map(h => el('th', h)))),
             el('tbody', ...rows.map(r => el('tr', el('td', r.name), el('td', r.spec), el('td.n', String(r.qty)),
-                el('td.n', r.price ? won(r.price) : el('span.warn', '단가 없음')), el('td.n', won(r.qty * r.price)))))));
-        okBtn.disabled = !rows.length;
-        okBtn.textContent = `${rows.length}개 담기`;
+                el('td.n', r.price ? won(r.price) : el('span.warn', '단가 없음')), el('td.n', won(r.qty * r.price), r.check ? el('div.warn', r.check) : null)))),
+            el('tfoot', el('tr', el('td', { colSpan: 4 }, '합계'), el('td.n', won(rows.reduce((s, x) => s + x.qty * x.price, 0)))))),
+        r.skipped.length && !need ? el('div.pm-skip', el('b', `담지 않는 줄 ${r.skipped.length}개`),
+            el('ul', ...r.skipped.map(x => el('li', `${x.text} `, el('span.muted', `(${x.why})`))))) : null);
+        okBtn.disabled = need || !rows.length;
+        okBtn.textContent = need ? '담기' : `${rows.length}개 담기`;
     });
-    ta.addEventListener('input', () => { clearTimeout(ta._t); ta._t = setTimeout(read, 250); });
+    ta.addEventListener('input', () => { clearTimeout(ta._t); pick = {}; asked = []; okBtn.disabled = true; ta._t = setTimeout(read, 250); });
     const m = modal({ title: '엑셀 표 붙여 넣기', body: el('div.pm-paste-box', ta, prev),
         foot: [el('button.btn', { type: 'button', onclick: () => m.close() }, '취소'), okBtn] });
     okBtn.onclick = guarded(async () => {
-        const r = await api.post('/api/pumui/paste', { text: ta.value, fresh });
+        const r = await api.post('/api/pumui/paste', { text: ta.value, fresh, pick });
         setState(r);
         m.close();
         draw();
