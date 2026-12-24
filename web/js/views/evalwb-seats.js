@@ -95,21 +95,46 @@ function openRoster(wb) {
     const ta = el('textarea.wb-roster', { rows: 12, placeholder: '엑셀에서 번호·이름 두 칸을 복사해 붙여 넣어요\n예)\n1\t김가온\n2\t이하늘' });
     const save = guarded(async body => {
         const r = await api.post(`/api/evalwb/${wb.cur.id}/roster`, body);
+        if (r.ask) { askWhose(r, picks => save({ ...body, picks: { ...body.picks, ...picks } })); return; }   // 누구 답인지 몰라 아직 아무것도 안 바뀜
         m.close();
-        toast(`명렬 ${r.seats.filter(s => s.label).length}명과 인증코드를 짝지었어요.`);
+        toast(body.clear ? '명렬 짝을 지웠어요. 인증코드는 그대로예요.'
+            : `명렬 ${r.named}명과 인증코드를 짝지었어요.${r.gone ? ` 새 명렬에 없는 학생 ${r.gone}명의 답은 지우지 않고 자리표 끝에 남겨 두었어요.` : ''}`, 'info', r.gone ? 8000 : 4000);
         await wb.reload();
     });
+    const came = wb.cur.seats.filter(s => s.entered || s.status !== 'new').length;
     const m = modal({ title: '👥 명렬 넣기', body: el('div.wb-form',
         el('p.small', '한 줄에 한 명씩 "번호 이름". 엑셀·나이스에서 복사해 그대로 붙여 넣으면 돼요. 자리가 모자라면 인증코드를 더 만들어요.'),
         ta,
-        el('p.hint', '같은 이름을 다시 넣으면 원래 인증코드가 그대로 남아요(쪽지를 다시 뽑지 않아도 돼요).'),
+        el('p.hint', '이름이 같으면 번호가 바뀌어도 원래 인증코드와 답이 그대로 따라가요. 누구 답인지 알 수 없을 때만 물어봐요.'),
         el('div.wb-foot',
             el('button.btn', { type: 'button', title: '채점 앱에 올린 학년 명렬·우리 반 명단에서 이 반 학생', onclick: () => save({ desk: true }) }, '📋 데스크 명렬로'),
             el('button.btn', { type: 'button', onclick: () => save({ class: true }) }, '🏫 우리 반 명단 그대로'),
-            el('button.btn.ghost', { type: 'button', onclick: async () => { if (await askConfirm({ title: '명렬 지우기', message: '명렬 짝(번호·이름)을 모두 지울까요? 인증코드는 그대로예요.', ok: '명렬 지우기', danger: true })) save({ clear: true }); } }, '명렬 지우기'),
+            el('button.btn.ghost', { type: 'button', onclick: async () => { if (await askConfirm({ title: '명렬 지우기', message: `명렬 짝(번호·이름)을 모두 지울까요? 인증코드는 그대로예요.${came ? `\n이미 들어온 학생이 ${came}명 있어요. 지우면 그 답이 누구 것인지 알 수 없게 돼요.` : ''}`, ok: '명렬 지우기', danger: true })) save({ clear: true }); } }, '명렬 지우기'),
             el('span.grow'),
             el('button.btn.primary', { type: 'button', onclick: () => { if (ta.value.trim()) save({ text: ta.value }); else ta.focus(); } }, '짝 짓기'))) });
     ta.focus();
+}
+
+// 이미 들어온 학생의 답이 새 명렬의 누구 것인지 고르기(2026-12-24, 답이 다른 학생에게 붙던 고장). r = { ask, rows }, done({코드: 줄 번째|null})
+function askWhose(r, done) {
+    const picks = r.ask.map(a => ({ a, sel: el('select', { ariaLabel: `${a.label || a.code} 의 새 이름` },
+        el('option', { value: '' }, '골라 주세요'),
+        el('option', { value: 'gone' }, '명렬에 없는 학생 (답은 남겨 둠)'),
+        r.rows.map(x => el('option', { value: String(x.i) }, x.label))) }));
+    const go = () => {
+        const empty = picks.find(p => !p.sel.value);
+        if (empty) { empty.sel.focus(); toast('아직 고르지 않은 학생이 있어요.', 'warn'); return; }
+        const used = picks.map(p => p.sel.value).filter(v => v !== 'gone');
+        if (new Set(used).size < used.length) { toast('같은 학생을 두 번 골랐어요.', 'warn'); return; }
+        m.close();
+        done(Object.fromEntries(picks.map(p => [p.a.code, p.sel.value === 'gone' ? null : Number(p.sel.value)])));
+    };
+    const m = modal({ title: '누구의 답인가요?', body: el('div.wb-form',
+        el('p.small', '이미 들어온 학생인데 새 명렬에서 누구인지 알 수 없어요. 고르기 전에는 아무것도 바뀌지 않아요.'),
+        picks.map(({ a, sel }) => el('label',
+            el('span', el('b', a.label || `이름 없음 (${a.code})`), ` · ${LABEL[a.status] || a.status}${a.same ? ' · 같은 이름이 둘 이상이에요' : ''}`), sel,
+            a.text ? el('span.hint', `쓴 답: ${a.text}`) : null)),
+        el('div.wb-foot', el('span.grow'), el('button.btn.primary', { type: 'button', onclick: go }, '이대로 짝 짓기'))) });
 }
 
 // 코드 쪽지: 한 장에 일련번호·이름·인증코드·QR(평가 주소 + 코드 — 찍으면 코드가 채워진 입장 화면)
