@@ -189,7 +189,7 @@ function setProg(d,t){$('#pbar').style.width=t?(100*d/t)+'%':'0';if(!t||d<PS.d||
  $('#pstat').textContent=t?`${d} / ${t}${eta}`:''}
 async function go(f,el,lab){if(busy){await appAlert(`다른 작업(${RUN.lab||'작업'})이 진행 중입니다. 오른쪽 아래 실행 중 창에서 중지한 뒤 다시 시도하세요.`);if(el)el.value='';return}
  busy=true;stop=false;document.body.classList.add('busy');RUN.begin(lab||(typeof agentRun!='undefined'&&f===agentRun?'🤖 자동 진행 (영역·전사·채점)':''),el);let ok=true;
- try{await f()}catch(e){ok=false;msg('오류: '+e.message);RUN.end(false);await appAlert('오류: '+e.message)}finally{busy=false;document.body.classList.remove('busy');if(el)el.value='';if(ok)RUN.end(true);render(true);save()}}
+ try{await f()}catch(e){ok=false;msg('오류: '+e.message);RUN.end(false);await appAlert('오류: '+e.message)}finally{busy=false;document.body.classList.remove('busy');if(el)el.value='';if(ok)RUN.end(true);render(true);save();if(typeof RECROP!='undefined'&&RECROP)setTimeout(recropAll,0)}}
 /* ===== v27 ⏳ 실행 중 창: 오래 걸리는 작업(go로 실행하는 모든 작업)과 AI 요청이 진행되는 동안 오른쪽 아래에 작업 이름·지금 하는 일·진행률·경과 시간·중지 단추를 띄움.
    popover(맨 위 층)라 설정·편집 창 위에도 보임. 0.6초 안에 끝나는 일은 띄우지 않음. 작업 이름 = 방금 누른 단추 글자(go 세 번째 인자로 지정 가능) */
 var RUN={lab:'',last:'',t0:0,A:{},on:0,min:false,tm:null,dlg:0,done:null,

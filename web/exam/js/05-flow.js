@@ -84,10 +84,12 @@ function spBar(L,c,run,wait){let acts='';try{const d=document.createElement('div
   ${c>1?`<button class="btn ghost sm" onclick="setStep(${c-1})" title="이전 단계: ${esc(L[c-2].t)}">←</button>`:''}${c<10?`<button class="btn ghost sm" onclick="setStep(${c+1})" title="다음 단계: ${esc(L[c].t)}">→</button>`:''}${S.kind=='perf'?`<button class="btn ghost sm" onclick="S.pfAdv=false;LISTON=false;render();save()" title="수행평가 간단 화면으로">간단 화면</button>`:''}<button class="btn ghost sm${run||wait?' amb':''}" onclick="const p=$('#autoPanel');p.open=!p.open" title="자동 진행 설정·기록 펼치기/접기">🤖${run?' 진행 중':wait?' 확인 필요':''}</button><button class="btn ghost sm" onclick="spToggle(true)" aria-expanded="false" title="이 단계 설명·표 펼치기">안내 펼치기</button></div>`}
 /* 5단계: 빈칸 자동 찾기(AI 없음) · 캡처 모아 보기 */
 let BONLY=false;
-async function scanBlank(){const J=[];S.pages.forEach((p,i)=>{if(p.skip||!inCls(p))return;for(const q of S.qs){const r=p.res[q.id];if(r?.crop&&!hasT(r)&&!r.idk)J.push([i,q])}});
- if(!J.length){S.blankScan=true;msg('찾을 답안이 없습니다(캡처가 없거나 이미 전사됨). 3·4단계에서 답안지와 영역을 먼저 준비하세요.');return}
- let n=0,b=0;await pool(J,4,async([i,q])=>{const r=S.pages[i].res[q.id];try{const P=await prep(r.crop);if(P.blank){r.blank=true;r.ocr=true;r.text='';r.autoBlank=true;r.tok=false;b++}}catch{}n++;if(n%20==0){msg(`빈칸 찾는 중… ${n}/${J.length}`);setProg(n,J.length)}});
- S.blankScan=true;setProg(0,0);VIEW='blank';BONLY=true;msg(`빈칸 후보 ${b}건을 찾았습니다(${J.length}칸 검사, AI 호출 없음). 캡처를 보며 확인하세요.`)}
+/* 예전 셈(2026-12-24 전)이 '빈칸'으로 둔 답은 짧은 답일 수 있어 한 번 더 봄(선생님이 확인한 것은 그대로) */
+const oldBlank=r=>S.blankV!==2&&!!r.blank&&!String(r.text||'').trim()&&!r.tok;
+async function scanBlank(){const J=[];S.pages.forEach((p,i)=>{if(p.skip||!inCls(p))return;for(const q of S.qs){const r=p.res[q.id];if(r?.crop&&!r.idk&&(!hasT(r)||oldBlank(r)))J.push([i,q])}});
+ if(!J.length){S.blankScan=true;S.blankV=2;msg('찾을 답안이 없습니다(캡처가 없거나 이미 전사됨). 3·4단계에서 답안지와 영역을 먼저 준비하세요.');return}
+ let n=0,b=0;await pool(J,4,async([i,q])=>{const r=S.pages[i].res[q.id];try{const P=await prep(r.crop);if(P.blank){r.blank=true;r.ocr=true;r.text='';r.autoBlank=true;r.tok=false;b++}else if(r.blank){r.blank=r.autoBlank=r.ocr=false;r.text='';delete r.rv;delete r.none;r.score='';r.comment=''}}catch{}n++;if(n%20==0){msg(`빈칸 찾는 중… ${n}/${J.length}`);setProg(n,J.length)}});
+ S.blankScan=true;S.blankV=2;setProg(0,0);VIEW='blank';BONLY=true;msg(`빈칸 후보 ${b}건을 찾았습니다(${J.length}칸 검사, AI 호출 없음). 캡처를 보며 확인하세요.`)}
 function blankGrid(){const FP=$('#pf').value,SQ=S.qs.filter(q=>qIn(q.id)),T=[];
  S.pages.forEach((p,i)=>{if(p.skip||!inCls(p)||(FP&&+FP-1!==i))return;for(const q of SQ){const r=p.res[q.id];if(!r?.crop)continue;const bl=r.blank&&!r.text,idk=isIdk(r);if(BONLY&&!bl&&!idk)continue;T.push([i,q,r,bl,idk])}});
  const tile=([i,q,r,bl,idk])=>{const a=`${i},${ja(q.id)}`,st=idk?'idk':bl?(r.autoBlank&&!r.tok?'cand':'blank'):'';
@@ -174,7 +176,7 @@ async function agentRun(){const a=AG();AUTO=true;a.cp=null;S.cur='';$('#qf').val
   if(!ok.A){const no=S.qs.filter(onlyMode),L=S.qs.filter(q=>rubricLint(q).some(x=>x[0]=='warn')),M=S.qs.filter(q=>!onlyMode(q)&&!miniOk(q));
    return agCp('A',2,'A. 채점기준 확인',`${no.length?`<div>• 기준 없음: ${ids(no)} — ✨ 제안 또는 직접 입력(비워 두면 전사만 합니다)</div>`:''}${L.length?`<div>• 양식 경고: ${ids(L)} — 🧹 양식 정리</div>`:''}${M.length?`<div>• API 압축 안 함: ${ids(M)} — ✂ API 압축(선택, 비용 절감)</div>`:''}<div>기준이 맞으면 확인을 누르세요. 이 확인 전에는 채점하지 않습니다.</div>`,[['✔ 기준 확인 — 계속',"agOk('A')"]])}
   if(!I.pages)return agCp('pages',3,'답안지를 올려 주세요','3단계에서 학급별 답안지 PDF를 올린 뒤 ▶ 계속을 누르세요. 표지 등 제외할 쪽은 "쪽 선택(제외)"에서 정합니다.');
-  if(!S.blankScan||unc){agLog(`답안 영역·캡처 준비${unc?` ${unc}장`:''} → 빈칸 자동 찾기(AI 없음)${I.area?'':' · 공통 영역이 없어 AI가 장마다 영역을 찾습니다'}`);await agPrep();if(stop)continue;await scanBlank();VIEW='normal';continue}
+  if(!S.blankScan||unc||S.pages.some(p=>!p.skip&&S.qs.some(q=>{const r=p.res[q.id];return r?.crop&&oldBlank(r)}))){agLog(`답안 영역·캡처 준비${unc?` ${unc}장`:''} → 빈칸 자동 찾기(AI 없음)${I.area?'':' · 공통 영역이 없어 AI가 장마다 영역을 찾습니다'}`);await agPrep();if(stop)continue;await scanBlank();VIEW='normal';continue}
   if(I.cand){VIEW='blank';BONLY=true;return agCp('B1',5,'B. 빈칸 후보 확인',`AI 없이 찾은 빈칸 후보 ${I.cand}건 — 캡처를 보고 ⬜ 빈칸 / 🤷 모름 / ✏ 답 있음을 고르거나, 모두 빈칸이 맞으면 한꺼번에 확정하세요.`,[['🖼 후보만 보기',"BONLY=true;setStep(5)"],['✔ 후보 모두 빈칸으로 확정 — 계속','bConfirmAll();agentGo()']])}
   if(I.t<I.n){agLog(`전사(OCR) ${I.n-I.t}건`);VIEW='normal';await startOcr();continue}
   if(I.k<I.t&&tMode()=='sus'&&agAutoTok())continue;
@@ -218,7 +220,7 @@ const inbK=(i,qid)=>i+'|'+qid;
 const inbKw=(q,t)=>{const L=String(q.kw||'').split(/[,，]/).map(x=>x.trim().replace(/\s+/g,'').toLowerCase()).filter(Boolean),n=String(t||'').replace(/\s+/g,'').toLowerCase();return!L.length||L.some(k=>n.includes(k))};
 /* 의심 전사: 기본 선택에서 빼고 맨 위에 보여 줌 */
 const inbSus=(r,q)=>{const t=String(r.text||'').trim(),m=medLen(q),txt=typeOf(q)=='text';
- return r.err?'오류':INJRE.test(t)?'프롬프트 주입 의심(점수·지시 문구)':typeOf(q)=='math'&&!r.tok&&t?'수식 전사(교사 확인 필수)':t.length<6?'너무 짧음':/[?？□�]|\[(불명|판독)|판독\s*불가|읽을\s*수\s*없/.test(t)?'판독 불확실 표시':/(.)\1{4,}/.test(t.replace(/[\s.·…_\-=]/g,''))||/(\S{2,})(\s+\1){2,}/.test(t)?'같은 글자·단어 반복':
+ return r.err?'오류':r.odd?'글씨에 비해 전사가 너무 김':INJRE.test(t)?'프롬프트 주입 의심(점수·지시 문구)':typeOf(q)=='math'&&!r.tok&&t?'수식 전사(교사 확인 필수)':t.length<6?'너무 짧음':/[?？□�]|\[(불명|판독)|판독\s*불가|읽을\s*수\s*없/.test(t)?'판독 불확실 표시':/(.)\1{4,}/.test(t.replace(/[\s.·…_\-=]/g,''))||/(\S{2,})(\s+\1){2,}/.test(t)?'같은 글자·단어 반복':
   m>=15&&t.length>m*3?'다른 답안보다 지나치게 김':txt&&t.length>=8&&(t.match(/[^가-힣0-9\s.,!?~()\[\]{}'"“”‘’·:;\-+=×÷%°/①-⑳a-zA-Z]/g)||[]).length/t.length>.2?'알 수 없는 기호가 많음':
   r.rv&&!onlyMode(q)&&r.amb&&!r.checked?'모호 판정':isRub(q)?'':r.rv&&!onlyMode(q)&&r.score!==''&&r.score!=null&&+r.score<q.pts?`감점 ${r.score}/${q.pts}`:
   !inbKw(q,t)?'핵심키워드 없음':r.spot?'무작위 점검':''};
