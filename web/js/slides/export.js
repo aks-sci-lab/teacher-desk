@@ -27,6 +27,9 @@ async function sha256(text) {
 // → { blob, fonts: 글꼴까지 담았는지 }
 export async function exportDeck(doc, img) {
     const nodes = doc.slides.map(s => drawSlide(s, { img, ids: false }));
+    if (doc.slides.some(s => s.cols.flat().some(x => x.cut && x.src))) {   // 첫 장 맨 아래 작은 글
+        nodes[0].append(Object.assign(document.createElement('p'), { className: 'src low', textContent: '수업용 자료입니다. 교과서 그림이 들어 있으니 인터넷에 올리거나 다시 나누지 마세요' }));
+    }
     const fonts = await embedFonts(nodes).catch(() => '');
     const script = playScript();
     const html = buildHtml({ title: doc.title || '수업 슬라이드', sheets: nodes.map(n => n.outerHTML), fonts, script, hash: await sha256(script) });

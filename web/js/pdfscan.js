@@ -46,6 +46,31 @@ export async function pageCanvas(doc, n, side = MAX_SIDE) {
     return canvas;
 }
 
+// 한 쪽의 자리 box([왼, 위, 오른, 아래] 0~1)만 긴 변 long 픽셀로 다시 그린 canvas (쪽 전체를 크게 그리지 않아 빠르고 또렷함)
+export async function pageRegion(doc, n, [l, t, r, b], long = 1600) {
+    const page = await doc.getPage(n), base = page.getViewport({ scale: 1 });
+    const w = (r - l) * base.width, h = (b - t) * base.height, scale = long / Math.max(w, h);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(w * scale));
+    canvas.height = Math.max(1, Math.round(h * scale));
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    await page.render({ canvasContext: ctx, canvas, viewport: page.getViewport({ scale, offsetX: -l * base.width * scale, offsetY: -t * base.height * scale }) }).promise;
+    page.cleanup();
+    return canvas;
+}
+
+// 쪽의 글 조각과 자리 { width, height, items: [{ str, eol, l, r, t, b }] } (단위 pt)
+export async function pageItems(doc, n) {
+    const page = await doc.getPage(n), vp = page.getViewport({ scale: 1 });
+    const { items } = await page.getTextContent();
+    return { width: vp.width, height: vp.height, items: items.filter(x => 'str' in x).map(x => {
+        const [a, b] = vp.convertToViewportPoint(x.transform[4], x.transform[5]);
+        return { str: x.str, eol: x.hasEOL, l: a, r: a + x.width, t: b - (x.height || 8), b };
+    }) };
+}
+
 export async function pageJpeg(doc, n) {
     const canvas = await pageCanvas(doc, n);
     const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', JPEG_QUALITY));

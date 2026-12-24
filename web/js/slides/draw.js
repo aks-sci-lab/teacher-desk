@@ -84,10 +84,10 @@ const BODY = {
             const where = [x.page != null && !x.ref?.startsWith(`${x.page}쪽`) && `교과서 ${x.page}쪽`, x.ref].filter(Boolean).join(' ');
             return [h('div.pic.hole', h('p.w7', where || '그림 자리'), say)];
         }
-        const box = h('div.pic');
+        const box = h(x.cut ? 'div.pic.cut' : 'div.pic');
         if (pic.svg) box.innerHTML = pic.svg.replace(SVG_MARK, `g${++svgNo}-`);   // 서버가 허용한 태그만 남긴 SVG. 이름표가 그림끼리 겹치지 않게
         else box.append(Object.assign(document.createElement('img'), { src: pic.data, alt: x.alt || x.say || '' }));
-        return [box, say];
+        return [box, say, x.cut && h('p.org', [x.cut.name, x.page != null && !x.ref?.startsWith(`${x.page}쪽`) && `${x.page}쪽`, x.ref].filter(Boolean).join(' '))];   // 교과서 그림에는 출처를 늘 붙임
     },
 };
 

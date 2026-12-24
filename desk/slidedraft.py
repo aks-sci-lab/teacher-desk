@@ -12,6 +12,7 @@ import logging
 import re
 import threading
 import time
+import unicodedata
 
 from . import ai, bookread, docmeta, lessons, lessonslides, slideprompt, slidestore
 from .lessonslides import SUB, SlideError
@@ -123,6 +124,7 @@ def tidy(got, key, taken=()):
             if isinstance(x, dict):
                 x.pop("src", None)
                 x.pop("at", None)
+                x.pop("cut", None)   # 자른 자리는 앱만 적음
                 rename(x)
                 fix(x, "text", "head", "say", "items", "rows")
                 if isinstance(x.get("bubble"), dict):
@@ -164,6 +166,21 @@ def _of(slide_id, pages):
     return bool(m) and int(m[1]) in pages
 
 
+def _figs(slides):
+    return [x for s in slides for c in s.get("cols", ()) for x in c if x["t"] == "fig"]
+
+
+def keep_pictures(old, new):
+    """다시 쓰면 사라질 장의 그림을, 이름이 같은 새 자리로 옮김(번호 없는 이름이면 쪽도 같아야)."""
+    def spot(x):
+        ref = re.sub(r"[\s.]", "", unicodedata.normalize("NFKC", x.get("ref") or ""))
+        return ref if re.search(r"\d", ref) else (x.get("page"), ref)
+    have = {spot(x): x for x in _figs(old) if x.get("src") and x.get("ref")}
+    for x in _figs(new):
+        if not x.get("src") and (mine := have.get(spot(x))):
+            x.update({k: mine[k] for k in ("src", "cut", "alt") if k in mine})
+
+
 def merge(doc, slides, symbols, pages):
     """쓴 장을 차시 원고에 끼움: 같은 쪽으로 전에 쓴 장은 바꾸고, 없으면 쪽 차례에 맞는 자리에. → 알릴 말"""
     old = doc["slides"]
@@ -172,6 +189,7 @@ def merge(doc, slides, symbols, pages):
         keys = [(i, int(m[1])) for i, s in enumerate(old) if (m := KEY.match(s["id"]))]
         before = [i for i, p in keys if p < pages[0]]
         at = before[-1] + 1 if before else keys[0][0] if keys else len(old)
+    keep_pictures([s for s in old if _of(s["id"], pages)], slides)
     keep = [s for s in old[:at] if not _of(s["id"], pages)], [s for s in old[at:] if not _of(s["id"], pages)]
     doc["slides"] = [*keep[0], *slides, *keep[1]]
     said, have = [], {s["tex"]: s for s in doc["symbols"]}
@@ -403,7 +421,7 @@ def check_fix(old, new):
         if x["t"] == "fig" and (x["id"] not in after or after[x["id"]]["t"] != "fig"):
             raise DraftError("고친 답에서 그림 자리가 빠져 그대로 두었어요")
         if x["t"] == "fig":
-            after[x["id"]].update({k: x[k] for k in ("src", "alt", "at") if k in x})
+            after[x["id"]].update({k: x[k] for k in ("src", "alt", "at", "cut", "page") if k in x})
     new[0]["id"] = old["id"]
     for s in new:
         s["sec"] = old["sec"]

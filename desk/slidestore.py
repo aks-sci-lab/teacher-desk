@@ -15,12 +15,13 @@ import unicodedata
 import zipfile
 import zlib
 
-from . import lessons, lessonslides, safezip, slidesvg, undo
+from . import bookread, lessons, lessonslides, safezip, slidesvg, undo
 from .db import now_str
 from .lessonslides import SlideError
 
 KEEP_REVS = 30
 UNDO_KIND = "slides"
+PUT_IMAGE = "그림 넣기"
 MAX_FILES, MAX_JSON, MAX_IMG, MAX_TOTAL = 300, 5 * 1024 * 1024, 20 * 1024 * 1024, 150 * 1024 * 1024
 DOC_NAME = "원고.json"
 TYPES = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp", "svg": "image/svg+xml"}
@@ -121,7 +122,18 @@ def _new_rev(db, sid, rev, doc, why):
     with db.lock, db.conn:   # 두 표를 한 번에 (중간에 꺼져도 어긋나지 않게)
         db.conn.execute("UPDATE lesson_slides SET doc = ?, title = ?, rev = ?, updated_at = ? WHERE id = ?", (text, doc["title"], rev, at, sid))
         db.conn.execute("INSERT INTO lesson_slide_revs(slide_id, rev, doc, why, at) VALUES(?, ?, ?, ?, ?)", (sid, rev, text, why, at))
-        db.conn.execute("DELETE FROM lesson_slide_revs WHERE slide_id = ? AND rev <= ?", (sid, rev - KEEP_REVS))
+        rows = db.conn.execute("SELECT rev, why FROM lesson_slide_revs WHERE slide_id = ? ORDER BY rev", (sid,)).fetchall()
+        for old in _spare([(r[0], r[1]) for r in rows]):
+            db.conn.execute("DELETE FROM lesson_slide_revs WHERE slide_id = ? AND rev = ?", (sid, old))
+
+
+def _spare(revs):
+    """KEEP_REVS 를 넘을 때 지울 판. 그림을 줄줄이 넣으면 판이 그만큼 생기므로, 이어진 '그림 넣기' 의 가운데 판부터(마지막 둘은 바로 되돌릴 수 있게 둠)."""
+    revs, out = list(revs), []
+    while len(revs) > KEEP_REVS:
+        i = next((i for i in range(1, len(revs) - 2) if all(revs[k][1] == PUT_IMAGE for k in (i - 1, i, i + 1))), 0)
+        out.append(revs.pop(i)[0])
+    return out
 
 
 def _sweep(db, data_dir, sid):
@@ -201,19 +213,39 @@ def save(db, data_dir, row, doc, why):
     return view(_row(db, row["id"]))
 
 
-def put_image(db, data_dir, sid, item, raw, rev):
-    """그림 자리 하나에 그림 넣기(새 판)."""
+def put_image(db, data_dir, sid, item, raw, rev, cut=None, page=None, also=()):
+    """그림 자리에 그림 넣기(새 판). cut: 교과서에서 잘랐으면 그 자리, page: 그 쪽에 찍힌 번호, also: 같은 그림을 함께 넣을 빈 자리 번호들."""
+    if cut is not None:
+        cut = lessonslides._Check.cut(cut)
+        if not cut:
+            raise SlideError("자른 자리를 읽지 못했어요. 다시 끌어 주세요")
+        try:
+            cut["name"] = bookread.title(data_dir, cut["book"])
+        except bookread.BookError as e:
+            raise SlideError(str(e))
     with db.lock:
         row = _row(db, sid)
         _check_rev(row, rev)
         doc = json.loads(row["doc"])
-        x = next((x for s in doc["slides"] for col in s["cols"] for x in col if x["id"] == item and x["t"] == "fig"), None)
-        if not x:
+        figs = [x for s in doc["slides"] for col in s["cols"] for x in col if x["t"] == "fig"]
+        spots = [x for x in figs if x["id"] == item] + [x for x in figs if x["id"] in also and x["id"] != item and not x.get("src")]
+        if not spots or spots[0]["id"] != item:
             raise SlideError("그림 자리에 놓아 주세요")
         name, data = _image(raw)
         _write(_dir(data_dir, row["id"]), name, data)
-        x["src"] = f"img:{name}"
-        _new_rev(db, row["id"], row["rev"] + 1, doc, "그림 넣기")
+        for x in spots:
+            x["src"] = f"img:{name}"
+            x.pop("cut", None)
+            if cut:
+                x["cut"] = cut
+                if isinstance(page, int) and not isinstance(page, bool) and page > 0:
+                    x["page"] = page
+                else:
+                    x.pop("page", None)   # 찍힌 번호를 모르는 쪽
+        for x in figs if cut else ():   # 교과서 이름을 고쳤으면 전에 넣은 그림의 출처도 같이
+            if x.get("cut", {}).get("book") == cut["book"]:
+                x["cut"]["name"] = cut["name"]
+        _new_rev(db, row["id"], row["rev"] + 1, doc, PUT_IMAGE)
         _sweep(db, data_dir, row["id"])
         return view(_row(db, sid))
 
@@ -334,10 +366,12 @@ def read_bundle(raw):
     return doc, files, said
 
 
-def bundle(db, data_dir, sid):
-    """원고.json + img/ 를 넣은 ZIP (파일 이름, 바이트)."""
+def bundle(db, data_dir, sid, plain=False):
+    """원고.json + img/ 를 넣은 ZIP 바이트. plain: 교과서에서 자른 그림은 빼고(다른 선생님께 줄 때). 자른 자리(cut)는 남아 같은 교과서로 다시 자를 수 있음."""
     row = _row(db, sid)
     doc = json.loads(row["doc"])
+    for x in (x for s in doc["slides"] for col in s["cols"] for x in col if plain and x.get("cut")):
+        x.pop("src", None)
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr(DOC_NAME, json.dumps(doc, ensure_ascii=False, indent=1))
