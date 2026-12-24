@@ -223,12 +223,9 @@ def board(db, year=None, term=None, today=None, config=None):
             classes, _ = evalrun.area_classes(db, a["id"])
             runs = {r["cls"]: r for r in evalrun.runs(db, a["id"])["classes"]}
             drafts = db.query("SELECT id, title, sheet FROM eval_draft WHERE area_id = ? ORDER BY id", (a["id"],))
-            link = db.one("SELECT ws FROM eval_link WHERE area_id = ?", (a["id"],))
-            if not link:   # 태블릿 답을 넘겨받은 채점 평가는 저절로 이어짐(M4-2: 평가 목록에 draft·area 가 적힘)
-                mine = {d["id"] for d in drafts}
-                w = next((w for w in exams if w.get("area") == a["id"] or w.get("draft") in mine), None)
-                link = {"ws": w["id"]} if w else None
-            grading = _grading(db, link["ws"], g) if link else {}
+            ws = evalexport.linked_ws(db, a["id"], [d["id"] for d in drafts], exams)   # 태블릿 답을 넘겨받은 채점 평가는 저절로 이어짐
+            grading = _grading(db, ws, g) if ws else {}
+            took = next((w.get("draft") for w in exams if w["id"] == ws), None)   # 답을 넘긴 작업대 평가(한 줄에 평가가 둘 이상일 때 그것을 엶)
             tablet = {}
             for d in drafts:
                 for k, v in _tablet(db, d["id"], g, config).items():
@@ -241,7 +238,7 @@ def board(db, year=None, term=None, today=None, config=None):
             tone, head = _headline(rows, "perf")
             cards.append({"kind": "perf", "area_id": a["id"], "label": a["label"], "title": a["title"] or a["label"],
                           "subject": sub["name"], "subject_id": sub["id"], "grade": sub["grade"], "teachers": sub["teachers"],
-                          "draft_id": drafts[0]["id"] if drafts else None, "ws": link["ws"] if link else "",
+                          "draft_id": took if any(d["id"] == took for d in drafts) else drafts[0]["id"] if drafts else None, "ws": ws,
                           "tone": tone, "head": head, "rows": rows})
         if plan.get("self_id"):
             d = db.one("SELECT id, title FROM eval_draft WHERE id = ?", (plan["self_id"],))

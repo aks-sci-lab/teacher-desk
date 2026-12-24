@@ -65,10 +65,11 @@ export function createDash({ openEval, openWs, openPlan }) {
     });
     function openCard(c) {
         closePopover();
-        if (c.ws) return openWs(c.ws);
         // 학생에게 열려 있거나 답을 받는 중이면 바로 ② 진행(받은 답)으로 (2026-12-16 설문 시뮬레이션: 브리핑에서 누르면 만들기 화면이 열렸음)
         const live = (c.rows || []).some(r => r.state === 'open' || (c.kind === 'self' && (r.state === 'now' || r.state === 'done')));
-        if (c.draft_id) return openEval(c.draft_id, live ? 'run' : undefined);
+        // 작업대에서 만든 평가는 채점 중이어도 4단계 막대가 있는 평가 화면으로 — 다음 반을 열거나 답을 더 받을 수 있게
+        if (c.draft_id) return openEval(c.draft_id, live ? 'run' : c.ws ? 'grade' : undefined);
+        if (c.ws) return openWs(c.ws);
         if (c.kind === 'perf') return newEval(c);
         return null;
     }

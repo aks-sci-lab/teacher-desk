@@ -163,7 +163,7 @@ async function bigQr(url, common = false) {
 }
 
 // ---------------------------------------------------------------- ④ 자리표
-export function seatBoard(wb) {
+export function seatBoard(wb, take = null) {   // take: [📥 채점으로 넘기기](evalwb-take.js, 개발자 모드)
     const id = wb.cur.id;
     const root = el('div.ev-board');
     let data = null, timer = 0;
@@ -215,7 +215,7 @@ export function seatBoard(wb) {
                     el('span.grow'),
                     el('button.btn', { type: 'button', title: '자리표를 지금 새로 고침', onclick: guarded(() => load()) }, '⟳'),
                     pullNode,
-                    ...csvButtons(id, wb.cur, wb.cur.title))),
+                    ...csvButtons(id, wb.cur, wb.cur.title), take)),
             el('div.ev-seats', s.map(x => seatCard(x, data))),
             el('p.hint', '카드를 누르면 기기 바꾸기·제출 다시 열기·질문 더 주기. ⚑ 확인할 것은 참고 표시일 뿐 감점 근거가 아니에요.' +
                 (data.status === 'open' ? ' 열려 있는 동안 30초마다 저절로 새로 고쳐요.' : '')));

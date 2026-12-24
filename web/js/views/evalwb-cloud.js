@@ -110,6 +110,6 @@ export function openStep(wb) {
 
 // 진행 아래쪽: 자리표(evalwb-seats.js) — 진행·질문 수·확인할 것, 시간 늘리기·마감·제출 다시 열기·질문 더 주기, 답 받아 오기·엑셀.
 // 반 칩·학생 AI 한 줄은 위쪽(openStep)에 있어 여기서는 빼고 자리표만
-export function runBoard(wb) {
-    return seatBoard(wb);
+export function runBoard(wb, take = null) {
+    return seatBoard(wb, take);
 }

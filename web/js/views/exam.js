@@ -31,10 +31,11 @@ function evalAiPane() {
     let frame = null;
     const back = el('button.btn.small', { type: 'button', hidden: true }, '← 평가 홈');
     const box = el('div.exam-evalai');
+    const slot = el('span.exam-take');   // 태블릿 평가의 [📥 다시 넘기기] 자리(evalwb-take.js)
     const bar = el('div.cur-bar',
         el('div.cur-bar-left', back, el('b', '채점·출제'), el('span.small.muted', `업무 데스크 ${store.state?.version || ''}`),
             el('span.small.muted.cur-note', '평가 자료는 이 PC(업무 데스크)에 저장 · 평가마다 ⋯ 관리 → 💾 백업 저장 권장')),
-        el('div.cur-bar-acts',
+        el('div.cur-bar-acts', slot,
             el('button.btn.small', { type: 'button', title: '평가 화면만 다시 불러오기', hidden: IS_WEB, onclick: () => { if (frame) frame.src = url; } }, '↻ 새로고침'),
             el('button.btn.small', { type: 'button', title: '넓게 쓰고 싶을 때 새 창으로 (같은 자료 — 한 번에 한 창에서만 쓸 수 있음)', onclick: () => (IS_WEB ? openDataWindow(url, 'td-evalai', '채점') : window.open(url, '_blank')) }, '↗ 새 창에서 열기')));
     box.append(bar);
@@ -44,24 +45,27 @@ function evalAiPane() {
         setBack(fn) { back.hidden = !fn; back.onclick = fn; },
         // 처음 볼 때만 불러옴(준비·만들기·진행만 쓰는 날엔 채점 앱을 켜지 않음)
         // ws = 바로 열 채점 평가(12-11 한눈에 보기 칸) — 주소 끝 #ws=… 를 채점 앱(17-desk-open.js)이 읽어 엶
-        load(ws = '') {
-            const hash = ws ? `#ws=${encodeURIComponent(ws)}` : '';
-            if (frame && IS_WEB) { if (hash) openDataWindow(url + hash, 'td-evalai', '채점'); return; }
-            if (frame) { if (hash) frame.src = url + hash; return; }
-            if (IS_WEB) {
-                if (hash) openDataWindow(url + hash, 'td-evalai', '채점');
-                // 웹 화면(웹 게시 H2): 채점 자료는 PC 화면(127.0.0.1) 브라우저 저장소에 있고, 웹 화면 안 칸에서는
-                // 브라우저가 저장소를 따로 나눠(제3자 저장소 분리) 자료가 안 보임 → 같은 자료가 보이는 따로 창으로 엶
-                frame = emptyState('채점·세특 자료는 이 PC 브라우저에 있어서 따로 창에서 열려요.', {
-                    label: '채점 창 열기', onClick: () => openDataWindow(url, 'td-evalai', '채점'),
-                    hint: '창을 닫아도 자료는 그대로예요.' });
-                box.append(frame);
-                return;
-            }
-            frame = el('iframe.cur-frame', { src: url + hash, title: '채점·출제' });
-            box.append(frame);
-        },
+        load(ws = '') { go(ws ? `#ws=${encodeURIComponent(ws)}` : ''); },
+        // 태블릿 답 넘기기(M4-3): 채점 앱이 작업대 평가 draft 의 답을 받아 감. n = 매번 새 수(같은 평가를 다시 넘겨도 주소가 바뀌게)
+        take(draft) { go(`#take=${Number(draft)}&n=${Date.now().toString(36)}`); },
+        setTake(node) { clear(slot, node); },
     };
+    function go(hash) {
+        if (frame && IS_WEB) { if (hash) openDataWindow(url + hash, 'td-evalai', '채점'); return; }
+        if (frame) { if (hash) frame.src = url + hash; return; }
+        if (IS_WEB) {
+            if (hash) openDataWindow(url + hash, 'td-evalai', '채점');
+            // 웹 화면(웹 게시 H2): 채점 자료는 PC 화면(127.0.0.1) 브라우저 저장소에 있고, 웹 화면 안 칸에서는
+            // 브라우저가 저장소를 따로 나눠(제3자 저장소 분리) 자료가 안 보임 → 같은 자료가 보이는 따로 창으로 엶
+            frame = emptyState('채점·세특 자료는 이 PC 브라우저에 있어서 따로 창에서 열려요.', {
+                label: '채점 창 열기', onClick: () => openDataWindow(url, 'td-evalai', '채점'),
+                hint: '창을 닫아도 자료는 그대로예요.' });
+            box.append(frame);
+            return;
+        }
+        frame = el('iframe.cur-frame', { src: url + hash, title: '채점·출제' });
+        box.append(frame);
+    }
 }
 
 // opts.area = 계획서 영역 줄 번호(2026-12-09, [수업] 메뉴 등에서 그 평가를 바로 엶). 붙은 평가가 없으면 평가 홈에 알림.
