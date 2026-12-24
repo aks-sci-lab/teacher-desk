@@ -11,6 +11,7 @@ import { fmtUndo } from './xlsxfmt.js';
 import { layoutUndo, hideSel } from './xlsxlayout.js';
 import { openFind } from './xlsxfind.js';
 import { structUndo, structKey } from './xlsxstruct.js';
+import { sheetsUndo } from './xlsxsheets.js';
 import { saveAsXlsx } from './saveas.js';
 
 const { MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
@@ -65,6 +66,7 @@ export const UNDO_KINDS = {
     fmt: fmtUndo,   // X2 칸 서식
     layout: layoutUndo,   // X3 열 너비·줄 높이·숨김·틀 고정·병합
     struct: structUndo,   // X6 줄·열 넣기/지우기
+    sheets: sheetsUndo,   // 시트 더하기·지우기·이름
     multi(ed, item) {   // 한 동작 안의 여러 기록(값 + 형식 등): 거꾸로 되돌리고 반대 기록도 거꾸로
         const back = [...item.items].reverse().map(it => UNDO_KINDS[it.kind || 'cells'](ed, it));
         return { ...item, items: back.reverse() };
@@ -81,6 +83,8 @@ export function historyStep(ed, redo = false) {
     if (!run) return;
     to.push({ ...run(ed, last), no: last.no });   // 번호를 이어 줘야 '저장한 때'로 돌아왔는지 앎 (xlsxsave.js)
     if (!['fmt', 'layout'].includes(last.kind)) ed.valuesTouched = true;   // 못 계산하는 수식의 옛 값은 흐리게
+    const sh = ed.sheet(), fit = p => ({ r: Math.min(p.r, sh.rows.length - 1), c: Math.min(p.c, sh.rows[0].length - 1) });
+    ed.sel = fit(ed.sel); ed.selEnd = fit(ed.selEnd);   // 더 작은 시트로 넘어왔을 때 없는 칸을 고르고 있지 않게
     ed.markDirty();
     ed.renderSheets(); ed.renderGrid(); ed.syncFx();
     if (ed.redoBtn) ed.redoBtn.disabled = !ed.redoStack.length;

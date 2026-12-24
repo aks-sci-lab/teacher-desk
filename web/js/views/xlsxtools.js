@@ -1,7 +1,6 @@
 // 📊 엑셀 편집기 왼쪽 막대·서식·수식·오른쪽 클릭 메뉴. 막대는 한글 편집기와 같은 틀(web/js/edkit/bar.js — D2 2026-12-14):
 // 파일 머리(+ 접기) → 서식 도구 상자(저장·되돌리기·다시 실행·찾기 + 서식 줄) → 편집 → 정렬·필터 → 수식 → 줄·열 → 파일 → 단축키
 import { el, guarded, toast, modal, askConfirm } from '../ui.js';
-import { editDialog } from '../edkit/dialog.js';
 import { barBtn, row, group, fileHead, quickBox, keysList, setFold, panel, placeLine } from '../edkit/bar.js';
 import { api } from '../api.js';
 import { showMenu } from '../ctxmenu.js';
@@ -169,14 +168,6 @@ export function showHeadMenu(ed, e, axis, idx) {
     }
     showMenu(e.clientX, e.clientY, [...structMenuItems(ed, axis), '-', ...headMenuItems(ed, axis)]);
 }
-
-export function promptRenameSheet(ed, idx) {
-    const inp = el('input', { type: 'text', value: ed.sheets[idx].name, style: 'width:100%' });
-    // D3: 한글 편집기와 같은 공통 창 (아래 [취소][바꾸기], Enter 바꾸기)
-    editDialog({ title: '시트 이름 바꾸기', okLabel: '바꾸기', back: () => ed.keyIn || ed.gridWrap, body: el('label.xlsx-dlg-row', el('span.xlsx-dlg-lbl', '시트 이름'), inp),
-        ok: () => { const v = inp.value.trim(); if (v) { ed.sheets[idx].name = v.slice(0, 31); ed.renderSheets(); ed.markDirty({ other: true }); } } });
-}
-
 
 // 12-10 점검 부장 어-7·정할 것 라: 업무 폴더 엑셀은 그 파일에 바로 저장('양식'·'서식' 폴더만 _고침 사본), 옛 판은 판 기록에서 되돌리기
 export function inPlace(ed) {

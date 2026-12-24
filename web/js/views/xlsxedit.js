@@ -7,7 +7,8 @@ import {
     snapshotOrig, collectDiffs, addCachedValues, rangeBounds, rangeRefText, rangeStats,
 } from './xlsxcalc.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
-import { buildPanel, promptRenameSheet, syncHead } from './xlsxtools.js';
+import { buildPanel, syncHead } from './xlsxtools.js';
+import { renderSheetTabs, guardUnload } from './xlsxsheets.js';
 import { barFolded, barPlace, setPlace } from '../edkit/bar.js';
 import { statusBar } from '../edkit/status.js';
 import { rebaseAfterSave, askOnConflict, markSaved, stampUndo, isUnsaved } from './xlsxsave.js';
@@ -25,6 +26,7 @@ const MAX_UNDO = 40;
 let seq = 0;
 const editors = new Map();
 const openIds = new Map();
+guardUnload(editors);   // 저장 안 한 고침이 있으면 새로 고침·창 닫기 전에 물음 (한글 편집기와 같음)
 
 function srcKeyOf(src) {
     if (src.path) return `path:${src.path}`;
@@ -155,7 +157,7 @@ class XlsxEditor {
     isLocked(r, c) { return !!this.sheet()?.lockedSet?.has(`${r},${c}`); }
     bounds() { return rangeBounds(this.sel, this.selEnd); }
     setState(text, dirty) { this.dirty = dirty; this.stateEl.textContent = text; this.stateEl.classList.toggle('dirty', dirty); }
-    // other: 되돌리기에 안 남는 고침(시트 더하기·지우기·이름) — 되돌려도 '저장하지 않은 고침' 이 남아야 함
+    // other: 되돌리기에 안 남는 고침(새 엑셀의 파일 이름) — 되돌려도 '저장하지 않은 고침' 이 남아야 함
     markDirty({ other = false } = {}) {
         if (other) this.otherEdits = true;
         const on = isUnsaved(this);   // 다 되돌리면 한글 편집기처럼 표시도 사라짐
@@ -372,23 +374,7 @@ class XlsxEditor {
     }
 
 
-    renderSheets() {
-        const items = this.sheets.map((sh, i) => {
-            const tabBtn = el(`button.xlsx-shtab${i === this.active ? '.on' : ''}`, {
-                type: 'button',
-                onclick: () => { if (this.editing) this.finishEdit(true); this.active = i; this.sel = { r: 0, c: 0 }; this.selEnd = { r: 0, c: 0 }; this.renderSheets(); this.renderGrid(); this.syncFx(); },
-                ondblclick: () => { if (!this.existing) promptRenameSheet(this, i); },
-            }, el('span', sh.name));
-            if (!this.existing && this.sheets.length > 1) {
-                tabBtn.append(el('span.xlsx-shtab-x', { title: '시트 지우기', onclick: e => { e.stopPropagation(); this.sheets.splice(i, 1); this.active = Math.min(this.active, this.sheets.length - 1); this.renderSheets(); this.renderGrid(); this.markDirty({ other: true }); } }, '×'));
-            }
-            return tabBtn;
-        });
-        if (!this.existing) {
-            items.push(el('button.btn.small', { type: 'button', onclick: () => { this.sheets.push(normalizeSheet({ name: `Sheet${this.sheets.length + 1}`, rows: [['']] }, this.sheets.length)); this.active = this.sheets.length - 1; this.sel = { r: 0, c: 0 }; this.selEnd = { r: 0, c: 0 }; this.renderSheets(); this.renderGrid(); this.markDirty({ other: true }); } }, '+ 시트'));
-        }
-        clear(this.sheetBar, ...items);
-    }
+    renderSheets() { renderSheetTabs(this); }
 
     payload() {
         if (this.existing) {
