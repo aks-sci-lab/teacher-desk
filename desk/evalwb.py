@@ -264,8 +264,8 @@ def get_draft(db, did):
     r = db.one("SELECT * FROM eval_draft WHERE id = ?", (did,))
     if not r:
         raise WbError("없는 평가예요. 목록에서 다시 골라 주세요.")
-    link = db.one("SELECT ws FROM eval_link WHERE area_id = ?", (r["area_id"],)) if r.get("area_id") else None
-    return {**_row(r), "sheet": json.loads(r["sheet"]), "ws": link["ws"] if link else ""}   # ws: 이어 둔 채점 평가(④ 채점이 바로 엶)
+    from . import evalexport   # evalexport → evalplan → evalwb 차례라 여기서 부름
+    return {**_row(r), "sheet": json.loads(r["sheet"]), "ws": evalexport.linked_ws(db, r.get("area_id"), [r["id"]])}   # ws: 이어 둔 채점 평가(④ 채점이 바로 엶)
 
 
 SELF_ITEMS = (   # 선생님 2026-12-09: 학기에 한 번, 과목 수업 전체를 돌아봄 → 세특(생기부) 참고 자료
