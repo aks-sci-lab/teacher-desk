@@ -1,4 +1,5 @@
 """DB 표: 수업 진도표 R2 드라이브에서 고른 자료 칸(lesson_inbox)·차시 슬라이드(lesson_slides). db.py 의 SCHEMA 에 붙여 함께 만든다.
+차시마다 놓은 평가 줄(lesson_evals)·이은 계획서(lesson_plans)는 desk/lessonevals.py 가 씀.
 과목 표(lesson_courses 등)는 예전처럼 desk/lessons.py 가 처음 쓸 때 만든다."""
 
 LESSON_INBOX_SCHEMA = """
@@ -10,6 +11,23 @@ CREATE TABLE IF NOT EXISTS lesson_inbox (
     url TEXT NOT NULL,
     kind TEXT NOT NULL DEFAULT 'web',
     at TEXT NOT NULL DEFAULT ''
+);
+"""
+
+LESSON_EVALS_SCHEMA = """
+-- 진도표 과목에 선생님이 이은 평가계획서(줄이 없으면 이름이 같은 과목의 이번 학기 것). plan_id: eval_plan.id, 비면 '잇지 않음'
+CREATE TABLE IF NOT EXISTS lesson_plans (
+    course_id INTEGER PRIMARY KEY REFERENCES lesson_courses(id) ON DELETE CASCADE,
+    plan_id INTEGER
+);
+-- 진도표에 놓은 평가 줄의 자리만(이름·비율은 eval_area, 반별 날짜는 eval_run). area_id: eval_area.id, before_step 이 비면 맨 끝. 학생 정보 없음
+CREATE TABLE IF NOT EXISTS lesson_evals (
+    course_id INTEGER NOT NULL REFERENCES lesson_courses(id) ON DELETE CASCADE,
+    area_id INTEGER NOT NULL,
+    before_step INTEGER REFERENCES lesson_steps(id) ON DELETE SET NULL,
+    ord INTEGER NOT NULL DEFAULT 0,
+    hidden INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (course_id, area_id)
 );
 """
 

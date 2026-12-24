@@ -32,6 +32,8 @@ const onView = id => document.getElementById('app')?.dataset.view === id;
 const examMod = lazy(() => import('./views/exam.js'), '평가');
 registerView({ id: 'exam', icon: '평가', label: '평가', noSide: true, renderSide() {},
     open: () => use(examMod, m => m.openExam(), { view: 'exam' }) });
+// 진도표의 평가 줄 [평가에서 열기]: 그 영역에 붙은 평가로 바로
+export const openExamArea = area => use(examMod, m => m.openExam({ area }));
 
 // ---- 📂 업무 폴더 창·파일 탐색기 (files.js)
 const filesMod = lazy(() => import('./views/files.js'), '업무 폴더');
