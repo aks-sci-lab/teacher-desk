@@ -928,6 +928,12 @@ table.tt { border-collapse: separate; border-spacing: 4px; width: 100%; min-widt
 .tt-more summary { cursor: pointer; color: var(--muted); font-size: var(--t-sm); }
 .tt-import { display: grid; gap: 10px; max-width: 560px; margin: 10px 0; }
 .tt-import .btn { justify-self: start; }
+.tt-old-swaps { padding: var(--sp-4) var(--sp-5); display: grid; gap: var(--sp-3); }
+.tt-old-swaps p { margin: 0; }
+.tt-old-swaps li { cursor: default; padding-left: 0; padding-right: 0; }
+.tt-old-swaps label.check { align-items: flex-start; }
+.tt-old-swaps .hint { display: block; }
+.tt-swaps .hint { display: block; color: var(--warn); font-size: var(--t-sm); }
 .tt-cand-body { padding: 16px 20px 20px; display: grid; gap: 12px; }
 .tt-warn { margin: 0; padding: 8px 12px; border-radius: var(--r-sm); background: var(--danger-soft); color: var(--danger); font-weight: 600; }
 .tt-moves { margin: 0; padding-left: 1.3em; display: grid; gap: 3px; }

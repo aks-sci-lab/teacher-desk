@@ -16,7 +16,7 @@ import json
 import re
 from datetime import date, datetime
 
-from . import VERSION, extract, schoolcal, timetable
+from . import VERSION, extract, schoolcal, timetable, ttswaps
 
 FORMAT = "teacher-desk-school-share"
 FORMAT_VERSION = 1
@@ -292,10 +292,10 @@ def preview(db, config, text):
 
 # ---- 불러오기: 적용 ----
 def apply(db, config, text, parts, overwrite):
-    """고른 항목만 적용. 이미 값이 있는 항목은 overwrite 에 있을 때만 바꿈. {applied, skipped}."""
+    """고른 항목만 적용. 이미 값이 있는 항목은 overwrite 에 있을 때만 바꿈. {applied, skipped, swap_check: 적어 둔 수업 교체(ttswaps)}."""
     share = parse(text)
     cur = status(db, config)
-    applied, skipped = [], []
+    applied, skipped, swap_check = [], [], None
     for key in PARTS:
         if key not in share["parts"] or key not in (parts or []):
             continue
@@ -331,22 +331,12 @@ def apply(db, config, text, parts, overwrite):
             if cur["timetable"]["has"] and key not in overwrite:
                 skipped.append(key)
                 continue
-            store_timetable(db, config, {**v, "file": v["file"] or "학교 공통 설정 파일", "sheets": [],
-                                         "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")})
+            swap_check = ttswaps.replace(db, config, {**v, "file": v["file"] or "학교 공통 설정 파일", "sheets": [],
+                                                      "at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")})
         applied.append(key)
     if applied:
         db.log("학교 공통 설정 불러옴: " + ", ".join(PART_LABELS[k] for k in applied))
-    return {"applied": applied, "skipped": skipped}
-
-
-def store_timetable(db, config, tt):
-    """시간표 저장 — 시간표 엑셀 불러오기(server.timetable_import)와 같은 뒤처리: 교체 기록 비우기, 내 이름 찾기."""
-    db.set_meta("timetable", tt)
-    for sw in db.get_meta("timetable_swaps") or []:
-        for eid in sw.get("event_ids") or []:
-            db.execute("DELETE FROM events WHERE id = ?", (eid,))
-    db.set_meta("timetable_swaps", [])
-    db.set_meta("timetable_me", timetable.find_teacher(tt, config["teacher_name"]))
+    return {"applied": applied, "skipped": skipped, "swap_check": swap_check}
 
 
 def find_me(db, config):

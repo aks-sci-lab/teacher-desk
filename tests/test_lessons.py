@@ -49,6 +49,22 @@ class LessonsCore(unittest.TestCase):
         cs = lessons.all_courses(self.db)
         self.assertEqual([(c["subj"], c["classes"]) for c in cs], [("통합과학", ["2-1"])])
 
+    def test_removed_class_keeps_marks(self):
+        """반을 빼도 진도 체크는 안 지움: 안 보이다가 반을 다시 적으면 돌아옴 (12-24 점검)."""
+        cid = lessons.add_course(self.db, "물리학", ["2-1", "2-3"])
+        a, b = lessons.add_steps(self.db, cid, [("", "힘"), ("", "운동")])
+        lessons.mark(self.db, cid, "2-3", b, day="2026-12-01")
+        r = lessons.update_course(self.db, cid, classes=["2-1"])
+        self.assertEqual(r, {"gone": {"2-3": 2}, "back": {}})
+        c = lessons.course(self.db, cid)
+        self.assertEqual((c["classes"], list(c["done"])), (["2-1"], ["2-1"]))      # 뺀 반은 화면·전자칠판에 안 나감
+        saved = lessons.delete_step(self.db, b)                                     # 빼 둔 동안 차시를 지웠다 되돌려도 남음
+        b, _ = lessons.restore_step(self.db, saved)
+        r = lessons.update_course(self.db, cid, classes=["2-1", "2학년 3반"])
+        self.assertEqual(r, {"gone": {}, "back": {"2-3": 2}})
+        self.assertEqual(lessons.course(self.db, cid)["done"]["2-3"], {a: "2026-12-01", b: "2026-12-01"})
+        self.assertEqual(lessons.update_course(self.db, cid, title="물리"), {"gone": {}, "back": {}})
+
     def test_paste_skips_table_head(self):
         rows = lessons.parse_lines("단원\t차시\t수업 내용\nⅠ. 물질\t1\t원소의 생성\n\t2\t주기율표")
         self.assertEqual(rows, [("Ⅰ. 물질", "원소의 생성"), ("Ⅰ. 물질", "주기율표")])

@@ -1,7 +1,8 @@
 """수업 진도표 (R1, 선생님 2026-12-07 '전자칠판 화면·진도까지', 12-09 "수업별 진도표").
 
 한 과목 진도 묶음(lesson_courses) = 그 과목을 듣는 반들 + 차시 줄(lesson_steps) + 차시마다 수업 자료 링크(lesson_links).
-반별 진도(lesson_done)는 '그 반이 어느 차시를 끝냈나'만 적는다.
+반별 진도(lesson_done)는 '그 반이 어느 차시를 끝냈나'만 적는다. 과목에서 반을 빼도 그 반 기록은 남겨 두고 안 보이게만 한다
+(반을 다시 적으면 돌아옴, 2026-12-24).
 
 - 학생 이름·번호 같은 개인정보는 한 칸도 없다. 뒤 단계(R3 전자칠판)는 이 표 그대로를 선생님 클라우드에 올리므로
   여기에 학생 정보를 더하지 않는다(DESIGN.md '수업 진도표').
@@ -297,7 +298,8 @@ def course(db, cid):
     classes = json.loads(r["classes"] or "[]")
     done = {c: {} for c in classes}
     for d in db.query("SELECT cls, step_id, done_on FROM lesson_done WHERE course_id = ?", (cid,)):
-        done.setdefault(d["cls"], {})[d["step_id"]] = d["done_on"]
+        if d["cls"] in done:   # 뺀 반의 기록은 남아 있어도 화면·전자칠판에 안 나감
+            done[d["cls"]][d["step_id"]] = d["done_on"]
     for i, s in enumerate(steps):
         s["no"] = i + 1
         s["links"] = links.get(s["id"], [])
@@ -360,7 +362,9 @@ def add_course(db, subj, classes, title=""):
 
 
 def update_course(db, cid, title=None, classes=None):
+    """이름·반 바꾸기. 돌려주는 값: 진도 체크를 남겨 둔 채 뺀 반(gone)과 체크가 돌아온 반(back) {반: 체크 수}."""
     r = _course_row(db, cid)
+    out = {"gone": {}, "back": {}}
     if title is not None:
         _need(isinstance(title, str), "이름이 잘못되었습니다")
         db.execute("UPDATE lesson_courses SET title = ? WHERE id = ?", (title.strip()[:60], cid))
@@ -368,12 +372,15 @@ def update_course(db, cid, title=None, classes=None):
         new = clean_classes(classes)
         old = json.loads(r["classes"] or "[]")
         gone = [c for c in old if c not in new]
+        marks = {d["cls"]: d["n"] for d in db.query(
+            "SELECT cls, COUNT(*) AS n FROM lesson_done WHERE course_id = ? GROUP BY cls", (cid,))}
+        out = {"gone": {c: marks.get(c, 0) for c in gone},
+               "back": {c: marks[c] for c in new if c not in old and c in marks}}
         if gone:
-            _hide(db, r["subj"], gone)        # 시간표에서 다시 저절로 들어오지 않게
-            for c in gone:
-                db.execute("DELETE FROM lesson_done WHERE course_id = ? AND cls = ?", (cid, c))
+            _hide(db, r["subj"], gone)        # 시간표에서 다시 저절로 들어오지 않게. 진도 체크(lesson_done)는 지우지 않음
         _unhide(db, r["subj"], new)
         db.execute("UPDATE lesson_courses SET classes = ? WHERE id = ?", (json.dumps(new, ensure_ascii=False), cid))
+    return out
 
 
 def delete_course(db, cid):
@@ -467,9 +474,8 @@ def restore_step(db, saved):
                 add_link(db, sid, l.get("url"), l.get("title") or "")
         except LessonError:
             lost += 1
-    classes = json.loads(_course_row(db, cid)["classes"] or "[]")
-    for d in saved.get("done") or []:
-        if isinstance(d, dict) and d.get("cls") in classes and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(d.get("done_on") or "")):
+    for d in saved.get("done") or []:   # 지금 뺀 반의 체크도 되살림(반을 다시 적으면 보이게)
+        if isinstance(d, dict) and d.get("cls") and d["cls"] == class_key(d["cls"]) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(d.get("done_on") or "")):
             db.execute("INSERT OR REPLACE INTO lesson_done(course_id, cls, step_id, done_on) VALUES(?, ?, ?, ?)",
                        (cid, d["cls"], sid, d["done_on"]))
     if isinstance(saved.get("slides"), int):   # 그사이 다른 차시에 붙였으면 그대로 둠

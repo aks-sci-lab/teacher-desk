@@ -6,6 +6,7 @@ import { registerView, openPopup, findPopup, findTab, emit, on } from '../shell.
 import { store } from '../store.js';
 import { createFileDropZone } from '../filedrag.js';
 import { openPopover, closePopover } from '../popover.js';
+import { askOldSwaps, keptText } from '../ttswaps.js';
 import { openLessons, nextChip, classKey } from './lessons.js';
 
 // 시간표 담당용 전체 교체 도구 (사용자가 준 파일, GitHub Pages)
@@ -35,6 +36,13 @@ const monday = iso => { const d = parseIso(iso); return addDays(iso, -((d.getDay
 const md = iso => { const d = parseIso(iso); return `${d.getMonth() + 1}/${d.getDate()}`; };
 const teacherName = tid => info.teachers.find(t => t.id === tid)?.name || '';
 
+// 교체 기록이 바뀐 뒤: 다시 읽고 시간표·달력·브리핑을 새로 그림
+export async function swapsChanged() {
+    await loadTimetable();
+    emit('data-changed');
+    emit('timetable-changed');
+}
+
 // ---------------------------------------------------------------- 엑셀 불러오기
 function importBox(after) {
     const words = el('input', { type: 'text', value: (info?.lock_words || ['자율', '동아리', '창체', '봉사']).join(', ') });
@@ -50,9 +58,10 @@ function importBox(after) {
         viewClass = res.default_class || res.classes[0] || null;
         freeTids = res.me == null ? [] : [res.me];
         picked = null;
-        toast(`시간표를 불러왔습니다: 선생님 ${res.teachers.length}명 · 수업 ${res.lessons}개 (잠금 ${res.locked}개)`);
+        toast(`시간표를 불러왔습니다: 선생님 ${res.teachers.length}명 · 수업 ${res.lessons}개 (잠금 ${res.locked}개).${keptText(res.swap_check)}`);
         emit('timetable-changed');
         after?.();
+        askOldSwaps(res.swap_check, swapsChanged);
     });
     const file = el('input', { type: 'file', accept: '.xlsx,.xlsm', hidden: true, dataset: { suggest: 'timetable', suggestTitle: '어떤 시간표 파일을 올릴까요?' }, onchange: e => {
         const f = e.target.files[0];
@@ -466,7 +475,7 @@ function renderWeek(pane, tab) {
                 info.me != null && el('label.field.tt-me-field', el('span', "나 (오늘 내 수업·텔레그램·교체 후보 기준)"), meSel),
                 importBox(() => tab.rerender()),
                 el('button.btn.small.danger', { onclick: guarded(async () => {
-                    if (!(await askConfirm('불러온 시간표와 교체 기록을 지울까요?', { title: '시간표 지우기', ok: '지우기', danger: true }))) return;
+                    if (!(await askConfirm(`불러온 시간표를 지울까요?\n${info.swaps.length ? `적어 둔 수업 교체 ${info.swaps.length}건과 달력의 교체 일정도 함께 지워져요. ` : ''}되돌릴 수 없어요. 새 시간표로 바꾸려면 지우지 말고 위에 새 파일을 올리세요.`, { title: '시간표 지우기', ok: '지우기', danger: true }))) return;
                     await api.del('/api/timetable');
                     info = null;
                     picked = null;
@@ -550,10 +559,9 @@ function swapsPop(anchor) {
                     closePopover();
                     if (!await askConfirm({ title: '교체 기록 지우기', message: '이 교체 기록을 지울까요?\n달력의 교체 일정도 함께 지워지고, 되돌릴 수 없어요.', ok: '지우기', danger: true })) return;
                     await api.del(`/api/timetable/swaps/${sw.id}`);
-                    await loadTimetable();
-                    emit('data-changed');
-                    emit('timetable-changed');
-                }) }, '지우기'))));
+                    await swapsChanged();
+                }) }, '지우기')),
+            sw.off && el('span.hint', `시간표에는 안 들어가요: ${sw.off}`)));
     }
     openPopover(anchor, { title: `교체 기록 ${swaps.length}`, body: list, width: 380 });
 }
