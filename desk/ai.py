@@ -18,7 +18,7 @@ import hashlib
 import urllib.request
 from datetime import date, datetime, timedelta
 
-from . import applog, coolmsg, extract, shortmemo, visits
+from . import aicarry, applog, coolmsg, extract, shortmemo, visits
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 DAYS = 7
@@ -49,6 +49,7 @@ INSTRUCTION = """오늘은 {today}이다. 아래 자료를 다음 형식으로�
 - 날짜는 '10/28(수)' 모양으로 줄 맨 앞에, 날짜 다음에 ' · '. 날짜 없는 할 일은 '상시 · '
 - 꼭 할 일은 최대 10개, 행사·회의는 최대 6개, 알아 둘 내용은 중요한 것만 최대 8개
 - 같은 일은 한 줄로 합치고 자료 번호를 [3, 31] 처럼 함께 적기
+- '오늘·내일·이번 주' 같은 말 대신 날짜로 적기 (자료를 받은 날 기준)
 - 이미 지난 마감은 빼기
 
 자료:
@@ -282,13 +283,22 @@ def weekly_summary(db, config, today=None, timeout=TIMEOUT, since=None):
         return result
     model = pick_model(config)
     prompt, used = build_prompt(items, [s["name"] for s in db.students()], config["ai_input_size"], today)
-    text = ask(base, model, prompt, timeout, db=db)
-    result.update(text=text, used=used, model=model, ids=[it["id"] for it in items[:used]])
+    ids = [it["id"] for it in items[:used]]
+    text = _read_reply(db, ask(base, model, prompt, timeout, db=db), ids, today, prev)
+    result.update(text=text, used=used, model=model, ids=ids)
     result["seen_id"] = max([top] + [it["id"] for it in items])   # 번호를 잰 뒤 바로 들어온 자료를 다음 '새 것만 요약'에서 또 요약하지 않게
-    result["applied"] = apply_summary(db, text, result["ids"], today)
+    result["applied"] = apply_summary(db, text, ids, today)
+    aicarry.carry_over(db, result, prev, today)   # 12-24: 앞 요약의 안 지난 마감·날짜 없는 할 일은 이어 가짐
     db.set_meta("ai_weekly", result)
     db.log(f"AI 요약: {since + ' 이후' if since else f'지난 {DAYS}일'} 자료 {used}건 ({model})")
     return result
+
+
+def _read_reply(db, text, ids, today, prev):
+    """AI 답의 '내일' 같은 말을 날짜로. 답이 비었거나 요약 모양이 아니면 앞 요약을 덮지 않고 오류로 알림."""
+    if prev.get("text") and not aicarry.readable(text):
+        raise AIError("AI 답을 읽지 못해 앞 요약을 그대로 두었습니다. [요약 ⋯] 에서 다시 해 보세요.")
+    return aicarry.pin(db, text, ids, today)
 
 
 def update_summary(db, config, today=None, timeout=TIMEOUT, since=None):
@@ -305,11 +315,14 @@ def update_summary(db, config, today=None, timeout=TIMEOUT, since=None):
         return result
     model = pick_model(config)
     prompt, used = build_prompt(items, [s["name"] for s in db.students()], config["ai_input_size"], today, new=True)
-    text = ask(config["ai_base"], model, prompt, timeout, db=db)
+    ids = [it["id"] for it in items[:used]]
+    text = _read_reply(db, ask(config["ai_base"], model, prompt, timeout, db=db), ids, today, result)
     update = {"at": datetime.now().strftime("%Y-%m-%d %H:%M"), "text": text, "model": model,
-              "count": len(items), "used": used, "ids": [it["id"] for it in items[:used]]}
+              "count": len(items), "used": used, "ids": ids}
     update["applied"] = apply_summary(db, text, update["ids"], today)
-    result["updates"] = ([update] + result.get("updates", []))[:MAX_UPDATES]
+    updates = [update] + result.get("updates", [])
+    result["updates"] = updates[:MAX_UPDATES]
+    aicarry.carry(db, result, updates[MAX_UPDATES:], result.get("first"), today)   # 넘쳐서 빠지는 덩이의 할 일은 본 요약으로
     result["seen_id"] = max([top] + [it["id"] for it in items])
     result["checked"] = {"at": update["at"], "since": since, "range": "visit" if since else "week", "added": used}
     db.set_meta("ai_weekly", result)
