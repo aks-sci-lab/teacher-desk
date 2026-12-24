@@ -12,8 +12,10 @@ export function lessonCard(c, s, { cls, week, mark, pick, linkChip, addLink, sli
     const save = field => guarded(async e => {
         const v = e.target.value.trim();
         if (v === s[field]) return;
+        const old = s[field];
         s[field] = v;   // 먼저 바꿔 둠: 저장되는 동안 카드를 다시 그려도 쓴 글이 그대로
-        await api.put(`/api/lessons/steps/${s.id}/card`, { [field]: v });
+        try { await api.put(`/api/lessons/steps/${s.id}/card`, { [field]: v }); }
+        catch (err) { s[field] = old; throw err; }   // 못 저장했으면 되돌려, 칸을 다시 벗어날 때 또 저장
     });
     const area = (field, name, rows, hint) => el('label.lc-f', el('span', name),
         el('textarea', { rows, value: s[field], placeholder: hint, onchange: save(field), 'data-autosave': '' }));
