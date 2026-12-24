@@ -113,6 +113,7 @@ export function shiftModel(sheets, idx, axis, at, n, origSnap) {
     const sh = sheets[idx], name = sh.name, row = axis === 'row', L = limitOf(axis);
     sheets.forEach((s, i) => {
         for (const r of s.rows) for (let c = 0; c < r.length; c++) if (r[c].startsWith('=')) r[c] = shiftValue(r[c], name, i === idx, axis, at, n);
+        if (s.names) s.names = Object.fromEntries(Object.entries(s.names).map(([k, v]) => [k, shiftFormulaRefs(v, name, false, axis, at, n)]));
         const snap = origSnap?.get(s.part);
         if (snap && origSnap) {
             const next = new Map();

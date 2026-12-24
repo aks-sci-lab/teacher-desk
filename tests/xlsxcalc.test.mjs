@@ -26,6 +26,20 @@ test('basic functions: SUM, AVERAGE, COUNT, MIN, MAX, ROUND, IF', () => {
     assert.deepEqual(evalFormula('=IF(B3>=80, "우수", "보통")', sampleRows), { ok: true, value: '보통' });
 });
 
+test('이름을 정의해 쓴 수식 (12-24 점검 D2: 옛 값이 보이던 것)', () => {
+    const rows = [['1000', '2000'], ['=ROUND(총액*0.1,0)', '']];
+    const names = { 총액: '예산!$A$1', 비율: '0.1', 두칸: '예산!$A$1:$B$1', 합: 'SUM(예산!$A$1:$B$1)', 제꼬리: '제꼬리+1', 움직임: '예산!A1', 바깥: '[1]Sheet1!$A$1' };
+    const sheets = [{ name: '예산', rows, names }, { name: '다른', rows: [['']], names }];
+    const ev = f => evalFormula(f, rows, sheets);
+    assert.deepEqual(ev('=ROUND(총액*0.1,0)'), { ok: true, value: '100' });
+    assert.deepEqual(ev('=총액*비율+합'), { ok: true, value: '3100' });
+    assert.deepEqual(ev('=SUM(두칸)'), { ok: true, value: '3000' });
+    assert.deepEqual(ev('=SUM(다른!두칸)'), { ok: true, value: '3000' });
+    rows[0][0] = '5000';
+    assert.deepEqual(ev('=ROUND(총액*0.1,0)'), { ok: true, value: '500' });
+    for (const f of ['=없는이름', '=제꼬리', '=움직임', '=바깥', '=표1[금액]', '=두칸:B2']) assert.deepEqual(ev(f), { ok: false }, f);   // 어림하지 않음
+});
+
 test('absolute refs ($B$2) and nested formulas', () => {
     assert.deepEqual(evalFormula('=$B$2 + $C$2 * 2', sampleRows), { ok: true, value: '260' });
     assert.deepEqual(evalFormula('=ROUND(AVERAGE(B2:C2), 0)', sampleRows), { ok: true, value: '88' });

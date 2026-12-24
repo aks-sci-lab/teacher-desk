@@ -10,7 +10,7 @@ import { viewButton, drawViewButton } from '../hwp/viewmode.js';
 import { buildPanel, promptRenameSheet, syncHead } from './xlsxtools.js';
 import { barFolded, barPlace, setPlace } from '../edkit/bar.js';
 import { statusBar } from '../edkit/status.js';
-import { rebaseAfterSave, askOnConflict } from './xlsxsave.js';
+import { rebaseAfterSave, askOnConflict, markSaved, stampUndo, isUnsaved } from './xlsxsave.js';
 import { renderGrid, renderBody, scrollToCell, watchColumnSnap } from './xlsxgrid.js';
 import { effStyle, formatValue, asDateText, styleClass, fmtDiffs, snapshotFmt, parseInput, applyFmt } from './xlsxfmt.js';
 import { attachFormulaHelp, formulaKeys, clearRefMarks } from './xlsxfx.js';
@@ -138,9 +138,9 @@ class XlsxEditor {
             if (this.existing) { this.origSnap = snapshotOrig(this.sheets); this.baseSha = res?.sha || ''; }
             this.xfs = res?.xfs?.length ? res.xfs : [{}];
             snapshotFmt(this.sheets); snapshotLayout(this.sheets);
-            this.undoStack.length = 0; this.redoStack.length = 0; this.valuesTouched = false; this.structOps = [];   // 다시 열면(판 되돌리기 포함) 되돌리기 기록은 새로
+            this.undoStack.length = 0; this.redoStack.length = 0; this.valuesTouched = this.sheets.some(s => s.recalc); this.structOps = [];   // 다시 열면(판 되돌리기 포함) 되돌리기 기록은 새로
             this.loaded = true; this.failed = false;
-            this.setState('고친 것 없음', false);   // 저장 상태 글은 한글 편집기와 같은 말 (D2)
+            markSaved(this, '고친 것 없음');   // 저장 상태 글은 한글 편집기와 같은 말 (D2)
             this.renderSheets();
             this.renderGrid();
             this.syncFx();
@@ -155,7 +155,14 @@ class XlsxEditor {
     isLocked(r, c) { return !!this.sheet()?.lockedSet?.has(`${r},${c}`); }
     bounds() { return rangeBounds(this.sel, this.selEnd); }
     setState(text, dirty) { this.dirty = dirty; this.stateEl.textContent = text; this.stateEl.classList.toggle('dirty', dirty); }
-    markDirty() { this.setState('● 저장하지 않은 고침', true); this.undoBtn.disabled = !this.undoStack.length; }
+    // other: 되돌리기에 안 남는 고침(시트 더하기·지우기·이름) — 되돌려도 '저장하지 않은 고침' 이 남아야 함
+    markDirty({ other = false } = {}) {
+        if (other) this.otherEdits = true;
+        const on = isUnsaved(this);   // 다 되돌리면 한글 편집기처럼 표시도 사라짐
+        if (!on) this.valuesTouched = this.savedTouched;
+        this.setState(on ? '● 저장하지 않은 고침' : this.savedText, on);
+        this.undoBtn.disabled = !this.undoStack.length;
+    }
 
     // 칸 값 묶음([{r, c, prev}]) 또는 종류 있는 기록({kind, …}, xlsxkeys.js UNDO_KINDS)
     pushUndo(entries) {
@@ -164,7 +171,8 @@ class XlsxEditor {
         this.undoStack.push(Array.isArray(entries) ? { sheetIdx: this.active, entries } : { sheetIdx: this.active, ...entries });
         this.redoStack.length = 0;
         if (this.redoBtn) this.redoBtn.disabled = true;
-        if (this.undoStack.length > MAX_UNDO) this.undoStack.shift();
+        stampUndo(this);
+        if (this.undoStack.length > MAX_UNDO) this.undoBase = this.undoStack.shift().no;
         this.undoBtn.disabled = false;
     }
 
@@ -372,12 +380,12 @@ class XlsxEditor {
                 ondblclick: () => { if (!this.existing) promptRenameSheet(this, i); },
             }, el('span', sh.name));
             if (!this.existing && this.sheets.length > 1) {
-                tabBtn.append(el('span.xlsx-shtab-x', { title: '시트 지우기', onclick: e => { e.stopPropagation(); this.sheets.splice(i, 1); this.active = Math.min(this.active, this.sheets.length - 1); this.renderSheets(); this.renderGrid(); this.markDirty(); } }, '×'));
+                tabBtn.append(el('span.xlsx-shtab-x', { title: '시트 지우기', onclick: e => { e.stopPropagation(); this.sheets.splice(i, 1); this.active = Math.min(this.active, this.sheets.length - 1); this.renderSheets(); this.renderGrid(); this.markDirty({ other: true }); } }, '×'));
             }
             return tabBtn;
         });
         if (!this.existing) {
-            items.push(el('button.btn.small', { type: 'button', onclick: () => { this.sheets.push(normalizeSheet({ name: `Sheet${this.sheets.length + 1}`, rows: [['']] }, this.sheets.length)); this.active = this.sheets.length - 1; this.sel = { r: 0, c: 0 }; this.selEnd = { r: 0, c: 0 }; this.renderSheets(); this.renderGrid(); this.markDirty(); } }, '+ 시트'));
+            items.push(el('button.btn.small', { type: 'button', onclick: () => { this.sheets.push(normalizeSheet({ name: `Sheet${this.sheets.length + 1}`, rows: [['']] }, this.sheets.length)); this.active = this.sheets.length - 1; this.sel = { r: 0, c: 0 }; this.selEnd = { r: 0, c: 0 }; this.renderSheets(); this.renderGrid(); this.markDirty({ other: true }); } }, '+ 시트'));
         }
         clear(this.sheetBar, ...items);
     }
@@ -442,7 +450,7 @@ class XlsxEditor {
         if (res.target_output) { this.targetOutput = res.target_output; this.targetPath = ''; }
         this.savedName = res.saved_as;
         const now = new Date();
-        this.setState(`✓ 저장됨 ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`, false);   // 한글과 같은 말, 파일 이름은 풍선말 (D4)
+        markSaved(this, `✓ 저장됨 ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`);   // 한글과 같은 말, 파일 이름은 풍선말 (D4)
         this.stateEl.title = `저장한 파일: ${res.saved_as}`;
         emit('outputs-changed');
     }
