@@ -44,14 +44,18 @@ def capture_pumui_done(app, q, body):
 
 @capture_api("POST", "/capture/item")
 def capture_pumui_item(app, q, body):
-    """🧾 품의에 담기(E1b): 확장이 쇼핑몰 상품 페이지에서 읽고 선생님이 확인한 물건 하나 → 지금 품의."""
+    """🧾 품의에 담기(E1b): 확장이 쇼핑몰 상품 페이지에서 읽고 선생님이 확인한 물건 하나 → 지금 품의.
+    이미 에듀파인에 넣었거나 결재 올린 품의면 거기 더하지 않고 새 품의를 열어 담음(쪽지 표와 같은 규칙, 담은 물건은 안 버려짐)."""
+    need(str(body.get("name") or "").strip(), "품명을 적어 주세요")   # 새 품의를 열기 전에
     try:
+        old = pumui_mod.fresh_draft(app.db)
         iid = pumui_mod.add(app.db, {k: body.get(k) for k in ("name", "spec", "qty", "price", "ship", "url") if k in body}, source="확장")
     except ValueError as e:
         raise ApiError(400, str(e))
     st = pumui_mod.state(app.db)
     # 어느 품의에 담겼는지(EF1: 에듀파인 화면에서 고른 품의) 제목을 같이 — 확장 알림에 보임
-    return {"ok": True, "id": iid, "count": len(st["items"]), "total": st["sum"]["total"], "title": st["draft"]["title"]}
+    title = f"새 품의(앞 품의는 {pumui_mod.STAGE_NAMES.get(old['stage'], '진행 중')})" if old else st["draft"]["title"]
+    return {"ok": True, "id": iid, "count": len(st["items"]), "total": st["sum"]["total"], "title": title}
 
 
 # ---- 나이스 입력 칸 채우기: 구조 받기 · 채우기 요청 가져가기(기다려 받기) · 결과 받기 ----
