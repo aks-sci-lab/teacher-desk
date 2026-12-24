@@ -277,6 +277,7 @@ function ensureQuickPopup() {
             quickPanel.chips,
             el('span.small.muted.sr-ai-hint', el('a', { href: '#', onclick: e => { e.preventDefault(); closeQuickSearch(); openDock({ hover: false, focus: true }); } }, 'AI 채팅 ›'))),
         el('div.sr-pop-body', quickPanel.aiCard, quickPanel.results));
+    quickPop.addEventListener('pointerdown', () => quickPop.classList.remove('behind'), true);   // 쪽지 창 뒤로 갔던 것을 누르면 다시 앞 (messenger.js toFront)
     quickDrag = makeDraggable(quickPop, head);
     document.body.append(quickPop);
     return quickPop;
@@ -309,6 +310,7 @@ export function initQuickSearch() {
             return;
         }
         const pop = ensureQuickPopup();
+        pop.classList.remove('behind');
         if (pop.hidden) {
             pop.hidden = false;
             quickDrag?.reset();

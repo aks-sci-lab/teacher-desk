@@ -10,7 +10,7 @@
 import { api } from '../api.js';
 import { el, clear, toast, guarded, dayLabel, ddayInfo, debounce, whenLabel } from '../ui.js';
 import { composer, fileMark, PERSON_TYPE, personKey } from './msgcompose.js';
-import { newDraft, isBlank, holding, waitingOf } from './msgdraft.js';
+import { newDraft, isBlank, holding, waitingOf, idle, dropIdle } from './msgdraft.js';
 import { on } from '../shell.js';
 import { dueText } from '../memodue.js';
 import { makeDocFromItem } from '../docmake.js';
@@ -57,13 +57,17 @@ async function loadPeople(force = false) {
     Object.assign(state, { people: r.people || [], readAt: r.read_at || '', stale: !!r.stale, canRead: !!r.can_read });
 }
 
-// 사람 두 번 누르기·[✉ 쓰기] = 오른쪽 칸에 새 쪽지 (쓰던 새 쪽지가 있으면 받는 사람에 더함)
-function startWrite(people) {
+// 사람 두 번 누르기·[✉ 쓰기] = 오른쪽 칸에 새 쪽지. 내용·제목·파일을 쓰던 새 쪽지면 받는 사람에 더하고, 받는 사람만 고르고 만 것이면
+// 새로 시작 (12-25: 전에 그만둔 분이 남아 함께 받았음). 쓰는 칸이 눈앞에 열려 있을 때 두 번 누른 사람은 그대로 더함(only 면 그분들만).
+function startWrite(people, only = false) {
     const d = draftFor('new');
+    if (only || !(state.writing && detailEl())) dropIdle(d);
+    if (!idle(d) && d.to.length && people.some(p => !d.to.some(x => personKey(x) === personKey(p)))) d.joined = true;
     for (const p of people) if (!d.to.some(x => personKey(x) === personKey(p))) d.to.push({ label: p.label, dept: p.dept, name: p.name });
     state.writing = true;
     state.pick = null;
     for (const row of root.querySelectorAll('.mm-row.on')) row.classList.remove('on');
+    toFront();
     redrawDetail();   // 왼쪽(조직도)은 그대로 두어 더 끌어 놓을 수 있게 (왼쪽 💬 칸이면 쓰는 칸은 옆 팝업)
 }
 
@@ -90,9 +94,15 @@ const attachWorkFiles = (draft, files) => holding(draft, async () => {
 // 파일을 메신저(왼쪽 💬 띠·끄는 동안 뜨는 [✉ 쪽지로 보내기]·사람 이름)에 놓으면: 💬 칸을 열고 '✉ 새 쪽지'에 붙여 둠.
 // 사람 이름에 놓았으면 그분이 받는 사람. 내용을 쓰고 [보내기]는 선생님이 (선생님 2026-12-04 "드래그해서 메신저에 갖다 두면 메시지 보내기 창").
 export async function writeWithFiles(files, people = []) {
-    startWrite(people);
+    startWrite(people, people.length > 0);   // 고른 분께만
     showHere();
     await attachWorkFiles(draftFor('new'), files);
+}
+
+// 쓰는 칸을 그만둠: 내용·제목·파일은 남기고, 받는 사람만 골라 둔 것은 버림
+function stopWrite() {
+    if (state.writing) dropIdle(draftFor('new'));
+    state.writing = false;
 }
 
 function redrawDetail() {
@@ -227,7 +237,7 @@ function memoRow(m) {
 // (0.6.134 선생님 "받은 쪽지 클릭하면 목록이 초기화 되면서 제일 위로 올라가")
 function pickMemo(id) {
     state.pick = id;
-    state.writing = false;
+    stopWrite();
     state.side = 'list';
     const m = state.memos.find(x => x.id === id);
     if (m?.status === 'new') { m.status = 'read'; showUnread(); markRead(id); }   // 쪽지를 열면 서버도 '읽음'으로 바꿈
@@ -373,7 +383,7 @@ function renderWrite(box) {
         el('div.mcol-head',
             el('strong', '✉ 새 쪽지'),
             root.dataset.mode === 'one' ? popCloseBtn()   // 왼쪽 💬 칸 옆 팝업은 ✕
-                : el('button.btn.small', { title: '쓰던 글은 남겨 둡니다', onclick: () => { state.writing = false; redrawDetail(); } }, '닫기')),
+                : el('button.btn.small', { title: '쓰던 글은 남겨 둡니다', onclick: () => { stopWrite(); redrawDetail(); } }, '닫기')),
         el('div.md-scroll.mw-tip', el('p.small.muted',
             '받는 사람·내용·파일을 여기서 다 쓰고 [보내기]를 누르면 쿨메신저가 보냅니다 (쿨메신저 창은 앞으로 나오지 않음). ',
             '왼쪽 조직도에서 사람을 끌어 놓거나 이름으로 더하고, 파일은 끌어 놓거나 [📎 파일 첨부]. 문서 창 위 아이콘을 끌어 놓아도 붙습니다.')),
@@ -386,7 +396,12 @@ function renderWrite(box) {
 // ✕·Esc·바깥 누르기(칸이 접힐 때)로 닫힘. 쓰던 글은 남음. 크게 보기(2·3칸)에서는 예전처럼 오른쪽 칸.
 // 선생님 "진짜 쪽지처럼 플로팅 되고 크지 않게 화면 덜 가리게": 작은 쪽지 창, 머리를 끌어 옮김(자리 기억, 두 번 누르면 칸 옆)
 const pop = el('aside#mpop.msgr.pop', { role: 'dialog', 'aria-label': '쪽지 — 위 머리를 끌어 옮김', hidden: true,
-    onpointerdown: () => { msgDock.engage(); pop.classList.remove('behind'); } });
+    onpointerdown: () => { msgDock.engage(); toFront(); } });
+// 쪽지 창을 맨 앞으로: 문서 창 위로, 찾기 결과 창은 뒤로 (12-25 찾기 창이 덮어 받는 사람이 안 보였음. 찾기 창을 누르면 다시 앞, search.js)
+function toFront() {
+    pop.classList.remove('behind');
+    document.querySelector('.sr-pop')?.classList.add('behind');
+}
 document.body.append(pop);
 // 처음 자리: 💬 칸이 펼쳐져 있으면 칸 옆, 접혀 있으면(책갈피로 연 쪽지) 띠 옆
 // (칸은 밀려나오는 중일 수 있어 화면 위 자리 대신 칸 너비로 셈 — 칸은 늘 왼쪽 끝에 붙음)
@@ -410,13 +425,13 @@ function showPop(section) {
         return;
     }
     clear(pop, section);
-    pop.classList.remove('behind');
+    toFront();
     pop.hidden = false;
     note.place();
 }
 function closePop() {
     state.pick = null;
-    state.writing = false;
+    stopWrite();
     if (note.isBig()) note.toggleBig();   // 다음에 열면 원래 크기
     showPop(null);
     for (const row of root.querySelectorAll('.mm-row.on')) row.classList.remove('on');
@@ -460,7 +475,7 @@ export async function showMemo(it, { reply = false } = {}) {
     state.box = it.source === 'cool_sent' ? 'cool_sent' : 'cool';
     if (it.status === 'done' || it.status === 'archived') state.status = 'all';
     state.pick = it.id;
-    state.writing = false;
+    stopWrite();
     state.side = 'list';
     showHere();
     await ensureLoaded();
@@ -476,7 +491,7 @@ export async function showMemo(it, { reply = false } = {}) {
 async function openReply(memo) {
     if (state.pick === memo.id && !state.writing && detailEl()) redrawDetail();
     else await openMemoNote({ id: memo.id, source: 'cool', status: memo.status });
-    pop.classList.remove('behind');
+    toFront();
     setTimeout(() => detailEl()?.querySelector('.mc-body')?.focus(), 80);
 }
 setupAttach({
