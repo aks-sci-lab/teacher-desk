@@ -23,7 +23,7 @@ function closedTrimData(data, item) {
   if (!found) return false;
   if (found.cross?.includes(field)) throw new Error("교차집중 과목이라 한 학기만 뺄 수 없어요.");
   const name = planDataSubjectNames(found.name).find((part) => normalizeResultCourseName(part) === target);
-  const subject = planDataNameParts(found.name).length > 1 ? planDataIsolate(data, name) : found;
+  const subject = planDataNameParts(found.name).length > 1 ? planDataIsolate(data, name, found) : found;
   if (subject.note) subject.note = "";
   for (const key of ["credits", "texts"]) if (subject[key]) delete subject[key][field];
   for (const group of planDataGroupsOf(data, subject.id).filter((entry) => entry.fields.includes(field))) {

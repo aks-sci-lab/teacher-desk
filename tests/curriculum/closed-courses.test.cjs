@@ -38,6 +38,20 @@ test("한 학기만 폐강하면 다른 학기는 남고, 양식 데이터가 �
   assert.equal(plain2[2026].plan[0].sem21, "3");
 });
 
+test("같은 과목이 1·2학기에 다른 행으로 여러 과목과 함께 적혀 있어도 폐강한 학기에서 빠진다", () => {
+  const { ctx, cohorts } = setup();
+  const data = cohorts[2026].layout.planData;
+  const base = { ...data.subjects.find((subject) => subject.name === "기하"), credits: {}, texts: {}, cross: null, note: "" };
+  data.subjects.push({ ...base, id: "t1", name: "융합과학 탐구, 과학의 역사와 문화" }, { ...base, id: "t2", name: "융합과학 탐구, 과학의 역사와 문화" });
+  data.groups.push({ id: "gt1", fields: ["sem21"], pick: 1, credit: 4, members: ["t1"] }, { id: "gt2", fields: ["sem22"], pick: 1, credit: 4, members: ["t2"] });
+  const left = (terms) => {
+    const next = ctx.annualClosedCohorts(cohorts, "2027", terms.map((semester) => ({ grade: "2", semester, name: "과학의 역사와 문화" })))[2026].layout;
+    return ["21", "22"].map((term) => names(ctx, { planData: next.planData }, term).filter((name) => /융합과학|역사와/.test(name)));
+  };
+  assert.deepEqual(left(["1", "2"]), [["융합과학 탐구"], ["융합과학 탐구"]]);
+  assert.deepEqual(left(["2"]), [["융합과학 탐구", "과학의 역사와 문화"], ["융합과학 탐구"]]);
+});
+
 test("교차집중 과목은 한 학기만 빼지 않고 까닭을 알린다", () => {
   const { ctx, cohorts } = setup();
   const data = cohorts[2026].layout.planData;

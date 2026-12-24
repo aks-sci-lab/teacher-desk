@@ -53,6 +53,19 @@ class HasStudentsTests(unittest.TestCase):
         for line in ("남궁솔 학생과 진로를 이야기함", "문지후학생 면담", "김○○ 학생 사례", "○○○ 학생", "문지후 어머니와 통화", "문지후는 친구 문제로 힘들어함", "문지후: 교우 갈등"):
             self.yes("가/2학기 상담 운영 계획.hwpx", base + line, N)
 
+    def test_school_pc_1224(self):
+        """실제 업무 폴더에서 켜진 채 나온 모양 셋: 나이스 일람표, 청소 구역, 한 학생이 채운 조사지"""
+        self.yes("2026학년도/평가/download-1.xlsx", "수행평가 강의실별 일람표\n교과목 : 과학:생태와 환경 교과담당교사 (홍길동) 인\n반/번호\t성명\t만점\n"
+                 + numbered("{i}/4\t2024000{i:03}.0\t{n}\t100.0", 4))
+        self.yes("가/청소구역 배치도.hwp", "청소구역 배치도\n" + numbered("{i}층 계단 (3-{i}{n},이하늘)", 6))
+        self.yes("가/관심대학(학생작성용).hwp", "지원희망대학 조사\n4학기 내신\n학번\n30727\n평균\n등급\n이름\n김가온\n순")
+
+    def test_blank_forms_and_duty(self):
+        self.no("가/관심대학 양식.hwp", "지원희망대학 조사\n학번\n\n이름\n\n순 지원 수준")
+        self.no("가/작성 예시.hwp", "학번 10101 이름 홍길동")
+        self.no("가/청소구역 계획.hwp", "청소구역\n" + "\n".join(f"{i}층 계단 (3-{i})" for i in range(1, 9)))
+        self.no("가/공문 접수.xlsx", "문서번호\t제목\n" + "\n".join(f"202600{i:04}\t공문 제목" for i in range(1, 9)))
+
     def test_not_students(self):
         self.no("가/반편성 계획.hwp", "2027학년도 반편성 계획\n1. 목적\n2. 방침\n3. 일정\n4. 이수한 학생 배정\n담당 이하늘")
         self.no("가/위원 명단.hwp", "연번 직위 성명\n" + numbered("{i} 교사 {n}"))

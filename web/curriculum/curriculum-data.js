@@ -1888,8 +1888,8 @@ function planDataNameParts(name) {
 }
 
 // 한 칸에 여러 과목이 적힌 행에서 과목 하나만 바꿀 때는 그 과목을 바로 아래 자기 행으로 떼어 낸다.
-function planDataIsolate(data, name) {
-  const subject = planDataFindName(data, name);
+// 같은 과목이 두 학기에 다른 행으로 적힌 편제표가 있어, 어느 행인지 아는 곳은 subject 를 넘긴다(안 넘기면 이름이 처음 나오는 행).
+function planDataIsolate(data, name, subject = planDataFindName(data, name)) {
   if (!subject) throw new Error(`${name}: 편제표에서 과목을 찾지 못했습니다.`);
   const parts = planDataNameParts(subject.name);
   if (parts.length <= 1) return subject;
