@@ -127,13 +127,13 @@ BODY = [START, {"type": "ping"}, {"type": "content_block_start", "index": 0, "co
 class Stream(unittest.TestCase):
     CONFIG = {"ai_anthropic_key": "k" * 20}
 
-    def ask(self, reply, max_tokens=64000):
+    def ask(self, reply, max_tokens=64000, model="claude-x", effort=None):
         class Opener:
             def open(_, req, timeout):
                 self.sent = json.loads(req.data)
                 return reply
         with patch("desk.providers.urllib.request.build_opener", return_value=Opener()):
-            return providers.api_chat(self.CONFIG, "anthropic", "claude-x", "지시", "질문", max_tokens, 30)
+            return providers.api_chat(self.CONFIG, "anthropic", model, "지시", "질문", max_tokens, 30, effort=effort)
 
     def test_long_answer_comes_in_pieces(self):
         end = lambda why: [{"type": "message_delta", "delta": {"stop_reason": why}, "usage": {"output_tokens": 5}}, {"type": "message_stop"}]
@@ -142,6 +142,20 @@ class Stream(unittest.TestCase):
         self.assertTrue(self.ask(sse(*BODY, *end("max_tokens"))).endswith(docmeta.CUT_NOTE))
         with self.assertRaises(ai.AIError):
             self.ask(sse(*BODY, *end("refusal")))
+
+    def test_thinking_ate_the_whole_answer(self):
+        with self.assertRaises(ai.AIError) as e:
+            self.ask(sse(*BODY[:4], {"type": "message_delta", "delta": {"stop_reason": "max_tokens"}, "usage": {}}, {"type": "message_stop"}))
+        self.assertEqual(e.exception.kind, "cut")
+
+    def test_effort_goes_only_to_models_that_know_it(self):
+        whole = json.dumps({"id": "m", "content": [{"type": "text", "text": "답"}], "stop_reason": "end_turn", "usage": {}}).encode()
+        sent = lambda model, effort="medium": self.ask(io.BytesIO(whole), 2500, model, effort) and self.sent.get("output_config")
+        for model in ("claude-opus-5-6", "claude-opus-5", "claude-opus-4-5-20251101", "claude-sonnet-4-6", "claude-sonnet-5", "claude-haiku-5-5", "claude-fable-5-2"):
+            self.assertEqual(sent(model), {"effort": "medium"}, model)
+        for model in ("claude-haiku-4-5", "claude-sonnet-4-5-20250929", "claude-sonnet-4-20250514", "claude-opus-4-1", "claude-3-7-sonnet-latest"):
+            self.assertIsNone(sent(model), model)
+        self.assertIsNone(sent("claude-opus-5-6", None))   # 다른 기능은 전과 같음
 
     def test_short_answer_is_not_streamed(self):
         whole = {"id": "m", "content": [{"type": "text", "text": "짧은 답"}], "stop_reason": "end_turn", "usage": {}}
@@ -238,6 +252,15 @@ class Flow(ApiBase):
         doc = self.deck()["doc"]
         self.assertEqual((doc["slides"][0]["eye"], doc["source"]["area"], doc["source"]["std"]), ("학습 목표 [12고물01-01]", "수행 A", std))
         self.assertEqual([m["slide"] for m in lessonslides.marks(doc) if "성취기준" in m["text"]], ["p2-s02"])
+
+    def test_no_words_at_all_can_be_split(self):
+        self.replies = [ai.AIError("생각만 함", kind="cut")]
+        self.start(["p2"])
+        self.wait()
+        self.assertEqual(self.asked[0]["effort"], "medium")
+        e = self.view()["job"]["error"]
+        self.assertEqual((e["cut"], e["key"]), (True, "p2"))
+        self.assertIn("둘로 나눠", e["text"])
 
     def test_skip_cover_and_plan(self):
         box = [0.1, 0.5, 0.9, 0.7]

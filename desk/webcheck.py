@@ -56,6 +56,7 @@ def host(url):
 
 
 # ---------------- 쪽에서 보이는 글만 꺼내기 ----------------
+HEADS = ("h1", "h2", "h3", "h4")
 SKIP = {"script", "style", "noscript", "template", "svg", "nav", "header", "footer", "aside", "form", "button", "select", "iframe", "head"}
 BLOCK = {"p", "div", "li", "td", "th", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "section", "article", "blockquote", "dd", "dt", "figcaption",
          "table", "ul", "ol", "main", "br", "pre"}
@@ -70,7 +71,7 @@ LOOSE = {"p", "li", "td", "th", "tr", "dt", "dd"}   # 닫지 않고 써도 되�
 class _Page(Scanner):
     def __init__(self):
         self.stack, self.open, self.hidden, self.out, self.sup = [], Counter(), 0, [[]], None
-        self.title, self.meta, self.ld, self.times = [], {}, [], []
+        self.title, self.meta, self.ld, self.times, self.heads = [], {}, [], [], []
         self._in_title = self._in_ld = False
 
     def handle_starttag(self, tag, attrs):
@@ -86,6 +87,8 @@ class _Page(Scanner):
             self._pop()
         if tag in BLOCK:
             self.out.append([])
+        if tag in HEADS:
+            self.heads.append((tag, self.out[-1]))
         if tag in VOID:
             return
         if len(self.stack) >= DEEP:
@@ -212,8 +215,15 @@ def read(raw, charset=""):
     if not date:   # 화면 글에서: '입력·등록·승인·작성·게시·수정·집필' 바로 뒤의 날짜만
         m = re.search(r"(입력|등록|승인|작성|게시|발행|수정|집필)\S{0,3}[\s:]{0,4}((?:19|20)\d\d\s*[-./년]\s*\d{1,2}(?:\s*[-./월]\s*\d{1,2})?)", " ".join(blocks))
         date, where = (_day(m[2]), "고친 날" if m[1] == "수정" else "쪽 글") if m else ("", "")
-    return {"title": clean(p.meta.get("og:title") or title)[:120], "site": clean(p.meta.get("og:site_name", ""))[:60],
+    site = clean(p.meta.get("og:site_name", ""))[:60]
+    return {"title": _title([p.meta.get("og:title", ""), title], [clean("".join(b)) for _, b in sorted(p.heads, key=lambda h: h[0])], site), "site": site,
             "date": date, "date_from": where if date else "", "sents": sents, "around": around}
+
+
+def _title(names, heads, site):
+    """쪽의 제목. 제목 칸에 사이트 이름만 있으면 본문의 큰 제목으로, 그것도 없으면 ''(그 쪽은 쓰지 않음)."""
+    flat = lambda s: re.sub(r"\W", "", s).lower()
+    return next((t[:120] for t in [*map(clean, names), *heads] if len(flat(t)) > 1 and flat(t) != flat(site)), "")
 
 
 def bad_page(page):
@@ -221,6 +231,8 @@ def bad_page(page):
     text = " ".join([page["title"], *page["sents"], *(t for pair in page["around"] for t in pair)])
     if len(page["sents"]) < 3:
         return "읽을 글이 거의 없음"
+    if not page["title"]:
+        return "제목을 알 수 없음"
     if ORDERS.search(text):
         return "AI 에게 시키는 말이 들어 있음"
     if AD.search(text):

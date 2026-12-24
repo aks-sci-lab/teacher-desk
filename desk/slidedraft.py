@@ -18,7 +18,8 @@ from . import ai, bookread, docmeta, lessons, lessonslides, slideplan, slideprom
 from .lessonslides import SUB, SlideError
 
 MAX_UNIT = 5                    # 한 번에 묻는 쪽 수. 넘으면 나눔 (4~5쪽에 2~3분, 관문 0)
-MAX_TOKENS, TIMEOUT = 64000, 420   # 관문 0: 출력 2만~2만 9천 토큰, 가장 긴 것 193초
+MAX_TOKENS, TIMEOUT = 64000, 900   # 관문 0: 출력 2만~2만 9천 토큰, 가장 긴 것 193초
+EFFORT = "medium"               # 높음이면 6만 4천 가운데 5만 6천을 생각에 써서 원고가 끊김 (12-24 Claude API 로 써 봄)
 MAX_PIC = 8 * 1024 * 1024
 MAX_TEXT = 20000                # 가린 쪽의 글(화면이 보냄) 한 쪽
 LEVELS = tuple(slideprompt.LEVELS)
@@ -27,6 +28,9 @@ KEY = re.compile(r"p(\d+)-")    # AI 가 쓴 장 번호 앞: 소단원 묶음의
 
 class DraftError(SlideError):
     pass
+
+
+CUT = "답이 길어서 중간에 끊겼어요. 쪽을 둘로 나눠 다시 써 주세요"
 
 
 class DraftCut(DraftError):
@@ -69,7 +73,7 @@ def _clean(v):
 def loads(text, key="slides"):
     """AI 의 답 → 원고 dict(목록 key 가 든 것). 앞뒤 말과 ``` 는 떼고, 역슬래시를 한 번만 쓴 것은 고침."""
     if text.rstrip().endswith(docmeta.CUT_NOTE):
-        raise DraftCut("답이 길어서 중간에 끊겼어요. 쪽을 둘로 나눠 다시 써 주세요")
+        raise DraftCut(CUT)
     a, b = text.find("{"), text.rfind("}")
     raw = text[a:b + 1] if 0 <= a < b else ""
     for t in (raw, _double(raw)):
@@ -346,8 +350,13 @@ class Writer:
             self.tasks = [t for t in self.tasks if t["step"] != step]
 
     def _ask(self, prompt, system, images=()):
-        return ai.ask(self.config["ai_base"], ai.pick_model(self.config), prompt, timeout=TIMEOUT, system=system,
-                      max_tokens=MAX_TOKENS, db=self.db, images=images)
+        try:
+            return ai.ask(self.config["ai_base"], ai.pick_model(self.config), prompt, timeout=TIMEOUT, system=system,
+                          max_tokens=MAX_TOKENS, db=self.db, images=images, effort=EFFORT)
+        except ai.AIError as e:
+            if e.kind == "cut":   # 글을 한 자도 못 쓰고 끊김 → 중간에 끊긴 것과 같이 [둘로 나눠 다시 쓰기]
+                raise DraftCut(CUT) from None
+            raise
 
     def _unit(self, task):
         db, step, pages = self.db, task["step"], task["pages"]

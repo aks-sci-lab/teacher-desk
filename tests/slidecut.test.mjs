@@ -1,7 +1,7 @@
 // 교과서 그림 잘라 넣기 (web/js/slides/cutmath.js): 쪽·이름표 찾기, 둘레 다듬기, 글자 크기. 글은 지어낸 것
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pageFor, captionAt, twins, boxOf, pull, trim, letterSize, shave, whiteOut } from '../web/js/slides/cutmath.js';
+import { pageFor, captionAt, twins, boxOf, pull, trim, tinted, letterSize, shave, whiteOut } from '../web/js/slides/cutmath.js';
 import { drawSlide } from '../web/js/slides/draw.js';
 import { Node } from './fake_dom.mjs';
 
@@ -21,6 +21,8 @@ test('그림 설명 줄: 로마 숫자 글자가 달라도, 본문 문장 말고
     assert.deepEqual(captionAt(items, '그림 Ⅲ. 1-1(가)')?.slice(0, 2), [10, 200]);
     assert.equal(captionAt(items, '그림 Ⅲ. 1-2'), null);
     assert.equal(captionAt(items, '탐구 사진'), null);
+    assert.deepEqual(captionAt(items, '그림 1-1')?.slice(0, 2), [10, 200]);   // 원고가 로마 숫자를 빼고 적은 것
+    assert.equal(captionAt(items, '그림 1-2'), null);
 });
 
 test('함께 채울 자리: 이름과 쪽이 같은 빈 자리만', () => {
@@ -41,6 +43,21 @@ test('둘레의 흰 자리만 다듬음', () => {
     assert.deepEqual(trim([0, 0, 0.5, 0.5], { data, width, height }), [0, 0, 0.5, 0.5]);
     for (let y = 40; y < 60; y++) for (let x = 20; x < 80; x++) data[(y * width + x) * 4] = 0;
     assert.deepEqual(trim([0, 0, 0.5, 0.5], { data, width, height }).map(n => +n.toFixed(3)), [0.09, 0.19, 0.41, 0.31]);
+});
+
+test('바탕에 색이 있는 쪽이면 다듬지 못했다고 알림', () => {
+    const px = v => ({ data: new Uint8ClampedArray(400).fill(v), width: 10, height: 10 });
+    assert.deepEqual([tinted(px(255)), tinted(px(200))], [false, true]);
+});
+
+test('정리 장의 다시 적은 식은 흐리지 않음', () => {
+    globalThis.document = { createElement: t => new Node(t) };
+    globalThis.window = { katex: { render() {} } };
+    const draw = kind => drawSlide({ id: 's', kind, title: '가', cols: [[{ id: 'e', t: 'eq', tex: 'a=b', again: true, step: 0 }]] }, { ids: false, img: () => null }).querySelector('.again');
+    assert.ok(draw('derive'));
+    assert.equal(draw('summary'), null);
+    delete globalThis.document;
+    delete globalThis.window;
 });
 
 test('대강 끌어 함께 들어온 본문 줄은 빼고, 그림 속 글자와 설명 줄은 둠', () => {

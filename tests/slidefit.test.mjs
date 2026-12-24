@@ -11,7 +11,7 @@ const even = (s, h) => Object.fromEntries(s.cols.flat().map(x => [x.id, h]));
 test('식 하나의 줄들은 되도록 한 장에: 식 번호가 끝나는 곳에서 나눔', () => {
     const s = slide([[eq('a', 'U=1', 0, { of: '(1)' }), eq('b', '=2', 1, { of: '(1)', no: '(1)' }), eq('c', 'W=3', 2), eq('d', '=4', 3), eq('e', '=5', 4)]]);
     const [p, q] = splitSlide(s, even(s, 150), 680);
-    assert.deepEqual([p.title, q.title, q.note], ['넓이 구하기 (1/2)', '넓이 구하기 (2/2)', '메모']);
+    assert.deepEqual([p.title, q.title, q.note], ['넓이 구하기 (1/2)', '넓이 구하기 (2/2)', '']);
     assert.deepEqual(p.cols[0].map(x => x.id), ['a', 'b']);
     assert.deepEqual(q.cols[0].map(x => [x.id, x.tex, !!x.again]), [['br', 'U =2', true], ['c', 'W=3', false], ['d', '=4', false], ['e', '=5', false]]);
     assert.ok(!('no' in q.cols[0][0]));

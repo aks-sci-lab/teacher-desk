@@ -1,9 +1,9 @@
 """교과서 밖 추천 (PR 2c, 2026-12-24 선생님 "교과서 외의 수업할 만한 연계 내용도 추천하게" · "확인 된것만 출처를 밝히고 출처도 검증해서").
 
-여섯 걸음: 1 찾을 말 만들기(AI, 도구 없음) → 2 찾기(AI, 검색만, 찾을 말만 앎) → 3 열어 보기(앱) → 4 고르고 쓰기(AI, 도구 없음)
-→ 5 대조(앱) → 6 뒷받침 확인(AI, 도구 없음, 새로 물음). **1과 2, 4와 6을 합치지 않음**: 도구를 든 AI 는 아무것도 모르고
+일곱 걸음: 1 찾을 말 만들기(AI, 도구 없음) → 2 찾기(AI, 검색만, 찾을 말만 앎) → 3 열어 보기(앱) → 4 고르고 쓰기(AI, 도구 없음)
+→ 5 대조(앱) → 6 뒷받침 확인(AI, 도구 없음, 새로 물음) → 7 맞는 말인지(AI, 도구 없음: 출처에 적혀 있어도 과학적으로 틀리거나 교과서와 어긋나면 뺌). **1과 2, 4와 6을 합치지 않음**: 도구를 든 AI 는 아무것도 모르고
 웹 글을 읽는 AI 는 도구가 없어야, 웹 글에 시키는 말이 숨어 있어도 새어 나갈 길이 없음.
-하나라도 확인하지 못한 카드는 통째로 버리고 화면에도 말하지 않음(몇 가지를 확인했는지만). 고른 카드는 AI 를 다시 거치지 않고 그대로 한 장이 됨.
+하나라도 확인하지 못한 카드는 통째로 버림. 화면에는 몇 장을 왜 뺐는지만 말하고 뺀 글은 보이지 않음. 고른 카드는 AI 를 다시 거치지 않고 그대로 한 장이 됨.
 일감은 앱마다 차시별로 하나(메모리), 마지막 결과는 표 lesson_beyond. 웹 글 전체와 찾은 주소 목록은 저장·기록하지 않음.
 """
 
@@ -13,13 +13,14 @@ import re
 import secrets
 import threading
 import time
+from collections import Counter
 from datetime import date
 
 from . import ai, bookread, lessons, slidebeyondask as asks, slidedraft, slideplan, slidestore, webcheck, webget, websearch
 from .lessonslides import BEYOND_KINDS, MINUTES, SlideError
 
 MAX_OPEN, MAX_SENTS, MAX_CARDS, MAX_BOOK = 12, 30, 8, 30000
-MAX_TOKENS, TIMEOUT = 8000, 300
+MAX_TOKENS, TIMEOUT, EFFORT = 32000, 600, "medium"   # 생각한 것도 이 길이에 들어감
 RECENT_YEARS = 3
 STAGES = {"words": "찾을 말을 고르는 중", "find": "찾는 중", "open": "출처를 여는 중", "write": "고르는 중", "check": "대조하는 중"}
 TIERS = ("공공·대학", "학회·기관", "언론")
@@ -33,9 +34,23 @@ class _Stopped(Exception):
     pass
 
 
+# 카드를 뺀 까닭(화면에 몇 장씩 뺐는지 보임)
+OUT_SHAPE, OUT_OLD, OUT_SOURCE, OUT_TOP, OUT_BACK, OUT_WRONG, OUT_SAME = ("모양이 맞지 않음", "3년이 지났거나 날짜를 모르는 소식", "숫자나 이름이 출처와 다름",
+                                                       "'최초·가장' 같은 말은 출처 하나로 확인할 수 없음", "출처가 그 말을 뒷받침하지 않음",
+                                                                              "사실과 다르거나 교과서와 어긋남", "같은 출처로 만든 다른 카드")
+# 출처에 적혀 있어도 틀리기 쉬운 말(실제로 '안경에 관한 최초의 기록은 1306년' 이 대조를 지나갔음: 1300년 기록이 있음)
+P_TOP = re.compile(r"최초|유일|가장|처음(?!에는|\s*(?:속도|위치|상태|온도|높이))")
+P_PAGE = re.compile(r"(?:\s*\((?:교과서\s*)?|(?P<bare>교과서)\s*)(\d+)(?:\s*[~∼–-]\s*(\d+))?\s*쪽(?(bare)|\))")   # (98쪽) · (98~99쪽) · 교과서 98쪽
+
+
+CUT = "답이 길어서 중간에 끊겼어요. 종류나 주제 낱말을 줄여 다시 찾아 주세요"
+
+
 def _json(text, key):
     try:
         got = slidedraft.loads(text, key)
+    except slidedraft.DraftCut:
+        raise BeyondError(CUT) from None
     except SlideError:
         return []
     return got[key]
@@ -60,33 +75,41 @@ def near(sents, words):
 
 
 # ---------------------------------------------------------------- 5: 대조
+def _no_page(text, pages):
+    """교과서 쪽수를 뗀 글. 쪽수는 출처가 아니라 고른 교과서 쪽과 견줄 것(카드에 따로 보임). 고르지 않은 쪽이면 그대로 두어 아래 대조에서 걸림."""
+    return P_PAGE.sub(lambda m: (m["bare"] or "") if all(int(n) in pages for n in m.groups()[1:] if n) else m[0], text).strip()
+
+
 def card(raw, docs, kinds, pages, today):
-    """AI 가 쓴 카드 하나 → 근거 문장을 붙인 카드. 하나라도 안 맞으면 None(그 말만 지우면 남은 말의 뜻이 달라질 수 있어 통째로)."""
+    """AI 가 쓴 카드 하나 → (근거 문장을 붙인 카드, ""). 하나라도 안 맞으면 (None, 까닭) — 그 말만 지우면 남은 말의 뜻이 달라질 수 있어 통째로."""
     if not isinstance(raw, dict):
-        return None
+        return None, OUT_SHAPE
     line = lambda k, n: re.sub(r"\s+", " ", raw[k]).strip() if isinstance(raw.get(k), str) and len(raw[k]) <= n else ""
     page = docs.get(raw["doc"]) if isinstance(raw.get("doc"), str) else None
-    title, link, ask, facts = line("title", 60), line("link", 200), line("ask", 200), raw.get("facts")
+    title, link, ask = (_no_page(line(k, n), pages) for k, n in (("title", 60), ("link", 200), ("ask", 200)))
+    facts = raw.get("facts")
     if not page or raw.get("kind") not in kinds or not title or not link or not isinstance(facts, list) or not 2 <= len(facts) <= 4 or raw.get("page") not in pages:
-        return None
+        return None, OUT_SHAPE
     if raw["kind"] == "recent" and not _recent(page["date"], today):
-        return None
+        return None, OUT_OLD
     out = []
     for f in facts:
         text = re.sub(r"\s+", " ", f["text"]).strip() if isinstance(f, dict) and isinstance(f.get("text"), str) else ""
         quotes, why = webcheck.check(text, f.get("from") if isinstance(f, dict) else None, page)
         if not text or len(text) > 120 or why:
-            return None
+            return None, OUT_SOURCE
         out.append({"text": text, "quotes": quotes})
+    if any(P_TOP.search(t) for t in (title, link, *(f["text"] for f in out))):
+        return None, OUT_TOP
     ids = sorted({i for f in facts for i in f["from"]})
     whole = {**page, "sents": [" ".join(page["sents"][i] for i in ids)], "around": [("", "")]}
     if any(webcheck.check(t, [0], whole, strict=t != ask)[1] for t in (title, link, ask) if t):
-        return None
+        return None, OUT_SOURCE
     return {"kind": raw["kind"], "title": title, "facts": out, "link": link, "page": raw["page"], "ask": ask,
             "min": raw["min"] if raw.get("min") in MINUTES else 10, "level": raw["level"] if raw.get("level") in ("쉬움", "보통", "도전") else "보통",
             "source": {"org": page["site"] or webcheck.host(page["url"]), "title": page["title"], "date": page["date"], "date_from": page["date_from"],
                        "url": page["url"], "checked": f"{today:%Y-%m-%d}"}, "tier": webcheck.trust(page["url"]),
-            "around": {page["sents"][i]: page["around"][i] for i in ids}}   # 6걸음에만 쓰고 저장하지 않음
+            "around": {page["sents"][i]: page["around"][i] for i in ids}}, ""   # around: 6걸음에만 쓰고 저장하지 않음
 
 
 def _recent(day, today):
@@ -107,6 +130,17 @@ def backed(cards, ask):
         if isinstance(r, dict) and type(r.get("n")) is int:
             said[r["n"]] = r.get("ok") == "yes" and said.get(r["n"], True)   # 같은 번호가 두 번이면 하나라도 아니오면 아니오
     return [c for n, c in enumerate(cards) if all(said.get(i + 1) for i, p in enumerate(pairs) if p[0] == n)]
+
+
+def sound(cards, base, ask):
+    """7: 출처와 맞는 카드가 과학적으로도 맞고 교과서와 어긋나지 않는지. 분명히 '예' 인 것만."""
+    if not cards:
+        return []
+    said = {}
+    for r in _json(ask(asks.sound(base, cards)), "r"):
+        if isinstance(r, dict) and type(r.get("n")) is int:
+            said[r["n"]] = r.get("ok") == "yes" and said.get(r["n"], True)
+    return [c for n, c in enumerate(cards, 1) if said.get(n)]
 
 
 # ---------------------------------------------------------------- 일감
@@ -165,7 +199,12 @@ class Finder:
             job["stage"] = name
 
         def ask(prompt, **k):
-            return ai.ask(cfg["ai_base"], ai.pick_model(cfg), prompt, timeout=TIMEOUT, system=asks.SYSTEM, max_tokens=MAX_TOKENS, db=db, **k)
+            try:
+                return ai.ask(cfg["ai_base"], ai.pick_model(cfg), prompt, timeout=TIMEOUT, system=asks.SYSTEM, max_tokens=MAX_TOKENS, db=db, effort=EFFORT, **k)
+            except ai.AIError as e:
+                if e.kind == "cut":
+                    raise BeyondError(CUT) from None
+                raise
 
         texts = [t for _, t in base["texts"]]
         # 가렸던 이름을 되살리지 않은 답을 받음: 이 답이 웹으로 나갈 말이 되므로
@@ -195,27 +234,37 @@ class Finder:
         pages = [p for p in pages if not webcheck.bad_page(p)]
         stage("write")
         docs = {chr(65 + i): p for i, p in enumerate({p["url"]: p for p in pages}.values())}
-        cards = []
+        cards, out = [], Counter()
         if docs:
             today = date.today()
             tell = {k: (p, near(p["sents"], [*words, *topics])) for k, p in docs.items()}
             raw = _json(ask(asks.write(base, rows, kinds, tell, secrets.token_hex(6))), "cards")[:MAX_CARDS]
             stage("check")
             seen = {k: set(ids) for k, (_, ids) in tell.items()}
-            raw = [c for c in raw if isinstance(c, dict) and _shown(c, seen)]
-            cards = [c for r in raw if (c := card(r, docs, kinds, base["nos"], today))]
-            cards = backed(cards, ask)
-            stage("check")
+            for r in raw:
+                c, no = card(r, docs, kinds, base["nos"], today) if isinstance(r, dict) and _shown(r, seen) else (None, OUT_SOURCE)
+                if c:
+                    cards.append(c)
+                else:
+                    out[no] += 1
+            for test, no in ((backed, OUT_BACK), (lambda got, a: sound(got, base, a), OUT_WRONG)):
+                kept = test(cards, ask)
+                out[no] += len(cards) - len(kept)
+                cards = kept
+                stage("check")
         cards.sort(key=lambda c: TIERS.index(c["tier"]))
+        one = list({c["source"]["url"]: c for c in reversed(cards)}.values())[::-1]   # 한 출처에서 한 장만
+        out[OUT_SAME] += len(cards) - len(one)
+        cards = one
         for c in cards:
             c["id"] = secrets.token_hex(4)
             del c["around"]
-        doc = {"words": words, "opened": len(pages), "cards": cards, "topics": topics, "kinds": kinds}
+        doc = {"words": words, "opened": len(pages), "cards": cards, "topics": topics, "kinds": kinds, "out": {k: n for k, n in out.items() if n}}
         with db.lock:
             if db.one("SELECT id FROM lesson_steps WHERE id = ?", (step,)):
                 db.execute("INSERT OR REPLACE INTO lesson_beyond(step_id, at, doc) VALUES(?, ?, ?)",
                            (step, f"{date.today():%Y-%m-%d}", json.dumps(doc, ensure_ascii=False)))
-        db.log(f"교과서 밖 추천: 찾은 곳 {sum(map(len, found))} · 믿을 곳 {len(urls)} · 열린 곳 {len(pages)} · 확인된 것 {len(cards)}"
+        db.log(f"교과서 밖 추천: 찾은 곳 {sum(map(len, found))} · 믿을 곳 {len(urls)} · 열린 곳 {len(pages)} · 확인된 것 {len(cards)} · 뺀 것 {sum(out.values())}"
                f" · {int(time.monotonic() - began)}초" + (f" (못 연 까닭 {' '.join(f'{k} {n}' for k, n in sorted(why.items()))})" if why else ""))
 
 

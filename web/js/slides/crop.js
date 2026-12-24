@@ -5,7 +5,7 @@ import { icon } from '../icons.js';
 import { el, clear, toast, guarded, loadingState, errorState } from '../ui.js';
 import { openPdf, pageCanvas, pageRegion, pageItems } from '../pdfscan.js';
 import { openBook } from './book.js';
-import { boxOf, captionAt, isHole, letterSize, pageFor, pull, shave, trim, twins, whiteOut } from './cutmath.js';
+import { boxOf, captionAt, isHole, letterSize, pageFor, pull, shave, tinted, trim, twins, whiteOut } from './cutmath.js';
 import { halveFig } from './editmath.js';
 
 const LONG = 1600, SEEN = 1500, SMALL = 24;   // 자른 그림·보이는 쪽의 긴 변(px), 이보다 작게 보이는 글자는 알림
@@ -159,9 +159,10 @@ export class Crop {
         if (tidy && this.texts.get(p)) box = shave(box, this.texts.get(p));
         this.frame(box);
         const draw = async b => whiteOut(await pageRegion(this.doc, p, b, LONG), cover, b);
-        let canvas = await draw(box);
+        let canvas = await draw(box), color = false;
         if (tidy) {
-            const less = trim(box, canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height));
+            const px = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height), less = trim(box, px);
+            color = tinted(px);
             if (less !== box) { box = less; canvas = await draw(box); }
         }
         const blob = await new Promise(ok => canvas.toBlob(ok, 'image/jpeg', 0.88)), data = canvas.toDataURL('image/jpeg', 0.88);
@@ -172,7 +173,7 @@ export class Crop {
         this.go.disabled = false;
         this.go.focus({ preventScroll: true });
         const px = this.letters();
-        clear(this.say, px && px < SMALL ? `그림 속 글자가 작아요(약 ${px}px). (가)와 (나)가 나란하면 위의 [(가)·(나) 나누기]를 눌러 따로 넣으면 커져요. 발표 때는 [크게]로 볼 수 있어요` : '모서리를 끌어 고칠 수 있어요. Enter 를 눌러도 들어가요');
+        clear(this.say, px && px < SMALL ? `그림 속 글자가 작아요(약 ${px}px). (가)와 (나)가 나란하면 위의 [(가)·(나) 나누기]를 눌러 따로 넣으면 커져요. 발표 때는 [크게]로 볼 수 있어요` : color ? '바탕에 색이 있는 쪽이라 둘레를 다듬지 못했어요. 옆 글이 걸렸으면 모서리를 끌어 맞춰 주세요' : '모서리를 끌어 고칠 수 있어요. Enter 를 눌러도 들어가요');
     }
 
     letters() {

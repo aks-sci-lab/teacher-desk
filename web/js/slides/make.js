@@ -109,7 +109,7 @@ class MakeWin {
         const on = this.chosen(), pages = on.reduce((n, u) => n + u.pages.length, 0);
         this.go.disabled = !on.length || !!d.ai.why;
         clear(this.go, icon('ai'), on.length ? `원고 쓰기 (${on.length}묶음)` : '쓸 소단원이 없어요');
-        this.foot.textContent = on.length && d.ai.label ? `쪽 그림 ${pages}장과 글을 ${d.ai.label} 에 보내요. 한 묶음에 3~5분쯤 걸리고, 창을 닫아도 계속 써요` : '';
+        this.foot.textContent = on.length && d.ai.label ? `쪽 그림 ${pages}장과 글을 ${d.ai.label} 에 보내요. 한 묶음에 3~10분쯤 걸리고, 창을 닫아도 계속 써요` : '';
     }
 
     save() {

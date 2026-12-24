@@ -182,7 +182,7 @@ def op_split(doc, op):
     new = [x for s in pair for c in s["cols"] for x in c if isinstance(x, dict)]
     if not {x["id"] for x in _items(old)} <= {x.get("id") for x in new}:
         raise SlideError("나누다가 빠진 항목이 있어 그대로 두었어요")
-    doc["slides"][i:i + 1] = [{**old, "title": pair[0].get("title"), "cols": pair[0]["cols"]}, {**old, "id": "", "title": pair[1].get("title"), "cols": pair[1]["cols"]}]   # 메모는 두 장에 다 둠(합치면 하나로)
+    doc["slides"][i:i + 1] = [{**old, "title": pair[0].get("title"), "cols": pair[0]["cols"]}, {**old, "id": "", "title": pair[1].get("title"), "note": "", "cols": pair[1]["cols"]}]   # 메모는 앞 장에만(인쇄에 두 번 나오지 않게)
 
 
 OPS = {"set": op_set, "add": op_add, "del": op_del, "move": op_move, "addSlide": op_add_slide, "delSlide": op_del_slide,

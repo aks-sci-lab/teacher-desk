@@ -223,7 +223,8 @@ class SlideWin {
     looks(i) {
         const s = this.data.doc.slides[i], c = this.checks[i];
         const holes = this.holes([s]);
-        return { bad: c?.say || [], see: [...this.data.marks.filter(m => m.slide === s.id).map(m => m.text),
+        const mine = this.data.marks.filter(m => m.slide === s.id);
+        return { bad: [...(c?.say || []), ...mine.filter(m => m.bad).map(m => m.text)], see: [...mine.filter(m => !m.bad).map(m => m.text),
             ...(holes ? [`그림 자리 ${holes}곳이 비어 있어요. 누르면 교과서에서 잘라 넣고, 그림 파일을 끌어 놓아도 돼요`] : []),
             ...(c?.sparse && !c.say.length && !s.beyond ? [`내용 자리의 ${Math.round(c.fill * 100)}%만 찼어요. 앞뒤 장과 합칠지 봐 주세요`] : [])] };
     }

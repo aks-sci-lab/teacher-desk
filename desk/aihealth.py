@@ -108,7 +108,7 @@ def failed(provider, error, now=None):
             return
         if kind == "other":
             kind, until = cli_kind(str(error), now)
-    elif kind == "too_long" or (kind == "other" and getattr(error, "status", None) is None):
+    elif kind in ("too_long", "cut") or (kind == "other" and getattr(error, "status", None) is None):
         return   # 답이 잘림·안전 차단·글이 긴 것은 연결 문제가 아님
     with _LOCK:
         old = _BAD.get(provider)

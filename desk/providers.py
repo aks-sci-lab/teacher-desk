@@ -393,11 +393,21 @@ def _post_diag(provider, url, headers, payload, chain, timeout):
         return _request(url, headers, payload, timeout=timeout)
 
 
+# 생각하는 정도(output_config.effort)를 아는 Claude 모델. 모르는 모델(Haiku 4.5·Sonnet 4.5 등)에 보내면 400.
+# 생각도 답 길이 한도(max_tokens)에 들어가고 기본값이 모델마다 달라(높음·보통), 긴 답을 부탁할 때는 정해 보냄 (2026-12-24).
+_EFFORT = re.compile(r"claude-(fable-|mythos-|(opus-(4-[5-9]|[5-9])|sonnet-(4-6|[5-9])|haiku-(5-[5-9]|[6-9]))(?!\d))")
+
+
+def _effort(model, effort):
+    return {"output_config": {"effort": effort}} if effort and _EFFORT.match(model) else {}
+
+
 @aihealth.watched(1)
-def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=90, images=(), db=None):
+def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=90, images=(), db=None, effort=None):
     """API 키로 외부 AI 에 한 번 묻고 글만 돌려줌. 일반 질문과 업무자료 AI(0.6.50, 가린 뒤)가 같이 씀.
     images: 0.6.120 함께 보낼 그림(JPEG·PNG 바이트) — 스캔 PDF 쪽 읽기.
-    db: 캐시 적중 통계를 남길 곳 (설정 → AI 한 줄, aicache)."""
+    db: 캐시 적중 통계를 남길 곳 (설정 → AI 한 줄, aicache).
+    effort: ai.ask 와 같음."""
     if provider not in EXTERNAL:
         raise ai.AIError("AI 사용 방식이 잘못되었습니다.")
     key = config[f"ai_{provider}_key"]
@@ -439,7 +449,7 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
             {"type": "text", "text": prefix, "cache_control": {"type": "ephemeral"}},
             {"type": "text", "text": tail},
         ]}] if prefix else messages)
-        payload = {"model": model, "messages": anth_messages, "max_tokens": out_tokens}
+        payload = {"model": model, "messages": anth_messages, "max_tokens": out_tokens, **_effort(model, effort)}
         if out_tokens > STREAM_FROM:
             payload["stream"] = True
         if sys_text:
@@ -478,6 +488,8 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
                 else:
                     raise ValueError
             parts = [part["text"] for part in data["content"] if part.get("type") == "text"]
+            if truncated and not "".join(parts).strip():
+                raise ai.AIError("AI 가 생각하는 데 답 길이를 다 써서 글을 쓰지 못했습니다. 나눠서 부탁하거나 설정 → AI 에서 다른 모델을 골라 주세요.", kind="cut")
         else:
             cand = data["candidates"][0]
             fr = str(cand.get("finishReason") or "")
@@ -510,7 +522,7 @@ def anthropic_search(config, model, words, news=False):
     for narrow in (False, True):
         try:
             data = _request("https://api.anthropic.com/v1/messages", {"x-api-key": key, "anthropic-version": "2023-06-01"},
-                            {"model": model, "max_tokens": 4096, "messages": [{"role": "user", "content": websearch.lines(words)}],
+                            {"model": model, "max_tokens": 8000, **_effort(model, "low"), "messages": [{"role": "user", "content": websearch.lines(words)}],
                              "tools": [websearch.tool(news, narrow)]}, timeout=120, limit=MAX_STREAM)   # 결과마다 암호문이 딸려 와 큼
         except APIError as e:
             if e.status != 400 or e.kind != "other" or news or narrow:   # 사용 한도도 400 으로 옴
