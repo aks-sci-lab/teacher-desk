@@ -17,7 +17,7 @@ import tempfile
 import threading
 from pathlib import Path
 
-from . import ai, aicache, applog, cliai, providers
+from . import ai, aicache, aihealth, applog, cliai, providers
 
 PREFIX = "desk-cli/"   # 채점 앱은 '-cli/' 가 든 모델을 데스크톱 연결로 알아보고 저절로 고름
 TIMEOUT = 600          # 채점 앱은 한 요청을 10분까지 기다림
@@ -118,10 +118,7 @@ def chat(config, body, info=None):
     try:
         with applog.timed("ai", "채점 앱 → 외부로 보냄", to=provider, model=name, chars_in=len(text),
                           images=len(images) or None) as extra:
-            if provider in cliai.TOOLS:
-                out = _cli(provider, name, system, text, images)
-            else:
-                out = _api(config, provider, name, system, text, images, info)
+            out = _send(provider, config, name, system, text, images, info)
             extra["chars_out"] = len(out)
             if info.get("finish", "stop") != "stop":
                 extra["finish"] = info["finish"]
@@ -132,6 +129,13 @@ def chat(config, body, info=None):
         raise ExamAIError(str(e), 400 if getattr(e, "fatal", False) else 502) from None
     finally:
         _SLOTS.release()
+
+
+@aihealth.watched(0)
+def _send(provider, config, name, system, text, images, info):
+    if provider in cliai.TOOLS:
+        return _cli(provider, name, system, text, images)
+    return _api(config, provider, name, system, text, images, info)
 
 
 # ---------------- CLI (이 PC 에 로그인한 Claude Code·Codex·Gemini CLI) ----------------

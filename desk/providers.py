@@ -7,7 +7,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import ai, aicache, applog, cliai, docmeta, privacy
+from . import ai, aicache, aihealth, applog, cliai, docmeta, privacy
 
 PROVIDERS = {"local": "로컬", "browser": "브라우저 내장", "openai": "OpenAI",
              "anthropic": "Claude", "gemini": "Gemini", "compat": "OpenAI 호환",
@@ -83,8 +83,8 @@ def _send(opener, req, timeout):
         raise http_error(e.code, body) from None
     except (urllib.error.URLError, OSError) as e:
         if isinstance(e, TimeoutError) or isinstance(getattr(e, "reason", None), TimeoutError):
-            raise ai.AIError("외부 AI 의 답이 너무 오래 걸려 기다리기를 멈췄습니다. 잠시 뒤 다시 하거나, 글을 나눠 부탁하세요.") from None
-        raise ai.AIError("외부 AI에 연결하지 못했습니다. 인터넷 연결과 서비스 상태를 확인하세요.") from None
+            raise ai.AIError("외부 AI 의 답이 너무 오래 걸려 기다리기를 멈췄습니다. 잠시 뒤 다시 하거나, 글을 나눠 부탁하세요.", kind="net") from None
+        raise ai.AIError("외부 AI에 연결하지 못했습니다. 인터넷 연결과 서비스 상태를 확인하세요.", kind="net") from None
     except (ValueError, UnicodeError):
         raise ai.AIError("외부 AI의 응답을 읽을 수 없습니다.") from None
 
@@ -112,9 +112,9 @@ GENERIC_MESSAGE = "서비스 상태와 모델 설정을 확인하세요."
 class APIError(ai.AIError):
     """외부 AI API 오류. kind: credit·auth·permission·model·too_long·rate·other, fatal: 다시 해도 안 되는 오류."""
 
-    def __init__(self, message, *, status=None, kind="other"):
+    def __init__(self, message, *, status=None, kind="other", until=None):
         super().__init__(message, kind=kind, fatal=kind in FATAL_KINDS)
-        self.status = status
+        self.status, self.until = status, until   # until: 사용 한도가 풀리는 때 (서비스가 알려 주면)
 
 
 def _error_fields(body):
@@ -186,12 +186,13 @@ def http_error(status, body=b""):
     """HTTP 오류 번호와 본문 → 쉬운 한국어 APIError (본문은 서비스가 만든 짧은 설명만 씀)."""
     codes, msg = _error_fields(body)
     kind = classify_error(status, codes, msg)
+    until = aihealth.reset_at(msg) if kind == "limit" else None
     if kind == "other":
         reason = short_reason(msg) or short_reason(codes)
         text = f"외부 AI 요청 실패 ({status}). {GENERIC_MESSAGE}" + (f" (서비스 안내: {reason})" if reason else "")
     else:
-        text = f"외부 AI 요청 실패 ({status}). {KIND_MESSAGES[kind]}"
-    return APIError(text, status=status, kind=kind)
+        text = f"외부 AI 요청 실패 ({status}). {KIND_MESSAGES[kind]}" + (f" ({aihealth.when(until)} 에 풀림)" if until else "")
+    return APIError(text, status=status, kind=kind, until=until)
 
 
 MODEL_NAME = re.compile(r"[A-Za-z0-9._:-]{1,120}")
@@ -346,6 +347,7 @@ def _post_diag(provider, url, headers, payload, chain, timeout):
         return _request(url, headers, payload, timeout=timeout)
 
 
+@aihealth.watched(1)
 def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=90, images=(), db=None):
     """API 키로 외부 AI 에 한 번 묻고 글만 돌려줌. 일반 질문과 업무자료 AI(0.6.50, 가린 뒤)가 같이 씀.
     images: 0.6.120 함께 보낼 그림(JPEG·PNG 바이트) — 스캔 PDF 쪽 읽기.
