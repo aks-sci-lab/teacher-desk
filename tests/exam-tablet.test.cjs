@@ -123,3 +123,20 @@ test('태블릿 평가 채점 글 머리: 손글씨 전사본 → 태블릿에 �
     const G = fs.readFileSync(path.join(__dirname, '..', 'web', 'exam', 'js', '04-grade.js'), 'utf8');
     assert.ok(G.split(vm.runInContext('TK.HW', c)).length >= 3, '04-grade.js 의 손글씨 머리 문구가 바뀌면 19-tablet.js TK.HW 도');
 });
+
+test('사진·그림: 열쇠만 적어 두고 선생님 화면에만 보임, 답 카드(AI 로 갈 수 있는 그림)에는 안 들어감', () => {
+    const S = { qs: [], pages: [] };
+    const s = STU('A', '1학년 1반', 1, '김가온', 'ok', { imgs: { e1: [{ key: 'q5', kind: 'draw' }, { key: BAD, kind: BAD }] } });
+    TK.merge(S, pack([s]));
+    vm.runInContext('var WSCUR={draft:7},esc=s=>String(s??"").replace(/[&<>"\']/g,c=>"&#"+c.charCodeAt(0)+";")', ctx);
+    ctx.URLSearchParams = URLSearchParams;
+    const html = TK.figs(S.pages[0], 'e1');
+    assert.equal((html.match(/<img /g) || []).length, 2);
+    assert.ok(!html.includes('onerror=') && !html.includes('<svg'));
+    assert.match(html, /draft=7&#38;eval=ev1&#38;code=A&#38;key=q5/);
+    assert.equal(TK.figs(S.pages[0], 'e2'), '');
+    assert.match(TK.figs(S.pages[0], 'e1', 1), /AI 채점에는 보내지 않으니/);
+    assert.deepEqual(plain(S.pages[0].res.e1), { text: '김가온 답 1', ocr: true, tok: true, src: 'tablet' });
+    TK.merge(S, pack([{ ...s, imgs: { e1: [{ key: 'q5', kind: 'draw' }] } }]));   // 예전에 넘긴 평가를 다시 넘기면 글이 같아도 열쇠가 채워짐
+    assert.equal(S.pages[0].tk.figs.e1.length, 1);
+});

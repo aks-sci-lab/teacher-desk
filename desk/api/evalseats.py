@@ -101,6 +101,18 @@ def evalseats_log(app, q, body, did):
     return _run(_seats(app).seat_log, d["eval_id"], code)
 
 
+@api("GET", r"/api/evalwb/(\d+)/seatfig")
+def evalseats_fig(app, q, body, did):
+    """한 학생(code)이 낸 사진·그림 하나(key = seatlog 의 figs). 이 PC 안에서만 보이고 저장해 두지 않음."""
+    from .. import evaltake
+    d = _eval_of(app, did)
+    try:
+        raw, mime = evaltake.image(app.db, d["id"], d["eval_id"], q.get("code") or "", q.get("key") or "")
+    except evaltake.TakeError as e:
+        raise ApiError(e.status, str(e)) from e
+    return (200, raw, mime, {"Cache-Control": "no-store"})
+
+
 @api("POST", r"/api/evalwb/(\d+)/class")
 def evalseats_class(app, q, body, did):
     """반 전체: action = extend(분 minutes 늘림) · close(마감) · more(모두에게 질문 k 번 더) · pull(답 받아 오기)."""

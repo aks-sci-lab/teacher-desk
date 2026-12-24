@@ -163,6 +163,25 @@ async function bigQr(url, common = false) {
 }
 
 // ---------------------------------------------------------------- ④ 자리표
+// 학생이 낸 사진·그림: 작게 나란히, 누르면 크게(팝업). 그림은 이 PC 서버가 그때그때 줌
+function figRow(id, code, a) {
+    if (!a.figs?.length) return null;
+    const row = el('span.ev-figs');
+    a.figs.forEach(async (key, i) => {
+        const name = `${a.item} ${a.figs.length > 1 ? `${i + 1}/${a.figs.length}` : ''}`.trim();
+        const img = el('img', { alt: name });
+        const b = el('button.ev-fig', { type: 'button', title: '크게 보기', ariaLabel: `${name} 크게 보기`, disabled: true,
+            onclick: () => modal({ title: name, wide: true, body: el('div.ev-figbig', el('img', { src: img.src, alt: name })) }) }, img);
+        row.append(b);
+        try {
+            const res = await api.get(`/api/evalwb/${id}/seatfig?code=${encodeURIComponent(code)}&key=${encodeURIComponent(key)}`);
+            img.src = URL.createObjectURL(await res.blob());
+            b.disabled = false;
+        } catch (e) { b.replaceWith(el('small', { title: e.message || String(e) }, '그림을 불러오지 못했어요')); }
+    });
+    return row;
+}
+
 export function seatBoard(wb, take = null) {   // take: [📥 채점으로 넘기기](evalwb-take.js, 개발자 모드)
     const id = wb.cur.id;
     const root = el('div.ev-board');
@@ -256,7 +275,7 @@ export function seatBoard(wb, take = null) {   // take: [📥 채점으로 넘�
                     r.questions.length ? r.questions.map(q => el('div.ev-log-q', el('p', el('small', `${q.n}. ${q.item}`), ` ${q.text}`),
                         el('p.ev-log-a', q.answer || (q.st === 'failed' ? '(답 못 함)' : '(답 기다리는 중)'))))
                         : el('p.small.muted', '아직 물은 것이 없어요.')) : null,
-                el('div.ev-log', el('b', '쓴 답'), r.answers.length ? r.answers.map(a => el('p', el('small', a.item), ` ${a.text}`))
+                el('div.ev-log', el('b', '쓴 답'), r.answers.length ? r.answers.map(a => el('p', el('small', a.item), ` ${a.text}`, figRow(id, code, a)))
                     : el('p.small.muted', '받아 온 답이 없어요. 반 칩을 누르면 새로 받아 와요.')));
         } catch (e) { clear(box, el('p.small.muted', e.message || String(e))); }
     }
