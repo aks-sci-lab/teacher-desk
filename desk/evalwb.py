@@ -57,6 +57,18 @@ def _n(v, default, lo, hi):
     return int(min(hi, max(lo, round(n))))
 
 
+def _pts(v):
+    """수준 점수 0~100, 소수 둘째 자리까지 그대로(2.5점을 2점으로 바꾸던 것, 2026-12-25). 정수면 정수로."""
+    try:
+        n = float(v)
+    except (TypeError, ValueError):
+        return 0
+    if n != n or n in (float("inf"), float("-inf")):
+        return 0
+    n = round(min(100.0, max(0.0, n)), 2)
+    return int(n) if n == int(n) else n
+
+
 def _strs(v, limit=200, most=40):
     if isinstance(v, str):
         v = [x for x in re.split(r"\n|,", v)]
@@ -152,7 +164,7 @@ def clean_rubric(raw):
             if not isinstance(lv, dict):
                 continue
             levels.append({"lv": _s(lv.get("lv"), 10) or (LEVELS[j] if j < 3 else str(j + 1)),
-                           "desc": _s(lv.get("desc"), 400), "pts": _n(lv.get("pts"), 0, 0, 100)})
+                           "desc": _s(lv.get("desc"), 400), "pts": _pts(lv.get("pts"))})
         if not levels:
             levels = [{"lv": lv, "desc": "", "pts": p} for lv, p in zip(LEVELS, (3, 2, 1))]
         out.append({"n": len(out) + 1, "name": _s(r.get("name"), 60) or f"요소 {len(out) + 1}", "levels": levels[:6]})

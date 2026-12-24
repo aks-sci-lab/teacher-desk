@@ -9,7 +9,7 @@ export const ANSWER_KINDS = ['lines', 'choice', 'scale', 'table', 'sort', 'photo
 export const blockCount = s => (s?.pages || []).reduce((n, p) => n + p.acts.reduce((m, a) => m + a.items.length, 0), 0);
 export const isEmptySheet = s => !blockCount(s) && !(s?.rubric || []).length;
 const maxPts = r => Math.max(0, ...r.levels.map(l => Number(l.pts) || 0));
-export const totalPoints = s => (s.rubric || []).reduce((a, r) => a + maxPts(r), 0);
+export const totalPoints = s => Math.round((s.rubric || []).reduce((a, r) => a + maxPts(r), 0) * 100) / 100;   // 소수 점수 더하기 끝자리 다듬음
 
 // 카드 하나(활동)를 다른 자리로: from=[쪽, 카드], to=[쪽, 그 쪽에서 몇 번째]
 export function moveAct(s, from, to) {

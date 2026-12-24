@@ -8,6 +8,7 @@
 import { api } from '../api.js';
 import { el, clear, toast, guarded, modal, emptyState, errorState, loadingState, download } from '../ui.js';
 import { openPopover, closePopover } from '../popover.js';
+import { csvBlob } from '../csv.js';
 
 // 나이스 글자 셈(어림): 한글 3바이트, 영문·숫자·빈칸 1바이트, 줄바꿈 2바이트 (desk/seteuk.py neis_bytes 와 같음)
 export function neisBytes(text) {
@@ -17,8 +18,9 @@ export function neisBytes(text) {
 }
 const comma = n => Number(n).toLocaleString('ko-KR');
 const clsSort = (a, b) => String(a).localeCompare(String(b), 'ko', { numeric: true });
-const ST_LABEL = { empty: '아직 없음', ai: 'AI 초안', edited: '고침', stale: '자료 바뀜', held: '이름 확인', none: '근거 없음' };
+const ST_LABEL = { empty: '아직 없음', ai: 'AI 초안', edited: '고침', stale: '자료 바뀜', held: '이름 확인', none: '근거 없음', absent: '결시' };
 function stateOf(s) {
+    if (!s.text && s.absent && !s.memo) return 'absent';
     if (!s.text) return s.has.length || s.memo ? 'empty' : s.held.length ? 'held' : 'none';
     if (s.edited) return 'edited';
     return s.stale ? 'stale' : 'ai';
@@ -307,6 +309,7 @@ export function openSeteuk({ subject, year, term }) {
                 el('span.grow'),
                 s.stale ? el('span.pill.warn', { title: '쓴 뒤에 근거 자료나 메모가 바뀌었어요' }, '자료 바뀜') : null,
                 s.edited ? el('span.pill.ok', '선생님이 고침') : null),
+            s.absent ? el('p.small.muted', '켜 둔 근거의 평가를 모두 결시해서 AI 로 쓰지 않아요. 쓰려면 다른 자료를 켜거나 관찰 메모를 적어 주세요.') : null,
             s.held.map(h => heldBox(s, h)),
             s.put.map(h => el('div.sk-row', el('span.small.muted', `「${h.name}」 이름으로 쓴 글(${h.title})을 이 학생 근거로 넣었어요`),
                 el('button.linkbtn.small', { type: 'button', onclick: () => putHeld(h, null) }, '빼기'))),
@@ -323,7 +326,7 @@ export function openSeteuk({ subject, year, term }) {
     }
 
     // ------------------------------------------------------------ 아래: 이 반 모두 쓰기 · 복사 · 내려받기
-    const targets = () => inClass().filter(s => (s.has.some(k => st.data.sources.find(x => x.key === k)?.on) || s.memo) && (!s.text || (s.stale && !s.edited)));
+    const targets = () => inClass().filter(s => (!s.absent || s.memo) && (s.has.some(k => st.data.sources.find(x => x.key === k)?.on) || s.memo) && (!s.text || (s.stale && !s.edited)));
     function renderFoot(msg = '') {
         prog.textContent = msg;
         const t = st.data ? targets() : [];
@@ -335,6 +338,8 @@ export function openSeteuk({ subject, year, term }) {
             runBtn.className = 'btn primary';
             runBtn.textContent = t.length ? `이 반 모두 쓰기 (${t.length}명)` : '이 반은 다 썼어요';
             runBtn.disabled = !!st.run || !t.length;
+            const off = inClass().filter(s => !s.text && s.absent && !s.memo).length;
+            if (off && !msg) prog.textContent = `결시 ${off}명은 빼고 써요`;
             runBtn.title = '빈 학생과 자료가 바뀐 학생(선생님이 고친 글은 빼고)을 차례로 AI 가 써요';
         }
         copyBtn.disabled = csvBtn.disabled = !st.data?.students.some(s => s.text);
@@ -375,12 +380,10 @@ export function openSeteuk({ subject, year, term }) {
         toast(`${st.cls} ${rows.length}명 세특을 복사했어요(번호·이름·세특 칸).`);
     });
     csvBtn.onclick = () => {
-        const cell = v => { const x = String(v ?? ''); return /[",\n\r]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
         const head = ['반', '번호', '이름', '세특', '글자 수', '바이트', '근거', '선생님이 고침'];
         const rows = st.data.students.filter(s => s.text).map(s => [s.cls, s.no, s.name, s.text, [...s.text].length, neisBytes(s.text),
             s.basis.map(b => b.title).join(' · '), s.edited ? '예' : '']);
-        const csv = [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
-        download(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }), `${subject.name}_${year}-${term}학기_세특.csv`.replace(/[\\/:*?"<>|]/g, '_'));
+        download(csvBlob([head, ...rows]), `${subject.name}_${year}-${term}학기_세특.csv`.replace(/[\\/:*?"<>|]/g, '_'));
     };
 
     function renderAll() { renderTop(); renderChips(); renderList(); renderPane(); renderFoot(); }

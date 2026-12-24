@@ -6,6 +6,7 @@
 import { pullLine } from './evalwb-pull.js';
 import { api } from '../api.js';
 import { el, clear, toast, guarded, modal, download, askConfirm } from '../ui.js';
+import { csvBlob } from '../csv.js';
 import { qrDataUrl } from './passes.js';
 import { openWholeRoster } from './roster.js';
 import { openSettings } from '../lazyviews.js';
@@ -297,8 +298,6 @@ export async function saveAllXlsx(id, title) {
 
 export async function saveCsv(id, title) {
     const t = await api.get(`/api/evalwb/${id}/answers`);
-    const cell = v => { const s = String(v ?? ''); return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-    const csv = [t.heads, ...t.rows].map(r => r.map(cell).join(',')).join('\r\n');
-    download(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }), `${(title || t.title || '수행평가').replace(/[\\/:*?"<>|]/g, '_')}_답.csv`);
+    download(csvBlob([t.heads, ...t.rows]), `${(title || t.title || '수행평가').replace(/[\\/:*?"<>|]/g, '_')}_답.csv`);
     if (!t.pulled_at) toast('아직 받아 온 답이 없어요. 위 반 칩을 눌러 새로 받아 주세요.', 'warn');
 }

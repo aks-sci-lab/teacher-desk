@@ -46,7 +46,7 @@ function editElement(ctx, i) {
     const rows = r.levels.map(l => ({
         lv: el('input', { type: 'text', value: l.lv, maxLength: 10, style: 'width: 4em' }),
         desc: el('textarea', { rows: 2, placeholder: '관찰할 수 있는 말로, 예시 답을 붙이면 채점이 흔들리지 않아요' }, l.desc),
-        pts: el('input', { type: 'number', value: l.pts, min: 0, max: 100, style: 'width: 5em' }),
+        pts: el('input', { type: 'number', value: l.pts, min: 0, max: 100, step: 0.5, style: 'width: 5em' }),
     }));
     const save = async () => {
         const ok = await ctx.mutate(sh => {

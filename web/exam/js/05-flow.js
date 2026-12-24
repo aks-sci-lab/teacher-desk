@@ -242,12 +242,12 @@ function inbBlank(v){const L=v==='all'?agPend().P.filter(([i,q,r])=>r.autoBlank&
 function inbChk(){const L=inbPicked('F');if(!L.length)return void appAlert('확인할 답안을 고르세요.');for(const[i,q]of L)S.pages[i].res[q.id].checked=true;save();render();inbRender();msg(`점수 변경 ${L.length}건을 확인 완료로 표시했습니다.`)}
 /* 모호 답안 일괄 판정(답안마다 교사 판정으로 다시 채점 — 카드의 ✔/◐/✘와 같은 처리, 규칙 저장 없음) */
 async function ambOne(i,q,v){const p=S.pages[i],r=p.res[q.id],L=TL[v],why=String(r.ambWhy||r.ambOrig?.why||'애매한 부분').trim(),tag=r.ambTag||r.ambOrig?.tag;
- const rule=`${why} → ${L}`+(v=='part'?'(해당 요소 점수의 절반만 줌)':v=='ok'?'(해당 요소를 충족한 것으로 봄)':'(해당 요소를 충족하지 않은 것으로 봄)');
+ const rule=`${why} → ${L}`+(v=='part'?partTxt(q):v=='ok'?'(해당 요소를 충족한 것으로 봄)':'(해당 요소를 충족하지 않은 것으로 봄)');
  await step(r,()=>grade(p,q,rule,true));if(r.err)return;r.ambOrig={why,tag:tag||''};r.rulingV=v;r.tEdit=true;r.amb=false;r.ambWhy='';r.checked=true;r.ruling=L}
 function inbAmb(v){const L=inbPicked('D');if(!L.length)return void appAlert('판정할 답안을 고르세요.');
  /* v40: 판정만 기록 → ⚡ 일괄 채점 때 한 번에 */
  for(const[i,q]of L){const r=S.pages[i].res[q.id],why=String(r.ambWhy||r.ambOrig?.why||'애매한 부분').trim(),tag=r.ambTag||r.ambOrig?.tag||'';
-  PJ.mark(r,{v,mode:'one',why,tag,label:TL[v],rule:`${why} → ${TL[v]}`+(v=='part'?'(해당 요소 점수의 절반만 줌)':v=='ok'?'(해당 요소를 충족한 것으로 봄)':'(해당 요소를 충족하지 않은 것으로 봄)')});delete INB.sel[inbK(i,q.id)]}
+  PJ.mark(r,{v,mode:'one',why,tag,label:TL[v],rule:`${why} → ${TL[v]}`+(v=='part'?partTxt(q):v=='ok'?'(해당 요소를 충족한 것으로 봄)':'(해당 요소를 충족하지 않은 것으로 봄)')});delete INB.sel[inbK(i,q.id)]}
  agLog(`모호 답안 ${L.length}건 판정 기록: ${TL[v]}`);save();render();inbRender();msg(`모호 답안 ${L.length}건을 '${TL[v]}'(으)로 판정해 두었습니다 — 모호 처리를 다 마치면 ⚡ 일괄 채점 (${PJ.n()}건)`)}
 function inbFinal(){go(async()=>{if(await finalRegrade()){const a=AG();a.ok={...(a.ok||{}),E:true};if(a.cp?.k==='E')a.cp=null;agLog('최종 일관성 재채점 완료')}}).then(inbRender)}
 const inbImg=r=>r.crop?`<img src="${r.crop}" loading="lazy">`:'<i class="noimg">캡처 없음</i>';
@@ -313,10 +313,12 @@ function mgApply(){let c=0;MG.G.forEach((g,k)=>{const to=normTag($('#mgt_'+k).va
 /* 학생별 채점 근거표(학생·학부모 확인, 이의신청 대응용): 내부 용어(모호·태그) 없이 요소별 판정과 근거 */
 function stuReport(){const D=S.pages.map((p,i)=>[p,i]).filter(([p])=>!p.skip&&inCls(p));if(!D.length)return void appAlert('대상 답안이 없습니다.');
  const mark=e=>e.lv?esc(e.lv)+' 수준':e.max&&e.got>=e.max?'✔ 인정':e.got>0?'◐ 부분 인정':'✘ 불인정',tp=S.qs.reduce((a,q)=>a+q.pts,0);
- const body=D.map(([p,i])=>{const tot=S.qs.reduce((a,q)=>a+(+p.res[q.id]?.score||0),0);
+ const body=D.map(([p,i])=>{const tot=total(p);
+  const off=offNote(p);
+  if(off)return`<section><h2>${esc(labN(i))} <small>${esc(p.file)} ${p.idx}쪽</small><span>${off}</span></h2><p>${off==='결시'?'이 평가를 치르지 않아 채점하지 않았습니다.':'낸 답안지가 없어 채점하지 않았습니다.'}</p></section>`;
   return`<section><h2>${esc(labN(i))} <small>${esc(p.file)} ${p.idx}쪽</small><span>총점 ${tot} / ${tp}</span></h2>${S.qs.map(q=>{const r=p.res[q.id]||{},sc=r.score===''||r.score==null?'-':r.score;
    const why=isIdk(r)?'모르겠다고 답하여 득점 요소가 없습니다.':(r.blank&&!r.text)?'답을 쓰지 않았습니다.':'';
-   return`<div class="q"><div class="qh"><b>${esc(q.id)}번</b> <span>${sc} / ${q.pts}점</span></div><div class="ans"><small>학생 답안(옮겨 적은 내용)</small><div>${esc(r.text||'(빈 답안)').replace(/\n/g,'<br>')}</div></div>
+   return`<div class="q"><div class="qh"><b>${esc(qHead(q))}</b> <span>${sc} / ${q.pts}점</span></div><div class="ans"><small>학생 답안(옮겨 적은 내용)</small><div>${esc(r.text||'(빈 답안)').replace(/\n/g,'<br>')}</div></div>
     ${why?`<div class="why">${why}</div>`:(r.elems?.length?`<table>${r.elems.map(e=>`<tr><td>${esc(e.no)}</td><td>${mark(e)}</td><td>${e.got} / ${e.max}점</td><td>${esc(e.why||'')}${e.re?' <small>(이 요소만 다시 채점)</small>':''}</td></tr>`).join('')}</table>${reEl(r).length?`<div class="why"><small>※ ${esc(reEl(r).map(e=>e.no).join(''))} 요소만 다시 채점했고, 나머지 요소는 처음 채점 결과 그대로입니다.</small></div>`:''}`:(r.comment?`<div class="why">${esc(String(r.comment).replace(/ \\(같은 답안 결과 재사용\\)$/,''))}</div>`:''))}
     ${r.tnote?`<div class="tn">교사 의견: ${esc(r.tnote)}</div>`:''}</div>`}).join('')}</section>`}).join('');
  const appx=S.qs.map(q=>`<div class="q"><div class="qh"><b>${esc(q.id)}번</b> <span>${q.pts}점</span></div>${[...(isRub(q)?[['루브릭(평가 요소·수준)',rubTxt(q)]]:[]),...rubQA(q),['모범답안',ansOf(q)],['유사답안(만점 인정)',q.sim],['채점 기준 및 부분정답',q.crit]].filter(x=>String(x[1]||'').trim()).map(([k,v])=>`<div><small>${k}</small><div>${esc(v).replace(/\n/g,'<br>')}</div></div>`).join('')}</div>`).join('');

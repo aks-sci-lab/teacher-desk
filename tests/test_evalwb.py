@@ -3,7 +3,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from desk import evalterm, evalwb
+from desk import evaltake, evalterm, evalwb
 from desk.evalwb import WbError
 from tests import test_server
 from tests.fake_firebase import FakeFirebase
@@ -34,6 +34,17 @@ class SheetTests(unittest.TestCase):
         self.assertEqual([r["n"] for r in s["rubric"]], [1, 2])
         self.assertEqual(s["rubric"][1]["levels"][0]["lv"], "상")               # 단계가 없으면 상·중·하 기본
         self.assertEqual(s["rubric"][0]["levels"][1]["lv"], "중")
+
+    def test_decimal_level_points_are_kept(self):
+        """2.5점을 2점으로 바꿔 저장하던 것(점검 2026-12-24 의 32)."""
+        levels = [{"pts": v} for v in (6, 2.5, "3.5", 0.5, 1.256, 200)]
+        got = [lv["pts"] for lv in evalwb.clean_rubric([{"name": "가", "levels": levels}])[0]["levels"]]
+        self.assertEqual(got, [6, 2.5, 3.5, 0.5, 1.26, 100])
+        self.assertIsInstance(got[0], int)
+        bad = [{"pts": v} for v in (None, "가", float("nan"), -1)]
+        self.assertEqual([lv["pts"] for lv in evalwb.clean_rubric([{"levels": bad}])[0]["levels"]], [0, 0, 0, 0])
+        s = evalwb.clean_sheet({"rubric": [{"name": "가", "levels": [{"lv": "상", "pts": 2.5}, {"lv": "하", "pts": 1}]}]})
+        self.assertEqual(evaltake.elements(s)[0]["max"], 2.5)
 
     def test_student_ai_settings_whole_eval_and_off_blocks(self):
         """학생 AI 모듈(D5): 설정은 평가 전체 하나, 블록은 켬·끔만. 꺼 둔 AI 칸은 학생에게 안 보냄."""
