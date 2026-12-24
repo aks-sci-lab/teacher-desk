@@ -15,20 +15,20 @@ def mydata_summary(app, q, body):
 @api("GET", "/api/mydata/backup")
 def mydata_backup(app, q, body):
     try:
-        data, name = mydata.backup_bytes(app.db, app.config)
+        path, name = mydata.backup_file(app.db, app.config)
     except mydata.MyDataError as e:
         raise ApiError(409, str(e))
     app.db.log("내 자료: 백업 파일 내려받기")
-    return (200, data, "application/octet-stream",
+    return (200, SendFile(path), "application/octet-stream",
             {"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
 
 
-@api("POST", "/api/mydata/restore", raw=True)
+@api("POST", "/api/mydata/restore", raw="file")
 def mydata_restore(app, q, body):
-    raw = body.get(RAW_KEY)
-    need(isinstance(raw, bytes) and raw, "백업 파일을 골라 주세요")
+    path = body.get(RAW_KEY)
+    need(isinstance(path, Path), "백업 파일을 골라 주세요")
     try:
-        kept = mydata.restore(app.db, app.config, raw)
+        kept = mydata.restore(app.db, app.config, path)
     except mydata.MyDataError as e:
         raise ApiError(400, str(e))
     app.db.log("내 자료: 백업에서 되살림")

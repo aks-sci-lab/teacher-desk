@@ -84,8 +84,8 @@ class DamagedTests(unittest.TestCase):
 
     def test_download_and_clean_year_refuse_on_damaged_data(self):
         self.spoil("absences")
-        with self.assertRaises(mydata.DamagedError):
-            mydata.backup_bytes(self.env.db, self.env.config)
+        with self.assertRaises(mydata.MyDataError):
+            mydata.backup_file(self.env.db, self.env.config)
         with self.assertRaises(mydata.DamagedError):
             mydata.clean_year(self.env.db, self.env.config, 2020)
 

@@ -122,11 +122,9 @@ class DbReadTests(unittest.TestCase):
         self.assertEqual(got, [["김가온"]])
 
     def test_backup_copy_is_one_file_with_latest_data(self):
-        data, name = mydata.backup_bytes(self.db, self.env.config)
-        self.assertTrue(name.endswith(".db"))
-        self.assertEqual(data[18:20], b"\x01\x01", "사본은 rollback 저널(파일 하나)")
         out = Path(self.env.tmp.name) / "copy.db"
-        out.write_bytes(data)
+        dbread.backup_to(self.db, out)
+        self.assertEqual(out.read_bytes()[18:20], b"\x01\x01", "사본은 rollback 저널(파일 하나)")
         conn = sqlite3.connect(str(out))
         try:
             self.assertEqual([r[0] for r in conn.execute("SELECT name FROM students")], ["김가온"])
@@ -137,7 +135,8 @@ class DbReadTests(unittest.TestCase):
         self.assertEqual((self.env.config.data_dir / "backups" / saved).read_bytes()[18:20], b"\x01\x01")
 
     def test_restore_keeps_wal_and_reads_restored_data(self):
-        data, _ = mydata.backup_bytes(self.db, self.env.config)
+        data = Path(self.env.tmp.name) / "copy.db"
+        dbread.backup_to(self.db, data)
         self.db.execute("INSERT INTO students (number, name) VALUES (2, '이하늘')")
         mydata.restore(self.db, self.env.config, data)
         self.assertEqual(self.names(), ["김가온"])

@@ -12,8 +12,10 @@
 
 import json
 import mimetypes
+import os
 import re
 import secrets
+import shutil
 import sqlite3
 import time
 from http.server import BaseHTTPRequestHandler
@@ -34,6 +36,7 @@ PASS_DIR = APP_DIR / "pass" if (APP_DIR / "pass").is_dir() else APP_DIR.parent /
 MAX_BODY = 20 * 1024 * 1024  # 학사일정 파일 올리기(base64) 때문에 넉넉히
 RAW_MAX = 200 * 1024 * 1024   # 0.6.60 파일 그대로 받는 요청(한글 편집기 저장) 한도
 RAW_PATHS = set()             # 파일 그대로 받는 주소: @api(..., raw=True) 가 채움(뼈대 S2a, 예전엔 여기 목록)
+RAW_FILE_PATHS = set()        # 그 가운데 아주 큰 파일: 메모리에 안 올리고 data 안 임시 파일로 받아 경로를 줌(@api(..., raw="file"), 끝나면 지움)
 RAW_KEY = "\0raw"            # JSON 에서는 만들 수 없는 이름 (값이 bytes 인지도 따로 봄)
 
 
@@ -88,13 +91,19 @@ def log_path(path):
     return "/".join(p if re.fullmatch(r"[A-Za-z0-9._-]*", p) else "*" for p in path.split("/"))[:80]
 
 
+class SendFile:
+    """답으로 보낼 임시 파일. 조금씩 읽어 보내고 끝나면(끊겨도) 지움."""
+    def __init__(self, path):
+        self.path = path
+
+
 def api(method, pattern, raw=False, quiet=False, cloud_open=False):
-    """길 등록. raw: 파일 그대로 받음 · quiet: 사용 기록에 안 남김 · cloud_open: 드라이브 읽기 전용 중에도 받음(셋 다 정확한 주소에만)."""
+    """길 등록. raw: 파일 그대로 받음("file" 이면 임시 파일 경로로) · quiet: 사용 기록에 안 남김 · cloud_open: 드라이브 읽기 전용 중에도 받음(셋 다 정확한 주소에만)."""
     if (raw or quiet or cloud_open) and not re.fullmatch(r"/api/[A-Za-z0-9/_.-]+", pattern):
         raise ValueError(f"raw·quiet·cloud_open 은 정확한 주소에만: {pattern}")
     def deco(fn):
         ROUTES.append((method, re.compile("^" + pattern + "$"), fn))
-        for flag, bucket in ((raw, RAW_PATHS), (quiet, QUIET_PATHS), (cloud_open, CLOUD_OPEN_PATHS)):
+        for flag, bucket in ((raw, RAW_PATHS), (raw == "file", RAW_FILE_PATHS), (quiet, QUIET_PATHS), (cloud_open, CLOUD_OPEN_PATHS)):
             if flag:
                 bucket.add(pattern)
         return fn
@@ -180,17 +189,27 @@ def make_handler(app):
                 self.send_header("Access-Control-Allow-Origin", origin)
                 self.send_header("Vary", "Origin")
 
-        def send_bytes(self, status, body, ctype, extra=None):
+        def send_file(self, status, path, ctype, extra=None):
+            try:
+                with open(path, "rb") as f:
+                    self.send_bytes(status, f, ctype, extra, os.fstat(f.fileno()).st_size)
+            finally:
+                path.unlink(missing_ok=True)
+
+        def send_bytes(self, status, body, ctype, extra=None, size=None):
             self.sent_status = status
             self.send_response(status)
             self.send_header("Content-Type", ctype)
-            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Content-Length", str(len(body) if size is None else size))
             self.send_header("X-Content-Type-Options", "nosniff")
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.send_cors()   # 파일로 주는 자료(/api/…)도 웹 화면이 읽을 수 있게
             self.end_headers()
-            self.wfile.write(body)
+            if size is None:
+                self.wfile.write(body)
+            else:
+                shutil.copyfileobj(body, self.wfile, 1024 * 1024)
 
         def read_body(self, path):
             """0.6.60 큰 파일(한글 편집기 저장)은 base64 JSON 대신 파일 그대로(application/octet-stream) 받음.
@@ -202,16 +221,34 @@ def make_handler(app):
                 length = int(self.headers.get("Content-Length") or 0)
             except ValueError:
                 raise ApiError(400, "Content-Length 가 잘못되었습니다")
-            need(0 < length <= RAW_MAX, "보낸 파일이 비었거나 너무 큽니다", 413)
+            to_file = path in RAW_FILE_PATHS
+            need(0 < length and (to_file or length <= RAW_MAX), "보낸 파일이 비었거나 너무 큽니다", 413)
             try:
                 meta = json.loads(unquote(self.headers.get("X-Desk-Meta") or "{}"))
             except json.JSONDecodeError:
                 raise ApiError(400, "X-Desk-Meta 가 JSON 이 아닙니다")
             need(isinstance(meta, dict), "X-Desk-Meta 는 JSON 객체여야 합니다")
+            if to_file:
+                meta[RAW_KEY] = self.spool(length)
+                return meta
             raw = self.rfile.read(length)
             need(len(raw) == length, "파일을 끝까지 받지 못했습니다")
             meta[RAW_KEY] = raw
             return meta
+
+        def spool(self, length):
+            """큰 파일을 조금씩 data 안 임시 파일로 받음. 지우는 것은 요청을 마친 뒤(dispatch)."""
+            data = app.config.data_dir
+            need(shutil.disk_usage(data).free > length * 2, "디스크 자리가 모자라 파일을 받을 수 없어요. 자리를 비운 뒤 다시 해 주세요.", 413)
+            self.spooled = data / f"upload-{secrets.token_hex(8)}.tmp"
+            left = length
+            with open(self.spooled, "wb") as f:
+                while left:
+                    part = self.rfile.read(min(left, 1024 * 1024))
+                    need(part, "파일을 끝까지 받지 못했습니다")
+                    f.write(part)
+                    left -= len(part)
+            return self.spooled
 
         def read_json(self):
             try:
@@ -274,10 +311,12 @@ def make_handler(app):
                 self.send_json(e.status, {**e.extra, "error": e.message})
 
         def dispatch(self, method):
-            start, self.sent_status = time.monotonic(), None
+            start, self.sent_status, self.spooled = time.monotonic(), None, None
             try:
                 self._dispatch(method)
             finally:   # 0.6.15 사용 기록: 바꾸는 요청은 모두, 읽기(GET)는 실패·느린 것만 (화면이 자주 묻는 것은 빼고)
+                if self.spooled:
+                    self.spooled.unlink(missing_ok=True)
                 path = urlparse(self.path).path
                 if path.startswith("/api/") and path not in QUIET_PATHS:
                     ms = (time.monotonic() - start) * 1000
@@ -318,7 +357,9 @@ def make_handler(app):
                     q = {k: v[-1] for k, v in parse_qs(url.query).items()}
                     body = self.read_body(url.path) if method in ("POST", "PUT", "PATCH") else {}
                     result = route(app, method, url.path, q, body)
-                    if isinstance(result, tuple):  # (상태, 바이트, 형식, 머리글)
+                    if isinstance(result, tuple) and isinstance(result[1], SendFile):
+                        self.send_file(result[0], result[1].path, *result[2:])
+                    elif isinstance(result, tuple):  # (상태, 바이트, 형식, 머리글)
                         self.send_bytes(*result)
                     else:
                         self.send_json(200, result)

@@ -1,9 +1,8 @@
 """내 자료 관리 (0.6.152): 이 PC 에 쌓인 자료의 용량 보기·백업 파일 만들기·백업에서 되살리기·비밀값 지우기.
 
 다른 선생님께 나눠 줄 때를 위해 '자료는 각자 PC 에만, 관리도 각자'가 되도록 한 화면에 모은 것입니다.
-- 백업 파일은 업무 DB(desk.db) 한 개의 sqlite 복사본입니다. 학생 이름·기록이 들어 있으니 내려받은 파일은 본인이 보관합니다.
+- 내려받는 백업 파일은 업무 DB·답안 그림·문서·설정을 모두 담은 .zip(desk/fullbackup.py), 날마다 저절로 남는 백업은 DB 하나입니다. 학생 이름·기록이 들어 있으니 내려받은 파일은 본인이 보관합니다.
 - 되살리기 전에는 지금 자료를 data/backups 에 먼저 남깁니다(최근 5개).
-- 그래서 백업 파일에 안 들어가는 것(답안 그림·문서·계획서 원본·설정 등, NOT_IN_BACKUP)을 화면에 그대로 보여 줍니다(2026-12-25).
 - 비밀값 지우기는 이 PC 의 config.json 에서 키·토큰과 평가 클라우드 로그인을 비웁니다(드라이브 복구 키는 지우지 않음 — 지우면 드라이브 자료를 못 엽니다).
 
 0.6.x 내 자료 관리 보강(공유 준비 ①):
@@ -19,7 +18,7 @@ import sqlite3
 from datetime import date, datetime
 from pathlib import Path
 
-from . import dbhealth, dbread
+from . import dbhealth, dbread, fullbackup
 from .config import SECRET_KEYS
 
 KEEP_BEFORE_RESTORE = 5
@@ -40,15 +39,6 @@ SECRET_LABELS = {
     "gcal_ical_url": "구글 캘린더 주소", "gcal_push_url": "구글 캘린더 올리기 주소", "gcal_push_key": "구글 캘린더 올리기 키",
     "capture_key": "브라우저 연결 키", "evalcloud_token": "평가 클라우드 로그인",
 }
-# 백업 파일(desk.db 하나)에 안 들어가는 자료: (화면 이름, data 폴더 안 이름들). 새 자료 폴더를 만들면 여기에도
-NOT_IN_BACKUP = (
-    ("채점 답안 그림", ("exam-img",)),
-    ("교육과정 자료", ("curriculum-backups", "course-results")),
-    ("앱에서 만든 문서와 고치기 전 판", ("documents", "hwpedit_versions", "xlsxedit_versions", "xlsxedit_base", "xlsxedit_created.json")),
-    ("평가계획서·활동지 원본", ("eval_plan_src", "eval_src")),
-    ("차시 슬라이드 그림", ("lesson-slides",)),
-    ("교과서 사본", ("books",)),
-)
 EXPECTED_TABLES = ("meta", "students", "items")
 
 
@@ -112,31 +102,23 @@ def summary(db, config):
     counts["일정"] = count("SELECT COUNT(*) AS n FROM events")
     counts["채점 자료"] = count("SELECT COUNT(*) AS n FROM exam_kv WHERE kind = 'json'")
     return {"groups": rows, "total": sum(r["bytes"] for r in rows), "folder": str(d),
-            "left_out": left_out(d), "settings": str(config.path),
+            "in_backup": in_backup(d), "books": _size(d / "books"),
             "counts": counts, "backups": saved_backups(config), "years": past_years(db),
             "secrets": [{"key": k, "label": SECRET_LABELS.get(k, k)} for k in CLEARABLE]}
 
 
-def left_out(data_dir):
-    """백업 파일에 안 들어가는 자료 가운데 이 PC 에 있는 것. [{label, bytes}]"""
-    rows = [{"label": label, "bytes": sum(_size(data_dir / n) for n in names)} for label, names in NOT_IN_BACKUP]
+def in_backup(data_dir):
+    """백업 파일에 업무 기록과 함께 담기는 자료 가운데 이 PC 에 있는 것. [{label, bytes}]"""
+    rows = [{"label": label, "bytes": sum(_size(data_dir / n) for n in names)} for label, names in fullbackup.FOLDERS]
     return [r for r in rows if r["bytes"]]
 
 
-def backup_bytes(db, config):
-    """지금 자료의 일관된 사본(sqlite backup). 파일 바이트와 이름."""
-    tmp = config.data_dir / "mydata-snapshot.tmp"
-    if tmp.exists():
-        tmp.unlink()
+def backup_file(db, config):
+    """모두 담은 백업 파일(.zip)을 data 안에 만들어 (경로, 내려받을 이름). 다 보낸 뒤 지우는 것은 부른 쪽."""
     try:
-        dbread.backup_to(db, tmp)   # 사본은 파일 하나(rollback 저널)로
-        if dbhealth.problem(tmp):   # 되살릴 수 없는 백업을 온전한 줄 알고 보관하지 않게
-            dbhealth.mark(config.data_dir)
-            raise DamagedError()
-        return tmp.read_bytes(), f"teacher-desk-backup-{datetime.now():%Y%m%d-%H%M}.db"
-    finally:
-        if tmp.exists():
-            tmp.unlink()
+        return fullbackup.make(db, config)
+    except fullbackup.FullBackupError as e:
+        raise MyDataError(str(e))
 
 
 def _save_copy(db, config, prefix, keep, stamp=None, group=None):
@@ -145,6 +127,8 @@ def _save_copy(db, config, prefix, keep, stamp=None, group=None):
     folder = config.data_dir / "backups"
     folder.mkdir(parents=True, exist_ok=True)
     out = folder / f"{prefix}-{stamp or datetime.now().strftime('%Y%m%d-%H%M%S')}.db"
+    while out.exists() and not stamp:   # 같은 초에 또 남겨도 앞 백업을 덮지 않게
+        out = out.with_name(f"{out.stem}-2.db")
     tmp = out.with_suffix(".tmp")
     try:
         try:
@@ -175,6 +159,7 @@ def _prune(folder, pattern, keep, fresh):
         try:
             if good >= keep:
                 p.unlink()
+                shutil.rmtree(p.with_name(f"{p.stem}.files"), ignore_errors=True)
             elif p.name == fresh or not dbhealth.problem(p):
                 good += 1
         except (OSError, sqlite3.Error):
@@ -250,7 +235,12 @@ def restore_saved(db, config, name):
     path = config.data_dir / "backups" / name
     if not path.is_file():
         raise MyDataError("그 백업 파일이 없습니다")
-    return restore(db, config, path.read_bytes())
+    if path.with_name(f"{path.stem}.files").is_dir():   # 모두 담은 백업으로 되살리기 전에 남긴 것: 파일·설정까지 되돌림
+        try:
+            return fullbackup.restore_kept(db, config, path, *_parts(db, config))
+        except fullbackup.FullBackupError as e:
+            raise MyDataError(str(e))
+    return restore(db, config, path)
 
 
 def _school_year(d):
@@ -299,41 +289,57 @@ def clean_year(db, config, year):
     return {"deleted": deleted, "kept": kept}
 
 
-def restore(db, config, data):
-    """백업 파일 바이트로 지금 자료를 통째로 바꿈. 먼저 검사하고, 바꾸기 전 자료를 남김. 남긴 파일 이름을 돌려줌."""
-    if not isinstance(data, bytes) or not data.startswith(b"SQLite format 3\x00"):
-        raise MyDataError("업무 데스크 백업 파일이 아닙니다")
-    tmp = config.data_dir / "mydata-incoming.tmp"
-    tmp.write_bytes(data)
+def restore(db, config, path):
+    """백업 파일로 지금 자료를 통째로 바꿈. 먼저 검사하고, 바꾸기 전 자료를 남김. 남긴 파일 이름을 돌려줌.
+    .zip 은 파일·설정까지(desk/fullbackup.py), 예전 .db 는 업무 기록만."""
     try:
-        src = sqlite3.connect(str(tmp))
-        try:
-            try:
-                if src.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-                    raise MyDataError("백업 파일이 손상되었습니다")
-                names = {r[0] for r in src.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            except sqlite3.DatabaseError:
-                raise MyDataError("백업 파일을 읽을 수 없습니다")
-            if not set(EXPECTED_TABLES) <= names:
-                raise MyDataError("업무 데스크 백업 파일이 아닙니다")
-            kept = _keep_current(db, config)
-            with db.read.hold_all():   # 바꾸는 동안 읽기 연결도 멈춤(반쯤 바뀐 자료를 보이지 않게)
-                src.backup(db.conn)
-                db.refresh_schema()   # 예전 버전 백업이면 새 칸을 더함
-            dbhealth.clear(config.data_dir)
-            from . import examstore, folderdoc
-            folderdoc.forget_cache(db)
-            # 되살린 DB 는 그 뒤에 넣은 채점 그림을 모름 → 한동안 그림 정리를 멈추고, 가리키는 그림이 휴지통에 있으면 제자리로
-            examstore.hold(config.data_dir)
-            examstore.bring_back(db, config.data_dir)
-            return kept
-        finally:
-            src.close()
+        if fullbackup.is_zip(path):
+            return fullbackup.restore(db, config, path, *_parts(db, config))
+    except fullbackup.FullBackupError as e:
+        raise MyDataError(str(e))
+    _check_db(path)
+    kept = _keep_current(db, config)
+    _swap_db(db, config, path)
+    return kept
+
+
+def _parts(db, config):
+    """fullbackup 에 넘기는 DB 쪽 일 셋: 검사 · 지금 것 남기기 · 바꾸기."""
+    return _check_db, lambda: _keep_current(db, config), lambda path: _swap_db(db, config, path)
+
+
+def _check_db(path):
+    with open(path, "rb") as f:
+        if f.read(16) != b"SQLite format 3\x00":
+            raise MyDataError("업무 데스크 백업 파일이 아닙니다")
+    src = sqlite3.connect(str(path))
+    try:
+        if src.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+            raise MyDataError("백업 파일이 손상되었습니다")
+        names = {r[0] for r in src.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    except sqlite3.DatabaseError:
+        raise MyDataError("백업 파일을 읽을 수 없습니다")
     finally:
-        try:
-            tmp.unlink()
-        except OSError:
-            pass
+        src.close()
+    if not set(EXPECTED_TABLES) <= names:
+        raise MyDataError("업무 데스크 백업 파일이 아닙니다")
+
+
+def _swap_db(db, config, path):
+    """검사한 DB 파일로 열려 있는 DB 를 바꿈."""
+    src = sqlite3.connect(str(path))
+    try:
+        with db.read.hold_all():   # 바꾸는 동안 읽기 연결도 멈춤(반쯤 바뀐 자료를 보이지 않게)
+            src.backup(db.conn)
+            db.refresh_schema()   # 예전 버전 백업이면 새 칸을 더함
+    finally:
+        src.close()
+    dbhealth.clear(config.data_dir)
+    from . import examstore, folderdoc
+    folderdoc.forget_cache(db)
+    # 되살린 DB 는 그 뒤에 넣은 채점 그림을 모름 → 한동안 그림 정리를 멈추고, 가리키는 그림이 휴지통에 있으면 제자리로
+    examstore.hold(config.data_dir)
+    examstore.bring_back(db, config.data_dir)
 
 
 def clear_secrets(config, keys=None):

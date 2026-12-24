@@ -15,7 +15,7 @@ import sys
 import types
 from contextlib import nullcontext
 
-from desk import VERSION, applog, background, examgate, fileorg, safestart, updater, visits
+from desk import VERSION, applog, background, examgate, fileorg, fullbackup, safestart, updater, visits
 from desk.collect import SOURCES, Collector, diagnose
 from desk.config import APP_DIR, Config
 from desk.db import DB
@@ -54,7 +54,10 @@ def main(argv=None):
         safestart.note_config(config)
     except OSError as e:
         return cannot_open(e)
-    rescue = lambda: safestart.rescue_db(config, busy=lambda: background.is_running(config["port"]))
+    busy = lambda: background.is_running(config["port"])
+    def rescue():
+        fullbackup.finish_interrupted(config, busy)   # 되살리는 사이 꺼졌으면 바꾸기 전으로 (DB 를 열기 전에)
+        safestart.rescue_db(config, busy)
     if args.background and not (args.collect or args.diagnose):
         try:
             return background.launch(config, list(argv if argv is not None else sys.argv[1:]), prepare=rescue)

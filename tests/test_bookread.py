@@ -8,6 +8,7 @@ import threading
 import time
 import unittest
 import urllib.parse
+import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
@@ -220,7 +221,9 @@ class Api(ApiBase):
             wait(lambda: not bookread._JOBS)
             __import__("logging").getLogger("x").debug("끝")
         self.assertIsNone(re.search("비밀교과서|Swing", "\n".join(logs.output)))
-        raw, _name = mydata.backup_bytes(self.app.db, self.app.config)
+        path, _name = mydata.backup_file(self.app.db, self.app.config)
+        with zipfile.ZipFile(path) as z:
+            raw = b"".join(i.filename.encode() + z.read(i) for i in z.infolist())
         self.assertNotIn(b"Swing", raw)
         self.assertNotIn("비밀교과서".encode(), raw)
 
