@@ -4,7 +4,7 @@ const kebab = k => k.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`);
 export class Node {
     constructor(tag = '#text', text = '') {
         this.tagName = tag.toUpperCase(); this.nodeType = tag === '#text' ? 3 : 1; this.childNodes = []; this.parentElement = null;
-        this.data = text; this.attrs = new Map(); this.listeners = new Map(); this.value = ''; this.hidden = false; this.disabled = false; this.checked = false;
+        this.data = text; this.attrs = new Map(); this.listeners = new Map(); this.hidden = false; this.disabled = false; this.checked = false;
         this.offsetHeight = 0; this.offsetWidth = 0; this.clientHeight = 0; this.scrollTop = 0; this.scrollHeight = 0;
         this.style = { setProperty() {}, removeProperty() {} };
         const cls = this.cls = new Set();
@@ -13,6 +13,9 @@ export class Node {
         this.dataset = new Proxy(this.attrs, { get: (m, k) => m.get(`data-${kebab(String(k))}`),
             set: (m, k, v) => { m.set(`data-${kebab(k)}`, String(v)); return true; }, has: (m, k) => m.has(`data-${kebab(String(k))}`) });
     }
+    // 진짜처럼 늘 글자. textarea 는 아직 안 고쳤으면 안쪽 글
+    get value() { return this.val ?? (this.tagName === 'TEXTAREA' ? this.textContent : ''); }
+    set value(v) { this.val = v == null ? '' : String(v); }
     get className() { return [...this.cls].join(' '); }
     set className(v) { this.cls.clear(); String(v).split(/\s+/).filter(Boolean).forEach(x => this.cls.add(x)); }
     get children() { return this.childNodes.filter(n => n.nodeType === 1); }

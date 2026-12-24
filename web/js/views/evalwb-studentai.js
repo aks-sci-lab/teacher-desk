@@ -70,15 +70,15 @@ export function openStudentAi(ctx) {
         return { id: it.id, box, node: el('label.check.wb-aiblock', box,
             el('span', el('b', act.t || it.ask || 'AI 칸'), it.goal ? el('span.hint', ` 목표: ${it.goal}`) : null)) };
     });
-    const save = () => {
+    const save = async () => {
         const v = { n: n.get(), minAsk: Math.min(minAsk.get(), n.get()), qMax: qMax.get(), guard: guard.checked };
         v.qMin = Math.min(qMin.get(), v.qMax);
         const off = new Set(toggles.filter(t => !t.box.checked).map(t => t.id));
-        ctx.mutate(sh => {
+        const ok = await ctx.mutate(sh => {
             sh.ai = v;
             aiBlocks(sh).forEach(({ it }) => { if (off.has(it.id)) it.off = true; else delete it.off; });
         }, '학생 AI 설정');
-        m.close();
+        if (ok) m.close();
     };
     const m = modal({
         title: '🤖 학생 AI 설정', backdropClose: false,

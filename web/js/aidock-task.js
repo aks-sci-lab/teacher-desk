@@ -42,21 +42,22 @@ export async function runTask(spec, d) {
     }
 }
 
-// [✅ 적용] · [↩ 되돌리기] 카드. apply() 는 되돌리는 함수(또는 실패면 null)를 돌려줌. auto 면 바로 적용해 둠
+// [✅ 적용] · [↩ 되돌리기] 카드. apply() 는 되돌리는 함수(또는 실패면 null)를 돌려줌(둘 다 늦게 끝나도 됨). auto 면 바로 적용해 둠
 export function applyCard({ summary, apply, auto = false }) {
     const state = el('span.small.muted');
     const put = el('button.btn.small.primary', { type: 'button' }, '✅ 적용');
     const back = el('button.btn.small', { type: 'button', hidden: true }, '↩ 되돌리기');
     let undo = null;
-    put.onclick = () => {
-        undo = apply();
+    const wait = async (btn, fn) => { btn.disabled = true; try { return await fn(); } finally { btn.disabled = false; } };   // 끝나기 전에 두 번 눌리지 않게
+    put.onclick = async () => {
+        undo = await wait(put, apply);
         if (!undo) return;
         put.hidden = true;
         back.hidden = false;
         state.textContent = '✅ 넣었어요';
     };
-    back.onclick = () => {
-        if (undo?.() === false) return;
+    back.onclick = async () => {
+        if (await wait(back, async () => undo?.()) === false) return;
         undo = null;
         back.hidden = true;
         put.hidden = false;
