@@ -186,3 +186,26 @@
 .by-under .by-quotes { margin: 0; padding: 0; }
 .sl-drag .sl-list { box-shadow: inset 0 0 0 2px var(--accent); border-radius: var(--r-sm); }
 .sl-here { flex: none; height: 4px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+
+/* 교과서 그림 잘라 넣기 (crop.js): 오른쪽 칸에 교과서 쪽, 끌면 네모 */
+.sl-crop { width: 480px; overflow: hidden; }
+@media (max-width: 1500px) { .sl-crop { width: 380px; } }
+.sl-crop .by-head { gap: var(--sp-2); }
+.sl-crop .by-head .muted { font-size: var(--t-sm); }
+.sl-crop > .by-row { flex: none; }
+.cr-paper { flex: 1; min-height: 0; overflow-y: auto; }
+.cr-face canvas { display: block; width: 100%; height: auto; border: 1px solid var(--line-strong); box-sizing: border-box; }
+.cr-layer { position: absolute; inset: 0; cursor: crosshair; touch-action: none; }
+.cr-mark { position: absolute; border-radius: 3px; background: var(--accent); opacity: .22; box-shadow: 0 0 0 3px var(--accent); pointer-events: none; }
+.cr-box { position: absolute; box-sizing: border-box; border: 2px solid var(--accent); pointer-events: none; }
+.cr-box i { position: absolute; width: 28px; height: 28px; margin: -15px; pointer-events: auto; touch-action: none; }
+.cr-box i::after { content: ''; position: absolute; inset: 7px; border: 2px solid var(--accent); border-radius: 50%; background: var(--surface); }
+.cr-box .lt { left: 0; top: 0; cursor: nwse-resize; }
+.cr-box .rt { right: 0; top: 0; cursor: nesw-resize; }
+.cr-box .lb { left: 0; bottom: 0; cursor: nesw-resize; }
+.cr-box .rb { right: 0; bottom: 0; cursor: nwse-resize; }
+.cr-foot { flex: none; display: flex; align-items: center; gap: var(--sp-3); }
+.cr-say { flex: 1; color: var(--muted); font-size: var(--t-sm); }
+.cr-foot .btn { flex: none; }
+.sl-pick { display: flex; flex-direction: column; gap: var(--sp-2); }
+.sl-pick p { margin: 0; font-size: var(--t-sm); }

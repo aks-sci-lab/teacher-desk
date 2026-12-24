@@ -72,6 +72,8 @@ export const SHEET_CSS = `
 .fig.free .pic { flex: none; }
 .fig.free .pic > img, .fig.free .pic > svg { height: auto; }
 .fig .say { flex: none; font-size: var(--small); line-height: 1.4; color: var(--soft); text-align: center; }
+.fig .cut { padding: 16px; border-radius: 18px; background: #FFF; }
+.fig .org { flex: none; font-size: 24px; line-height: 1.4; color: var(--soft); text-align: center; }
 .fig .hole { flex-direction: column; gap: 8px; padding: 20px 32px; border: 3px dashed var(--line); border-radius: 18px; color: var(--soft); text-align: center; }
 .fig .hole .say { color: var(--ink); }
 .table table { width: 100%; border-collapse: collapse; }
@@ -86,6 +88,7 @@ export const SHEET_CSS = `
 .beyond .eye, .beyond .card .ch { color: var(--warm); }
 .beyond .list li::before { background: var(--warm); }
 .src { position: absolute; left: 128px; right: 128px; bottom: 56px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 24px; line-height: 1.4; color: var(--soft); }
+.src.low { bottom: 18px; }
 `;
 
 // 넘겨 보는 화면(발표·교실용 파일): 한 장만 보이고 화면에 맞춰 통째로 커짐
@@ -93,6 +96,11 @@ export const PLAY_CSS = `
 .stage { position: fixed; inset: 0; overflow: hidden; background: #EEF1F5; cursor: default; user-select: none; -webkit-user-select: none; }
 .stage .sheet { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: none; }
 .stage .sheet.on { display: block; }
+.stage .pic { position: relative; }
+.stage .zoom { position: absolute; right: 8px; bottom: 8px; min-width: 104px; height: 72px; padding: 0 20px; border: 0; border-radius: 16px;
+    background: rgba(20, 33, 61, .62); color: #FFF; font: inherit; font-size: 28px; cursor: pointer; }
+.stage .large { position: absolute; inset: 0; z-index: 2; display: flex; align-items: center; justify-content: center; padding: 1.5vmin; box-sizing: border-box; background: #FFF; cursor: zoom-out; }
+.stage .large > img, .stage .large > svg { width: 100%; height: 100%; object-fit: contain; }
 .nav { position: absolute; right: 12px; bottom: 10px; display: flex; align-items: center; gap: 2px; padding: 2px 6px; border-radius: 999px;
     background: rgba(255, 255, 255, .7); color: #14213D; font: 400 18px/1 'Malgun Gothic', 'Apple SD Gothic Neo', sans-serif; opacity: .45; }
 .nav:hover, .nav:focus-within { opacity: 1; }

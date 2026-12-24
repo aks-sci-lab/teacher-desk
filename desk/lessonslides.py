@@ -26,7 +26,7 @@ COMMON = {"id", "t", "step", "extra"}
 ITEM_KEYS = {
     "text": {"text", "answer"}, "label": {"text", "answer"}, "list": {"items", "answer"}, "card": {"head", "text", "answer"},
     "eq": {"tex", "no", "page", "of", "hl", "again", "answer", "calc", "unit", "bubble"},
-    "fig": {"page", "ref", "say", "src", "alt", "at"},
+    "fig": {"page", "ref", "say", "src", "alt", "at", "cut"},
     "table": {"head", "rows", "answer"},
 }
 FLAGS = ("extra", "hl", "again", "answer")
@@ -168,6 +168,8 @@ class _Check:
                 self.count("src")
             if self.at(d.get("at")):
                 out["at"] = self.at(d["at"])
+            if self.cut(d.get("cut")):
+                out["cut"] = self.cut(d["cut"])
         for k in FLAGS:
             if d.get(k) is True:
                 out[k] = True
@@ -193,6 +195,17 @@ class _Check:
         out = {k: round(v[k]) for k in ("x", "y", "w")
                if isinstance(v.get(k), (int, float)) and not isinstance(v.get(k), bool) and 0 <= v[k] <= 1920}
         return out if len(out) == 3 and out["w"] >= 20 else None
+
+    @staticmethod
+    def cut(v):
+        """교과서에서 잘라 낸 자리 {book: 책 지문, name: 교과서 이름, p: PDF 의 쪽, box: [왼, 위, 오른, 아래] 0~1}. 앱만 적음."""
+        if not isinstance(v, dict) or not re.fullmatch(r"[0-9a-f]{16}", str(v.get("book"))) or not _int(v.get("p")):
+            return None
+        b = v.get("box")
+        if not (isinstance(b, list) and len(b) == 4 and all(isinstance(n, (int, float)) and not isinstance(n, bool) and 0 <= n <= 1 for n in b)
+                and b[0] < b[2] and b[1] < b[3]):
+            return None
+        return {"book": v["book"], "name": _str(v.get("name"), 80), "p": _int(v["p"]), "box": [round(n, 4) for n in b]}
 
     @staticmethod
     def beyond(v):

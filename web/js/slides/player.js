@@ -14,8 +14,11 @@ export function player(stage, { quit = null, at = 0 } = {}) {
         items(sheets[page]).forEach(n => n.classList.toggle('off', +n.dataset.s > step));
         no.textContent = `${page + 1} / ${sheets.length}`;
     };
-    const next = () => { if (step < last(sheets[page])) show(page, step + 1); else if (page < sheets.length - 1) show(page + 1, 0); };
-    const prev = () => { if (step > 0) show(page, step - 1); else if (page > 0) show(page - 1, Infinity); };   // 앞 장은 다 펼친 모습으로
+    // [크게]: 그림 하나를 화면 가득. 아무 데나 누르거나 아무 넘기기 단추나 누르면 돌아오고, 누르는 차례는 그대로
+    let large = null;
+    const small = () => { const on = !!large; large?.remove(); large = null; return on; };
+    const next = () => { if (small()) return; if (step < last(sheets[page])) show(page, step + 1); else if (page < sheets.length - 1) show(page + 1, 0); };
+    const prev = () => { if (small()) return; if (step > 0) show(page, step - 1); else if (page > 0) show(page - 1, Infinity); };   // 앞 장은 다 펼친 모습으로
     const fit = () => {
         const w = stage.clientWidth, h = stage.clientHeight, k = Math.min(w / 1920, h / 1080);
         sheets.forEach(n => { n.style.transform = `translate(${(w - 1920 * k) / 2}px, ${(h - 1080 * k) / 2}px) scale(${k})`; });
@@ -42,6 +45,15 @@ export function player(stage, { quit = null, at = 0 } = {}) {
     function full() { if (doc.fullscreenElement) doc.exitFullscreen(); else doc.documentElement.requestFullscreen().catch(() => {}); }
     stage.append(nav);
 
+    sheets.forEach(s => s.querySelectorAll('.pic:not(.hole)').forEach(pic => pic.append(Object.assign(button('크게', '그림을 화면 가득 보기', () => {
+        small();
+        large = doc.createElement('div');
+        large.className = 'large';
+        large.append(pic.firstElementChild.cloneNode(true));
+        large.addEventListener('click', e => { e.stopPropagation(); small(); });
+        stage.append(large);
+    }), { className: 'zoom' }))));
+
     const onDown = e => { down = { x: e.clientX, y: e.clientY }; };
     const onClick = e => {   // 펜으로 줄을 그은 것(8px 넘게 움직임)은 넘기기가 아님
         if (tap && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 8) next();
@@ -54,7 +66,7 @@ export function player(stage, { quit = null, at = 0 } = {}) {
         if (!run) return;
         e.preventDefault();
         e.stopImmediatePropagation();   // 뒤에 있는 팝업이 같이 닫히지 않게
-        run();
+        if (!small()) run();
     };
     stage.addEventListener('pointerdown', onDown);
     stage.addEventListener('click', onClick);

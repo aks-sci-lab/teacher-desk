@@ -4,9 +4,10 @@ import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, toast, guarded, loadingState, errorState, modal } from '../ui.js';
 import { openPopup, findPopup } from '../shell.js';
-import { openPdf, pageCanvas } from '../pdfscan.js';
+import { openPdf, pageCanvas, pageItems } from '../pdfscan.js';
 import { openBook } from './book.js';
 import { textOutside } from './fit.js';
+import { whiteOut } from './cutmath.js';
 
 const LEVELS = [['more', '자세히', '유도와 예제를 줄이지 않고, 탐구와 자료 그림까지'], ['same', '그대로', '교과서 분량만큼'], ['skip', '빼기', '이 소단원은 원고에 넣지 않아요']];
 const SIDE = 360, SEND = 1800;   // 작은 그림·보낼 그림의 긴 변(px)
@@ -20,15 +21,6 @@ export function openMake(step, { onStart = null, onClose = null } = {}) {
         render(pane) { w = new MakeWin(pane, step, () => { findPopup(id)?.close(); onStart?.(); }); w.load(); },
         async onClose() { await w?.close(); onClose?.(); },
     });
-}
-
-async function pageItems(doc, p) {
-    const page = await doc.getPage(p), vp = page.getViewport({ scale: 1 });
-    const { items } = await page.getTextContent();
-    return { width: vp.width, height: vp.height, items: items.filter(x => 'str' in x).map(x => {
-        const [a, b] = vp.convertToViewportPoint(x.transform[4], x.transform[5]);
-        return { str: x.str, eol: x.hasEOL, l: a, r: a + x.width, t: b - (x.height || 8), b };
-    }) };
 }
 
 class MakeWin {
@@ -128,10 +120,7 @@ class MakeWin {
 
     // 한 쪽을 그리고 가린 자리를 하얗게 덮음
     async sheet(p, side) {
-        const canvas = await pageCanvas(this.doc, p, side), c = canvas.getContext('2d');
-        c.fillStyle = '#fff';
-        for (const { box: [l, t, r, b] } of this.data.covers.filter(x => x.page === p)) c.fillRect(l * canvas.width, t * canvas.height, (r - l) * canvas.width, (b - t) * canvas.height);
-        return canvas;
+        return whiteOut(await pageCanvas(this.doc, p, side), this.data.covers.filter(x => x.page === p).map(x => x.box));
     }
 
     async paint(only = null) {
