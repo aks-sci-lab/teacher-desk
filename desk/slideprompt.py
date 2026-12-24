@@ -168,13 +168,16 @@ REVIEW = r"""너는 한국 고등학교 수업 슬라이드 원고를 학생에�
 - 식은 LaTeX 로 $…$ 안에 쓰고, JSON 안의 역슬래시는 두 번(\\) 쓴다."""
 
 
-def review(*, course, lesson, slides, look, titles, symbols, passed, pages, pics):
+def review(*, course, lesson, slides, look, titles, symbols, passed, pages, pics, before=()):
     out = [f"과목: {course or '적지 않음'}  차시: {lesson or '적지 않음'}", "차시 전체의 장 제목: " + " / ".join(titles), "",
            "[점검할 장] " + ", ".join(look) + ("" if len(look) == len(slides) else "\n나머지 장은 앞뒤를 아는 데만 쓰고 알리지 않는다.")]
     if symbols:
         out += ["기호표: " + ", ".join(f"{s['tex']}: {s['mean']}" + (f" ({s['unit']})" if s["unit"] else "") for s in symbols)]
     if passed:
         out += ["", "[선생님이 이미 보고 괜찮다고 한 것. 다시 알리지 않는다]", *(f"- {t}" for t in passed[-30:])]
+    if before:
+        out += ["", "[앞 장에서 이미 나온 식과 그 장의 글] 아래 식은 이 원고에서 처음 나오는 것이 아니다. 조건이나 까닭이 여기 적혀 있으면 빠졌다고 알리지 않는다. 이 장들은 알리지 않는다.",
+                *(f"- {t}" for t in before)]
     out += ["", "[원고]", *(json.dumps(s, ensure_ascii=False) for s in slides)]
     if pics:
         out += ["", f"함께 보낸 그림은 차례대로 교과서 {', '.join(f'{no}쪽' for no in pics)}이다. 하얗게 덮인 자리는 없는 것으로 본다."]
