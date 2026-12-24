@@ -12,6 +12,7 @@ import { openPopover, closePopover } from '../popover.js';
 import { askMode } from './evalwb-mode.js';
 import { editSubject } from './evalplan-edit.js';
 import { openSeteuk } from './evalseteuk.js';
+import { undoToast, trashButton } from './evaltrash.js';
 
 const SHOW_ABS = 2;   // 반 칸 하나에 결시자 칩을 이만큼까지, 넘으면 '+N'
 const ST_CLASS = { done: 'done', now: 'now', open: 'now', soon: 'soon', plan: 'plan', none: 'plan' };
@@ -201,13 +202,8 @@ export function createDash({ openEval, openWs, openPlan }) {
     // 과목 줄 하나: 왼쪽 과목 이름(+ 그 학기 세특 한 번에 쓰기), 오른쪽에 그 과목 평가들이 나란히
     // ---------------------------------------------------------------- 과목 메뉴 (12-22 "평가에서 과목 삭제 기능도", "학기 구분도 필요해")
     // 과목 이름 옆 ⋯ 또는 이름 칸 오른쪽 클릭 → 작은 창: 계획서 열기 · 과목 정보 고치기 · 이 학기에서 빼기(두 학기 이상일 때만) · 과목 지우기.
-    // 지운 것은 30일 보관함에 두었다가 알림의 [되돌리기]로 그대로 돌림. 학생 답·평가는 지우지 않음. 열린 평가가 있으면 먼저 닫게 함
+    // 지운 것은 30일 보관함에 두었다가 알림의 [되돌리기]나 위 한 줄 [지운 것]에서 그대로 돌림(evaltrash.js). 학생 답·평가는 지우지 않음. 열린 평가가 있으면 먼저 닫게 함
     const termName = () => `${st.year} ${st.term}학기`;
-    const undoToast = (msg, id) => toast(msg, 'info', 9000, { action: { label: '되돌리기', onClick: guarded(async () => {
-        await api.post('/api/evalterm/restore', { id });
-        toast('되돌렸어요.');
-        await load();
-    }) } });
     const keepLine = u => [u.plans && `계획서 ${u.plans}개`, u.areas && `평가 줄 ${u.areas}개`, u.seteuk && `세특 ${u.seteuk}명`].filter(Boolean).join(' · ');
     const kept = u => u.drafts ? `만든 평가 ${u.drafts}개${u.answers ? `(학생 답 ${u.answers}명 몫)` : ''}는 지우지 않고 '계획서에 안 붙은 평가'로 남겨요.` : '';
     async function usageOf(sid, whole) {
@@ -231,7 +227,7 @@ export function createDash({ openEval, openWs, openPlan }) {
             if (!ok) return;
         }
         const r = await api.post('/api/evalterm/leave', { subject: sid, year: st.year, term: st.term });
-        undoToast(`'${name}' 과목을 ${termName()}에서 뺐어요.`, r.trash_id);
+        undoToast(`'${name}' 과목을 ${termName()}에서 뺐어요.`, r.trash_id, () => load());
         await load();
     });
     const dropSubject = guarded(async (sid, name) => {
@@ -245,7 +241,7 @@ export function createDash({ openEval, openWs, openPlan }) {
             if (!ok) return;
         }
         const r = await api.post('/api/evalterm/delete', { subject: sid });
-        undoToast(`'${name}' 과목을 지웠어요.`, r.trash_id);
+        undoToast(`'${name}' 과목을 지웠어요.`, r.trash_id, () => load());
         await load();
     });
     const fixSubject = guarded(async sid => {
@@ -373,7 +369,7 @@ export function createDash({ openEval, openWs, openPlan }) {
             el('h1.ed-h1', '평가 브리핑'),
             stepNav({ label: `${st.year} ${st.term}학기`, onStep: step, atToday: st.year === y0 && st.term === t0,
                 onToday: () => { st.year = y0; st.term = t0; load(); }, todayLabel: '이번 학기', prevTitle: '앞 학기', nextTitle: '다음 학기' }),
-            el('span.grow'),
+            el('span.grow'), trashButton(d.trash, () => load()),
             el('button.btn.small', { type: 'button', title: '과목별 평가계획서·평가 목록 보기·고치기', onclick: () => openPlan() }, '과목별 평가 ›'));
     }
 

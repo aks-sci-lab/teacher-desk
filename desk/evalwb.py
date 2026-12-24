@@ -334,13 +334,6 @@ def save_draft(db, did, title=None, sheet=None, plan_name=None):
     return get_draft(db, did)
 
 
-def delete_draft(db, did):
-    get_draft(db, did)
-    db.execute("DELETE FROM eval_draft WHERE id = ?", (did,))
-    db.execute("DELETE FROM eval_class WHERE draft_id = ?", (did,))   # 반 칩(0.6.170)
-    db.execute("UPDATE eval_plan SET self_id = NULL WHERE self_id = ?", (did,))   # 학기 자기 평가서였으면
-
-
 def set_eval_id(db, did, eval_id):
     db.execute("UPDATE eval_draft SET eval_id = ? WHERE id = ?", (eval_id, did))
 

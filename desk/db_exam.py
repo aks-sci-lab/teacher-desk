@@ -128,7 +128,7 @@ CREATE TABLE IF NOT EXISTS eval_term_subject (
 -- 지운 과목·학기 계획서 보관(2026-12-22 "과목 삭제 기능"): 지운 줄을 JSON 으로 30일 두었다가 되돌리기. 학생 답·평가는 여기 오지 않음(안 지움)
 CREATE TABLE IF NOT EXISTS eval_trash (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    kind TEXT NOT NULL,               -- subject(과목 전체) · term(이 학기에서 뺌)
+    kind TEXT NOT NULL,               -- subject(과목 전체) · term(이 학기에서 뺌) · draft(평가 하나, subject_id 는 0)
     subject_id INTEGER NOT NULL,
     year INTEGER NOT NULL DEFAULT 0,
     term INTEGER NOT NULL DEFAULT 0,
