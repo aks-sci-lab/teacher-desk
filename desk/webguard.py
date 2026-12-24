@@ -14,11 +14,12 @@ import json
 import mimetypes
 import re
 import secrets
+import sqlite3
 import time
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import applog, capture as capture_mod, cloudfs, cloudsync, examgate, gdrive, neisfill, visits, webhost, window as window_mod
+from . import applog, capture as capture_mod, cloudfs, cloudsync, dbhealth, examgate, gdrive, neisfill, visits, webhost, window as window_mod
 from .config import APP_DIR
 
 mimetypes.add_type("text/javascript", ".mjs")   # 0.6.120 pdf.js (윈도우 레지스트리가 모를 수 있음)
@@ -307,7 +308,10 @@ def make_handler(app):
                     if window_mod.CLIENT_ID_RE.match(cid):
                         app.ui.touch(cid)   # 이 화면이 아직 열려 있다는 신호
                         if self.headers.get("X-Desk-Active") == "1":
-                            visits.record_active(app.db)   # 선생님이 화면을 쓰는 중 (브리핑 '마지막으로 닫은 이후' 기준)
+                            try:
+                                visits.record_active(app.db)   # 선생님이 화면을 쓰는 중 (브리핑 '마지막으로 닫은 이후' 기준)
+                            except sqlite3.DatabaseError as e:   # 자료 파일이 상했어도 되살리기는 눌러지게
+                                dbhealth.damaged_by(e, app.db, app.config.data_dir)
                             app.cloud.touch()   # 드라이브 잠금: 이 PC 를 선생님이 쓰는 중
                     if method != "GET" and cloudsync.paused() and not (url.path.startswith(CLOUD_OPEN) or url.path in CLOUD_OPEN_PATHS):
                         raise ApiError(423, cloud_block_message(app))
@@ -333,7 +337,13 @@ def make_handler(app):
                 self.send_json(409, {"error": str(e)})
             except Exception as e:  # 예상 못 한 오류도 화면에 알림
                 applog.exception("server", f"서버 오류 {log_path(urlparse(self.path).path)}", e)
-                app.db.log(f"서버 오류: {type(e).__name__}: {e}", "error")
+                damaged = dbhealth.damaged_by(e, app.db, app.config.data_dir)
+                try:
+                    app.db.log(f"서버 오류: {type(e).__name__}: {e}", "error")
+                except sqlite3.DatabaseError:
+                    pass   # 기록 표도 상했을 수 있음: 화면에 답은 꼭 보냄
+                if damaged:
+                    return self.send_json(500, {"error": dbhealth.MESSAGE, "damaged": True})
                 try:
                     # 파일 오류는 영어 이름 대신 할 일을 (주소·연결 오류도 OSError 라 파일 것만)
                     file_err = type(e) in (OSError, PermissionError, FileNotFoundError)

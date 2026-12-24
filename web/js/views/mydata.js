@@ -25,7 +25,7 @@ async function refresh() {
 }
 
 // 되살린 뒤에는 화면 전체가 옛 자료를 들고 있으므로 새로 엶
-function afterRestore(r, what) {
+export function afterRestore(r, what) {
     toast(`${what} 지금까지의 자료는 data/backups/${r.kept} 에 남겨 뒀어요.`, 'info', 6000);
     setTimeout(() => location.reload(), 1500);
 }
@@ -48,7 +48,7 @@ function overviewBox() {
         el('span.hint', '모두 이 PC 에만 있어요(드라이브 동기화를 켠 경우 제외).')), box);
 }
 
-function savedPopup() {
+export function savedPopup() {
     const list = el('div.md-list');
     const paint = s => {
         const rows = s?.backups || [];

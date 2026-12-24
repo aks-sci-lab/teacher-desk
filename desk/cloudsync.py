@@ -29,7 +29,7 @@ import time
 import uuid
 from datetime import date, datetime, timedelta
 
-from . import VERSION, applog, cloudcrypt, dbread, gdrive
+from . import VERSION, applog, cloudcrypt, dbhealth, dbread, gdrive
 
 DATA, STATE, LOCK = "desk-data.enc", "desk-state.json", "desk-lock.json"
 HEARTBEAT = 5 * 60        # 잠금에 살아 있음 표시
@@ -193,12 +193,15 @@ class Sync:
         self.last_beat = now
 
     # ---- 자료 옮기기 ----
-    def _snapshot(self):
+    def _snapshot(self, check=False):
         tmp = self.config.data_dir / "cloud-snapshot.tmp"
         if tmp.exists():
             tmp.unlink()
         changes = dbread.backup_to(self.db, tmp)   # 백업과 같은 잠금 안에서 센 바뀐 수
         try:
+            if check and dbhealth.problem(tmp):   # 상한 자료로 드라이브의 온전한 자료를 덮지 않음
+                dbhealth.mark(self.config.data_dir)
+                raise gdrive.DriveError(dbhealth.MESSAGE)
             return tmp.read_bytes(), changes
         finally:
             tmp.unlink()
@@ -306,7 +309,7 @@ class Sync:
     def upload(self):
         """이 PC 자료를 새 판으로 올림 (잠금이 내 것일 때만 부름)."""
         self._backup_previous()
-        data, changes = self._snapshot()
+        data, changes = self._snapshot(check=True)
         blob = cloudcrypt.encrypt(data, self.config["gdrive_passphrase"])
         rev = max(int((self.remote or {}).get("rev") or 0), int(self.state.get("base_rev") or 0)) + 1
         self._put(DATA, blob)
@@ -351,6 +354,7 @@ class Sync:
                 with self.db.read.hold_all():   # 바꾸는 동안 읽기 연결도 멈춤
                     src.backup(self.db.conn)
                     self.db.refresh_schema()   # 예전 버전 자료면 새 칸을 더함
+                dbhealth.clear(self.config.data_dir)
                 from . import examstore, folderdoc
                 folderdoc.forget_cache(self.db)   # 0.6.99 파일 탐색기·찾기 메모리 캐시도 새 자료로 (DB 잠금을 놓은 뒤에)
                 examstore.bring_back(self.db, self.config.data_dir)   # 받은 자료가 가리키는 채점 그림이 휴지통에 있으면 제자리로

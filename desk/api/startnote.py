@@ -2,12 +2,12 @@
 desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니다."""
 
 from ..server import *  # noqa: F401,F403
-from .. import safestart
+from .. import dbhealth, safestart
 
 
 @api("GET", "/api/startnote")
 def startnote_get(app, q, body):
-    return {"notes": safestart.shown(app.config.data_dir)}
+    return {"notes": safestart.shown(app.config.data_dir), "damaged": dbhealth.status(app.config.data_dir)}
 
 
 @api("POST", "/api/startnote/seen", cloud_open=True)   # 드라이브가 '어느 것을 쓸지' 묻는 중에도 닫을 수 있게 (DB 는 안 건드림)
