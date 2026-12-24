@@ -14,7 +14,7 @@ MAX_SLIDES, MAX_ITEMS, MAX_COLS = 300, 60, 3
 MAX_TEXT, MAX_NOTE = 4000, 20000
 IMG_NAME = re.compile(r"[^/\\:*?\"<>|\x00-\x1f]{1,120}")
 
-DECK_KEYS = {"v", "title", "rules", "source", "symbols", "skip", "slides"}
+DECK_KEYS = {"v", "ai", "title", "rules", "source", "symbols", "skip", "slides"}
 SLIDE_KEYS = {"id", "sec", "kind", "eye", "title", "cols", "note"}
 COMMON = {"id", "t", "step", "extra"}
 ITEM_KEYS = {
@@ -250,12 +250,16 @@ def check(doc):
     c = _Check()
     d = c.drop_unknown(doc, DECK_KEYS)
     out = {"v": VERSION, "title": _str(d.get("title"), 300)}
+    if d.get("ai") is True:   # AI 가 쓴 장이 있음 → 화면이 '확인이 필요해요' 를 보임
+        out["ai"] = True
     lst = lambda k: d[k] if isinstance(d.get(k), list) else []
     out["rules"] = [x for x in (_str(r, 40) for r in lst("rules")) if x][:20]
     src = d.get("source") if isinstance(d.get("source"), dict) else {}
     pages = src.get("pages") if isinstance(src.get("pages"), list) else []
     out["source"] = {"pages": list(dict.fromkeys(p for p in map(_int, pages) if p is not None))[:500]}
-    if _int(src.get("book")) is not None:
+    if re.fullmatch(r"[0-9a-f]{16}", str(src.get("book"))):   # 교과서 사본의 지문(desk/bookread.py)
+        out["source"]["book"] = src["book"]
+    elif _int(src.get("book")) is not None:
         out["source"]["book"] = _int(src["book"])
     out["symbols"] = [{"tex": _str(s.get("tex"), 200), "mean": _str(s.get("mean"), 300), "unit": _str(s.get("unit"), 60), "page": _int(s.get("page"))}
                       for s in lst("symbols") if isinstance(s, dict) and _str(s.get("tex"))][:300]
@@ -285,9 +289,15 @@ def _texts(x):
 def marks(doc):
     """선생님이 볼 곳(고치지 않고 표시만): [{slide, item, text}]. 넘침·겹침은 화면이 그려 보고 잼."""
     out, seen = [], {}
+    skip = [(x, re.compile(rf"(?:문제|연습|예제|탐구)\s*0?{re.escape(x['no'])}(?![\d.])|(?<!\d)0?{re.escape(x['no'])}번"))
+            for x in doc.get("skip") or [] if x.get("no")]
     for s in doc["slides"]:
         add = lambda item, text: out.append({"slide": s["id"], "item": item, "text": text})
         items = [x for col in s["cols"] for x in col]
+        words = "\n".join([s.get("eye") or "", s["title"], s.get("note") or "", *(t for x in items for t in _texts(x))])
+        for x, p in skip:
+            if p.search(words):
+                add("", f"빼기로 한 문제({x['page'] or '?'}쪽 {x['no']}번)와 같은 번호가 나와요. 그 문제인지 봐 주세요")
         concl = [x["step"] for x in items if x.get("hl")] if s["kind"] == "derive" else []
         for x in items:
             for t in _texts(x):

@@ -1,8 +1,10 @@
 """일반 질문용 AI 선택. 업무자료를 찾아 붙이지 않으며 외부 전송은 매번 확인합니다."""
 
 import hashlib
+import http.client
 import json
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -24,6 +26,7 @@ def label(provider):
 SYSTEM = "일반 지식 질문에 답하는 도우미입니다. 자료에 없는 학교 내부 사정은 추측하지 마세요. 한국어로 답하세요."
 MAX_QUESTION = 4000
 MAX_RESPONSE = 1024 * 1024
+MAX_STREAM = 8 * 1024 * 1024   # 나눠 받을 때는 조각마다 겉말이 붙어 더 큼
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -63,12 +66,55 @@ def _request(url, headers, payload, timeout=90):
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     host = urllib.parse.urlsplit(url).hostname or ""
     with applog.timed("ai", f"외부 AI {'목록' if payload is None else '질문'}", host=host):   # 0.6.15 주소의 호스트·시간만
-        return _send(opener, req, timeout)
+        return _send(opener, req, timeout, stream=bool(payload and payload.get("stream")))
 
 
-def _send(opener, req, timeout):
+# ---------------- 긴 답 나눠 받기 (차시 원고) ----------------
+# Claude 는 긴 답을 한꺼번에 기다리면 연결이 끊길 수 있어 나눠 받기(스트리밍)를 권함. 받은 조각을 이어 한꺼번에 받은 것과 같은 모양으로 돌려줌.
+STREAM_FROM = 16000        # 이보다 긴 답을 부탁할 때만
+_STREAM_STATUS = {"overloaded_error": 529, "rate_limit_error": 429, "authentication_error": 401, "billing_error": 402,
+                  "permission_error": 403, "not_found_error": 404, "request_too_large": 413, "invalid_request_error": 400}
+
+
+def _read_stream(response, timeout):
+    """Claude 스트리밍 답(SSE) → 메시지 하나. timeout: 처음부터 끝까지 기다릴 초."""
+    until, size, msg, blocks = time.monotonic() + timeout, 0, {}, {}
+    try:
+        for line in response:
+            size += len(line)
+            if size > MAX_STREAM:
+                raise ai.AIError("외부 AI의 응답이 너무 큽니다.")
+            if time.monotonic() > until:
+                raise TimeoutError
+            if not line.startswith(b"data:"):
+                continue
+            ev = json.loads(line[5:])
+            kind = ev.get("type")
+            if kind == "message_start":
+                msg = ev["message"]
+            elif kind == "content_block_start":
+                blocks[ev["index"]] = dict(ev["content_block"])
+            elif kind == "content_block_delta" and ev["delta"].get("type") == "text_delta":
+                blocks[ev["index"]]["text"] += ev["delta"]["text"]
+            elif kind == "message_delta":
+                msg.update(ev["delta"])
+                msg["usage"] = {**(msg.get("usage") or {}), **(ev.get("usage") or {})}
+            elif kind == "error":
+                raise http_error(_STREAM_STATUS.get((ev.get("error") or {}).get("type"), 500), line[5:])
+            elif kind == "message_stop":
+                return {**msg, "content": [blocks[i] for i in sorted(blocks)]}
+    except (KeyError, TypeError, AttributeError):
+        raise ValueError from None   # 모르는 모양
+    except http.client.HTTPException:
+        pass
+    raise ai.AIError("외부 AI 의 답이 오다가 끊겼습니다. 인터넷 연결을 확인하고 다시 해 주세요.", kind="net")
+
+
+def _send(opener, req, timeout, stream=False):
     try:
         with opener.open(req, timeout=timeout) as response:
+            if stream:
+                return _read_stream(response, timeout)
             data = response.read(MAX_RESPONSE + 1)
         if len(data) > MAX_RESPONSE:
             raise ai.AIError("외부 AI의 응답이 너무 큽니다.")
@@ -394,6 +440,8 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
             {"type": "text", "text": tail},
         ]}] if prefix else messages)
         payload = {"model": model, "messages": anth_messages, "max_tokens": out_tokens}
+        if out_tokens > STREAM_FROM:
+            payload["stream"] = True
         if sys_text:
             payload["system"] = [{"type": "text", "text": sys_text, "cache_control": {"type": "ephemeral"}}]
         # 2026-12-08 캐시 진단: diagnostics.previous_message_id 로 앞 요청과 견줌 (콘솔 '캐시 진단' 칸에도 쌓임)

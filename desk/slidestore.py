@@ -178,6 +178,20 @@ def open_bundle(db, data_dir, step, raw, rev=None):
         return view(_row(db, sid)), said
 
 
+def put(db, data_dir, step, doc, why):
+    """앱이 고친 원고를 차시의 새 판으로(AI 원고, 넘친 장 나누기). 없으면 새로 만듦. 부르는 쪽이 db.lock 을 잡고 지금 판을 읽어 고친 것이어야 함."""
+    lessons.ensure_schema(db)
+    with db.lock:
+        if not db.one("SELECT id FROM lesson_steps WHERE id = ?", (step,)):
+            raise SlideError("없는 차시예요. 진도표를 다시 열어 주세요")
+        doc, _ = lessonslides.check(doc)
+        row = db.one("SELECT id, rev FROM lesson_slides WHERE step_id = ?", (step,))
+        sid, n = (row["id"], row["rev"] + 1) if row else (
+            db.execute("INSERT INTO lesson_slides(step_id, doc, made_at) VALUES(?, ?, ?)", (step, json.dumps(doc, ensure_ascii=False), now_str())), 1)
+        _new_rev(db, sid, n, doc, why)
+        _sweep(db, data_dir, sid)
+
+
 def put_image(db, data_dir, sid, item, raw, rev):
     """그림 자리 하나에 그림 넣기(새 판)."""
     with db.lock:

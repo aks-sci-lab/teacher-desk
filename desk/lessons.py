@@ -427,11 +427,12 @@ def delete_step(db, sid):
     done = db.query("SELECT cls, done_on FROM lesson_done WHERE step_id = ?", (sid,))
     slides = db.one("SELECT id FROM lesson_slides WHERE step_id = ?", (sid,))   # 슬라이드 원고는 남고 차시 번호만 비므로 되살릴 때 다시 잇게 적어 둠
     book = db.one("SELECT book, pages FROM lesson_book_picks WHERE step_id = ?", (sid,))   # 고른 교과서 쪽
+    plan = db.one("SELECT plan FROM lesson_slide_drafts WHERE step_id = ?", (sid,))   # AI 원고에서 고른 것(가린 문제 등)
     ids = [s["id"] for s in db.query("SELECT id FROM lesson_steps WHERE course_id = ? ORDER BY ord, id", (r["course_id"],))]
     db.execute("DELETE FROM lesson_steps WHERE id = ?", (sid,))
     _renumber(db, [i for i in ids if i != sid])
     return {"course_id": r["course_id"], "pos": ids.index(sid), "unit": r["unit"], "title": r["title"],
-            "links": links, "done": done, "slides": slides["id"] if slides else None, "book": dict(book) if book else None}
+            "links": links, "done": done, "slides": slides["id"] if slides else None, "book": dict(book) if book else None, "plan": plan["plan"] if plan else None}
 
 
 def restore_step(db, saved):
@@ -469,6 +470,9 @@ def restore_step(db, saved):
     b = saved.get("book")
     if isinstance(b, dict) and re.fullmatch(r"[0-9a-f]{16}", str(b.get("book"))) and re.fullmatch(r"\[\d+(, \d+)*\]", str(b.get("pages"))):
         db.execute("INSERT INTO lesson_book_picks(step_id, book, pages) VALUES(?, ?, ?)", (sid, b["book"], b["pages"]))
+    if isinstance(saved.get("plan"), str):
+        from . import slidedraft   # 저쪽이 이 파일을 씀
+        slidedraft.restore_plan(db, sid, saved["plan"])
     return sid, lost
 
 
