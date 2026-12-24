@@ -136,6 +136,13 @@ class LessonEvals(ApiBase):
         cid = lessons.add_course(self.db, "물리", [])
         self.assertIsNone(lessonevals.context(self.db, lessons.add_steps(self.db, cid, [("", "가")])[0])["plan_id"])
 
+    def test_kind_and_placed_for_slides(self):
+        """차시 AI 원고가 kind·placed 로 '자리를 정한 수행평가'만 고름 — 이름과 뜻을 바꾸지 않기."""
+        self.put(self.a, before=self.steps[2])
+        rows = lessonevals.evals(self.db, lessons.course(self.db, self.cid))[0]
+        self.assertEqual({e["name"]: (e["kind"], e["placed"]) for e in rows},
+                         {"수행 A": ("perf", True), "지필 1차": ("written", False), "수행 B": ("perf", False)})
+
     def test_plan_gone_and_board_unchanged(self):
         from desk import lessonboard
         self.put(self.a, before=self.steps[1])
