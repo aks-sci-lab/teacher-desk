@@ -510,7 +510,7 @@ export function openXlsxEditor(src = {}) {
         beforeClose: () => {
             const ed = editors.get(id);
             if (!ed || !ed.dirty || ed.forceClose) return true;
-            const close = modal({
+            const { close } = modal({
                 title: '저장하지 않은 내용이 있어요',
                 body: el('p', { style: 'padding: 12px 22px 16px; margin: 0' }, `'${ed.savedName || name}' 에 저장하지 않은 고침이 있습니다. 어떻게 할까요?`),
                 foot: [
