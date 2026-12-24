@@ -22,6 +22,9 @@ function mathNode(tex, block, cls = 'span.m') {
     return n;
 }
 
+// 10^8·cm^2 처럼 적힌 지수를 위 첨자로 (교과서 밖 추천의 글은 식이 아니라 글자로 옴)
+export const raise = text => String(text ?? '').split(/(?<=[\w)\]])\^([-+]?\w+)/).map((t, i) => (i % 2 ? h('sup', t) : t)).filter(t => t !== '');
+
 // 글 속 $식$ 을 그림. 식과 바로 붙은 글자, 뒤따르는 짧은 조사('를'·'에서')는 줄이 갈리지 않게 묶음
 export function rich(text) {
     const parts = richParts(text), out = [];
@@ -37,7 +40,7 @@ export function rich(text) {
         if (tail) { box.append(tail.replace(/^ /, '\u00a0')); next.text = next.text.slice(tail.length); }
         out.push(box);
     });
-    return out.filter(x => x !== '');
+    return out.flatMap(x => (typeof x === 'string' ? raise(x) : x));
 }
 
 const tag = x => x.extra && h('span.tag', '보충');
@@ -128,5 +131,6 @@ export function drawSlide(slide, { img = () => null, ids = true } = {}) {
     const eye = slide.eye || slide.sec;
     return h(`div.sheet.${slide.kind}`, h('div.in',
         h('div.hd', eye && h('p.eye.w7', ...rich(eye)), slide.title && h('h2.tt.w7', ...rich(slide.title))),
-        cols.length ? h(`div.cols${shape}`, ...cols) : null));
+        cols.length ? h(`div.cols${shape}`, ...cols) : null),
+    slide.beyond && h('p.src', `출처: ${slide.beyond.sources.map(s => [s.org, s.title, s.date].filter(Boolean).join(', ')).join(' / ')}`));   // 글자까지만. 주소·근거 문장은 창에서
 }

@@ -1,6 +1,6 @@
 // 차시 슬라이드 창 (PR 1, 2026-12-24): 진도표 차시의 [슬라이드] 를 누르면 뜨는 큰 팝업 하나.
 // 왼쪽 장 목록 · 가운데 큰 장 · 아래 볼 곳과 발표자 메모 · 위 [발표] [교실용 파일] [메모 인쇄] / 원고 열기·저장·지난 판.
-// 원고가 없으면 놓는 칸 하나. 교과서 쪽 고르기는 book.js. AI 로 원고 쓰기는 make.js·draft.js. 화면에서 고치기는 다음 PR. 원고 검사와 보관은 desk/lessonslides.py·slidestore.py.
+// 원고가 없으면 놓는 칸 하나. 교과서 쪽 고르기는 book.js. AI 로 원고 쓰기는 make.js·draft.js, 교과서 밖 추천은 beyond.js. 화면에서 고치기는 다음 PR. 원고 검사와 보관은 desk/lessonslides.py·slidestore.py.
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, toast, guarded, oneAtATime, askConfirm, loadingState, errorState, download, whenLabel } from '../ui.js';
@@ -16,6 +16,7 @@ import { SHEET_CSS } from './theme.js';
 import { isolated, present } from './present.js';
 import { isPdf, openBook, pickLine } from './book.js';
 import { Draft } from './draft.js';
+import { Beyond } from './beyond.js';
 
 const THUMB = 176;   // 목록 작은 그림 너비(px)
 const AI_WARN = 'AI 가 쓴 원고예요. 설명이 어긋난 곳이 있을 수 있으니, 수업에 쓰기 전에 식·답·설명을 교과서와 꼭 견줘 주세요';
@@ -49,9 +50,10 @@ class SlideWin {
         pane.addEventListener('drop', e => this.drop(e));
         this.sizer = new ResizeObserver(() => this.fit());
         this.draft = new Draft(this);
+        this.far = new Beyond(this);
     }
 
-    close() { this.closed = true; this.draft.close(); this.sizer.disconnect(); this.show?.quit(); closePopover(); }
+    close() { this.closed = true; this.draft.close(); this.far.close(); this.sizer.disconnect(); this.show?.quit(); closePopover(); }
 
     load = async () => {
         clear(this.pane, loadingState('슬라이드를 불러오는 중…'));
@@ -154,6 +156,7 @@ class SlideWin {
                 btn('', 'printer', '메모 인쇄', '작은 그림과 발표자 메모', guarded(() => this.busy(async () => (await import('./print.js')).printNotes(doc, this.pic)))),
                 el('span.spacer'),
                 btn('', 'ai', 'AI 원고', '고른 교과서 쪽으로 AI 가 원고를 써요', () => this.draft.open()),
+                btn('', 'globe', '교과서 밖 추천', '이 차시와 이어지는 바깥 이야기를 출처까지 확인해 보여 줘요', this.far.toggle),
                 btn('', 'book', this.bookText = el('span', '교과서'), '이 차시에 쓸 교과서 쪽 고르기', () => this.book()),
                 btn('', 'folder', '원고 열기', '원고 묶음(ZIP)·원고.json 을 새 판으로 (이 창에 끌어 놓아도 돼요)', () => this.fileIn.click()),
                 btn('', 'save', '원고 저장', '원고와 그림을 ZIP 하나로', guarded(() => this.busy(() => this.saveBundle()))),
@@ -163,7 +166,9 @@ class SlideWin {
             this.draft.line,
             doc.ai ? el('div.sl-warn', AI_WARN) : null,
             warn ? el('div.sl-warn', warn) : null,
-            el('div.sl-body', el('div.sl-side', this.count, this.list), el('div.sl-main', this.stage, el('div.sl-under', this.look, this.note))));
+            el('div.sl-body', el('div.sl-side', this.count, this.list), el('div.sl-main', this.stage, el('div.sl-under', this.look, this.note)), this.far.box));
+        this.far.dropOn(this.list);
+        if (this.far.data) this.far.render();
         this.checks = sheets.map((s, i) => measure(s, doc.slides[i].kind));
         this.flags();
         this.showPick();
@@ -178,7 +183,7 @@ class SlideWin {
         const holes = s.cols.flat().filter(x => x.t === 'fig' && !(x.src && this.pic(x.src.slice(4)))).length;
         return { bad: c?.say || [], see: [...this.data.marks.filter(m => m.slide === s.id).map(m => m.text),
             ...(holes ? [`그림 자리 ${holes}곳이 비어 있어요. 그림 파일을 그 칸에 끌어 놓으세요`] : []),
-            ...(c?.sparse && !c.say.length ? [`내용 자리의 ${Math.round(c.fill * 100)}%만 찼어요. 앞뒤 장과 합칠지 봐 주세요`] : [])] };
+            ...(c?.sparse && !c.say.length && !s.beyond ? [`내용 자리의 ${Math.round(c.fill * 100)}%만 찼어요. 앞뒤 장과 합칠지 봐 주세요`] : [])] };
     }
 
     flags() {
@@ -205,7 +210,8 @@ class SlideWin {
         this.fit();
         const l = this.looks(this.at), s = doc.slides[this.at];
         clear(this.look, l.bad.map(t => el('span.bad', t)), l.see.map(t => el('span', t)));
-        clear(this.note, el('b', '메모'), el('p', s.note ? rich(s.note) : '적어 둔 메모가 없어요'));
+        if (s.beyond) clear(this.note, this.far.note(s));
+        else clear(this.note, el('b', '메모'), el('p', s.note ? rich(s.note) : '적어 둔 메모가 없어요'));
     }
 
     fit() {

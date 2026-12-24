@@ -81,6 +81,11 @@ export const SHEET_CSS = `
 .cover .cols, .ask .cols { flex: 0 1 auto; }
 .cover .tt { font-size: 84px; }
 .ask .card { padding: 36px 44px; }
+.sheet sup { font-size: .65em; line-height: 0; vertical-align: super; }
+/* 교과서 밖 추천: 머리줄 색이 다르고 맨 아래에 출처 한 줄 */
+.beyond .eye, .beyond .card .ch { color: var(--warm); }
+.beyond .list li::before { background: var(--warm); }
+.src { position: absolute; left: 128px; right: 128px; bottom: 56px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 24px; line-height: 1.4; color: var(--soft); }
 `;
 
 // 넘겨 보는 화면(발표·교실용 파일): 한 장만 보이고 화면에 맞춰 통째로 커짐
