@@ -71,6 +71,23 @@ class Check(unittest.TestCase):
         s, _ = one(eq("a", "A=b", 0), eq("b", "+c", 1, no="(1)"), kind="derive")
         self.assertEqual([x["of"] for x in s["cols"][0]], ["(1)", "(1)"])
 
+    def test_questions_without_an_answer(self):
+        """실제 AI 원고는 질문 4개 가운데 답이 화면에 나온 것이 1개뿐이었음(2026-12-24)."""
+        def ask(*items, kind="check", ai=True, more=()):
+            col = [{"id": f"q{i}", "t": "card", "step": i, **({"text": t[1:], "answer": True} if t[0] == "=" else {"text": t})} for i, t in enumerate(items)]
+            doc, _ = lessonslides.check({"v": 1, "title": "가", "ai": ai, "slides": [{"id": "s1", "kind": kind, "title": "가", "cols": [col]}, *more]})
+            return [(m["slide"], m["text"][:16]) for m in lessonslides.marks(doc) if m.get("bad")]
+        n = lambda k: [("s1", f"답이 화면에 없는 질문이 {k}개")]
+        self.assertEqual(ask("왜 그럴까?"), n(1))
+        self.assertEqual(ask("뜻을 설명해 보자.", "=이런 뜻", "상의 위치를 찾아보자."), n(1))
+        self.assertEqual(ask("물은 (    )에서 끓는다", "물은 산소다 (○, ×)"), n(2))
+        for fine in (("왜 그럴까?", "=이래서"), ("하나?", "둘?", "=하나", "=둘"), ("실험을 설계하고 수행해 보자.",), ("그냥 글",)):
+            self.assertEqual(ask(*fine), [], fine)
+        self.assertEqual(ask("왜 그럴까?", kind="explain"), [])
+        self.assertEqual(ask("왜 그럴까?", ai=False), [])   # 선생님이 만든 원고에는 말하지 않음
+        later = {"id": "s2", "kind": "check", "title": "나", "cols": [[{"t": "text", "text": "두꺼운 렌즈가 필요한 까닭은 무엇일까?", "step": 0}, {"t": "text", "text": "이래서", "answer": True, "step": 1}]]}
+        self.assertEqual(ask("두꺼운 렌즈가 필요한 까닭은 무엇일까?", kind="ask", more=[later]), [])   # 뒤에서 다시 묻고 답함
+
     def test_answer_on_words(self):
         s, said = one({"id": "q", "t": "text", "text": "물은 (    ) 에서 끓는다", "step": 0}, {"id": "a", "t": "card", "text": "100도", "answer": True, "step": 1},
                                            {"id": "b", "t": "list", "items": ["가"], "answer": True, "step": 0}, kind="check")

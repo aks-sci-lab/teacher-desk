@@ -99,7 +99,7 @@ function itemNode(x, ctx) {
         if (x.hl) n.classList.add('hl');
         if (x.bubble) n.classList.add('pt');
         if (x.answer) n.classList.add('key');
-        if (x.again) n.classList.add('again');
+        if (x.again && !ctx.sum) n.classList.add('again');
     }
     else if (x.answer) n.classList.add('w7');
     if (x.t === 'fig' && x.at) place(n, x.at);
@@ -110,7 +110,7 @@ function itemNode(x, ctx) {
 
 // slide: 원고의 장 하나, img(name) → { svg } | { data } | null, ids: 화면에서 고르기용 번호를 붙일지(저장 파일에는 안 붙임)
 export function drawSlide(slide, { img = () => null, ids = true } = {}) {
-    const ctx = { img, ids, left: new Map() };
+    const ctx = { img, ids, left: new Map(), sum: slide.kind === 'summary' };   // 정리 장의 식은 다시 적은 것이라도 흐리지 않게
     const cols = slide.cols.map(col => {
         for (const g of eqGroups(col)) {   // 묶음마다 '=' 앞 너비를 가장 넓은 것에 맞춤
             const w = g.map(x => { const two = halves(x.tex); return two?.[0] ? drawTex(two[0], true).w : 0; });

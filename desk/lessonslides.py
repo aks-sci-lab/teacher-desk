@@ -361,6 +361,34 @@ def forget_checks(doc):
             src["checked"] = ""
 
 
+# 답이 있어야 하는 물음: 물음표, 빈칸, ○×, '…해 보자'. 실험·조사·토의는 정해진 답이 없어 세지 않음
+P_ASK = re.compile(r"\?|\(\s{2,}\)|○\s*[,/·]?\s*[×X]|\bO\s*[,/]\s*X\b|(?:보자|보세요|시오|하라)\s*[.!]?\s*$")
+P_OPEN = re.compile(r"실험|조사|토의|토론|발표|설계|공유|만들어")
+
+
+def unanswered(slide):
+    """생각 열기·개념 확인 장에서 답이 화면에 나오지 않는 물음의 항목들. (실제 AI 원고: 물음 4개 가운데 답이 있는 것은 1개, 2026-12-24)"""
+    if slide["kind"] not in ("ask", "check"):
+        return []
+    items = sorted((x for col in slide["cols"] for x in col), key=lambda x: x["step"])
+    asks = [x for x in items if not x.get("answer") and x["t"] in ("text", "card", "list")
+            and any(P_ASK.search(t) and not P_OPEN.search(t) for t in [x.get("text") or "", *(x.get("items") or [])])]
+    answers = {x["step"] for x in items if x.get("answer")}
+    if len(answers) >= len(asks):   # 물음을 다 보인 뒤 답을 모아 보이는 장
+        return []
+    ends = [x["step"] for x in asks[1:]] + [float("inf")]
+    return [x for x, end in zip(asks, ends) if not any(x["step"] < a and (a < end or x["step"] == end) for a in answers)]
+
+
+def _open_asks(doc):
+    """{장 번호: 답 없는 물음 수}. 생각 열기의 물음을 뒤 장에 다시 적고 답했으면 답이 있는 것."""
+    flat = lambda x: re.sub(r"[\W_]+", "", x.get("text") or "".join(x.get("items") or []))
+    left = {s["id"]: unanswered(s) for s in doc["slides"]}
+    done = {flat(x) for s in doc["slides"] if s["kind"] in ("ask", "check") and any(y.get("answer") for c in s["cols"] for y in c)
+            for c in s["cols"] for x in c if not x.get("answer") and x not in left[s["id"]]} - {""}
+    return {k: n for k, v in left.items() if (n := sum(not any(len(d) > 9 and (flat(x) in d or d in flat(x)) for d in done) for x in v))}
+
+
 def _source_mark(b):
     """교과서 밖 장에서 볼 곳 한 줄. 없으면 ''."""
     days = [s["checked"] for s in b["sources"]]
@@ -388,10 +416,11 @@ def _texts(x):
 
 
 def marks(doc):
-    """선생님이 볼 곳(고치지 않고 표시만): [{slide, item, text}]. 넘침·겹침은 화면이 그려 보고 잼."""
+    """선생님이 볼 곳(고치지 않고 표시만): [{slide, item, text, bad?}]. bad 는 '고칠 곳'. 넘침·겹침은 화면이 그려 보고 잼."""
     out, seen = [], {}
     skip = [(x, re.compile(rf"(?:문제|연습|예제|탐구)\s*0?{re.escape(x['no'])}(?![\d.])|(?<!\d)0?{re.escape(x['no'])}번"))
             for x in doc.get("skip") or [] if x.get("no")]
+    asks = _open_asks(doc) if doc.get("ai") else {}
     std = {s["code"]: s["text"] for s in (doc.get("source") or {}).get("std") or []}
     for s in doc["slides"]:
         add = lambda item, text: out.append({"slide": s["id"], "item": item, "text": text})
@@ -405,6 +434,8 @@ def marks(doc):
                     add("", f"보내지 않은 성취기준 번호가 있어요: [{r['code']}]")
                 elif r["text"] and std[r["code"]] and standards.flat(r["text"]) != standards.flat(std[r["code"]]):
                     add("", f"성취기준 [{r['code']}] 의 문장이 평가계획서와 달라요")
+        if n := asks.get(s["id"]):
+            out.append({"slide": s["id"], "item": "", "bad": True, "text": f"답이 화면에 없는 질문이 {n}개 있어요. 답을 넣어 주세요. 정해진 답이 없는 질문이면 그대로 두어도 돼요"})
         for x, p in skip:
             if p.search(words):
                 add("", f"빼기로 한 문제({x['page'] or '?'}쪽 {x['no']}번)와 같은 번호가 나와요. 그 문제인지 봐 주세요")

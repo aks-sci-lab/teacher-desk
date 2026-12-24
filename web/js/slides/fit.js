@@ -15,7 +15,7 @@ function titles(title) {
     return t ? [`${t} (1/2)`, `${t} (2/2)`] : ['', ''];
 }
 
-// 누르는 차례(step) k 부터를 새 장으로 → [앞 장, 뒤 장, 식 하나를 도중에 잘랐는지]
+// 누르는 차례(step) k 부터를 새 장으로 → [앞 장, 뒤 장, 식 하나를 도중에 잘랐는지]. 메모는 앞 장에만(두 번 나오지 않게)
 function cutAt(slide, k) {
     const a = slide.cols.map(c => c.filter(x => x.step < k)), b = slide.cols.map(c => c.filter(x => x.step >= k).map(x => ({ ...x })));
     let cut = false;
@@ -40,7 +40,7 @@ function cutAt(slide, k) {
         if (fig && !b[i].some(x => x.t === 'fig')) b[i].unshift({ ...fig, id: `${fig.id}r`, step: 0 });
     });
     const [ta, tb] = titles(slide.title);
-    return [{ ...slide, title: ta, cols: a.filter(c => c.length) }, { ...slide, title: tb, cols: b.filter(c => c.length) }, cut];
+    return [{ ...slide, title: ta, cols: a.filter(c => c.length) }, { ...slide, title: tb, note: '', cols: b.filter(c => c.length) }, cut];
 }
 
 // 선생님이 고른 항목부터 새 장으로 → [앞 장, 뒤 장]. 그 항목이 나오는 차례부터 뒤가 넘어감. 처음부터 보이는 것이면 자리(그 아래와 오른쪽 단)로 나눔. 못 나누면 null
@@ -50,7 +50,7 @@ export function splitHere(slide, id) {
     if (!a.cols.length) {
         const c = slide.cols.findIndex(col => col.includes(x)), i = slide.cols[c].indexOf(x), [ta, tb] = titles(slide.title);
         a = { ...slide, title: ta, cols: [...slide.cols.slice(0, c), slide.cols[c].slice(0, i)].filter(n => n.length) };
-        b = { ...slide, title: tb, cols: [slide.cols[c].slice(i), ...slide.cols.slice(c + 1)] };
+        b = { ...slide, title: tb, note: '', cols: [slide.cols[c].slice(i), ...slide.cols.slice(c + 1)] };
     }
     return a.cols.length && b.cols.length ? [a, b] : null;
 }

@@ -2,6 +2,7 @@
 // 상자 box 는 쪽 안의 [왼, 위, 오른, 아래] 0~1.
 
 const bare = s => String(s || '').normalize('NFKC').replace(/[\s.·]/g, '');
+const noRoman = s => s.replace(/^([가-힣]+)[IVX]+(?=\d)/, '$1');   // '그림 Ⅲ. 1-6' 을 원고가 '그림 1-6' 으로 줄여 적기도 함
 const noPart = s => s.replace(/\([가-힣a-z]\)$/i, '');
 
 export const isHole = (x, pic) => x.t === 'fig' && !(x.src && pic(x.src.slice(4)));
@@ -28,7 +29,8 @@ function linesOf(items) {
 export function captionAt(items, ref) {
     const want = noPart(bare(ref));
     if (!/\d/.test(want)) return null;
-    const hit = linesOf(items).filter(n => { const s = bare(n.str); return s.startsWith(want) && !/^\d/.test(s.slice(want.length)); }).sort((a, b) => (a.b - a.t) - (b.b - b.t))[0];
+    const lines = linesOf(items), find = f => lines.filter(n => { const s = f(bare(n.str)), w = f(want); return s.startsWith(w) && !/^\d/.test(s.slice(w.length)); }).sort((a, b) => (a.b - a.t) - (b.b - b.t))[0];
+    const hit = find(s => s) || find(noRoman);
     return hit ? [hit.l, hit.t, hit.r, hit.b] : null;
 }
 
@@ -76,6 +78,15 @@ export function trim(box, { data, width: w, height: h }) {
     }
     const pad = Math.round(Math.max(w, h) * 0.015), bw = box[2] - box[0], bh = box[3] - box[1];
     return [box[0] + bw * Math.max(0, l - pad) / w, box[1] + bh * Math.max(0, t - pad) / h, box[0] + bw * Math.min(w, r + 1 + pad) / w, box[1] + bh * Math.min(h, b + 1 + pad) / h];
+}
+
+// 바탕에 색이 있는 쪽인지(상자 둘레의 반 넘게가 흰색이 아님) → 앱이 둘레를 다듬지 못했음
+export function tinted({ data, width: w, height: h }) {
+    let n = 0, ink = 0;
+    const see = (x, y) => { const i = (y * w + x) * 4; n++; if (data[i] < 240 || data[i + 1] < 240 || data[i + 2] < 240) ink++; };
+    for (let x = 0; x < w; x++) { see(x, 0); see(x, h - 1); }
+    for (let y = 0; y < h; y++) { see(0, y); see(w - 1, y); }
+    return ink > n / 2;
 }
 
 // 자른 자리 안 글자가 슬라이드(1920×1080)에서 몇 px 로 보일지. shown: 놓인 그림의 너비(px). 글자가 없으면 0

@@ -120,7 +120,8 @@ export class Beyond {
     paintCards() {
         const f = this.data.found, used = this.slides();
         const mins = used.reduce((n, s) => n + (s.beyond.min || 0), 0);
-        this.sum.textContent = [f && (f.cards.length ? `${f.opened}곳을 열어 ${f.cards.length}가지를 확인했어요` : '확인된 것이 없어요. 낱말을 바꾸거나 종류를 더 켜 보세요'),
+        const out = Object.entries(f?.out || {}), n = out.reduce((a, [, k]) => a + k, 0), why = n ? `AI 가 쓴 ${n}장은 뺐어요 (${out.map(([w, k]) => `${w} ${k}장`).join(', ')})` : '';
+        this.sum.textContent = [f && (f.cards.length ? `${f.opened}곳을 열어 ${f.cards.length}가지를 확인했어요` : f.opened ? '확인된 것이 없어요. 낱말을 바꾸거나 종류를 더 켜 보세요' : '열리는 출처가 없었어요. 낱말을 바꿔 보세요'), why,
             used.length && `넣은 것 ${used.length}장, 어림 ${mins}분`].filter(Boolean).join(' · ');
         clear(this.cards, f?.cards.map(c => this.card(c, used)));
     }
