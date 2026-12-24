@@ -41,6 +41,12 @@ class Labels(unittest.TestCase):
             texts = fake_texts(front=front)
             self.assertEqual(bookread.labels(texts, len(texts)), [None] * front + list(range(1, 41)), front)
 
+    def test_book_split_into_files(self):
+        """단원별로 나뉜 PDF: 파일 쪽수보다 큰 번호에서 시작해도 읽음. 해마다 같은 연도 글은 쪽 번호가 아님."""
+        for start in (68, 300, 900):
+            texts = {p: f"{start + p - 1} Ⅱ. 빛\n본문이 이어짐\n본문\n본문\n식 (2-{p})\n4 다음을 구해 보자\n2024" for p in range(1, 59)}
+            self.assertEqual(bookread.labels(texts, 58), list(range(start, start + 58)), start)
+
     def test_plates_in_the_middle(self):
         texts = fake_texts(plate=20)
         nos = bookread.labels(texts, len(texts))
@@ -67,6 +73,13 @@ class Sections(unittest.TestCase):
         self.assertEqual([(s["unit"], s["sub"], s["title"], s["first"], s["last"]) for s in got], [
             ("Ⅰ 물결", "1 흔들림", "01 진자", 11, 15), ("Ⅰ 물결", "1 흔들림", "02 용수철의 제1법칙", 16, 23),
             ("Ⅱ 빛", "1 곧게 가는 빛", "01 그림자", 24, 30), ("Ⅱ 빛", "1 곧게 가는 빛", "02 거울", 31, 40), ("부록", "", "정답과 풀이", 41, 43)])
+
+    def test_contents_of_whole_book_in_split_file(self):
+        """책 전체 차례가 든 나뉜 파일: 그 파일에 있는 소단원만."""
+        texts = {1: "차례\n01 진자 8\n02 용수철 30\n03 그림자 70\n04 거울 90\n05 소리 160\n",
+                 **{p: f"{66 + p} Ⅱ. 빛\n본문이 이어짐\n본문" for p in range(2, 59)}}
+        got = bookread.sections(texts, 58, bookread.labels(texts, 58))
+        self.assertEqual([(s["title"], s["first"], s["last"]) for s in got], [("03 그림자", 4, 23), ("04 거울", 24, 58)])
 
     def test_number_table_without_the_word_is_not_contents(self):
         texts = {**fake_texts(), 5: "낱말 3\n물결 8\n빛 12\n소리 20"}
