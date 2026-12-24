@@ -8,7 +8,7 @@
 // 자료: GET /api/evaldash (desk/evaldash.py)
 import { api } from '../api.js';
 import { el, clear, toast, guarded, errorState, loadingState, stepNav, askConfirm } from '../ui.js';
-import { openPopover, closePopover } from '../popover.js';
+import { openPopover, closePopover, anchorAt } from '../popover.js';
 import { askMode } from './evalwb-mode.js';
 import { editSubject } from './evalplan-edit.js';
 import { openSeteuk } from './evalseteuk.js';
@@ -96,16 +96,17 @@ export function createDash({ openEval, openWs, openPlan }) {
         });
     });
 
-    // 결시자 칩 → 인정·미인정·재응시
-    function absentPop(anchor, c, r, a) {
+    // 결시자 칩 → 인정·미인정·재응시. 목록 창에서 눌렀으면(back) 목록이 있던 그 자리에 뜨고, 처리하면 목록으로 돌아감 (12-25)
+    function absentPop(anchor, c, r, a, back = null) {
         const save = guarded(async (status, retake = '') => {
             await api.put('/api/evaldash/absence', { area_id: c.area_id, who: a.who, cls: r.cls, no: a.no, status, retake });
             closePopover();
-            load();
+            await load();
+            back?.(true);
         });
         const day = el('input.input', { type: 'date', value: a.retake || '', 'aria-label': '재응시 날짜' });
         const btn = (status, label) => el(`button.btn${a.status === status ? '.primary' : ''}`, { type: 'button', onclick: () => save(status) }, label);
-        openPopover(anchor, {
+        openPopover(back?.at || anchor, {
             title: `${r.cls} ${a.no}번 ${a.name || ''} 결시`,
             width: 320,
             body: el('div.ed-pop',
@@ -113,19 +114,41 @@ export function createDash({ openEval, openWs, openPlan }) {
                 el('div.ed-pop-acts', day, el(`button.btn${a.status === '재응시' ? '.primary' : ''}`, {
                     type: 'button', onclick: () => save('재응시', day.value),
                 }, '재응시')),
-                a.status ? el('button.linkbtn.small', { type: 'button', onclick: () => save('') }, '처리 지우기') : null),
+                a.status ? el('button.linkbtn.small', { type: 'button', onclick: () => save('') }, '처리 지우기') : null,
+                back ? el('button.linkbtn.small', { type: 'button', onclick: () => back(false) }, '‹ 목록으로') : null),
         });
     }
-    function absentChip(c, r, a) {
+    function absentChip(c, r, a, back = null) {
         const md = a.retake ? `${Number(a.retake.slice(5, 7))}/${Number(a.retake.slice(8, 10))}` : '';
         // 반 칸이 좁으면 '결시' 글자를 빼고 이름을 줄여, 끝의 '?'·처리 결과는 늘 보이게 (12-23)
         const text = [a.status ? null : el('span.ed-abs-k', '결시'), el('span.ed-abs-nm', a.name || `${a.no}번`),
             el('span', a.status ? `${a.status}${md ? ` ${md}` : ''}` : '?')];
         return el(`button.ed-abs${a.status ? '.done' : ''}`, {
             type: 'button', title: a.status ? '결시 처리 바꾸기' : '결시 확인하기 — 인정·미인정·재응시',
-            onclick: e => { e.stopPropagation(); if (c.area_id) absentPop(e.currentTarget, c, r, a); },
+            onclick: e => { e.stopPropagation(); if (c.area_id) absentPop(e.currentTarget, c, r, a, back); },
         }, text);
     }
+    // 결시 목록 창: rows() 는 늘 지금 자료에서 다시 고름. 한 명 처리할 때마다 같은 자리·같은 스크롤로 다시 열려 이어서 처리
+    function absentList(anchor, { title, width, rows, body }) {
+        const at = anchorAt(anchor);
+        let top = 0;
+        const open = () => {
+            const list = rows();
+            const inner = body(list, back);
+            inner.addEventListener('scroll', () => { top = inner.scrollTop; });
+            openPopover(at, { title: title(list), width, body: inner });
+            inner.scrollTop = top;
+        };
+        const back = saved => {
+            if (!node.isConnected) return;   // 처리하는 사이 다른 화면으로 갔으면 다시 띄우지 않음
+            if (saved && !rows().some(([, , a]) => !a.status)) toast('결시 확인을 모두 마쳤어요.');
+            else open();
+        };
+        back.at = at;
+        open();
+    }
+    const allRows = () => st.data.cards.flatMap(c => c.rows.map(r => [c, r]));
+    const needCheck = () => allRows().flatMap(([c, r]) => r.absent.filter(a => !a.status).map(a => [c, r, a]));
     // 누구 것인지 모르는 결시 표시(예전에 차례로 묶던 것·답안지가 지워진 것) → 결시 학생 중에서 고르기 (12-24)
     function lostPop(anchor, c, r) {
         const settle = guarded(async (m, a) => {
@@ -140,7 +163,7 @@ export function createDash({ openEval, openWs, openPlan }) {
                 el('p.small.muted', '답안지를 빼거나 옮기면 다른 학생에게 밀릴 수 있어 따로 두었어요. 학생을 고르면 그 학생에게 붙어요.'),
                 r.lost.map(m => el('div.ed-pop-list',
                     el('b', `${m.no}번 자리 · ${m.status}${m.retake ? ` ${m.retake.slice(5).replace('-', '/')}` : ''}`),
-                    el('div.ed-pop-acts', r.absent.filter(a => !a.status).map(a => el('button.btn', { type: 'button', onclick: () => settle(m, a) }, a.name || `${a.no}번`)),
+                    el('div.ed-pop-acts.wrap', r.absent.filter(a => !a.status).map(a => el('button.btn', { type: 'button', onclick: () => settle(m, a) }, a.name || `${a.no}번`)),
                         el('button.linkbtn.small', { type: 'button', onclick: () => settle(m, null) }, '이 표시 지우기'))))),
         });
     }
@@ -157,8 +180,12 @@ export function createDash({ openEval, openWs, openPlan }) {
         return [...list.slice(0, SHOW_ABS - 1).map(a => absentChip(c, r, a)),
             el('button.ed-abs.more', { type: 'button', title: '결시자 모두 보기', onclick: e => {
                 e.stopPropagation();
-                openPopover(e.currentTarget, { title: `${r.cls} 결시 ${list.length}명`, width: 340,
-                    body: el('div.ed-abs-all', list.map(a => absentChip(c, r, a))) });
+                const now = () => {   // 처리한 뒤에는 새로 받은 자료의 같은 반
+                    const [c1, r1] = allRows().find(([x, y]) => x.area_id === c.area_id && y.cls === r.cls) || [c, r];
+                    return [...r1.absent].sort((x, y) => (x.status ? 1 : 0) - (y.status ? 1 : 0)).map(a => [c1, r1, a]);
+                };
+                absentList(e.currentTarget, { title: l => `${r.cls} 결시 ${l.length}명`, width: 340, rows: now,
+                    body: (l, back) => el('div.ed-abs-all', l.map(([x, y, a]) => absentChip(x, y, a, back))) });
             } }, `+${more}`)];
     }
 
@@ -324,7 +351,7 @@ export function createDash({ openEval, openWs, openPlan }) {
         const grading = pairs('now');
         const t0 = today(), t1 = weekEnd();
         const week = cards.flatMap(c => c.rows.filter(r => r.planned && r.planned >= t0 && r.planned <= t1).map(r => [c, r]));
-        const absent = cards.flatMap(c => c.rows.flatMap(r => r.absent.filter(a => !a.status).map(a => [c, r, a])));
+        const absent = needCheck();
         const self = cards.filter(c => c.kind === 'self' && c.rows.length);
         const sDone = self.reduce((n, c) => n + c.rows.reduce((m, r) => m + (r.count || 0), 0), 0);
         const sTotal = self.reduce((n, c) => n + c.rows.reduce((m, r) => m + (r.total || 0), 0), 0);
@@ -333,10 +360,10 @@ export function createDash({ openEval, openWs, openPlan }) {
             for (const [c, r] of list) m.set(c, [...(m.get(c) || []), r.cls]);
             return join([...m].map(([c, cls]) => `${c.title} ${cls.join('·')}`), 2);
         };
-        const absPop = e => openPopover(e.currentTarget, {
-            title: `결시 확인 ${absent.length}명`, width: 380,
-            body: el('div.eb-abs-all', absent.map(([c, r, a]) => el('div.eb-abs-row',
-                el('span', `${r.cls} · ${c.title}`), absentChip(c, r, a)))),
+        const absPop = e => absentList(e.currentTarget, {
+            title: l => `결시 확인 ${l.length}명`, width: 380, rows: needCheck,
+            body: (l, back) => el('div.eb-abs-all', l.map(([c, r, a]) => el('div.eb-abs-row',
+                el('span', `${r.cls} · ${c.title}`), absentChip(c, r, a, back)))),
         });
         const tile = (key, label, num, detail, onClick, extra = null) => el(`button.eb-tile${num ? '' : '.zero'}`, {
             type: 'button', 'data-k': key, disabled: !num && !extra, onclick: e => onClick(e),
