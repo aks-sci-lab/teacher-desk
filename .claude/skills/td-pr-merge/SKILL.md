@@ -32,7 +32,9 @@ python -m unittest discover -s tests -t .
 ```bash
 RHWP_DIR=/tmp/rp/package node --test tests/*.test.cjs tests/*.test.mjs
 ```
-(엔진 받는 법은 `td-hwp-editor` 의 testing.md)
+(엔진 받는 법은 `td-hwp-editor` 의 testing.md. `RHWP_DIR` 이 없으면 한글 편집기 엔진 시험만 빠지고 나머지는 돎)
+
+한 파일만: `python -m unittest tests.test_absence -v`. 선택 기능(PDF·암호화) 시험까지 돌리려면 먼저 `pip install pypdf cryptography`.
 
 ## CI 기다리기
 1. PR 에서는 `tests (1/3)`~`(3/3)`·`node`·`eval-rules`·`windows-zip`·`docs` 모두 성공해야 '시험 통과'(빠른 배포 U1, 2026-12-10 — 모두 동시에 시작, 약 5분). `.md` 만 바꾼 PR 은 `docs` 하나만 돈다.

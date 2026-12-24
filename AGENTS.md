@@ -1,27 +1,30 @@
 # 작업 안내 (Claude Code·안티그래비티·Copilot 공통 규칙은 이 파일 한 곳)
 
-**교사 업무 데스크**: 담임 교사가 학교 PC 에 켜 두고 브라우저로 쓰는 업무 앱(증·결석계, 쿨메신저·공문, 학사, 문서, 평가, 텔레그램 등).
+**교사 업무 데스크**: 담임 교사가 학교 PC 에 켜 두고 브라우저로 쓰는 업무 앱.
 선생님(사용자)은 코딩 초보. **답·화면 문구·주석·커밋·PR 은 쉬운 한국어**, 용어는 풀어 쓴다.
+시험이 막아 주는 규칙(파일 길이·기본 창 등)은 적지 않았다. 깨지면 시험 안내 글대로 고친다.
 
 ## 시작할 때
 
 1. `git fetch origin main`·`git status`. 모르는 미커밋 변경은 지우지 말고 출처 확인.
 2. `docs/HANDOFF.md` 에서 **내 일의 줄기 칸만** 읽는다. 열린 PR 은 GitHub 라벨(`묶음 대기`·`따로 머지`·`선생님 판단`)로 본다.
-3. 화면이면 `docs/UI-RULES.md`·`DESIGN.md`, 설계 이유는 `docs/DESIGN.md` 의 그 항목만(차례에서 `grep`), 파일 지도는 `python tools/filemap.py`, 요령은 스킬 `.claude/skills/td-*`.
+3. **아래 표에 스킬이 적힌 곳을 고치면 그 스킬(`.claude/skills/td-*`)부터 읽는다**(그 기능만의 규칙은 거기에만 있음). 화면이면 `docs/UI-RULES.md`·`DESIGN.md` 도. 설계 이유는 `docs/DESIGN.md` 의 그 항목만(차례에서 `grep`), 파일 지도 `python tools/filemap.py`.
 
 ## 고칠 곳
 
 | 하려는 일 | 고칠 곳 |
 |---|---|
-| 서버 API | `desk/api/*.py` 에 `@api` (새 파일은 `from ..server import *`, `desk/api/__init__.py` 목록에 한 줄 — `server.py` 는 안 고침). 설정 `config.py`(+`config.example.json`), DB `db.py`·`db_<주제>.py`(새 표는 여기서만, 표 바꾸면 옛 DB 옮기기 코드도), 수집 `collect.py`, AI `ai.py`, 출결 통계 `register.py` |
-| 텔레그램 | 기능 `desk/tg/*.py`, 메뉴·낱말 `desk/tg/common.py`(`BOT_MENU`·`SUBMENUS`·`HELP` 도 같이), 연결 `desk/telegram.py` |
-| 화면 | `web/js/views/<화면>.js`, 공통 `web/js/ui.js`·`api.js`·`shell.js`, 기준값 `web/css/tokens.css`. 한글 편집기 `web/js/hwp/`(스킬 `td-hwp-editor`) |
-| 평가 채점 앱 | `web/exam/`(`js/01~16` 은 모듈 아님 — 차례 지킴), 문 `desk/examgate.py`, AI `desk/examai.py`, 시험 `tests/test_exam*.py`, 스킬 `td-exam-app`. exam_manage 는 보관용 |
-| 교육과정 | `web/curriculum/`(저장 이름·주소 바꾸지 않기, 지킴이 `tests/test_curriculum_names.py`), 시험 `tests/curriculum/`, 스킬 `td-curriculum` |
-| 나이스·에듀파인 | 확장 `neis-work-auto/`(단추 막기 시험 `tests/neis-work-auto.test.cjs`)·`browser-extension/`. 실험은 모의 나이스 `web/neis-mock/`, 실제 화면 구조는 학교 PC `data/structures/`(읽기만) |
-| 웹·학생 페이지 | 웹 화면 `desk/webhost.py`(주소 `SITE` 한 줄)·`tools/build_web.py`(스킬 `td-web-hosting`), 학생 페이지 `pass/`(공개, 머지하면 바로 바뀜) |
-| 윈도우 ZIP·배치 | `tools/build_portable.py`, `.bat` 은 `tools/make_bats.py` 로만(CP949·CRLF, `if ( … )` 안 echo 괄호 금지). ZIP 안 `TeacherDesk/teacher-desk` + `TeacherDesk/pass` |
-| 문서 | `docs/HANDOFF.md` 지금 상태, `PC-CHECKS.md` 학교 PC 에서 볼 것, `ASKS.md` 선생님께 여쭐 것(앱에서 답, 답 읽는 법), `DESIGN.md` 설계 이유, 바뀐 점 조각 `docs/changes/`(판 올릴 때 `CHANGELOG.md`·`WHATSNEW.md` 로 모임), `COPILOT.md`·`ANTIGRAVITY.md` 선생님용 안내. 옛 기록 `docs/archive/`(읽지 않음) |
+| 서버 API | `desk/api/*.py` 에 `@api`(새 파일 만드는 법은 `desk/api/__init__.py` 맨 위, `server.py` 는 안 고침). 설정 `config.py`(+`config.example.json`), DB `db.py`·`db_<주제>.py`(표 바꾸면 옛 DB 옮기기 코드도) |
+| 텔레그램 | 기능 `desk/tg/*.py`, 메뉴·낱말 `desk/tg/common.py`(기능을 바꾸면 `BOT_MENU`·`SUBMENUS`·`HELP` 도), 연결 `desk/telegram.py` |
+| 화면 | `web/js/views/<화면>.js`, 공통 `web/js/ui.js`·`api.js`·`shell.js`. 눌러 보기는 스킬 `td-ui-check` |
+| 한글 편집기 | 스킬 `td-hwp-editor`: `web/js/hwp/` |
+| 평가 채점 앱 | 스킬 `td-exam-app`: `web/exam/`, `desk/examgate.py`·`desk/examai.py`. exam_manage 저장소는 보관용 |
+| 교육과정 | 스킬 `td-curriculum`: `web/curriculum/`(저장 이름·주소를 바꾸면 선생님 자료가 안 보임) |
+| 나이스·에듀파인 | 확장 `neis-work-auto/`·`browser-extension/`. 실험은 모의 나이스 `web/neis-mock/` 에서 |
+| 웹·학생 페이지 | 스킬 `td-web-hosting`: `desk/webhost.py`·`tools/build_web.py`, 학생 페이지 `pass/`(공개, 머지하면 바로 바뀜) |
+| 쿨메신저 | 스킬 `td-coolmsg-*`: `desk/cool*.py` |
+| 윈도우 ZIP·배치 | `tools/build_portable.py`, `.bat` 은 `tools/make_bats.py` 로만 |
+| 문서 | `docs/HANDOFF.md` 지금 상태, `docs/DESIGN.md` 설계 이유, `docs/changes/` 바뀐 점 조각. `docs/COPILOT.md`·`docs/ANTIGRAVITY.md`(선생님용)·`docs/archive/`(옛 기록)는 읽지 않음 |
 
 ## 넘지 않는 선
 
@@ -34,22 +37,20 @@
 
 ## 코드
 
-- Python 표준 라이브러리만(선택 `pypdf`·`cryptography`, 없으면 그 기능만 꺼짐). 화면은 순수 HTML/CSS/JS ES 모듈, 빌드 도구·npm·프레임워크 없음. 외부는 jsdelivr CDN 만(예외 rhwp WASM·평가 화면 SheetJS `cdn.sheetjs.com`, 지문 확인·`/drivepick/` 구글 Picker). 경로 `pathlib`, 파일 `encoding="utf-8"`.
-- 600줄·4만 자 넘는 파일은 새로 만들지 않고, 이미 넘은 파일은 더 늘리지 않는다(`tests/test_size_guard.py`).
+- Python 표준 라이브러리만(선택 `pypdf`·`cryptography`, 없으면 그 기능만 꺼짐). 화면은 순수 HTML/CSS/JS ES 모듈, 빌드 도구·npm·프레임워크 없음. 외부는 jsdelivr CDN 만(예외는 `docs/DESIGN.md` '바깥 주소 예외'의 것뿐). 경로 `pathlib`, 파일 `encoding="utf-8"`.
 
 ## 화면
 
-- 스마트폰처럼 직관적으로(끌어 놓기·팝업), 화면이 조각나지 않게, 하위 메뉴 대신 팝업, 단추 이름은 하는 일 그대로.
-- 브라우저 기본 창(`confirm`·`alert`·`prompt`) 대신 앱 팝업. 둥근 카드 한쪽 굵은 색 띠·과한 강조·큰 빈칸 금지. 다크 모드 없음. 기준 화면(15.6인치·24인치)과 세부는 `docs/UI-RULES.md`.
+- 스마트폰처럼 직관적으로(끌어 놓기·팝업), 화면이 조각나지 않게. 기준 화면·하지 말 것·세부는 `docs/UI-RULES.md`.
 - **개발 중 기능은 개발자 모드에서만**(`registerView({ dev: true })`, 설정 '지금 버전' 7번 → '개발 중 기능'). 학교 PC 확인을 통과한 뒤 쓰는 화면에 단추로 내보낸다.
 
 ## 일하는 흐름
 
 - 브랜치 → PR(`main` 직접 push·관련 없는 파일·일괄 포맷 금지). **같은 파일을 고치는 PR 은 앞 PR 이 머지된 뒤**(기록 문서 HANDOFF·PC-CHECKS 는 예외).
-- 시험(CI 와 같음): `python -m unittest discover -s tests -t .`(약 3분) · `node --test tests/*.test.cjs tests/*.test.mjs`(한글 편집기 엔진 시험은 `RHWP_DIR` 있을 때만). 한 파일만 `python -m unittest tests.test_absence -v`, 선택 기능 시험은 `pip install pypdf cryptography`. 고친 곳엔 시험을 더하고(가짜 `tests/fake_*.py`), 진짜 외부 서버 접속·skip 으로 초록불 금지. `.md` 만 바꾼 PR 은 문서 시험(`docs`)만 돈다.
-- 앞 PR 이 머지되면 열린 PR 에 `main` 을 합친다. DESIGN 겹침은 양쪽 줄 다 살리고, HANDOFF 는 그 줄기 칸을 하나로, PC-CHECKS 는 같은 기능 줄을 하나로.
-- **`VERSION`·CHANGELOG·WHATSNEW 는 고치지 않는다.** 대신 바뀐 점 조각 `docs/changes/<날짜>-<주제>.md` 하나(모양 `docs/changes/README.md`): CHANGELOG 줄 `무엇을(선생님 "요청 원문"): 바뀐 점 — 도구 이름`, 앱 동작이 바뀌면 WHATSNEW 쉬운 한 줄, 학교 PC 에서 새로 볼 줄. 판 번호·모으기는 머지 스레드가 `tools/bump.py` 로.
-- PR 설명은 `.github/pull_request_template.md` 칸대로. 화면을 바꾸면 가짜 자료 캡처와 UI-RULES 10가지 점수.
+- 시험(CI 와 같음): `python -m unittest discover -s tests -t .`(약 3분) · `node --test tests/*.test.cjs tests/*.test.mjs`. PR·CI·겹친 줄 푸는 요령은 스킬 `td-pr-merge`. 고친 곳엔 시험을 더하고(가짜 `tests/fake_*.py`), 진짜 외부 서버 접속·skip 금지.
+- 앞 PR 이 머지되면 열린 PR 에 `main` 을 합친다.
+- **`VERSION`·CHANGELOG·WHATSNEW 는 고치지 않는다.** 대신 바뀐 점 조각 `docs/changes/<날짜>-<주제>.md` 하나(모양 `docs/changes/README.md`, 검사 `python tools/bump.py --check`). 판은 머지 스레드가 올린다.
+- PR 설명은 `.github/pull_request_template.md` 칸대로.
 - **머지 라벨**: `묶음 대기`(작은 고침·문서) · `따로 머지`(급함, 평가·웹 게시·배포·업데이트·서명·자료 옮김·Firebase 규칙) · `선생님 판단`(여러 안 고르기, 요청에 없던 변경, 실제 파일 옮기기·지우기 → 머지 전에 여쭘).
 - **머지는 머지 전용 스레드만**(스킬 `td-bundle-merge`). 다른 스레드·안티그래비티·Copilot 은 PR 까지. `선생님 판단` 이 아닌 PR 은 시험이 통과하면 묻지 않고 머지한다. 판을 올린 머지 = 배포, 끝 = Releases `latest.json` 판이 바뀐 것 확인.
 - **선생님께 여쭐 것**은 앱 '확인해 주실 것' 창으로: 볼 것 `docs/PC-CHECKS.md`, 고를 것 `docs/ASKS.md`(답 읽는 법도).
@@ -58,11 +59,10 @@
 
 ## 마칠 때
 
-- 바뀐 점 조각(위), 새 설계 결정은 `docs/DESIGN.md` 한 항목.
-- `docs/HANDOFF.md` 는 **내 줄기 칸의 줄을 바꿔 쓴다**(더하지 않음, 한 줄기 3줄까지, 끝난 것은 지움).
-- **학교 PC 확인은 쌓지 않는다**: 화면은 내보내기 전에 가짜 자료로 끝까지 눌러 보고, 진짜 기기·프로그램이 있어야 하는 것만 기능 하나에 한 줄(새 줄은 조각에, 고치기·지우기는 `docs/PC-CHECKS.md` 바로).
-- 다음에도 쓸 요령이면 `.claude/skills/td-*/` 에.
-- 이 파일·HANDOFF 는 짧게(`tests/test_docs_guard.py`), 규칙을 옮겨 적지 않는다.
+- 새 설계 결정은 `docs/DESIGN.md` 한 항목.
+- `docs/HANDOFF.md` 는 **내 줄기 칸의 줄을 바꿔 쓴다**(더하지 않음, 끝난 것은 지움).
+- **학교 PC 확인은 쌓지 않는다**: 화면은 내보내기 전에 가짜 자료로 끝까지 눌러 보고, 진짜 기기·프로그램이 있어야 하는 것만 기능 하나에 한 줄(새 줄은 조각에).
+- **새 규칙·요령을 적을 자리**: 시험으로 막을 수 있으면 시험, 한 기능 것이면 그 스킬, 모든 일에 늘 필요한 것만 이 파일. 두 곳에 적지 않는다. 문서 시험이 노란 알림(이 파일 9KB·HANDOFF 7KB)을 띄우면 이 기준으로 한 번에 정리한다.
 
 ## 보류
 
