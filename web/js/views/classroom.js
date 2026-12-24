@@ -355,6 +355,7 @@ function renderSeatSide(body) {
 
 // ---------------------------------------------------------------- 역할: 청소 구역·1인 1역 (돌리기)
 const rotCache = {};
+const rotDraft = {};      // 쓰는 중인 목록 글: 다른 칸을 저장하거나 화면을 다시 그려도 남김 (12-24)
 
 async function loadRot(kind, force = false) {
     if (!rotCache[kind] || force) {
@@ -407,12 +408,16 @@ function renderRot(body, kind) {
         if (!names.size) { body.append(noRoster()); return; }
         const cfg = r.config;
         const word = kind === 'clean' ? '구역' : '역할';
+        // 어느 칸을 바꿔도 화면에 보이는 세 칸을 모두 저장. 바꾼 칸만 보내면 바로 이어 누른 [목록 저장]과 서로 지웠음 (12-24)
         const saveCfg = guarded(async change => {
-            rotCache[kind] = await api.put(`/api/class/rot/${kind}/config`, { ...cfg, ...change });
+            const text = box.value;
+            Object.assign(cfg, change, { items: parseItems(text) });
+            rotCache[kind] = await api.put(`/api/class/rot/${kind}/config`, cfg);
+            if (rotDraft[kind] === text) delete rotDraft[kind];
             toast('저장했습니다');
             classTab()?.rerender();
         });
-        const box = el('textarea', { rows: Math.max(5, cfg.items.length + 1), value: itemsText(cfg.items), placeholder: kind === 'clean' ? '교실 바닥 4\n칠판 2\n복도 3' : '우유 당번 2\n칠판 지우기 1\n불 끄기 1' });
+        const box = el('textarea', { rows: Math.max(5, cfg.items.length + 1), value: rotDraft[kind] ?? itemsText(cfg.items), oninput: e => { rotDraft[kind] = e.target.value; }, placeholder: kind === 'clean' ? '교실 바닥 4\n칠판 2\n복도 3' : '우유 당번 2\n칠판 지우기 1\n불 끄기 1' });
         clear(body,
             el('div.cl-head',
                 el('h1', kind === 'clean' ? '청소 구역' : '1인 1역'),
@@ -441,7 +446,7 @@ function renderRot(body, kind) {
                         el('label.field', el('span', '빠지는 학생 번호'),
                             el('input.cl-list', { type: 'text', value: numsText(cfg.exclude), placeholder: '예: 5, 18', onchange: e => saveCfg({ exclude: parseNums(e.target.value) }) }),
                             el('span.hint', namesHint(cfg.exclude) || '장기 결석·다른 역할이 있는 학생')),
-                        el('button.btn.primary', { onclick: () => saveCfg({ items: parseItems(box.value) }) }, `${word} 목록 저장`)))),
+                        el('button.btn.primary', { onclick: () => saveCfg({}) }, `${word} 목록 저장`)))),
             r.past.length > 0 && foldBox(`rot-past-${kind}`, false,
                 el('summary', `지난 기록 (${r.past.length})`),
                 r.past.map(p => el('div.cl-past', el('b', p.label), Object.entries(p.assign).map(([k, v]) =>
@@ -458,8 +463,8 @@ function renderDuty(body) {
         if (!names.size) { body.append(noRoster()); return; }
         const cfg = r.config;
         const save = guarded(async (mode, change) => {
-            const next = { ...cfg, [mode]: mode === 'exclude' ? change : { ...cfg[mode], ...change } };
-            await api.put('/api/class/duty', next);
+            cfg[mode] = mode === 'exclude' ? change : { ...cfg[mode], ...change };   // 다시 그리기 전에 다른 칸을 또 바꿔도 앞 것이 남게
+            await api.put('/api/class/duty', cfg);
             classTab()?.rerender();
         });
         const line = nums => nums.length ? nums.map(n => chip(n)) : el('span.muted.small', '-');
@@ -526,7 +531,8 @@ function renderGroups(pane) {
         if (!names.size) { body.append(noRoster()); return; }
         const cfgOf = () => ({ mode: g.mode, value: g.value, apart: g.apart, avoid_last: g.avoid_last, exclude: g.exclude });
         const saveCfg = guarded(async change => {
-            groupState = await api.put('/api/class/groups', { config: { ...cfgOf(), ...change } });
+            Object.assign(g, change);      // 다시 그리기 전에 다른 칸을 또 바꿔도 앞 것이 남게
+            groupState = await api.put('/api/class/groups', { config: cfgOf() });
             classTab()?.rerender();
         });
         const make = guarded(async () => {

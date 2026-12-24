@@ -100,6 +100,16 @@ class LessonsCore(unittest.TestCase):
         with self.assertRaises(lessons.LessonError):
             lessons.mark(self.db, cid, "3-1", ids[0])
 
+    def test_done_keeps_later_checks_and_never_unchecks(self):
+        """'했어요' 단추: 뒤 차시 ✓ 를 지우지 않고, 이미 ✓ 면 풀지 않음 (12-24)."""
+        cid = lessons.add_course(self.db, "통합과학", ["2-1"])
+        ids = lessons.add_steps(self.db, cid, [("1", "가"), ("1", "나"), ("2", "다"), ("2", "라")])
+        lessons.set_done(self.db, cid, "2-1", {ids[0]: "2026-12-01", ids[3]: "2026-12-04"})
+        for _ in range(2):
+            lessons.mark(self.db, cid, "2-1", ids[1], "done", day="2026-12-08")
+            self.assertEqual(lessons.course(self.db, cid)["done"]["2-1"],
+                             {ids[0]: "2026-12-01", ids[1]: "2026-12-08", ids[3]: "2026-12-04"})
+
     def test_steps_move_delete_restore(self):
         cid = lessons.add_course(self.db, "물리", ["2-1"])
         a, b, c = lessons.add_steps(self.db, cid, [("", "가"), ("", "나"), ("", "다")])
@@ -259,6 +269,24 @@ class LessonBoard(unittest.TestCase):
         self.fake.close()
         self.env.close()
 
+    def _check_marks_are_states(self, lb, cid, ids):
+        """칠판 체크는 뒤집기가 아니라 정한 상태: 두 기기에서 같이 ✓ 해도 안 풀리고, 앞 줄을 눌러도 뒤가 안 지워짐 (12-24)."""
+        from desk.evalcloud import enc
+        db, key, (a, b, c) = self.env.db, lb.key(self.env.db), ids
+
+        def board(*marks):
+            for n, (s, m) in enumerate(marks):
+                self.fake.docs[f"boards/{key}/marks/z{n}"] = {"c": enc(cid), "k": enc("2-1"), "s": enc(s), "m": enc(m), "at": enc(n + 1)}
+            lb.sync(db, self.ec)
+            return lessons.course(db, cid)["done"]["2-1"]
+        lessons.mark(db, cid, "2-1", b, "done", day="2026-12-01")               # PC 에서 먼저 ✓
+        want = {a: "2026-12-01", b: "2026-12-01"}
+        self.assertEqual(board((b, "upto")), want)
+        self.assertEqual(set(board((c, "toggle"))), {a, b, c})
+        self.assertEqual(set(board((a, "upto"), (a, "upto"))), {a, b, c})
+        self.assertEqual(set(board((-b, "toggle"), (-c, "toggle"), (-c, "toggle"))), {a})
+        self.assertEqual(board((b, "toggle")), want)                            # 되돌리면 원래 날짜로
+
     def test_start_sync_stop(self):
         import json as _j
         from desk import lessonboard as lb
@@ -283,6 +311,7 @@ class LessonBoard(unittest.TestCase):
         self.assertEqual((r["pulled"], r["pushed"]), (1, True))
         self.assertEqual(set(lessons.course(db, sci["id"])["done"]["2-3"]), {a, b})
         self.assertEqual(self.ec.list(f"boards/{key}/marks"), [])
+        self._check_marks_are_states(lb, sci["id"], (a, b, c))
         lb.start(db, self.ec)                                                                # 새 링크 → 옛 문서 지움
         self.assertIsNone(self.ec.get(f"boards/{key}"))
         new = lb.key(db)

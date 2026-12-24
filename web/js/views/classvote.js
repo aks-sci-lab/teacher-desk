@@ -194,7 +194,7 @@ function overlay(onExit) {
         onExit?.();
     };
     const onKey = async e => {
-        if (e.key === 'Escape' && !document.querySelector('.modal-back')) { e.preventDefault(); e.stopPropagation(); if ((await askConfirm('선생님: 투표 화면을 닫을까요?', { title: '투표 화면 닫기', ok: '닫기' }))) exit(); }
+        if (e.key === 'Escape' && !document.querySelector('.cl-cast ~ .modal-back')) { e.preventDefault(); e.stopPropagation(); if ((await askConfirm('선생님: 투표 화면을 닫을까요?', { title: '투표 화면 닫기', ok: '닫기' }))) exit(); }
     };
     box.append(el('button.cl-cast-exit', { type: 'button', onclick: async () => { if ((await askConfirm('선생님: 투표 화면을 닫을까요?', { title: '투표 화면 닫기', ok: '닫기' }))) exit(); } }, '선생님: 끝내기'), stage);
     document.body.append(box);
