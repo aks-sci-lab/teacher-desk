@@ -19,9 +19,10 @@ MAX_EDIT_COLS = 60
 MAX_READ_CELLS = 500_000
 
 _DATE_EPOCH = datetime.date(1899, 12, 30)
-_DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+_DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})(?: (\d{1,2}):(\d{2})(?::(\d{2}(?:\.\d{1,3})?))?)?$")
 _NUM_RE = re.compile(r"^-?(?:0|[1-9]\d*)(?:\.\d+)?$")
 # Excel 내장 날짜 서식 번호 (14~22, 27~36 CJK, 45~47 시간, 50~58 CJK 날짜)
+_BUILTIN_TIME_FMTS = {18, 19, 20, 21, 45, 46, 47}   # 시각만 (날짜 없음)
 _BUILTIN_DATE_FMTS = set(range(14, 23)) | set(range(27, 37)) | {45, 46, 47} | set(range(50, 59))
 
 
@@ -36,24 +37,29 @@ def col_letter(idx):
 
 
 def date_from_serial(val):
-    """엑셀 날짜 일련번호 → 'YYYY-MM-DD' (변환 못 하면 None)."""
+    """엑셀 날짜 일련번호 → 'YYYY-MM-DD', 시각이 있으면 'YYYY-MM-DD HH:MM[:SS[.mmm]]' (변환 못 하면 None)."""
     try:
         n = float(val)
     except (TypeError, ValueError):
         return None
     if n < 1 or n > 2958465:   # 1900-01-01 ~ 9999-12-31
         return None
-    days = int(n)
+    days, ms = divmod(round(n * 86400000), 86400000)
     # 1900년 윤년 버그 보정: 1~59 는 1899-12-31 기준, 60 이상은 1899-12-30 기준
     base = datetime.date(1899, 12, 31) if days < 60 else _DATE_EPOCH
     try:
-        return (base + datetime.timedelta(days=days)).isoformat()
+        text = (base + datetime.timedelta(days=days)).isoformat()
     except OverflowError:
         return None
+    if ms:   # 시각을 버리면 정렬·붙여넣기 뒤 저장할 때 00:00 이 됨 (12-24)
+        text += f" {ms // 3600000:02d}:{ms // 60000 % 60:02d}"
+        if ms % 60000:
+            text += f":{ms // 1000 % 60:02d}" + (f".{ms % 1000:03d}" if ms % 1000 else "")
+    return text
 
 
 def serial_from_date(text):
-    """'YYYY-MM-DD' → 엑셀 날짜 일련번호(정수). 날짜가 아니면 None."""
+    """'YYYY-MM-DD[ HH:MM[:SS]]' → 엑셀 날짜 일련번호(시각이 있으면 소수). 날짜가 아니면 None."""
     m = _DATE_RE.match(str(text or "").strip())
     if not m:
         return None
@@ -64,7 +70,13 @@ def serial_from_date(text):
     if d < datetime.date(1900, 1, 1):
         return None
     days = (d - _DATE_EPOCH).days
-    return days - 1 if d < datetime.date(1900, 3, 1) else days
+    days = days - 1 if d < datetime.date(1900, 3, 1) else days
+    if m.group(4) is None:
+        return days
+    h, mi, sec = int(m.group(4)), int(m.group(5)), float(m.group(6) or 0)
+    if h > 23 or mi > 59 or sec >= 60:
+        return None
+    return round(days + (h * 3600 + mi * 60 + sec) / 86400, 10)
 
 
 def _is_date_format_code(code):
@@ -117,12 +129,13 @@ def _read_styles(z, names):
             "bold": bolds[font_id] if font_id < len(bolds) else False,
             "align": align,
             "date": is_date,
+            "time": num_id in _BUILTIN_TIME_FMTS,
         })
     return out
 
 
 _BOOL = {"1": "TRUE", "0": "FALSE"}
-_LOOKS_NUM = re.compile(r"\s*-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?\s*$|\d{4}-\d{2}-\d{2}$")   # 화면이 숫자·날짜로 바꿔 보일 글
+_LOOKS_NUM = re.compile(r"\s*-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?\s*$|\d{4}-\d{2}-\d{2}(?: \d{1,2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?)?$")   # 화면이 숫자·날짜로 바꿔 보일 글
 
 
 def _fmt_num(text):
@@ -200,7 +213,7 @@ def read_editable(data):
             if st and st != "0" and st.isdigit():
                 xf_ids[key] = int(st)
             xf = xf_styles[int(st)] if st and st.isdigit() and int(st) < len(xf_styles) else None
-            is_date = bool(xf and xf["date"])
+            is_date = bool(xf and xf["date"] and not xf["time"])   # 시각만 든 칸(8:30)은 숫자 그대로, 화면이 시각으로 보임
             if xf:
                 if xf["fill"]:
                     fills[key] = xf["fill"]

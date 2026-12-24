@@ -312,6 +312,32 @@ class XlsxEditAndPatchTests(unittest.TestCase):
         self.assertEqual(sheets[0]["fills"]["0,0"], "#FFF2CC")
         self.assertEqual(sheets[0]["cols"]["0"], 18.0)
 
+    def test_datetime_keeps_time(self):
+        """날짜와 시각이 같이 든 칸: 시각을 버리면 정렬·붙여넣기 뒤 저장할 때 00:00 이 됨 (12-24)."""
+        for serial, text in ((46083.354166666664, "2026-03-02 08:30"), (46083.5001736111, "2026-03-02 12:00:15"), (46083.99999999, "2026-03-02 23:59:59.999"), (46083, "2026-03-02")):
+            self.assertEqual(xlsxedit.date_from_serial(serial), text)
+            self.assertAlmostEqual(xlsxedit.serial_from_date(text), serial, places=7)
+        self.assertEqual(xlsxedit.date_from_serial(46083.9999999999), "2026-03-03")
+        self.assertIsNone(xlsxedit.serial_from_date("2026-03-02 24:00"))
+        rows = [["김가온", "2026-03-02 08:30", "0.3541666667"], ["이하늘", "2026-03-03", "1.5"]]
+        fmts = [{"part": "xl/worksheets/sheet1.xml", "r": r, "c": c, "fmt": {"nf": nf}} for r in (0, 1) for c, nf in ((1, "yyyy-mm-dd h:mm"), (2, "h:mm"))]
+        data = xlsxpatch.patch(xlsxedit.write_blank([{"name": "일정", "rows": rows}]), [{**f, "v": rows[f["r"]][f["c"]]} for f in fmts])
+        self.assertEqual(xlsxedit.read_editable(data)[0]["rows"], rows)
+        self.assertIn(b"46083.3541666667", zipfile.ZipFile(io.BytesIO(data)).read("xl/worksheets/sheet1.xml"))
+
+    def test_new_book_dates_are_real_dates(self):
+        """새 엑셀에 친 날짜가 글자로 저장돼 엑셀이 셈하지 못했음. 수식 칸엔 셈한 값도 (12-24)."""
+        from desk.api.xlsxedit import _blank_with_fmts
+        part = "xl/worksheets/sheet1.xml"
+        data = _blank_with_fmts([{"name": "일정", "rows": [["2026-12-24", "2026-12-24 08:30"], ["2026-12-24", "=A1+7"]]}],
+                                [{"part": part, "r": 0, "c": c, "fmt": {"nf": nf}} for c, nf in enumerate(("yyyy-mm-dd", "yyyy-mm-dd h:mm"))],
+                                None, [{"part": part, "r": 1, "c": 1, "cv": "46387"}])
+        xml = zipfile.ZipFile(io.BytesIO(data)).read(part).decode()
+        self.assertRegex(xml, r'<c r="A1" s="\d+"><v>46380</v></c>')
+        self.assertRegex(xml, r'<c r="B1" s="\d+"><v>46380\.3541666667</v></c>')
+        self.assertIn("<f>A1+7</f><v>46387</v>", xml)
+        self.assertRegex(xml, r'<c r="A2"[^>]*inlineStr')   # 날짜 서식이 아닌 칸은 친 글 그대로
+
     def test_write_blank_unique_sheet_names(self):
         """같은 시트 이름이 둘이면 엑셀이 '복구' 를 물음 → 뒤엣것에 번호를 붙임."""
         long = "가" * 31

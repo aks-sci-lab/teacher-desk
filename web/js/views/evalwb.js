@@ -84,16 +84,30 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
 
     // 학생에게 열린(또는 답을 받은) 평가는 처음 고칠 때 한 번 묻기 — 평가마다 한 번 (2026-12-16)
     let liveOk = 0;
+    let asking = null;   // 묻는 창이 떠 있는 동안 고침이 하나 더 들어와도 창은 하나만
     async function liveGate() {
         const d = wb.cur;
         const info = liveInfo(d);
         if (!info || liveOk === d.id) return true;
-        if (!(await liveConfirm(info))) { render(); return false; }   // 그만두면 고치던 칸을 원래대로 다시 그림
+        asking ??= liveConfirm(info).finally(() => { asking = null; });
+        const ok = await asking;
+        if (wb.cur?.id !== d.id) return false;   // 묻는 사이 다른 평가로 옮겨 갔으면 거기에 넣지 않음
+        if (!ok) { render(); return false; }   // 그만두면 고치던 칸을 원래대로 다시 그림
         liveOk = d.id;
         return true;
     }
+    // setSheet·mutate 는 묻는 창을 기다리므로 늦게 적용됨 → 부르는 쪽은 꼭 await 하고, true(적용됨)일 때만 이어서 읽거나 창을 닫음 (12-24)
     async function setSheet(next, label) {
+        return (await liveGate()) && putSheet(next, label);
+    }
+    // 묻고 난 뒤의 평가를 베껴 고침(먼저 베끼면 그사이 들어간 고침을 덮음)
+    async function mutate(fn, label) {
         if (!(await liveGate())) return false;
+        const s = cloneSheet(wb.cur.sheet);
+        fn(s);
+        return putSheet(s, label);
+    }
+    function putSheet(next, label) {
         wb.undo.push(cloneSheet(wb.cur.sheet));
         if (wb.undo.length > 60) wb.undo.shift();
         wb.redo.length = 0;
@@ -104,7 +118,6 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         if (label) saveState.textContent = `${label} · 저장 대기`;
         return true;
     }
-    const mutate = (fn, label) => { const s = cloneSheet(wb.cur.sheet); fn(s); return setSheet(s, label); };
     const undo = () => {
         if (!wb.undo.length) return;
         wb.redo.push(cloneSheet(wb.cur.sheet));
@@ -148,6 +161,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
     async function aiCall(mode, extra, history, question = '', me = question) {
         const d = wb.cur;
         const wasEmpty = isEmptySheet(d.sheet);
+        const sent = JSON.stringify(d.sheet);
         const mine = asked.get(d.id) || new Set();
         history = mode === 'draft' ? [] : (history || []).filter(h => mine.has(h.q));
         said(d.id, me);
@@ -159,19 +173,22 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         return {
             ...r,
             card: applyCard({
-                summary, auto: mode === 'draft' && wasEmpty,
-                apply: () => {
+                summary,
+                // 기다리는 1~3분 사이 선생님이 쓴 것이 있으면 저절로 넣지 않고 [✅ 적용]을 누를 때만
+                auto: mode === 'draft' && wasEmpty && wb.cur?.id === d.id && JSON.stringify(wb.cur.sheet) === sent,
+                apply: async () => {
                     if (wb.cur?.id !== d.id) { toast(`'${d.title}' 평가를 열어 둔 상태에서 눌러 주세요.`, 'error'); return null; }
-                    const before = cloneSheet(wb.cur.sheet);
                     const beforeTitle = wb.cur.title;
                     const next = cloneSheet(s);
                     next.mode = evalMode();   // 치르는 방식은 교사가 고른 것 그대로
-                    setSheet(next, 'AI 고침');
+                    if (!(await setSheet(next, 'AI 고침'))) return null;
+                    const before = wb.undo[wb.undo.length - 1];
                     if (mode === 'draft' && wb.step === 'plan') show('build');
-                    return () => {
+                    return async () => {
                         if (wb.cur?.id !== d.id) { toast(`'${d.title}' 평가를 열어 둔 상태에서 눌러 주세요.`, 'error'); return false; }
+                        if (!(await setSheet(cloneSheet(before), '되돌림'))) return false;
                         wb.cur.title = beforeTitle;
-                        setSheet(before, '되돌림');
+                        header();
                         return true;
                     };
                 },
@@ -229,7 +246,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         const now = evalMode();
         const next = await askMode({ cur: now, conflicts: conflicts(sheet()) });
         if (!next || next === now) return;
-        mutate(s => { s.mode = next; }, `${MODES[next].name}로 바꿈`);
+        if (!(await mutate(s => { s.mode = next; }, `${MODES[next].name}로 바꿈`))) return;
         onMode?.(next);
         const n = conflicts(sheet());
         if (next === 'paper' && n) toast(`AI 대화·사진 블록 ${n}개는 종이에서 못 써서 흐리게 표시했어요(지우지 않았어요).`, 'info', 6000);
@@ -334,7 +351,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
             const input = area ? el('textarea', { rows: 2, maxLength: max, placeholder: ph }, s[key] || '') : el('input', { type: 'text', value: key === 'title' ? wb.cur.title : s[key] || '', maxLength: max, placeholder: ph });
             input.addEventListener('change', () => {
                 const v = input.value.trim();
-                if (key === 'title') { if (!v) { input.value = wb.cur.title; return; } wb.cur.title = v; mutate(sh => { sh.title = v; }, '이름'); } else mutate(sh => { sh[key] = v; }, label);
+                if (key === 'title') { if (!v) { input.value = wb.cur.title; return; } mutate(sh => { wb.cur.title = v; sh.title = v; }, '이름'); } else mutate(sh => { sh[key] = v; }, label);
             });
             return el('label', el('span', label), input);
         };
@@ -353,7 +370,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
                         el('div.small.muted', '한글(.hwp·.hwpx)·PDF·워드 · 누르면 파일 고르기 · AI 가 블록과 채점 기준표 첫 초안을 만들어 오른쪽 AI 채팅창에 보여 줘요'))),
             empty ? el('div.row.wb-or', el('span.small.muted', '계획서 파일 없이 시작하려면'),
                 d.area_id ? el('button.btn.small.primary', { type: 'button', onclick: rowDraft, title: '앱 안 계획서 표의 이 평가 줄(이름·비율·시기·방법)로 AI 초안' }, '📋 계획서 표의 이 줄로 AI 초안') : null,
-                evalMode() === 'tablet' ? el('button.btn.small', { type: 'button', onclick: guarded(async () => { setSheet(await basicTemplate(wb.cur.title), '기본 틀'); show('build'); }) }, '기본 틀(AI 대화 → 정리 → 돌아보기)로 시작') : null,
+                evalMode() === 'tablet' ? el('button.btn.small', { type: 'button', onclick: guarded(async () => { if (await setSheet(await basicTemplate(wb.cur.title), '기본 틀')) show('build'); }) }, '기본 틀(AI 대화 → 정리 → 돌아보기)로 시작') : null,
                 el('button.btn.small', { type: 'button', onclick: () => { show('build'); addBlock(ctx); } }, '빈 평가에 블록 더하기')) : null,
             el('section.wb-sec', el('div.wb-sec-h', el('b', '📝 평가 정보')), infoFields()),
             el('section.wb-sec', el('div.wb-sec-h', el('b', '🧮 채점 기준표'), el('span.small.muted', '줄을 누르면 고치기 · 블록에 붙인 채점 요소 번호와 같아요')), rubricTable(ctx)),

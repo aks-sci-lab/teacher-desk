@@ -4,7 +4,7 @@ import { el, clear, guarded, toast, download, modal } from '../ui.js';
 import { openTab, closeTab, emit } from '../shell.js';
 import {
     Book, evalCell, isNumericText, keepsText, normalizeSheet,
-    snapshotOrig, collectDiffs, addCachedValues, rangeBounds, rangeRefText, rangeStats,
+    snapshotOrig, collectDiffs, addCachedValues, formulaValues, rangeBounds, rangeRefText, rangeStats,
 } from './xlsxcalc.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
 import { buildPanel, syncHead } from './xlsxtools.js';
@@ -12,11 +12,11 @@ import { renderSheetTabs, guardUnload } from './xlsxsheets.js';
 import { barFolded, barPlace, setPlace } from '../edkit/bar.js';
 import { statusBar } from '../edkit/status.js';
 import { rebaseAfterSave, askOnConflict, markSaved, stampUndo, isUnsaved } from './xlsxsave.js';
-import { renderGrid, renderBody, scrollToCell, watchColumnSnap } from './xlsxgrid.js';
-import { effStyle, formatValue, asDateText, styleClass, fmtDiffs, snapshotFmt, parseInput, applyFmt } from './xlsxfmt.js';
+import { renderGrid, renderBody, scrollToCell, watchColumnSnap, measureRows } from './xlsxgrid.js';
+import { effStyle, formatValue, asDateText, styleClass, fmtDiffs, snapshotFmt, parseInput, applyFmt, timeText, timeInput } from './xlsxfmt.js';
 import { attachFormulaHelp, formulaKeys, clearRefMarks } from './xlsxfx.js';
 import { layoutSnap, snapshotLayout, layoutDiffs, afterResize } from './xlsxlayout.js';
-import { onGridKey, onPaste, copyRange, historyStep, setupGridExtras, placeGridExtras, editKeys, resetKeyIn, arrowAfterIme } from './xlsxkeys.js';
+import { onGridKey, onPaste, copyRange, historyStep, setupGridExtras, placeGridExtras, editKeys, resetKeyIn, arrowAfterIme, growSheet, xlsxSaveKey } from './xlsxkeys.js';
 
 import { printKeyAnywhere } from './docprint.js';
 import { openXlsxPrint } from './xlsxprint.js';
@@ -65,6 +65,7 @@ class XlsxEditor {
         this._onDocUp = () => { this.dragMode = null; };
         document.addEventListener('mouseup', this._onDocUp);
         this.buildShell();
+        xlsxSaveKey(this);
         printKeyAnywhere(this, () => openXlsxPrint(this));
         this.load();
     }
@@ -84,8 +85,7 @@ class XlsxEditor {
             },
             onblur: () => {
                 if (this.isLocked(this.sel.r, this.sel.c)) return;
-                const sh = this.sheet();
-                if (sh && this.fxInp.value !== (sh.rows[this.sel.r]?.[this.sel.c] ?? '')) this.setCell(this.sel.r, this.sel.c, this.fxInp.value);
+                if (this.sheet() && this.fxInp.value !== this.editText(this.sel.r, this.sel.c)) this.setCell(this.sel.r, this.sel.c, this.fxInp.value);
             },
         });
         attachFormulaHelp(this, this.fxInp);
@@ -95,7 +95,11 @@ class XlsxEditor {
         this.gridWrap.addEventListener('paste', e => onPaste(this, e));
         this.gridWrap.addEventListener('scroll', () => {
             if (this.editing || this._scrollRaf) return;
-            this._scrollRaf = requestAnimationFrame(() => { this._scrollRaf = 0; renderBody(this); placeGridExtras(this); });
+            this._scrollRaf = requestAnimationFrame(() => {
+                this._scrollRaf = 0;
+                if (this.editing) return;   // 그 사이 글을 치기 시작했으면 다시 그리지 않음 (쓰던 입력칸이 지워져 글자가 빠졌음 12-24)
+                renderBody(this); placeGridExtras(this);
+            });
         });
         setupGridExtras(this);
         watchColumnSnap(this);   // 열이 줄 번호 밑에 반쯤 걸리지 않게 (12-21)
@@ -203,6 +207,12 @@ class XlsxEditor {
 
     renderGrid() { renderGrid(this); }
 
+    // 고칠 때·수식 줄에 보일 글: 칸 값 그대로, 시각만 든 칸은 0.354… 대신 8:30
+    editText(r, c) {
+        const sh = this.sheet(), raw = sh?.rows[r]?.[c] ?? '';
+        return (raw && timeText(raw, effStyle(this, sh, r, c).nf)) ?? raw;
+    }
+
     applyCellLook(sh, td, txt, r, c) {
         const key = `${r},${c}`;
         const st = effStyle(this, sh, r, c);
@@ -212,6 +222,7 @@ class XlsxEditor {
         td.classList.toggle('stale', this.staleShown);
         txt.textContent = disp;
         const locked = sh.lockedSet.has(key);
+        td.classList.toggle('wrap', !!st.wrap);
         const cls = styleClass(this, st);
         if (td._xs !== cls) { if (td._xs) td.classList.remove(td._xs); if (cls) td.classList.add(cls); td._xs = cls; }
         td.classList.toggle('num', !st.h && !asText && isNumericText(val));
@@ -273,6 +284,7 @@ class XlsxEditor {
         let r = base.r + dr, c = base.c + dc;   // 숨긴 줄·열은 건너뜀 (엑셀처럼)
         while (dr && (sh.hiddenRows?.has(r) || sh.filterHidden?.has(r)) && r > 0 && r < sh.rows.length - 1) r += dr;
         while (dc && sh.hiddenCols?.has(c) && c > 0 && c < sh.rows[0].length - 1) c += dc;
+        if (!extend) growSheet(this, r, c);
         this.select(r, c, extend);
         const focus = extend ? this.selEnd : this.sel;
         scrollToCell(this, focus.r, focus.c);
@@ -282,7 +294,7 @@ class XlsxEditor {
         const sh = this.sheet();
         if (!sh) return;
         this.refEl.textContent = rangeRefText(this.sel, this.selEnd);
-        this.fxInp.value = sh.rows[this.sel.r]?.[this.sel.c] ?? '';
+        this.fxInp.value = this.editText(this.sel.r, this.sel.c);
         this.fxInp.readOnly = this.viewing || this.isLocked(this.sel.r, this.sel.c);
     }
 
@@ -294,7 +306,7 @@ class XlsxEditor {
         if (!td) return;
         this.editing = true;
         this.enterMode = initChar !== null;   // 엑셀처럼: 글자를 쳐서 시작 = 입력 모드(화살표로 끝내고 옮김), F2·두 번 누르기 = 고치기 모드(화살표는 글자 커서)
-        const sh = this.sheet(), cur = initChar !== null ? initChar : (sh.rows[r][c] ?? '');
+        const cur = initChar !== null ? initChar : this.editText(r, c);
         const inp = el('textarea.xlsx-cell-inp', { rows: 1, spellcheck: false });   // 두 줄 칸의 줄 바꿈을 지키려고 textarea
         inp.value = cur;
         this.editInp = inp; this.editPos = { r, c };
@@ -322,8 +334,9 @@ class XlsxEditor {
     setCell(r, c, val) {
         if (this.viewing) return;
         if (this.isLocked(r, c)) return toast('이 칸은 엑셀에서 고쳐 주세요', 'error');
+        if (val === this.editText(r, c)) return this.refreshCell(r, c);
         const sh = this.sheet(), prev = sh.rows[r]?.[c] ?? '';
-        const cur = effStyle(this, sh, r, c), parsed = parseInput(val);   // 15%·1,000·2026.3.2 를 엑셀처럼 (X2)
+        const cur = effStyle(this, sh, r, c), time = timeInput(val, cur.nf), parsed = time !== null ? { v: time } : parseInput(val);   // 15%·1,000·2026.3.2 를 엑셀처럼 (X2)
         const next = parsed.v;
         if (prev === next) { this.refreshCell(r, c); return; }
         this.pushUndo([{ r, c, prev }]);
@@ -337,7 +350,7 @@ class XlsxEditor {
             this.pushUndo({ kind: 'multi', items: [valItem, fmtItem] });   // 되돌리기 한 번에 값·형식 같이
         }
         sh.rows[r][c] = next;
-        this.refreshCell(r, c); this.refreshFormulaCells(); this.syncFx(); this.markDirty();
+        this.refreshCell(r, c); this.refreshFormulaCells(); measureRows(this); this.syncFx(); this.markDirty();
     }
 
     clearRange() {
@@ -395,6 +408,7 @@ class XlsxEditor {
                 for (const [k, px] of Object.entries(s.colWidths || {})) cols[k] = Math.max(4, Math.round(((px - 14) / 8) * 10) / 10);
                 return { name: s.name, rows: s.rows, merges: s.merges, cols };
             }),
+            cached: formulaValues(this.sheets, i => `xl/worksheets/sheet${i + 1}.xml`),
             // 새 엑셀도 서식은 기존 파일과 같은 길(바탕 0 + 바꿀 것)로 — 서버가 빈 파일을 만든 뒤 서식을 더함
             fmts: fmtDiffs(this.sheets.map(sh => ({ ...sh, fmtSaved: {} })), (sh, i) => `xl/worksheets/sheet${i + 1}.xml`),
             layouts: layoutDiffs(this.sheets, (sh, i) => `xl/worksheets/sheet${i + 1}.xml`, true),   // 숨김·줄 높이·틀 고정 (X3)
@@ -435,6 +449,10 @@ class XlsxEditor {
         if (res.target_path) { this.targetPath = res.target_path; this.tab.spec.file = { path: res.target_path, name: res.saved_as, ext: '.xlsx' }; }
         if (res.target_output) { this.targetOutput = res.target_output; this.targetPath = ''; }
         this.savedName = res.saved_as;
+        // 파일이 옮겨 갔으면(양식 → _고침 사본, 새 엑셀 → 만든 문서) 이 탭은 이제 그 파일 것.
+        // 안 그러면 원본 양식을 다시 눌렀을 때 채운 사본이 원본 이름으로 열리고 다음 저장이 사본을 덮어씀 (12-24)
+        const at = res.where === 'folder' ? { path: res.path } : res.where === 'output' ? { output: res.output } : null;
+        if (at && this.rekey(at, res.saved_as) && at.path) { this.tab.setFile?.(this.tab.spec.file); syncHead(this, at.path); }
         const now = new Date();
         markSaved(this, `✓ 저장됨 ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`);   // 한글과 같은 말, 파일 이름은 풍선말 (D4)
         this.stateEl.title = `저장한 파일: ${res.saved_as}`;
@@ -451,7 +469,7 @@ class XlsxEditor {
             if (!res.ok) return res;
             this.afterSave(res, payload);
             this.src.path = res.path;
-            this.rekey(res.path, res.name);
+            this.rekey({ path: res.path }, res.name);
             this.tab.setFile?.(this.tab.spec.file);   // 쪽지로 보낼 때 새 파일이 가게
             syncHead(this, res.path);
             return res;
@@ -509,11 +527,14 @@ export function openXlsxEditor(src = {}) {
             if (editors.has(id)) return;
             const ed = new XlsxEditor(pane, tab, { ...src, name, id });
             // 다른 폴더에 저장하면 이 탭은 새 파일 것 → 원래 파일을 다시 누르면 새 탭으로 열리게
-            ed.rekey = (path, title) => {
+            ed.rekey = (at, title) => {
+                const next = srcKeyOf(at);
+                if (next === key) return false;
                 if (key && openIds.get(key) === id) openIds.delete(key);
-                key = srcKeyOf({ path });
+                key = next;
                 openIds.set(key, id);
                 tab.setTitle?.(`📊 ${title}`);
+                return true;
             };
             editors.set(id, ed);
         },

@@ -255,6 +255,8 @@
     line-height: 1.35;
 }
 
+.xlsx-cell.wrap .xlsx-cell-txt { white-space: pre-wrap; overflow-wrap: anywhere; }   /* 자동 줄 바꿈 */
+
 .xlsx-cell.num .xlsx-cell-txt {
     text-align: right;
 }

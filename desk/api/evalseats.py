@@ -38,7 +38,8 @@ def evalseats_map(app, q, body, did):
 
 @api("POST", r"/api/evalwb/(\d+)/roster")
 def evalseats_roster(app, q, body, did):
-    """명렬 넣기: {text} 붙여 넣은 글 또는 {rows:[{no,name}]} 또는 {class:true} 우리 반 명단. {clear:true} 면 짝을 지움."""
+    """명렬 넣기: {text} 붙여 넣은 글 또는 {rows:[{no,name}]} 또는 {class:true} 우리 반 명단. {clear:true} 면 짝을 지움.
+    이미 들어온 학생의 답이 누구 것인지 알 수 없으면 {ask, rows} 만 돌려주고 바꾸지 않음 → 같은 요청에 picks({코드: 줄 번째|null})를 더해 다시."""
     d = _eval_of(app, did)
     s = _seats(app)
     if body.get("clear"):
@@ -58,12 +59,17 @@ def evalseats_roster(app, q, body, did):
         text = body.get("text")
         need(isinstance(text, str) and len(text) <= 20_000, "명렬 글이 너무 길거나 비었어요")
         rows = evalseats.parse_roster(text)
+    picks = body.get("picks") or {}
+    need(isinstance(picks, dict) and all(v is None or type(v) is int for v in picks.values())
+         and len({v for v in picks.values() if v is not None}) == sum(v is not None for v in picks.values()), "같은 학생을 두 번 골랐어요. 다시 골라 주세요.")
     title, sheet = d["title"], evalwb.student_sheet(d["sheet"], d["title"])
 
     def publish(more):
         app.evalcloud.publish(title, sheet, count=more, eval_id=d["eval_id"])
 
-    r = _run(s.set_roster, d["eval_id"], rows, publish)
+    r = _run(s.set_roster, d["eval_id"], rows, publish, picks)
+    if r.get("ask"):
+        return r
     app.db.log(f"평가 자리표: 명렬 {len(rows)}명 짝 지음")   # 이름은 기록에 남기지 않음
     return r
 

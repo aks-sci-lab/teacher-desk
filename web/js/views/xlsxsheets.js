@@ -92,7 +92,7 @@ export function renderSheetTabs(ed) {
 export function hasUnsaved(ed) {
     if (ed.dirty) return true;
     if (!ed.loaded || ed.viewing) return false;
-    const at = p => ed.sheet()?.rows[p.r]?.[p.c] ?? '';
+    const at = p => ed.editText(p.r, p.c);
     if (ed.editing) return !!ed.editInp && ed.editInp.value !== at(ed.editPos);
     return document.activeElement === ed.fxInp && ed.fxInp.value !== at(ed.sel);
 }
