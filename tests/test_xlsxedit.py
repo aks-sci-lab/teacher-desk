@@ -312,6 +312,13 @@ class XlsxEditAndPatchTests(unittest.TestCase):
         self.assertEqual(sheets[0]["fills"]["0,0"], "#FFF2CC")
         self.assertEqual(sheets[0]["cols"]["0"], 18.0)
 
+    def test_write_blank_unique_sheet_names(self):
+        """같은 시트 이름이 둘이면 엑셀이 '복구' 를 물음 → 뒤엣것에 번호를 붙임."""
+        long = "가" * 31
+        raw = xlsxedit.write_blank([{"name": n, "rows": [[str(i)]]} for i, n in enumerate(["Sheet2", "sheet2", "Sheet2 (2)", long, long])])
+        self.assertEqual([s["name"] for s in xlsxedit.read_editable(raw)],
+                         ["Sheet2", "sheet2 (2)", "Sheet2 (2) (2)", long, "가" * 27 + " (2)"])
+
 
 class XlsxApiTests(unittest.TestCase):
     def setUp(self):
