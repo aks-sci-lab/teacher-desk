@@ -5,7 +5,7 @@
 import { api } from '../api.js';
 import { el, clear, toast } from '../ui.js';
 import { quickRow } from './msgquick.js';
-import { takeDraft, giveBack, reopen, dropWaiting, waitingOf, holding, isHeld, setView } from './msgdraft.js';
+import { takeDraft, giveBack, reopen, dropWaiting, waitingOf, holding, isBlank, isHeld, setView } from './msgdraft.js';
 
 export const PERSON_TYPE = 'application/x-desk-person';
 const UPLOAD_MAX = 190 * 1024 * 1024;   // 서버가 파일 그대로 받는 한도(200MB)보다 조금 작게
@@ -16,6 +16,24 @@ export const personKey = p => `${p.label}\u0000${p.dept}`;
 // D-a 쓰기 칸 위 '📎 열린 문서 첨부' 칩 줄을 만드는 함수 (msgattach.js openDocRow 가 넣어 줌 — 서로 부르지 않게)
 let docRowMaker = null;
 export const setOpenDocs = fn => { docRowMaker = fn; };
+
+// 쪽지는 한 통씩 차례로 (12-24: 앞 쪽지를 보내는 중에 누른 다음 쪽지가 '보내는 중'이라 안 갔음). 앞 것이 실패해도 다음 것은 보냄
+let line = Promise.resolve(), waitingSends = 0;
+async function inTurn(work) {
+    const before = line;
+    let done;
+    line = new Promise(r => { done = r; });
+    waitingSends++;
+    try {
+        await before;
+        return await work();
+    } finally {
+        waitingSends--;
+        done();
+    }
+}
+// 아직 보내는 쪽지가 있는데 화면을 닫으면 브라우저가 한 번 물음 (차례를 기다리던 쪽지가 말없이 사라지지 않게)
+window.addEventListener('beforeunload', e => { if (waitingSends) e.preventDefault(); });
 
 // 파일 종류 표시 (한글·엑셀·PDF·그림…)
 export function fileMark(name) {
@@ -89,7 +107,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, open 
     const wait = el('div.mc-wait');
     const go = el('button.btn.primary.mc-send', { type: 'button' });
     const docs = docRowMaker ? docRowMaker(draft, () => paint()) : null;
-    let busy = false;
+    let sending = 0;      // 이 칸에서 누른 쪽지 중 아직 보내는 중인 것
     let shown = '';       // 지금 화면에 그려 둔 받는 사람·첨부
     let shownFail = null;
 
@@ -122,7 +140,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, open 
         shown = contents();
         const who = namesText(names());
         go.textContent = who ? `보내기 → ${who}` : '보내기';
-        go.disabled = busy || !who;
+        go.disabled = !who;
     }
 
     // 받는 사람·첨부 (화면에 그린 것과 보내려는 것이 같은지 견줌)
@@ -195,7 +213,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, open 
 
     // asNew: 답장인데 쿨메신저 [회신] 창을 못 열었을 때(원래 쪽지를 메시지관리함에서 못 찾음) 고른 분께 새 쪽지로 (0.6.166)
     async function send(asNew = null) {
-        if (busy) return;
+        if (sending && isBlank(draft)) return;   // 두 번 누름
         if (contents() !== shown || (title && title.value !== draft.title)) {   // 화면에 보이는 것과 다르면 보내지 않음
             draft.body = text.value;
             refresh();
@@ -207,19 +225,24 @@ export function composer({ draft, people, reply = null, onSent = () => {}, open 
         if (!names().length) { status.textContent = '받는 사람을 더해 주세요.'; add.focus(); return; }
         if (!draft.body.trim()) { status.textContent = '보낼 내용을 써 주세요.'; text.focus(); return; }
         const who = namesText([...new Set([...(asNew ? [asNew.name] : reply ? [reply.sender] : []), ...draft.to.map(p => p.name)])]);
-        busy = true;
+        sending++;
         // 0.6.173 선생님 "보내는데 걸리는 시간이 너무 길어": 누르면 쓰는 칸을 바로 비우고 뒤에서 보냄 (다른 일을 해도 됨).
         // 못 보내면 되돌려 놓되, 그 사이 새로 쓰기 시작했으면 그대로 두고 '못 보낸 쪽지'로 따로 남김 (msgdraft.js).
         const memo = takeDraft(draft);
         refresh();
-        status.textContent = '📨 쿨메신저로 보내는 중… 다른 일을 하셔도 됩니다 (쿨메신저 창은 앞으로 나오지 않습니다)';
+        const going = waitingSends ? '📨 앞 쪽지를 보낸 뒤 이어서 보냅니다… 다른 일을 하셔도 됩니다'
+            : '📨 쿨메신저로 보내는 중… 다른 일을 하셔도 됩니다 (쿨메신저 창은 앞으로 나오지 않습니다)';
+        status.textContent = going;
+        const ended = () => { sending--; status.textContent = sending ? going : ''; };
         try {
-            if (prepare) await prepare(memo);
-            const r = await api.post('/api/messenger/send', {
-                people: [...(asNew ? [asNew] : []), ...memo.to].map(p => ({ label: p.label, dept: p.dept })), reply_to: reply && !asNew ? reply.id : null,
-                title: asNew ? `RE: ${reply.title}`.slice(0, 120) : memo.title, body: memo.body, files: memo.files.map(f => f.id),
+            const r = await inTurn(async () => {
+                if (prepare) await prepare(memo);
+                return api.post('/api/messenger/send', {
+                    people: [...(asNew ? [asNew] : []), ...memo.to].map(p => ({ label: p.label, dept: p.dept })), reply_to: reply && !asNew ? reply.id : null,
+                    title: asNew ? `RE: ${reply.title}`.slice(0, 120) : memo.title, body: memo.body, files: memo.files.map(f => f.id),
+                });
             });
-            status.textContent = '';
+            ended();
             const check = r.check || {};
             toast(`✅ ${who} 선생님께 ${r.text}${check.state === 'ok' ? ' ' + check.text : ''}`, 'info', 6000);
             if (check.state && check.state !== 'ok') toast(check.text, 'error', 12000);
@@ -228,16 +251,14 @@ export function composer({ draft, people, reply = null, onSent = () => {}, open 
         } catch (e) {
             const msg = e.message || String(e);
             memo.fail = { msg, status: e.status, people: (reply && e.data?.new_memo) || null };
-            status.textContent = '';
+            ended();
             const { kept, seen } = giveBack(draft, memo);
             if (!seen) {   // 쓰는 칸을 떠났으면 알림으로 (칸이 보이면 거기에 적히므로 띄우지 않음 — 알림이 [보내기]를 가렸음)
                 toast(`⚠ ${who} 선생님께 쓴 쪽지를 보내지 못했습니다: ${msg}`, 'error', 12000, { log: `쪽지를 보내지 못했습니다: ${msg}`,
                     action: { label: '다시 쓰기', onClick: () => { if (kept) again(kept); open(); } } });
             }
-        } finally {
-            busy = false;
-            paint();
         }
+        paint();
     }
 
     // 원래 쪽지를 못 찾아 [회신]을 못 열었을 때: 같은 이름 분들 중 한 분을 눌러 같은 내용·첨부로 새 쪽지 (원래 글 인용 없음)
