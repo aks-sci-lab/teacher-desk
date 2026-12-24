@@ -45,12 +45,12 @@ def _run(fn, *a, **k):
 @api("GET", "/api/seteuk")
 def seteuk_board(app, q, body):
     """?subject=&year=&term= → 근거 자료 목록·학생마다 근거 칩과 쓴 글."""
-    return _run(seteuk.board, app.db, *_where(q))
+    return _run(seteuk.board, app.db, *_where(q), config=app.config)
 
 
 @api("PUT", "/api/seteuk/opts")
 def seteuk_opts(app, q, body):
-    """{subject, year, term, chars?, note?, off?: [자료 열쇠]}"""
+    """{subject, year, term, chars?, note?, off?: [자료 열쇠], who?: {글 표: '반|번호' 또는 ''}} — who 는 이름이 다른 글을 넣을 학생(빈 값이면 되돌림)"""
     sid, year, term = _where(body)
     return {"opts": _run(seteuk.save_opts, app.db, sid, year, term, body)}
 
@@ -74,7 +74,7 @@ def seteuk_text(app, q, body):
         need(body.get(k) is None or isinstance(body.get(k), str), "글로 보내 주세요")
     need(body.get("basis") is None or isinstance(body.get("basis"), list), "근거가 맞지 않아요")
     return _run(seteuk.save_text, app.db, sid, year, term, cls, no, body.get("text"), body.get("memo"),
-                body.get("edited"), body.get("basis"))
+                body.get("edited"), body.get("basis"), app.config)
 
 
 @api("GET", "/api/seteuk/evidence")
@@ -82,7 +82,7 @@ def seteuk_evidence(app, q, body):
     """?subject&year&term&cls&no → AI 에 보낼 근거 글 그대로(이름 가림)."""
     sid, year, term = _where(q)
     cls, no = _who({"cls": q.get("cls"), "no": _int(q.get("no"))})
-    return _run(seteuk.preview, app.db, sid, year, term, cls, no)
+    return _run(seteuk.preview, app.db, sid, year, term, cls, no, app.config)
 
 
 @api("GET", "/api/seteuk/selfweb")

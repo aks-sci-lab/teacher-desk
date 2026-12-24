@@ -1,9 +1,9 @@
 import { h } from './dom.js';
 import { normalizeSheet } from './sheet.js';
-import { createStore } from './store.js';
+import { createStore, pickDraft } from './store.js';
 import { openEval, makeCloud } from './loader.js';
 import { mountSheet } from './render.js';
-import { cloudDelay } from './cloud/session.js';
+import { cloudDelay, sameAnswers } from './cloud/session.js';
 import { SID_RE, normName, pickEval, nameHash, whoKey, seatCode, lastWho, rememberWho } from './cloud/selfseat.js';
 
 const app = document.getElementById('app');
@@ -152,10 +152,13 @@ async function enter(code, target = evalId, env = {}) {
     if (res.cloud) {
         try { cloud = await res.cloud.load(); } catch (e) { throw new Error(e && e.message ? `저장된 답을 불러오지 못했어요. ${e.message}` : '저장된 답을 불러오지 못했어요.'); }
     }
-    // 이 기기 임시 저장과 클라우드 저장 중 더 늦게 저장한 쪽으로 이어 씀
-    const hasCloud = !!(cloud && (cloud.savedAt || Object.keys(cloud.answers).length));
-    const useLocal = !!local && (!hasCloud || local.savedAt >= cloud.savedAt);
-    const draft = useLocal ? local : hasCloud ? { answers: cloud.answers, submittedAt: cloud.submittedAt, savedAt: cloud.savedAt, trace: cloud.trace } : null;
+    // 이 기기 임시 저장과 클라우드 저장 중 새 글로 이어 씀(기기 시계에 기대지 않음 — store.js pickDraft)
+    const pick = pickDraft(local, cloud, res.now() - Date.now());
+    const useLocal = pick === 'local';
+    // 제출했는지는 클라우드가 기준(선생님이 제출을 다시 열었을 수 있음)
+    const draft = useLocal ? { ...local, submittedAt: cloud ? cloud.submittedAt : local.submittedAt }
+        : pick ? { answers: cloud.answers, submittedAt: cloud.submittedAt, savedAt: cloud.savedAt, trace: cloud.trace } : null;
+    let cloudAt = cloud ? (useLocal ? local.cloudAt : cloud.savedAt) : 0; // 이 기기 글이 마지막으로 전달된 서버 시각
     document.title = sheet.title;
     let view = null, timer = 0, dirty = false;
     const clock = (t) => new Date(t).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
@@ -167,7 +170,7 @@ async function enter(code, target = evalId, env = {}) {
         if (!dirty || !view) return;
         dirty = false;
         clearTimeout(timer);
-        const r = store.save(view.getAnswers(), { submittedAt: view.ctx.state.submittedAt, trace: view.getTrace() });
+        const r = store.save(view.getAnswers(), { submittedAt: view.ctx.state.submittedAt, trace: view.getTrace(), claim: cloud ? cloud.claim : 0, cloudAt });
         if (r.ok) { st.local = res.cloud ? '' : `임시 저장됨 ${clock(r.at)}`; st.localWarn = false; if (!res.cloud) st.kind = 'ok'; }
         else if (r.reason === 'full') { st.local = '저장 공간이 모자라요. 사진을 줄이거나 지워 주세요.'; st.localWarn = true; st.kind = 'warn'; }
         else { st.local = '이 브라우저에서는 임시 저장이 안 돼요. 닫지 마세요.'; st.localWarn = true; st.kind = 'warn'; }
@@ -186,6 +189,7 @@ async function enter(code, target = evalId, env = {}) {
         try {
             const r = await res.cloud.save(view.getAnswers(), view.getTrace());
             cFail = 0;
+            cloudAt = r.at; dirty = true; flush(); // 전달한 때를 이 기기 글에도 적어 둠
             st.cloud = `☁ 선생님께 전달됨 ${clock(r.at)}`; st.kind = 'ok';
         } catch (e) {
             cDirty = true; cFail++;
@@ -194,11 +198,11 @@ async function enter(code, target = evalId, env = {}) {
             if (!(e && (e.kind === 'toobig' || e.kind === 'denied'))) schedule(CLOUD_RETRY[Math.min(cFail - 1, CLOUD_RETRY.length - 1)]);
         } finally {
             cBusy = false;
-            if (cDirty && cFail === 0) schedule(cloudDelay(Date.now(), res.closesAt));
+            if (cDirty && cFail === 0) schedule(cloudDelay(res.now(), res.closesAt));
         }
         paintStatus();
     }
-    const markCloud = () => { cDirty = true; schedule(cloudDelay(Date.now(), res.closesAt)); };
+    const markCloud = () => { cDirty = true; schedule(cloudDelay(res.now(), res.closesAt)); };
 
     view = mountSheet(app, sheet, {
         answers: draft && draft.answers,
@@ -218,14 +222,14 @@ async function enter(code, target = evalId, env = {}) {
         },
         // [다음]·[이전]을 누르면 기다리지 않고 바로 저장(이 기기 + 선생님께 전달) — 선생님 12-16 "다음으로 넘어갈 때 저장"
         onStep: () => { flush(); if (cDirty) { clearTimeout(cTimer); cTimer = 0; syncCloud(); } },
-        onSubmitted: () => { dirty = true; flush(); st.cloud = `☁ 제출 완료 ${clock(Date.now())}`; st.kind = 'ok'; cDirty = false; paintStatus(); },
+        onSubmitted: () => { cloudAt = view.ctx.state.submittedAt || cloudAt; dirty = true; flush(); st.cloud = `☁ 제출 완료 ${clock(view.ctx.state.submittedAt || Date.now())}`; st.kind = 'ok'; cDirty = false; paintStatus(); },
     });
     if (res.cloud) {
         if (draft) st.cloud = `☁ 이어서 쓰는 중 · ${clock(draft.savedAt || Date.now())}에 저장한 글`;
         else st.cloud = '☁ 쓴 글은 2분마다 선생님께 전달돼요(제출하면 바로)';
         st.kind = 'ok';
         paintStatus();
-        if (useLocal && local && (!hasCloud || local.savedAt > cloud.savedAt)) markCloud(); // 이 기기에만 있던 글을 올림
+        if (useLocal && !sameAnswers(sheet, local.answers, cloud.answers)) markCloud(); // 이 기기에만 있던 글을 올림
     } else if (draft) {
         view.setSaveStatus(`이어서 쓰는 중 · ${clock(draft.savedAt)}에 저장한 글을 불러왔어요`, 'ok');
     }

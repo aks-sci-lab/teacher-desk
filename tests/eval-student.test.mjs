@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeSheet, progress, cleanAnswers, blankAnswer, statusOf, countChars, allItems, safeImage, cleanTrace, blankTrace, BIG_INPUT } from '../pass/eval/js/sheet.js';
 import { guardPaste } from '../pass/eval/js/guard.js';
-import { createStore, draftKey, normCode } from '../pass/eval/js/store.js';
+import { createStore, draftKey, normCode, pickDraft } from '../pass/eval/js/store.js';
 import { fitSize } from '../pass/eval/js/image.js';
 import { addPoint, newStroke, toUnit, UNIT } from '../pass/eval/js/drawing.js';
 import { placeCard } from '../pass/eval/js/blocks/sort.js';
@@ -174,6 +174,39 @@ test('임시 저장: 저장 → 불러오기 → 지우기, 다른 코드와 섞
     assert.equal(b.load(), null);
     a.clear();
     assert.equal(a.load(), null);
+});
+
+test('다시 들어왔을 때 이어 쓸 글: 기기 시계가 틀려도 이 기기에 더 쓴 글을 지우지 않는다', () => {
+    const T = 1_800_000_000_000, MIN = 60_000;
+    const cloud = (o = {}) => ({ answers: { q: '전달한 글' }, savedAt: T, claim: 7, ...o });
+    const local = (o = {}) => ({ answers: { q: '전달한 글 + 더 쓴 글' }, savedAt: T, claim: 7, cloudAt: T, old: false, ...o });
+    assert.equal(pickDraft(null, null), '');
+    assert.equal(pickDraft(null, { answers: {}, savedAt: 0 }), '');
+    assert.equal(pickDraft(null, cloud()), 'cloud');
+    assert.equal(pickDraft(local(), { answers: {}, savedAt: 0 }), 'local');
+    assert.equal(pickDraft(local({ savedAt: T - 10 * MIN }), cloud()), 'local');          // 10분 느린 태블릿
+    assert.equal(pickDraft(local({ cloudAt: T - 5 * MIN }), cloud()), 'local');           // 전달은 됐는데 답장을 못 받고 닫힘·선생님이 제출을 다시 엶
+    assert.equal(pickDraft(local({ cloudAt: T - 5 * MIN }), cloud({ claim: 8 })), 'cloud'); // 다른 기기에서 이어 쓰고 돌아옴
+    assert.equal(pickDraft(local(), cloud({ claim: 8 })), 'local');                       // 자리만 비웠다가 같은 기기로 다시
+    assert.equal(pickDraft(local({ old: true, cloudAt: T - MIN }), cloud()), 'cloud');    // 공간이 차서 임시 저장이 옛 글
+    assert.equal(pickDraft(local({ old: true }), cloud()), 'local');
+    // 예전 판이 남긴 임시 저장(claim 없음): 시계 차이를 고쳐 견줌
+    const v0 = { answers: { q: '더 쓴 글' }, savedAt: T - 9 * MIN, claim: 0, cloudAt: 0, old: false };
+    assert.equal(pickDraft(v0, cloud(), 10 * MIN), 'local');
+    assert.equal(pickDraft({ ...v0, savedAt: T + 5 * MIN }, cloud(), -10 * MIN), 'cloud'); // 빠른 태블릿의 옛 글
+});
+
+test('임시 저장: 예전 모양도 읽고, 저장이 실패하면 남은 글이 옛 글이라고 표시한다', () => {
+    const st = fakeStorage(400);
+    const s = createStore('e1', 'AAAA', st);
+    st.m.set(s.key, JSON.stringify({ v: 1, answers: { q: '옛 판 글' }, savedAt: 5, submittedAt: 0, trace: null }));
+    assert.deepEqual(s.load(), { answers: { q: '옛 판 글' }, submittedAt: 0, savedAt: 5, trace: null, claim: 0, cloudAt: 0, old: false });
+    s.save({ q: '글' }, { claim: 7, cloudAt: 9 });
+    assert.deepEqual([s.load().claim, s.load().cloudAt, s.load().old], [7, 9, false]);
+    assert.equal(s.save({ q: 'x'.repeat(500) }).reason, 'full');
+    assert.deepEqual([s.load().answers.q, s.load().old], ['글', true]);
+    s.save({ q: '줄인 글' });
+    assert.equal(s.load().old, false);
 });
 
 test('임시 저장: 깨진 글·다른 판·꽉 찬 저장 공간·저장소 없음을 견딘다', () => {

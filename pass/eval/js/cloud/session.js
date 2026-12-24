@@ -81,6 +81,12 @@ export function joinAnswers(sheet, docs) {
     return out;
 }
 
+// 두 답이 같은가(이 기기 글을 다시 올릴지). 제출한 뒤 새로 고침만 해도 '쓰는 중'으로 바뀌지 않게, 다를 때만 올림
+export function sameAnswers(sheet, a, b) {
+    const flat = (x) => JSON.stringify([...splitAnswers(sheet, cleanAnswers(sheet, x || {}))].map(([id, d]) => [id, d.t]));
+    try { return flat(a) === flat(b); } catch (e) { return false; }
+}
+
 export function createSession(client, evalId, rawCode, opts = {}) {
     const code = normCode(rawCode);
     const wait = opts.aiWaitMs === undefined ? AI_WAIT_MS : opts.aiWaitMs;
@@ -97,9 +103,9 @@ export function createSession(client, evalId, rawCode, opts = {}) {
     // 입장: 평가 확인 → 자리(인증코드) 잡기 → 문항 읽기. 실패는 CloudError(학생에게 그대로 보여 줄 글).
     async function enter() {
         await client.ensureAuth();
-        const meta = await client.get(evalRel);
+        const meta = await client.getTimed(evalRel);
         if (!meta) throw new CloudError('이 평가를 찾지 못했어요. 주소를 다시 확인해 주세요.', 'notfound');
-        if (meta.status === 'closed' || (meta.closesAt && Date.now() > meta.closesAt)) throw new CloudError('이 평가는 마감됐어요.', 'closed');
+        if (meta.status === 'closed' || (meta.closesAt && client.serverNow() >= meta.closesAt)) throw new CloudError('이 평가는 마감됐어요.', 'closed');
         if (meta.status !== 'open') throw new CloudError('아직 열리지 않은 평가예요. 선생님이 열어 줄 때까지 기다려 주세요.', 'notopen');
         // 공통 QR 설문: 명렬이 있는 반이면 학번·이름이 명렬과 맞는지 먼저 봄(지문 문서가 있는지만, 이름은 클라우드에 없음)
         const who = opts.selfSeat && opts.selfSeat.who;
@@ -151,6 +157,7 @@ export function createSession(client, evalId, rawCode, opts = {}) {
             trace: seat && seat.trace ? seat.trace : null,
             submittedAt: (seat && seat.submittedAt) || 0,
             savedAt: (seat && seat.savedAt) || 0,
+            claim: (seat && seat.claimedAt) || 0, // 이 기기가 자리를 잡은 서버 시각 — 다른 기기로 바꿔 쓴 적이 있는지 봄(store.js pickDraft)
         };
     }
 
@@ -228,7 +235,7 @@ export function createSession(client, evalId, rawCode, opts = {}) {
         return { n: meta && meta.ai && Number.isFinite(meta.ai.n) ? meta.ai.n : 0, extra: (seat && Number(seat.aiExtra)) || 0 };
     }
 
-    return { code, enter, load, save, askAI, checkAI, aiLimit };
+    return { code, enter, load, save, askAI, checkAI, aiLimit, now: () => client.serverNow() };
 }
 
 // 자리 칸 비교용 글(같으면 다시 안 보냄)

@@ -9,7 +9,7 @@ import { openEval, OpenError } from '../pass/eval/js/loader.js';
 
 // ---------------------------------------------------------------- 가짜 Firebase(fetch 자리에 끼움)
 function fakeFirebase() {
-    const f = { docs: new Map(), calls: [], users: 0, fail: null, refreshOk: true, now: () => '2026-12-05T01:00:00.000Z' };
+    const f = { docs: new Map(), calls: [], users: 0, fail: null, refreshOk: true, now: () => new Date(f.clock()).toISOString(), clock: () => Date.now() };
     const json = (status, body) => ({ ok: status < 400, status, json: async () => body });
     const err = (status, st, message = '') => json(status, { error: { status: st, message } });
     f.fetch = async (url, init = {}) => {
@@ -39,6 +39,12 @@ function fakeFirebase() {
             }
             f.docs = staged;
             return json(200, { commitTime: f.now(), writeResults: writes.map(() => ({})) });
+        }
+        if (u.pathname === `${prefix}:batchGet`) {
+            return json(200, JSON.parse(init.body).documents.map((name) => {
+                const k = name.replace(/^projects\/[^/]+\/databases\/\(default\)\/documents\//, '');
+                return { readTime: f.now(), ...(f.docs.has(k) ? { found: { name, fields: f.docs.get(k), updateTime: f.now() } } : { missing: name }) };
+            }));
         }
         const key = decodeURIComponent(u.pathname.slice(prefix.length + 1));
         if (key.split('/').length % 2 === 0) {
@@ -181,6 +187,32 @@ test('입장: 없는 평가·열리지 않음·마감·코드 문제는 학생�
     await assert.rejects(mk(f).enter(), (e) => e.kind === 'closed');
     f = fakeFirebase(); seedEval(f); f.denyPath = '/seats/';
     await assert.rejects(mk(f, 'AAAAAA').enter(), (e) => e.kind === 'code' && /인증코드/.test(e.message));
+});
+
+test('입장: 태블릿 시계가 빠르거나 느려도 마감은 서버 시각으로 본다', async () => {
+    const HOUR = 3600_000;
+    const open = async (deviceOff, closesIn) => {
+        const f = fakeFirebase(); seedEval(f, { closesAt: ts(Date.now() + closesIn) });
+        const c = createClient({ apiKey: 'k', projectId: 'td-eval-90696' }, { fetch: f.fetch, storage: memStore(), now: () => Date.now() + deviceOff });
+        const s = createSession(c, EID, 'AAAAAA');
+        await s.enter();
+        assert.ok(Math.abs(s.now() - Date.now()) < 2000, '서버 시각');
+    };
+    await open(1.5 * HOUR, HOUR);    // 90분 빠른 태블릿: 전에는 '마감됐어요'
+    await open(-1.5 * HOUR, HOUR);
+    await assert.rejects(open(-1.5 * HOUR, -60_000), (e) => e.kind === 'closed'); // 느린 태블릿도 마감은 마감
+});
+
+test('서버 시계: 저장할 때마다 다시 맞추고, 그 사이는 기기 시계를 고쳐도 흐른 시간만 더한다', async () => {
+    const f = fakeFirebase(); seedEval(f);
+    let mono = 0, dev = 5;
+    f.clock = () => 1_800_000_000_000;
+    const c = createClient({ apiKey: 'k', projectId: 'td-eval-90696' }, { fetch: f.fetch, storage: memStore(), now: () => dev, mono: () => mono });
+    assert.equal(c.serverNow(), 5); // 아직 모르면 기기 시각
+    assert.equal((await c.getTimed(`evals/${EID}`)).title, '시험');
+    assert.equal(await c.getTimed('evals/none'), null);
+    mono += 1000; dev += 9e9;
+    assert.equal(c.serverNow(), 1_800_000_001_000);
 });
 
 test('저장: 바뀐 답만 올리고, 진행 칸·기록을 고치고, 다시 불러오면 같다', async () => {

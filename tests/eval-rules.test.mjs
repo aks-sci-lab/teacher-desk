@@ -114,7 +114,7 @@ if (!FS || !AUTH) {
     });
 
     test('저장: 내 답은 쓰고 읽고, 남은 읽지도 쓰지도 못한다. 선생님은 다 읽는다', async () => {
-        const { s } = await enterAs('CCCCCC');
+        const { cl, s } = await enterAs('CCCCCC');
         const ans = { q1: '내 답', ph: [{ w: 10, h: 10, data: 'data:image/jpeg;base64,AAAA' }], dr: { strokes: [] }, ai1: { log: [], used: 0, ack: false } };
         await s.save(sheet, ans, { away: 1, awayMs: 2000, pa: 2, big: 0 });
         const loaded = await s.load(sheet);
@@ -125,6 +125,8 @@ if (!FS || !AUTH) {
         assert.equal(seat.status, 'writing');
         assert.equal(seat.done, 2);
         assert.ok(seat.savedAt > 0);
+        assert.equal((await cl.getTimed(eRel)).status, 'open'); // 문서와 서버 시각을 함께 읽음
+        assert.ok(Math.abs(cl.serverNow() - Date.now()) < 10_000);
         const mine = await teacher.get(`${eRel}/seats/CCCCCC/ans/q1`);
         assert.equal(JSON.parse(mine.t), '내 답');
         // 다른 기기(자리 A 주인)는 C 의 답을 못 읽고 못 쓴다
