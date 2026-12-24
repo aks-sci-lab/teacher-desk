@@ -10,11 +10,14 @@
 """
 
 import re
+import time
 from html import escape
-from html.parser import HTMLParser
+
+from .htmlscan import Scanner
 
 MAX_RAW = 2 * 1024 * 1024     # 이보다 큰 원문은 글로만 보여 줌
 MAX_OUT = 600 * 1024
+SLOW = 5     # 초. 이보다 오래 걸리는 깨진 원문은 글로만
 
 TAGS = {"p", "div", "span", "br", "b", "strong", "i", "em", "u", "s", "strike", "del", "ins", "font", "small", "big",
         "sub", "sup", "mark", "center", "pre", "blockquote", "hr", "h1", "h2", "h3", "h4", "h5", "h6",
@@ -103,9 +106,8 @@ def clean_attrs(tag, attrs):
     return out
 
 
-class _Cleaner(HTMLParser):
+class _Cleaner(Scanner):
     def __init__(self):
-        super().__init__(convert_charrefs=True)
         self.out, self.stack, self.drop = [], [], 0
 
     def handle_starttag(self, tag, attrs):
@@ -120,11 +122,6 @@ class _Cleaner(HTMLParser):
         self.out.append(f"<{tag}{a}>")
         if tag not in VOID:
             self.stack.append(tag)
-
-    def handle_startendtag(self, tag, attrs):
-        self.handle_starttag(tag, attrs)
-        if tag.lower() not in VOID:
-            self.handle_endtag(tag)
 
     def handle_endtag(self, tag):
         tag = tag.lower()
@@ -159,9 +156,8 @@ def safe_html(raw):
         return ""
     c = _Cleaner()
     try:
-        c.feed(raw)
-        c.close()
-    except Exception:   # 망가진 HTML 이면 글로만
+        c.feed(raw, time.monotonic() + SLOW)
+    except Exception:   # 망가졌거나 너무 오래 걸리는 HTML 이면 글로만
         return ""
     out = c.result().strip()
     if len(out) > MAX_OUT or not re.sub(r"<[^>]*>|\s|&nbsp;", "", out):
