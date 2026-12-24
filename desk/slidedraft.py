@@ -285,6 +285,11 @@ class Writer:
                 raise DraftError(f"한 번에 {bookread.MAX_PICK}쪽까지 쓸 수 있어요")
             mine[page] = raw
 
+    def take_pages(self, step):
+        """화면이 보내 둔 쪽 그림을 꺼냄(내용 점검)."""
+        with self.lock:
+            return self.pics.pop(step, {})
+
     def start(self, step, keys, texts):
         """묶음들을 차례에 넣음. texts: {쪽: 글} 문제를 가린 쪽의 글(화면이 가린 자리를 빼고 뽑음)."""
         why = who(self.config)["why"]
