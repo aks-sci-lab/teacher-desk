@@ -4,6 +4,9 @@
   (같은 Firebase·선생님 계정, desk/evalcloud.py) 문서 하나 `boards/{열쇠}` 에 올린다. 학생 정보는 없다(lessons.py 표 그대로).
 - 칠판은 학생 페이지 자리(pass/board/, GitHub Pages)를 `#p=프로젝트&k=공개키&b=열쇠` 로 열어 읽고,
   [여기까지 했어요] 는 `boards/{열쇠}/marks/{번호}` 에 체크 하나를 만든다(익명 로그인, 규칙이 모양을 지킴).
+  체크는 '뒤집기'가 아니라 **정한 상태**다(12-24): upto = 그 차시까지 ✓(뒤 차시 ✓ 는 그대로), toggle + 차시 번호 =
+  그 줄만 ✓, toggle + 음수 차시 번호 = 그 줄만 뺌. 그래서 PC 에서 먼저 ✓ 했거나 같은 체크가 두 번 와도 결과가 같다.
+  규칙(evalcloud.rules)이 받는 낱말은 그대로라 다시 게시하지 않아도 된다.
 - PC 는 몇 분마다 체크를 읽어 진도표에 반영하고 지운 뒤, 바뀐 진도표를 다시 올린다(BoardSync).
 - 열쇠는 24글자(약 2^124). 링크를 새로 만들면 옛 문서를 지워 옛 링크는 더 열리지 않는다.
 - 칠판에는 카메라·긴 주소 치기가 어려우므로(선생님 12-09 "전자칠판에서 비밀 링크를 어떻게 열어?") 짧은 주소
@@ -35,6 +38,7 @@ SYNC_SECONDS = 120
 MAX_SNAP = 900_000
 MAX_MARKS = 200
 META_PAIR = "lesson_board_pair"
+META_GONE = "lesson_board_gone"     # 칠판에서 뺀 ✓ 의 원래 날짜(칠판 [되돌리기] 때 그 날짜로)
 PAIR_LEN = 6
 PAIR_SECONDS = 600
 META_SCAN = "lesson_board_scan"
@@ -199,6 +203,22 @@ def push(db, cloud, force=False):
     return True
 
 
+def apply_mark(db, cid, cls, sid, mode="upto", day=None):
+    """칠판 체크 하나를 정한 상태로 맞춤. 이미 그 상태면 그대로."""
+    if mode != "toggle":
+        lessons.mark(db, cid, cls, sid, "done", day)
+        return
+    step = abs(sid)
+    at = (lessons.course(db, cid)["done"].get(cls) or {}).get(step)      # 지금 ✓ 의 날짜(없으면 안 한 줄)
+    if (sid > 0) == bool(at):
+        return
+    gone, spot = db.get_meta(META_GONE) or {}, f"{cid}|{cls}|{step}"
+    if at:
+        gone[spot] = at
+        db.set_meta(META_GONE, dict(list(gone.items())[-MAX_MARKS:]))
+    lessons.mark(db, cid, cls, step, "toggle", day or gone.get(spot))
+
+
 def pull(db, cloud):
     """칠판이 남긴 체크를 진도표에 반영하고 클라우드에서 지움. 반영한 수."""
     k = key(db)
@@ -211,7 +231,7 @@ def pull(db, cloud):
         try:
             c, cls, s = int(m.get("c")), str(m.get("k") or ""), int(m.get("s"))
             mode = m.get("m") if m.get("m") in ("upto", "toggle") else "upto"
-            lessons.mark(db, c, cls, s, mode)
+            apply_mark(db, c, cls, s, mode)
             n += 1
         except (TypeError, ValueError, lessons.LessonError):
             pass    # 그사이 지운 과목·차시면 버림

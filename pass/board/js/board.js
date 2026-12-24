@@ -37,31 +37,37 @@ export function pickNow(snap, now = new Date()) {
 
 export const courseOf = (snap, subj) => (snap.courses || []).find(c => c.subj === subj) || null;
 
-// 다음 차시 = 마지막 ✓ 다음 줄 (desk/lessons.py next_step 과 같음)
+// 다음 차시 = 안 한 차시 가운데 가장 앞 (desk/lessons.py next_step 과 같음)
 export function nextStep(course, cls) {
     const done = (course.done || {})[cls] || {};
-    let last = -1;
-    course.steps.forEach((s, i) => { if (done[String(s.id)]) last = i; });
-    return course.steps[last + 1] || null;
+    return course.steps.find(s => !done[String(s.id)]) || null;
 }
 
-// 칠판에서 누른 체크를 화면에 바로 보이게(진짜 반영은 PC 가 2분 안에). desk/lessons.py mark 와 같은 규칙
+// 칠판에서 누른 체크를 화면에 바로 보이게(진짜 반영은 PC 가 2분 안에). desk/lessonboard.py apply_mark 와 같은 규칙:
+// 뒤집기가 아니라 정한 상태 — upto 그 차시까지 ✓(뒤 차시 ✓ 는 그대로), on 그 줄만 ✓, off 그 줄만 뺌. 두 번 해도 결과가 같음
 export function applyMark(course, cls, stepId, mode = 'upto', day = '') {
     const ids = course.steps.map(s => String(s.id));
     const before = { ...((course.done || {})[cls] || {}) };
-    let after = { ...before };
+    const after = { ...before };
     const sid = String(stepId);
-    if (mode === 'toggle') {
-        if (after[sid]) delete after[sid]; else after[sid] = day;
-    } else {
-        const i = ids.indexOf(sid);
-        const last = Math.max(-1, ...Object.keys(before).map(k => ids.indexOf(k)));
-        if (last === i && before[sid]) delete after[sid];
-        else { after = {}; ids.slice(0, i + 1).forEach(k => { after[k] = before[k] || day; }); }
-    }
+    if (mode === 'off') delete after[sid];
+    else for (const k of mode === 'on' ? [sid] : ids.slice(0, ids.indexOf(sid) + 1)) after[k] = before[k] || day;
     course.done = { ...(course.done || {}), [cls]: after };
     return course;
 }
+
+// before(그 반의 예전 ✓) 로 되돌리는 체크들: 새로 켜진 줄은 off, 꺼진 줄은 예전 날짜로 on
+export function undoOps(before, after) {
+    return [...Object.keys(after).filter(k => !before[k]).map(k => ({ s: Number(k), m: 'off' })),
+        ...Object.keys(before).filter(k => !after[k]).map(k => ({ s: Number(k), m: 'on', d: before[k] }))];
+}
+
+// 클라우드에 적는 모양(규칙이 upto·toggle 만 받음): 그 줄만 켜기 = toggle, 그 줄만 빼기 = toggle + 음수 번호
+export const wire = op => (op.m === 'upto' ? { s: op.s, m: 'upto' } : { s: op.m === 'off' ? -op.s : op.s, m: 'toggle' });
+
+// 다시 읽은 진도표(at)에 아직 안 들어갔을 수 있는 체크만. t·at 모두 서버 시각이라 칠판 시계가 틀려도 됨.
+// 정한 상태로 맞추므로 30초쯤 겹쳐 다시 그려도 괜찮음
+export const notYet = (pending, at) => pending.filter(m => m.t > (at || 0) - 30000);
 
 export function openBoard(h, env = {}) {
     const storage = env.storage === undefined ? (typeof localStorage !== 'undefined' ? localStorage : null) : env.storage;
@@ -76,9 +82,12 @@ export function openBoard(h, env = {}) {
             if (!d || !d.snap) return null;
             return { ...JSON.parse(d.snap), at: d.at || d._updated || 0 };
         },
-        async mark(courseId, cls, stepId, mode = 'upto') {
+        // ops: [{s 차시, m: upto|on|off}] 를 한 번에. → 서버가 받은 시각
+        async mark(courseId, cls, ops) {
             const id = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
-            await client.commit([makeWrite(client.docName(`${rel}/marks/${id}`), { c: courseId, k: cls, s: stepId, m: mode, at: SERVER }, { create: true })]);
+            const r = await client.commit(ops.map((op, i) => makeWrite(client.docName(`${rel}/marks/${id}${String(i).padStart(3, '0')}`),
+                { c: courseId, k: cls, ...wire(op), at: SERVER }, { create: true })));
+            return r.at;
         },
     };
 }

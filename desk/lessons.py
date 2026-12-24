@@ -554,6 +554,7 @@ def delete_link(db, lid):
 def mark(db, cid, cls, sid, mode="upto", day=None):
     """진도 체크.
     - upto: 그 반이 sid 차시까지 했다(앞 차시도 모두 ✓, 뒤 차시 ✓ 는 지움). 이미 마지막 ✓ 였으면 그 칸만 지움(한 칸 되돌리기).
+    - done: '했어요' 단추·빈칸·전자칠판. sid 차시까지 ✓, 뒤 차시 ✓ 는 그대로, 이미 ✓ 여도 안 풀림 (12-24).
     - toggle: 그 칸 하나만 켜고 끄기(건너뛴 차시).
     돌려주는 값: 바뀌기 전 그 반 기록(되돌리기용)."""
     c = _course_row(db, cid)
@@ -567,10 +568,10 @@ def mark(db, cid, cls, sid, mode="upto", day=None):
         "SELECT step_id, done_on FROM lesson_done WHERE course_id = ? AND cls = ?", (cid, cls))}
     after = dict(before)
     if mode == "toggle":
-        if sid in after:
-            after.pop(sid)
-        else:
+        if after.pop(sid, None) is None:
             after[sid] = day
+    elif mode == "done":
+        after = {**dict.fromkeys(ids[:ids.index(sid) + 1], day), **before}
     else:
         _need(mode == "upto", "체크 방법이 잘못되었습니다")
         i = ids.index(sid)

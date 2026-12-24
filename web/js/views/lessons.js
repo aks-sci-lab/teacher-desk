@@ -122,7 +122,7 @@ function drawCard() {
     if (!c || !main) return;
     const s = cardStep(c);
     const card = lessonCard(c, s, { cls: state.cls, week: state.week, linkChip, close: closeCard,
-        mark: k => mark(c, k, s.id, 'upto'), pick: k => { Object.assign(state, { cls: state.cls === k ? '' : k, step: s.id }); render(); }, addLink: a => linkForm(a, s), slides: () => showSlides(s) });
+        mark: k => mark(c, k, s.id, 'done'), pick: k => { Object.assign(state, { cls: state.cls === k ? '' : k, step: s.id }); render(); }, addLink: a => linkForm(a, s), slides: () => showSlides(s) });
     card.classList.toggle('open', !!state.open);
     main.querySelector('.lp-card')?.remove();
     main.append(card);
@@ -262,7 +262,7 @@ function focusBar(c) {
             el('b', `${s.no}차시`), el('button.lp-now-t', { type: 'button', title: `${s.title} — 수업 카드 보기`, onclick: () => openCard(s.id) }, s.title || '(내용 없음)'),
             el('span.lp-links', s.links.map(linkChip)),
             el('span.spacer'),
-            el('button.btn.primary', { type: 'button', onclick: () => mark(c, cls, s.id, 'upto') }, icon('check'), `${s.no}차시 했어요`))
+            el('button.btn.primary', { type: 'button', onclick: () => mark(c, cls, s.id, 'done') }, icon('check'), `${s.no}차시 했어요`))
           : el('div.lp-now',
             el('b', c.steps.length ? `${c.steps.length}차시 모두 했어요` : '차시를 먼저 넣어 주세요'),
             el('span.muted', c.steps.length ? ` · ${doneN}개 ✓` : '')));
@@ -481,7 +481,7 @@ function doneCell(c, s, k) {
         el('button', { type: 'button', className: `lp-d${at ? ' done' : ''}${next ? ' next' : ''}`,
             title: at ? `${k} ${s.no}차시 ${md(at)}에 함 — 누르면 여기까지, 오른쪽 클릭은 이 칸만` : `${k} ${s.no}차시까지 했어요 (오른쪽 클릭: 이 칸만)`,
             'aria-label': `${k} ${s.no}차시 ${at ? '함' : '안 함'}`,
-            onclick: () => mark(c, k, s.id, 'upto'),
+            onclick: () => mark(c, k, s.id, at ? 'upto' : 'done'),
             oncontextmenu: e => { e.preventDefault(); mark(c, k, s.id, 'toggle'); } },
             at ? [el('span.lp-ck', '✓'), el('small', md(at))] : next ? [skipped && el('small', '건너뜀'), el('small', '다음')] : skipped ? el('small', '건너뜀') : ''));
 }
@@ -491,7 +491,7 @@ const mark = guarded(async (c, cls, step, mode) => {
     const no = c.steps.find(x => x.id === step)?.no;
     await load();
     const on = !!(cur()?.done[cls] || {})[step];
-    toast(`${cls} ${no}차시${on ? (mode === 'upto' ? '까지 ✓' : ' ✓') : ' ✓ 뺌'}`, 'info', 3500, { action: { label: '되돌리기', onClick: guarded(async () => {
+    toast(`${cls} ${no}차시${on ? (mode === 'toggle' ? ' ✓' : '까지 ✓') : ' ✓ 뺌'}`, 'info', 3500, { action: { label: '되돌리기', onClick: guarded(async () => {
         await api.post('/api/lessons/undo', { course: c.id, cls, done: r.before });
         load();
     }) } });
