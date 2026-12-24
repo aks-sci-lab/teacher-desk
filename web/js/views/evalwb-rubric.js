@@ -16,7 +16,7 @@ function usedBy(sheet) {
     return m;
 }
 
-// ctx: { sheet(), mutate(fn, label) }
+// ctx: { sheet(), mutate(fn, label) } — mutate 는 늦게 적용됨: await 하고 true 일 때만 이어 감
 export function rubricTable(ctx) {
     const s = ctx.sheet();
     const rub = s.rubric || [];
@@ -32,9 +32,9 @@ export function rubricTable(ctx) {
     return el('div.wb-rub-wrap',
         rub.length ? table : el('p.small.muted', '아직 채점 기준표가 없어요. 계획서를 끌어 놓으면 AI 가 블록과 함께 만들어요.'),
         el('div.wb-add-row',
-            el('button.btn.small', { type: 'button', onclick: () => {
-                ctx.mutate(sh => { sh.rubric = sh.rubric || []; sh.rubric.push({ n: sh.rubric.length + 1, name: `요소 ${sh.rubric.length + 1}`, levels: [{ lv: '상', desc: '', pts: 3 }, { lv: '중', desc: '', pts: 2 }, { lv: '하', desc: '', pts: 1 }] }); }, '요소 더함');
-                editElement(ctx, ctx.sheet().rubric.length - 1);
+            el('button.btn.small', { type: 'button', onclick: async () => {
+                const ok = await ctx.mutate(sh => { sh.rubric = sh.rubric || []; sh.rubric.push({ n: sh.rubric.length + 1, name: `요소 ${sh.rubric.length + 1}`, levels: [{ lv: '상', desc: '', pts: 3 }, { lv: '중', desc: '', pts: 2 }, { lv: '하', desc: '', pts: 1 }] }); }, '요소 더함');
+                if (ok) editElement(ctx, ctx.sheet().rubric.length - 1);
             } }, '+ 채점 요소'),
             rub.length ? el('span.small.muted', `만점 ${totalPoints(s)}점 · 요소 ${rub.length}개`) : null));
 }
@@ -48,12 +48,12 @@ function editElement(ctx, i) {
         desc: el('textarea', { rows: 2, placeholder: '관찰할 수 있는 말로, 예시 답을 붙이면 채점이 흔들리지 않아요' }, l.desc),
         pts: el('input', { type: 'number', value: l.pts, min: 0, max: 100, style: 'width: 5em' }),
     }));
-    const save = () => {
-        ctx.mutate(sh => {
+    const save = async () => {
+        const ok = await ctx.mutate(sh => {
             sh.rubric[i] = { n: i + 1, name: name.value.trim() || `요소 ${i + 1}`,
                 levels: rows.map(x => ({ lv: x.lv.value.trim() || '-', desc: x.desc.value.trim(), pts: Number(x.pts.value) || 0 })) };
         }, '기준표 고침');
-        m.close();
+        if (ok) m.close();   // 묻는 창에서 그만두면 쓴 글이 든 채로 둠
     };
     const m = modal({
         title: `채점 요소 ${circled(i + 1)}`, wide: true, backdropClose: false,
@@ -62,9 +62,9 @@ function editElement(ctx, i) {
             el('label', el('span', '요소 이름'), name),
             el('div.wb-levels', rows.map(x => el('div.wb-level', x.lv, x.desc, el('label.wb-pts', x.pts, el('span', '점'))))),
             el('div.wb-foot',
-                el('button.btn.small.danger', { type: 'button', onclick: () => {
+                el('button.btn.small.danger', { type: 'button', onclick: async () => {
+                    if (!(await ctx.mutate(sh => removeElement(sh, i + 1), '요소 지움'))) return;
                     m.close();
-                    ctx.mutate(sh => removeElement(sh, i + 1), '요소 지움');
                     toast('채점 요소를 지웠어요. 블록에 붙은 이 요소 표시도 빠졌어요.', 'info', 6000, { action: { label: '되돌리기', onClick: () => ctx.undo() } });
                 } }, '요소 지우기'),
                 el('span.grow'),

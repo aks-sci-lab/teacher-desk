@@ -36,6 +36,7 @@ export function blockSummary(it) {
 
 // ---------------------------------------------------------------- 목록 (끌어서 순서 바꾸기)
 // ctx: { sheet(), mutate(fn, label), select(id), selected }
+// mutate 는 늦게 적용됨(진행 중인 평가면 먼저 물음): 이어서 할 일이 있으면 await 하고 true 일 때만
 export function blockList(ctx) {
     const sheet = ctx.sheet();
     const rub = sheet.rubric || [];
@@ -85,14 +86,15 @@ function actCard(ctx, a, pi, ai, rub) {
 }
 
 // 카드 복사(선생님 2026-12-16 "카드 복사 기능 넣어줘"): 같은 활동 카드를 바로 아래에, 블록 번호(id)만 새로 — 답·채점 요소 연결이 섞이지 않게
-export function copyAct(ctx, pi, ai) {
+export async function copyAct(ctx, pi, ai) {
     let first = null;
-    ctx.mutate(sh => {
+    const ok = await ctx.mutate(sh => {
         const a = JSON.parse(JSON.stringify(sh.pages[pi].acts[ai]));
         a.items.forEach(it => { it.id = newId(); });
         first = a.items[0]?.id || null;
         sh.pages[pi].acts.splice(ai + 1, 0, a);
     }, '카드 복사');
+    if (!ok) return;
     if (first) ctx.select(first);
     toast('카드를 바로 아래에 복사했어요.', 'info', 6000, { action: { label: '되돌리기', onClick: () => ctx.undo() } });
 }
@@ -162,31 +164,32 @@ function sortable(list, ctx) {
 function editPage(ctx, pi) {
     const per = el('input', { type: 'text', value: ctx.sheet().pages[pi].per || '', maxLength: 40, placeholder: '예) 1차시' });
     const m = modal({ title: `${pi + 1}쪽 이름`, body: el('div.wb-form', el('label', '차시·쪽 이름', per)),
-        actions: [el('button.btn.small.primary', { type: 'button', onclick: () => { ctx.mutate(s => { s.pages[pi].per = per.value.trim(); }, '쪽 이름'); m.close(); } }, '저장')] });
+        actions: [el('button.btn.small.primary', { type: 'button', onclick: async () => { if (await ctx.mutate(s => { s.pages[pi].per = per.value.trim(); }, '쪽 이름')) m.close(); } }, '저장')] });
     per.focus();
 }
 
 export function addBlock(ctx) {
     const paper = ctx.mode?.() === 'paper';
     const m = modal({ title: paper ? '어떤 블록을 더할까요? (📄 종이 활동지)' : '어떤 블록을 더할까요?', body: el('div.wb-kinds', Object.entries(KIND_INFO).map(([k, [ico, name, desc]]) =>
-        el('button.wb-kind-btn', { type: 'button', disabled: paper && TABLET_ONLY.has(k), title: paper && TABLET_ONLY.has(k) ? '종이 활동지에서는 못 써요 — 이름 옆 [📄 종이 ▾] 에서 태블릿으로 바꾸면 쓸 수 있어요' : null, onclick: () => {
+        el('button.wb-kind-btn', { type: 'button', disabled: paper && TABLET_ONLY.has(k), title: paper && TABLET_ONLY.has(k) ? '종이 활동지에서는 못 써요 — 이름 옆 [📄 종이 ▾] 에서 태블릿으로 바꾸면 쓸 수 있어요' : null, onclick: async () => {
             m.close();
             const s = ctx.sheet();
             const pi = s.pages.length - 1;
             const ai = s.pages[pi].acts.length;
             const it = { id: newId(), kind: k };
-            if (k === 'ai') {
-                it.ask = 'AI 에게 질문하기';
-                // 첫 AI 칸이면 평가 전체 학생 AI 설정을 기본값으로(질문 5번·최소 3번·200자)
-                if (!ctx.sheet().pages.some(p => p.acts.some(a => a.items.some(x => x.kind === 'ai')))) ctx.mutate(sh => { sh.ai = { n: 5, minAsk: 3, qMin: 0, qMax: 200, guard: true }; }, '학생 AI 기본값');
-            }
+            if (k === 'ai') it.ask = 'AI 에게 질문하기';
+            const firstAi = k === 'ai' && !s.pages.some(p => p.acts.some(a => a.items.some(x => x.kind === 'ai')));
             if (k === 'choice') it.opts = ['보기 1', '보기 2', '보기 3', '보기 4'];
             if (k === 'sort') Object.assign(it, { cards: ['카드 1', '카드 2'], bins: ['칸 1', '칸 2'] });
             if (k === 'table') Object.assign(it, { cols: ['내용'], rows: ['', '', ''] });
             if (k === 'scale') Object.assign(it, { ask: '나를 돌아보기', rows: ['문장 1', '문장 2', '문장 3'], lv: ['아주 그렇다', '그렇다', '아니다', '전혀 아니다'] });
             if (k === 'lines') Object.assign(it, { n: 6, max: 1000 });
-            ctx.mutate(sh => { sh.pages[pi].acts.push({ t: k === 'submit' ? '' : `${ai + 1}. ${name}`, d: '', items: [it] }); }, '블록 더함');
-            editAct(ctx, pi, ai);
+            const ok = await ctx.mutate(sh => {
+                // 첫 AI 칸이면 평가 전체 학생 AI 설정을 기본값으로(질문 5번·최소 3번·200자)
+                if (firstAi) sh.ai = { n: 5, minAsk: 3, qMin: 0, qMax: 200, guard: true };
+                sh.pages[pi].acts.push({ t: k === 'submit' ? '' : `${ai + 1}. ${name}`, d: '', items: [it] });
+            }, '블록 더함');
+            if (ok) editAct(ctx, pi, ai);
         } }, el('span.wb-kind-ico', ico), el('b', name), el('span.small.muted', paper && TABLET_ONLY.has(k) ? '📱 태블릿에서만' : desc)))) });
 }
 
@@ -291,29 +294,36 @@ export function editAct(ctx, pi, ai) {
     const forms = a.items.map(it => itemForm(it, s.rubric || [], ctx));
     const sections = a.items.map((it, i) => el('fieldset.wb-item',
         el('legend', `${KIND_INFO[it.kind]?.[0] || ''} ${KIND_INFO[it.kind]?.[1] || it.kind}`,
-            a.items.length > 1 && el('button.wb-mini', { type: 'button', title: '이 블록만 빼기', onclick: () => {
-                m.close();   // 되돌릴 수 있는 일은 묻지 않고 하고 알림에 [되돌리기] (UI 규칙 B2)
-                ctx.mutate(sh => { sh.pages[pi].acts[ai].items.splice(i, 1); }, '블록 뺌');
+            a.items.length > 1 && el('button.wb-mini', { type: 'button', title: '이 블록만 빼기 (지금 고친 내용은 저장)', onclick: async () => {
+                if (!(await save())) return;   // 다른 칸에 쓰던 글을 먼저 저장 → [되돌리기]는 빼기만 되돌림
+                // 되돌릴 수 있는 일은 묻지 않고 하고 알림에 [되돌리기] (UI 규칙 B2)
+                if (!(await ctx.mutate(sh => { sh.pages[pi].acts[ai].items.splice(i, 1); }, '블록 뺌'))) return;
                 toast('블록을 뺐어요.', 'info', 6000, { action: { label: '되돌리기', onClick: () => ctx.undo() } });
                 editAct(ctx, pi, ai);
             } }, '✕')),
         forms[i].node));
-    const save = () => {
-        const items = forms.map(f => f.read());
-        ctx.mutate(sh => { Object.assign(sh.pages[pi].acts[ai], { t: t.value.trim(), d: d.value.trim(), items }); }, '블록 고침');
-        m.close();
+    // → 저장했으면 true. 진행 중인 평가라 물었을 때 그만두면 창과 쓴 글을 그대로 둠
+    const save = async () => {
+        const read = new Map(forms.map((f, i) => [a.items[i].id, f.read()]));
+        const ok = await ctx.mutate(sh => {
+            const act = sh.pages[pi].acts[ai];
+            // 블록 번호로 맞춰 넣음: 이 창이 뜬 사이 알림의 [되돌리기]로 살아난 블록을 지우지 않게
+            Object.assign(act, { t: t.value.trim(), d: d.value.trim(), items: act.items.map(it => read.get(it.id) || it) });
+        }, '블록 고침');
+        if (ok) m.close();
+        return ok;
     };
     const m = modal({
         title: '블록 고치기', wide: true, backdropClose: false,
         actions: [el('button.btn.small.primary', { type: 'button', onclick: () => save() }, '저장')],
         body: el('div.wb-form', field('활동 제목', t), field('활동 설명', d), sections,
             el('div.wb-foot',
-                el('button.btn.small.danger', { type: 'button', onclick: () => {
+                el('button.btn.small.danger', { type: 'button', onclick: async () => {
+                    if (!(await ctx.mutate(sh => { sh.pages[pi].acts.splice(ai, 1); }, '카드 지움'))) return;
                     m.close();
-                    ctx.mutate(sh => { sh.pages[pi].acts.splice(ai, 1); }, '카드 지움');
                     toast('활동 카드를 지웠어요.', 'info', 6000, { action: { label: '되돌리기', onClick: () => ctx.undo() } });
                 } }, '카드 지우기'),
-                el('button.btn.small', { type: 'button', title: '지금 고친 내용은 저장하고, 이 카드를 바로 아래에 복사', onclick: () => { save(); copyAct(ctx, pi, ai); } }, '⧉ 카드 복사'),
+                el('button.btn.small', { type: 'button', title: '지금 고친 내용은 저장하고, 이 카드를 바로 아래에 복사', onclick: async () => { if (await save()) copyAct(ctx, pi, ai); } }, '⧉ 카드 복사'),
                 el('span.grow'),
                 el('button.btn.small.primary', { type: 'button', onclick: save }, '저장'))),
     });
