@@ -4,7 +4,7 @@ import { el, clear, guarded, toast, download, modal } from '../ui.js';
 import { openTab, closeTab, emit } from '../shell.js';
 import {
     Book, evalCell, isNumericText, keepsText, normalizeSheet,
-    snapshotOrig, collectDiffs, addCachedValues, rangeBounds, rangeRefText, rangeStats,
+    snapshotOrig, collectDiffs, addCachedValues, formulaValues, rangeBounds, rangeRefText, rangeStats,
 } from './xlsxcalc.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
 import { buildPanel, syncHead } from './xlsxtools.js';
@@ -408,6 +408,7 @@ class XlsxEditor {
                 for (const [k, px] of Object.entries(s.colWidths || {})) cols[k] = Math.max(4, Math.round(((px - 14) / 8) * 10) / 10);
                 return { name: s.name, rows: s.rows, merges: s.merges, cols };
             }),
+            cached: formulaValues(this.sheets, i => `xl/worksheets/sheet${i + 1}.xml`),
             // 새 엑셀도 서식은 기존 파일과 같은 길(바탕 0 + 바꿀 것)로 — 서버가 빈 파일을 만든 뒤 서식을 더함
             fmts: fmtDiffs(this.sheets.map(sh => ({ ...sh, fmtSaved: {} })), (sh, i) => `xl/worksheets/sheet${i + 1}.xml`),
             layouts: layoutDiffs(this.sheets, (sh, i) => `xl/worksheets/sheet${i + 1}.xml`, true),   // 숨김·줄 높이·틀 고정 (X3)

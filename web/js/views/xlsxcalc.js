@@ -207,6 +207,17 @@ export function addCachedValues(sheets, diffs) {
     return diffs;
 }
 
+// 새 엑셀: 수식 칸마다 셈한 값 (다시 셈하지 않는 곳 — 제한된 보기·미리보기 — 에서 빈칸으로 보이지 않게)
+export function formulaValues(sheets, partOf) {
+    const book = new Book(sheets), out = [];
+    sheets.forEach((sh, i) => sh.rows.forEach((row, r) => row.forEach((v, c) => {
+        if (!v.startsWith('=')) return;
+        const res = evalCell(book, sh, r, c);
+        if (res.ok) out.push({ part: partOf(i), r, c, cv: res.value });
+    })));
+    return out;
+}
+
 export function buildMergeLookup(sh) {
     const spans = new Map();
     const hidden = new Set();

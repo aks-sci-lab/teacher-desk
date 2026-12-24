@@ -55,6 +55,9 @@ function fmtDate(raw, nf) {
     return drawDate({ y: +m[1], mo: +m[2], d: +m[3], ms, total: (dateToSerial(raw) || 0) * 86400000 }, nf);
 }
 
+// 서식이 '일반' 인 칸에 날짜를 붙이거나 채울 때 같이 줄 형식 — 없으면 글자로 저장돼 엑셀이 날짜로 못 셈
+export const dateNf = v => { const m = DATE_RE.exec(v); return m && dateToSerial(v) !== null ? (m[4] ? 'yyyy-mm-dd h:mm' : 'yyyy-mm-dd') : ''; };
+
 // 숫자로 든 시각(0.354… = 8:30)
 function fmtTime(n, nf) {
     const total = Math.round(n * 86400000);

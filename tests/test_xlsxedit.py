@@ -325,6 +325,19 @@ class XlsxEditAndPatchTests(unittest.TestCase):
         self.assertEqual(xlsxedit.read_editable(data)[0]["rows"], rows)
         self.assertIn(b"46083.3541666667", zipfile.ZipFile(io.BytesIO(data)).read("xl/worksheets/sheet1.xml"))
 
+    def test_new_book_dates_are_real_dates(self):
+        """새 엑셀에 친 날짜가 글자로 저장돼 엑셀이 셈하지 못했음. 수식 칸엔 셈한 값도 (12-24)."""
+        from desk.api.xlsxedit import _blank_with_fmts
+        part = "xl/worksheets/sheet1.xml"
+        data = _blank_with_fmts([{"name": "일정", "rows": [["2026-12-24", "2026-12-24 08:30"], ["2026-12-24", "=A1+7"]]}],
+                                [{"part": part, "r": 0, "c": c, "fmt": {"nf": nf}} for c, nf in enumerate(("yyyy-mm-dd", "yyyy-mm-dd h:mm"))],
+                                None, [{"part": part, "r": 1, "c": 1, "cv": "46387"}])
+        xml = zipfile.ZipFile(io.BytesIO(data)).read(part).decode()
+        self.assertRegex(xml, r'<c r="A1" s="\d+"><v>46380</v></c>')
+        self.assertRegex(xml, r'<c r="B1" s="\d+"><v>46380\.3541666667</v></c>')
+        self.assertIn("<f>A1+7</f><v>46387</v>", xml)
+        self.assertRegex(xml, r'<c r="A2"[^>]*inlineStr')   # 날짜 서식이 아닌 칸은 친 글 그대로
+
     def test_write_blank_unique_sheet_names(self):
         """같은 시트 이름이 둘이면 엑셀이 '복구' 를 물음 → 뒤엣것에 번호를 붙임."""
         long = "가" * 31
