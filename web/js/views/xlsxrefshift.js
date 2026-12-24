@@ -2,11 +2,11 @@
 // 넣기(n>0): at(0부터)과 그 뒤가 n 만큼 밀림, 범위 안쪽이면 늘어남. 지우기(n<0): 사라진 칸은 #REF!, 범위는 줆.
 export const MAX_ROW = 1048575, MAX_COL = 16383;
 
-const STR_RX = /("(?:[^"]|"")*")/;
+export const STR_RX = /("(?:[^"]|"")*")/;
 const SHEET = "(?:'(?:[^']|'')+'|[A-Za-z_\\u0080-\\uffff][\\w.\\u0080-\\uffff]*)";
 const CELL = '\\$?[A-Z]{1,3}\\$?\\d+';
-const REF_RX = new RegExp(`(?<![\\w.$'\\u0080-\\uffff])(?:(${SHEET})!)?((?:${CELL})(?::(?:${CELL}))?|\\$?[A-Z]{1,3}:\\$?[A-Z]{1,3}|\\$?\\d+:\\$?\\d+)(?![\\w(!\\u0080-\\uffff])`, 'g');
-const CELL_RX = /^(\$?)([A-Z]{1,3})(\$?)(\d+)$/;
+export const REF_RX = new RegExp(`(?<![\\w.$'\\u0080-\\uffff])(?:(${SHEET})!)?((?:${CELL})(?::(?:${CELL}))?|\\$?[A-Z]{1,3}:\\$?[A-Z]{1,3}|\\$?\\d+:\\$?\\d+)(?![\\w(!\\u0080-\\uffff])`, 'g');
+export const CELL_RX = /^(\$?)([A-Z]{1,3})(\$?)(\d+)$/;
 
 export function colNum(s) { let n = 0; for (const ch of s) n = n * 26 + ch.charCodeAt(0) - 64; return n - 1; }
 export function colLetter(i) { let s = '', n = i + 1; while (n) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); } return s; }

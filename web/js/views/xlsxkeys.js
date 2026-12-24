@@ -2,6 +2,7 @@
 import { el, toast, guarded } from '../ui.js';
 import { XLSX_LIMITS, rangeToTsv, shownRows } from './xlsxcalc.js';
 import { shiftFormula, fillSeries, dataEdge, lastUsed, todayText, nowTimeText, htmlTableToRows, parseTsv } from './xlsxref.js';
+import { cutActive, followMoved, moveRefs } from './xlsxmove.js';
 import { autoFunc } from './xlsxtools.js';
 import { toggleProp, setProp, openFormatDialog } from './xlsxfmtui.js';
 
@@ -90,7 +91,7 @@ export function writeCells(ed, list, { select = true, visibleOnly = false } = {}
 // 그 밖 종류(서식·병합·열 너비·숨김·줄 넣기 …)는 UNDO_KINDS 에 '되돌리고 반대 기록을 돌려주는' 함수를 더함 (X0b 틀, X2~X6 이 씀).
 export const UNDO_KINDS = {
     cells(ed, item) {
-        const sh = ed.sheet(), back = [];
+        const sh = item.si === undefined ? ed.sheet() : ed.sheets[item.si], back = [];   // si: 다른 시트 수식을 고친 기록(잘라내 붙이기)
         for (const { r, c, prev } of item.entries) {
             if (!sh.rows[r] || c >= sh.rows[r].length) continue;
             back.push({ r, c, prev: sh.rows[r][c] });
@@ -152,6 +153,16 @@ export async function copyRange(ed) {
     }
 }
 
+// 잘라내기: 붙일 때 '옮기기'로 다룰 수 있게 어디서 잘랐는지 기억 (xlsxmove.js)
+export function cutRange(ed) {
+    if (ed.viewing) return ed.viewHint();
+    const top = ed.undoStack.at(-1);
+    copyRange(ed);
+    ed.clearRange();
+    const item = ed.undoStack.at(-1);
+    if (item && item !== top) ed.clip.cut = { no: item.no, si: ed.active, name: ed.sheet().name };
+}
+
 const norm = t => String(t ?? '').replace(/\r\n?/g, '\n').replace(/\n$/, '');
 
 export function onPaste(ed, e) {
@@ -173,6 +184,10 @@ export function onPaste(ed, e) {
 
 function pasteRows(ed, rows, fromApp) {
     const b = ed.bounds(), h = rows.length, w = Math.max(...rows.map(r => r.length));
+    if (fromApp && cutActive(ed)) return pasteMoved(ed, b.r1, b.c1, h, w);
+    // 잘라낸 것을 한 번 더 붙이면 옮긴 자리에서 복사한 것처럼
+    const { after, cut } = ed.clip || {}, clip = after && ed.undoStack.some(x => x.no === cut.done) ? after : ed.clip;
+    if (fromApp) rows = clip.raw;
     // 엑셀처럼: 선택 범위가 복사한 크기의 배수면 되풀이해 채움(칸 하나 복사 → 범위 전체)
     const reps = (span, n) => (span > n && span % n === 0 ? span / n : 1);
     const ry = reps(b.r2 - b.r1 + 1, h), rx = reps(b.c2 - b.c1 + 1, w);
@@ -181,12 +196,34 @@ function pasteRows(ed, rows, fromApp) {
         for (let dr = 0; dr < h; dr++) for (let dc = 0; dc < w; dc++) {
             const r = b.r1 + iy * h + dr, c = b.c1 + ix * w + dc;
             let v = rows[dr][dc] ?? '';
-            if (fromApp && v.startsWith('=')) v = shiftFormula(v, r - ed.clip.from[dr], c - (ed.clip.c1 + dc));
-            list.push({ r, c, v, nf: fromApp ? ed.clip.nfs[dr][dc] : '' });
+            if (fromApp && v.startsWith('=')) v = shiftFormula(v, r - clip.from[dr], c - (clip.c1 + dc));
+            list.push({ r, c, v, nf: fromApp ? clip.nfs[dr][dc] : '' });
         }
     }
     ed.sel = { r: b.r1, c: b.c1 }; ed.selEnd = { r: b.r1, c: b.c1 };
     writeCells(ed, list);
+}
+
+// 잘라낸 것 붙이기 = 옮기기: 수식 주소를 밀지 않고, 옮긴 칸을 가리키던 수식이 새 자리를 따라감 (엑셀처럼, 12-24 기능 검증)
+function pasteMoved(ed, r0, c0, h, w) {
+    const { raw, nfs, from, c1, cut } = ed.clip, name = ed.sheet().name, si = ed.active;
+    const whole = from.at(-1) - from[0] === h - 1;   // 필터로 가린 줄이 끼었으면 줄마다 옮긴 거리가 달라 주소는 그대로만 둠
+    const mv = { src: cut.name, dst: name, r1: from[0], c1, r2: from[0] + h - 1, c2: c1 + w - 1, dr: r0 - from[0], dc: c0 - c1 };
+    const list = [];
+    for (let dr = 0; dr < h; dr++) for (let dc = 0; dc < w; dc++) {
+        const v = raw[dr][dc] ?? '';
+        list.push({ r: r0 + dr, c: c0 + dc, v: whole ? moveRefs(v, mv, cut.name, name) : v, nf: nfs[dr][dc] });
+    }
+    ed.sel = { r: r0, c: c0 }; ed.selEnd = { r: r0, c: c0 };
+    if (!writeCells(ed, list)) return;
+    const items = whole ? followMoved(ed.sheets, mv, (i, r, c) => i === si && r >= r0 && r < r0 + h && c >= c0 && c < c0 + w) : [];
+    if (items.length) {
+        const last = ed.undoStack.pop();
+        ed.pushUndo({ kind: 'multi', items: [last, ...items.map(it => ({ kind: 'cells', ...it }))] });
+        ed.refreshFormulaCells(); ed.syncFx();
+    }
+    cut.done = ed.undoStack.at(-1).no;
+    ed.clip.after = { raw: raw.map((row, dr) => row.map((_, dc) => list[dr * w + dc].v)), nfs, from: from.map((_, i) => r0 + i), c1: c0 };
 }
 
 // Ctrl+D / Ctrl+R: 맨 위 줄(맨 왼쪽 열)을 아래(오른쪽)로 그대로 복사, 범위가 한 줄이면 바로 위(왼쪽) 칸에서
@@ -419,7 +456,7 @@ export function onGridKey(ed, e) {
     if (mod && (k === 'y' || (k === 'z' && e.shiftKey))) return edit(() => historyStep(ed, true));
     if (mod && k === 'z') return edit(() => historyStep(ed, false));
     if (mod && k === 'c') { e.preventDefault(); copyRange(ed); return; }
-    if (mod && k === 'x') return edit(() => { copyRange(ed); ed.clearRange(); });
+    if (mod && k === 'x') return edit(() => cutRange(ed));
     if (mod && (k === 'f' || k === 'h')) { e.preventDefault(); openFind(ed, k === 'h'); return; }   // X4 찾기·바꾸기
     if (mod && k === 'a') { e.preventDefault(); ed.selectRange(0, 0, last.r, last.c); return; }
     // 서식 단축키 (엑셀과 같음): Ctrl+B/I/U, Ctrl+1 셀 서식, Ctrl+Shift+1/3/5 = 숫자·날짜·백분율

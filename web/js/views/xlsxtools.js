@@ -69,7 +69,7 @@ export function buildPanel(ed) {
     // 묶음: 탭 없이 모두 펼쳐 둠 (선생님 12-11 "카드 형태로 하지 말고 다 풀어놔") — 묶음마다 작은 단추 줄
     const groups = [
         group('편집', null, row(
-            toolBtn('cut', '잘라내기', 'Ctrl+X', () => { ed.copyRange(); ed.clearRange(); }, { tip: '선택 범위 잘라내기' }),
+            toolBtn('cut', '잘라내기', 'Ctrl+X', () => ed.cutRange(), { tip: '선택 범위 잘라내기' }),
             toolBtn('copy', '복사', 'Ctrl+C', () => ed.copyRange(), { tip: '선택 칸 복사' }),
             toolBtn('erase', '지우기', 'Delete', () => ed.clearRange(), { tip: '선택 범위 비우기' }),
             toolBtn('selectAll', '전체', 'Ctrl+A', () => { const sh = ed.sheet(); ed.selectRange(0, 0, sh.rows.length - 1, sh.rows[0].length - 1); }, { tip: '시트 전체 선택' }),
@@ -141,7 +141,7 @@ export function showCellMenu(ed, e, r, c) {
     const items = [
         // D1: 한글 편집기 빠른 메뉴와 같은 모양 — 단축키는 오른쪽 칸(keys), 그림 문자 없음
         { label: '복사', keys: 'Ctrl+C', onclick: () => ed.copyRange() },
-        { label: '잘라내기', keys: 'Ctrl+X', onclick: () => { ed.copyRange(); ed.clearRange(); } },
+        { label: '잘라내기', keys: 'Ctrl+X', onclick: () => ed.cutRange() },
         { label: '내용 지우기', keys: 'Delete', onclick: () => ed.clearRange() },
         { label: '선택 범위 합계 넣기', keys: 'Alt+=', onclick: () => autoFunc(ed, 'SUM') },
         '-',
