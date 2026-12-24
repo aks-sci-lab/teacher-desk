@@ -7,6 +7,7 @@
 // DOM 없이 rhwp 문서만 다뤄 Node 에서 시험 (tests/hwp_clip.test.mjs).
 import { normalize } from './selection.js';
 import { cleanText } from './cleantext.js';
+import { objects, toView, touches, atPoint, landed, splitsStack, between } from './inline.js';
 import { tableApi, tableCells, cellPath } from './cellblock.js';
 
 const J = JSON.stringify;
@@ -36,10 +37,23 @@ function tablesIn(doc, sec, para) {
 export function copyInternal(doc, a, b) {
     const rng = normalize(a, b);
     if (!rng) return false;
-    const { start: s, end: e } = rng;
-    if (s.cell) ok(doc.copySelectionInCellByPath(s.sec, s.cell.pp, J(s.cell.path), last(s).cellParaIndex, s.off, last(e).cellParaIndex, e.off));
+    if (splitsStack(doc, rng.start, rng.end)) return between(doc, rng.start, rng.end, (s, e) => copyRange(doc, s, e));
+    return copyRange(doc, rng.start, rng.end);
+}
+function copyRange(doc, s, e) {
+    if (touches(doc, s, e)) {   // 수식·그림이 낀 줄: 개체까지 센 자리로 (범위 맨 앞 개체를 넘어섰는지도 가림)
+        const a1 = toView(doc, s), b1 = toView(doc, e);
+        if (s.cell) ok(doc.copySelectionInCellByPathLogical(s.sec, s.cell.pp, J(s.cell.path), last(s).cellParaIndex, a1, last(e).cellParaIndex, b1));
+        else ok(doc.copySelectionLogical(s.sec, s.para, a1, e.para, b1));
+    } else if (s.cell) ok(doc.copySelectionInCellByPath(s.sec, s.cell.pp, J(s.cell.path), last(s).cellParaIndex, s.off, last(e).cellParaIndex, e.off));
     else ok(doc.copySelection(s.sec, s.para, s.off, e.para, e.off));
     return true;
+}
+
+// 글 없이 수식·그림만 고른 범위의 이름표 ('[수식]'). 같은 문서에 붙이면 엔진 안 복사라 수식 그대로
+export function objectLabel(doc, a, b) {
+    const rng = normalize(a, b), o = rng && objects(doc, rng.start).find(x => x.offset >= rng.start.off);
+    return o ? `[${o.kind}]` : '';
 }
 
 // 칸 하나의 글 (문단은 줄 바꿈으로)
@@ -193,12 +207,13 @@ export function pasteKind(d, at) {
 // 빈 문단(<p>&nbsp;</p>)은 정말 빈 문단으로 (엔진은 &nbsp; 를 빈칸 글자로 넣음)
 const tidy = html => html.replace(/<p\b([^>]*)>(?:\s|&nbsp;|&#160;| )*<\/p>/gi, '<p$1></p>');
 
-export function pasteInternal(doc, pos) {
+export const pasteInternal = (doc, pos) => landed(doc, pos, at => pasteInternalAt(doc, pos, at));
+function pasteInternalAt(doc, pos, at) {   // at = 개체까지 센 자리
     if (pos.cell) {
-        const r = ok(doc.pasteInternalInCellByPath(pos.sec, pos.cell.pp, J(pos.cell.path), pos.off));
+        const r = ok(doc.pasteInternalInCellByPathLogical(pos.sec, pos.cell.pp, J(pos.cell.path), at));
         return withIdx(pos, r.cellParaIdx ?? last(pos).cellParaIndex, r.charOffset ?? pos.off);
     }
-    const r = ok(doc.pasteInternal(pos.sec, pos.para, pos.off));
+    const r = ok(doc.pasteInternalLogical(pos.sec, pos.para, at));
     return pastTable(doc, { sec: pos.sec, para: r.paraIdx ?? pos.para, off: r.charOffset ?? pos.off, cell: null });
 }
 
@@ -208,24 +223,25 @@ function pastTable(doc, pos) {
     return { ...pos, para: pos.para + 1, off: 0 };
 }
 
-export function pasteHtml(doc, pos, html) {
+export const pasteHtml = (doc, pos, html) => landed(doc, pos, at => pasteHtmlAt(doc, pos, html, at));
+function pasteHtmlAt(doc, pos, html, at) {
     html = tidy(html);
     // 문서 끝에 표로 끝나는 것을 붙이면 표 뒤에 빈 문단 하나 (커서 둘 곳)
     if (!pos.cell && /<\/table>\s*$/i.test(frag(html)) && pos.para === doc.getParagraphCount(pos.sec) - 1 && pos.off >= doc.getParagraphLength(pos.sec, pos.para)) {
         html = frag(html) + '<p></p>';
     }
     if (pos.cell) {
-        const r = ok(doc.pasteHtmlInCellByPath(pos.sec, pos.cell.pp, J(pos.cell.path), pos.off, html));
+        const r = ok(doc.pasteHtmlInCellByPathLogical(pos.sec, pos.cell.pp, J(pos.cell.path), at, html));
         return withIdx(pos, r.cellParaIdx ?? last(pos).cellParaIndex, r.charOffset ?? pos.off);
     }
-    const r = ok(doc.pasteHtml(pos.sec, pos.para, doc.textToLogicalOffset(pos.sec, pos.para, pos.off), html));   // 본문 pasteHtml 자리는 논리 자리
+    const r = ok(doc.pasteHtml(pos.sec, pos.para, at, html));   // 본문 pasteHtml 자리는 개체까지 센 자리
     const para = r.paraIdx ?? pos.para;
     return pastTable(doc, { sec: pos.sec, para, off: doc.logicalToTextOffset(pos.sec, para, r.charOffset ?? 0), cell: null });
 }
 
 // 한컴 문서 모델로 붙이기 (본문만). 안 되면 문서를 그대로 돌려 두고 null → HTML 로
-export function pasteHwpJson(doc, pos, json) {
-    if (pos.cell || !json) return null;
+export const pasteHwpJson = (doc, pos, json) => (pos.cell || !json ? null : atPoint(doc, pos, p => pasteJsonAt(doc, p, json)));
+function pasteJsonAt(doc, pos, json) {
     const snap = doc.saveSnapshot();
     let r = null;
     try { r = JSON.parse(doc.pasteHwpJson(pos.sec, pos.para, pos.off, json)); } catch { r = null; }

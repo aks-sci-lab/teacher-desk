@@ -3,6 +3,8 @@
 // 파일에는 새 줄만 1,500 HWPUNIT(약 5mm) 넓게 적는데 화면은 모든 줄을 똑같이 그림(한컴은 파일 값대로 그려 새 줄이 튀어나옴).
 // 그래서 줄·칸을 넣거나 지운 뒤 getCellProperties 의 width 를 줄마다(아래로 합친 칸은 걸친 줄마다) 더해 같은지 봄.
 // 하기 전부터 줄마다 달랐던 표는 그대로 둠(학교 서식은 원래 조금씩 다를 수 있음). DOM 없이 doc 만 다뤄 Node 에서 시험.
+import { moved } from './formulas.js';
+
 export const FILE_TOL = 150;   // HWPUNIT(≈2px, 0.5mm) 까지는 반올림 차이로 봄
 export const ADD_ERR = '이 표는 줄·칸을 넣으면 모양이 틀어져서 넣지 않았어요. 한글 프로그램에서 넣어 주세요.';
 export const DEL_ERR = '이 표는 지우면 모양이 틀어져서 지우지 않았어요. 한글 프로그램에서 지워 주세요.';
@@ -56,7 +58,7 @@ export function dropEmptyRows(doc, sec, para, ctrl, path = null) {
         ? dropIn(() => ({ cells: JSON.parse(doc.getTableCellBboxesByPath(sec, para, J(path))), rows: JSON.parse(doc.getTableDimensionsByPath(sec, para, J(path))).rowCount }),
             r => doc.deleteTableRowByPath(sec, para, J(path), r))
         : dropIn(() => ({ cells: JSON.parse(doc.getTableCellBboxes(sec, para, ctrl, 0)), rows: JSON.parse(doc.getTableDimensions(sec, para, ctrl)).rowCount }),
-            r => doc.deleteTableRow(sec, para, ctrl, r));
+            r => { doc.deleteTableRow(sec, para, ctrl, r); moved(doc, sec, para, ctrl, 'row', r, -1); });
 }
 const dims = f => { try { return JSON.parse(f()).cellCount > 0; } catch { return false; } };
 const MAX_CTRL = 8;

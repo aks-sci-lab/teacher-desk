@@ -1853,13 +1853,13 @@ class Editor {
             if (this.hasSel()) { go(() => this.deleteSel()); return true; }
             const emp = RD.emptyRow(d, this.caret);   // 줄 전체가 빈 표 칸이면 줄 지우기를 물음
             if (emp) { go(() => RD.ask(this, () => this.caretEdit(() => RD.deleteRow(d, emp)))); return true; }
-            const fast = this.caret.off > 0;
+            const fast = C.nextIsChar(d, this.caret, -1);
             go(() => this.caretEdit(p => C.backspace(d, p), fast, fast));
             return true;
         }
         if (k === 'Delete') {
             if (this.hasSel()) { go(() => this.deleteSel()); return true; }
-            const fast = this.caret.off < C.paraLen(d, this.caret);
+            const fast = C.nextIsChar(d, this.caret, 1);
             go(() => this.caretEdit(p => C.del(d, p), fast, fast));
             return true;
         }

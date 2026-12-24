@@ -5,6 +5,7 @@
 // 엔진 0.9.2 에서 잰 것: 선 종류 0 없음·1 실선·2 점선·3 파선·4 일점쇄선·6 긴 파선·8 이중·9 가는+굵은·10 굵은+가는(hwpx 이름 그대로),
 // 굵기는 0~15 번호(0.1~5mm), 칸 한쪽 선을 바꾸면 이웃 칸 맞은쪽 선도 같이 바뀌고 저장 뒤 남음. 표 속성의 테두리 값은 칸 테두리 모양을
 // 같이 써서(바깥 선만 바뀌지 않음) 테두리는 칸에만 씀. pageBreak 0 나누지 않음·1 셀 단위로 나눔(줄 사이에서만, hwpx TABLE)·2 나눔(칸 글도 쪽을 넘김, hwpx CELL) — 쪽에 걸친 표로 잼. 계산식은 본문 표만(경로판 없음).
+import { colName } from './formulas.js';
 import { tableApi, tableRef, cellsIn, tableCells } from './cellblock.js';
 
 const J = JSON.stringify;
@@ -90,7 +91,7 @@ export function write(doc, b, w, before = read(doc, b)) {
 
 // ---- 블록 계산 ----
 export const CALC = { SUM: '합계', AVG: '평균', PRODUCT: '곱' };
-export const colName = c => (c >= 26 ? colName(Math.floor(c / 26) - 1) : '') + String.fromCharCode(65 + (c % 26));
+export { colName };
 const addr = (r, c) => `${colName(c)}${r + 1}`;
 function cellText(doc, r, idx) {
     const n = doc.getCellParagraphCount(r.sec, r.pp, r.ctrl, idx);

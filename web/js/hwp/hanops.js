@@ -2,6 +2,7 @@
 // 자간·장평·줄 간격 한 걸음, 위·아래 첨자, Ctrl+M 글자 색, 한 줄·낱말 지우기 범위.
 // DOM 없이 rhwp 문서(doc)만 다뤄 Node 에서 시험(tests/hwp_hanops.test.mjs). 글쇠 연결은 views/hwpkeys.js.
 import { paraLen } from './caret.js';
+import { past, withPast, countAt, afterAll, objects } from './inline.js';
 import { readPara } from './selection.js';
 
 // 한컴 범위 (엔진은 자간 -60%·장평 250% 도 그대로 받으므로 여기서 자름)
@@ -61,9 +62,10 @@ export function lineRange(doc, pos) {
         const r = JSON.parse(c ? doc.getLineInfoInCell(pos.sec, pos.cell.pp, c.controlIndex, c.cellIndex, c.cellParaIndex, pos.off)
             : doc.getLineInfo(pos.sec, pos.para, pos.off));
         const end = r.lineIndex < r.lineCount - 1 ? r.charEnd : len;
-        return { start: { ...pos, off: Math.min(r.charStart, len) }, end: { ...pos, off: Math.min(end, len) }, whole: r.lineCount === 1 };
+        const at = withPast({ ...pos, off: Math.min(end, len) }, 0);
+        return { start: withPast({ ...pos, off: Math.min(r.charStart, len) }, 0), end: at.off === len ? afterAll(doc, at) : at, whole: r.lineCount === 1 };
     } catch {
-        return { start: { ...pos, off: 0 }, end: { ...pos, off: len }, whole: true };
+        return { start: withPast({ ...pos, off: 0 }, 0), end: afterAll(doc, { ...pos, off: len }), whole: true };
     }
 }
 
@@ -85,16 +87,21 @@ const WORD = /[\p{L}\p{N}_]/u;
 export function wordRange(doc, pos, forward) {
     const t = [...readPara(doc, pos)];
     let i = Math.min(pos.off, t.length);
+    const objs = new Set(objects(doc, pos).map(o => o.offset)), n = past(pos);   // 수식·그림은 한 낱말
     if (forward) {
+        if (countAt(doc, pos) > n) return { start: { ...pos }, end: withPast(pos, n + 1) };
         if (i >= t.length) return null;
-        if (WORD.test(t[i])) while (i < t.length && WORD.test(t[i])) i++;
+        const go = re => { while (i < t.length && re.test(t[i]) && (i === pos.off || !objs.has(i))) i++; };
+        if (WORD.test(t[i])) go(WORD);
         else if (!/\s/.test(t[i])) i++;   // 문장 부호 하나
-        while (i < t.length && /\s/.test(t[i])) i++;
-        return { start: { ...pos }, end: { ...pos, off: i } };
+        go(/\s/);
+        return { start: { ...pos }, end: withPast({ ...pos, off: i }, 0) };
     }
+    if (n) return { start: withPast(pos, n - 1), end: { ...pos } };
     if (i <= 0) return null;
-    while (i > 0 && /\s/.test(t[i - 1])) i--;
-    if (i > 0 && WORD.test(t[i - 1])) while (i > 0 && WORD.test(t[i - 1])) i--;
+    const back = re => { while (i > 0 && re.test(t[i - 1]) && (i === pos.off || !objs.has(i))) i--; };
+    back(/\s/);
+    if (i > 0 && WORD.test(t[i - 1])) back(WORD);
     else if (i > 0 && i === pos.off) i--;   // 빈칸 없이 문장 부호 하나
-    return { start: { ...pos, off: i }, end: { ...pos } };
+    return { start: afterAll(doc, { ...pos, off: i }), end: { ...pos } };
 }

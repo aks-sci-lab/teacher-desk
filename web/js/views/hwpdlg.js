@@ -5,6 +5,7 @@ import { el, toast } from '../ui.js';
 import * as RCV from './hwprowcol.js';
 import * as TX from '../hwp/textops.js';
 import * as HO from '../hwp/hanops.js';
+import { endOf } from '../hwp/caret.js';
 import * as COL from '../edkit/colors.js';
 import { slotLabel, paraProps, pxToPt, PARA_UNIT_PER_PT, applyPara, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
 
@@ -122,14 +123,24 @@ export function pictureDialog(ed) {
         el('label.hwp-field', el('span', '사진 파일'), file),
         el('label.hwp-field', el('span', '가로 (cm)'), width),
         el('label.hwp-field', el('span', '용량 줄이기'), el('span', small, ' 큰 사진은 긴 변 1600픽셀로 줄여서 넣기')),
-        el('p.hwp-note', s.kind === 'cell' ? `표 칸 안에 넣어요 (칸 너비 안으로 줄어듭니다, 최대 약 ${maxCm}cm).` : '고른 본문 줄 끝에 글자처럼 들어가요. 세로는 비율대로 정해져요.')),
+        el('p.hwp-note', s.kind === 'cell' ? `표 칸 안 커서 자리에 넣어요 (칸 너비 안으로 줄어듭니다, 최대 약 ${maxCm}cm).` : '고른 본문 줄 끝에 글자처럼 들어가요. 세로는 비율대로 정해져요.')),
         async () => {
             const f = file.files[0];
             if (!f) { toast('사진 파일을 고르세요.'); return false; }
             if (f.size > 30 * 1024 * 1024) { toast('사진이 너무 커요 (30MB 까지).'); return false; }
             const img = await readPicture(f, small.checked);
             const cm = Math.min(maxCm, Math.max(1, +width.value || 8));
-            ed.tool(x => PIC.insert(ed.doc, x, img.bytes, img.ext, img.w, img.h, cm * HU_PER_CM, f.name.replace(/\.[^.]+$/, '')));
+            const name = f.name.replace(/\.[^.]+$/, '');
+            let at = null;   // 넣은 그림 바로 뒤 — 이어 치면 그림 뒤에 (한컴처럼)
+            ed.tool(x => {
+                const p = ed.caret && ed.slotOf(ed.caret)?.key === x.key ? ed.caret : null;
+                if (p && x.kind === 'cell') at = PIC.insertAt(ed.doc, p, img.bytes, img.ext, img.w, img.h, cm * HU_PER_CM, name, x.cellBox?.w ?? null);
+                else {
+                    PIC.insert(ed.doc, x, img.bytes, img.ext, img.w, img.h, cm * HU_PER_CM, name);
+                    if (x.kind === 'para') at = endOf(ed.doc, { sec: x.sec, para: x.para, off: 0, cell: null });
+                }
+            });
+            if (at) ed.setCaret(at);
             toast(`사진을 넣었어요 (${img.note}). 그림을 눌러 끌면 위치를 옮길 수 있어요.`, 'ok');
         }, { okLabel: '넣기' });
 }
