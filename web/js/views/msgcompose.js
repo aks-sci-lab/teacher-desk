@@ -105,6 +105,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, open 
     const status = el('p.mc-status.small.muted', { role: 'status' }, '');
     const fix = el('div.md-fix');
     const wait = el('div.mc-wait');
+    const all = el('p.mc-all.small', { hidden: true });   // [보내기] 바로 위: 받는 분 모두 (단추에 다 못 적을 때, 쓰던 쪽지에 더해졌을 때)
     const go = el('button.btn.primary.mc-send', { type: 'button' });
     const docs = docRowMaker ? docRowMaker(draft, () => paint()) : null;
     let sending = 0;      // 이 칸에서 누른 쪽지 중 아직 보내는 중인 것
@@ -141,6 +142,9 @@ export function composer({ draft, people, reply = null, onSent = () => {}, open 
         const who = namesText(names());
         go.textContent = who ? `보내기 → ${who}` : '보내기';
         go.disabled = !who;
+        const list = names();
+        all.hidden = !(list.length > 2 || (draft.joined && list.length > 1));
+        all.textContent = all.hidden ? '' : `${draft.joined ? '쓰던 쪽지에 받는 분을 더했어요. ' : ''}받는 분 ${list.length}명: ${list.join(', ')}`;
     }
 
     // 받는 사람·첨부 (화면에 그린 것과 보내려는 것이 같은지 견줌)
@@ -311,7 +315,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, open 
             el('div.mc-row.mc-to', el('span.mc-label', '받는 사람'), el('div.mc-tobox', chips, sug)),
             reply ? el('div.mc-row', el('span.mc-label', '제목'), el('span.mc-re', { title: `RE: ${reply.title}` }, `RE: ${reply.title}`))
                 : el('label.mc-row', el('span.mc-label', '제목'), title)),
-        quick, text, files,
+        quick, text, files, all,
         el('div.mc-foot',
             el('button.btn.small', { type: 'button', title: '업무 폴더 추천 파일이나 PC 의 파일을 첨부합니다 (끌어 놓아도 됩니다)', onclick: () => picker.click() }, '📎 파일 첨부'),
             picker, status, go),

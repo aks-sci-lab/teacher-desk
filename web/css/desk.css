@@ -2211,6 +2211,7 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .dragging .drag-handle { cursor: grabbing; }
 .sr-pop.dragging, .hwp-pop.dragging { box-shadow: 0 24px 64px rgba(17, 24, 39, .34); }
 .sr-pop[hidden] { display: none; }
+.sr-pop.behind { z-index: 36; }   /* 쪽지 창(41)을 열면 그 뒤로 (messenger.js toFront) */
 .sr-pop {
     position: fixed; top: calc(var(--top-h, 52px) + 8px); right: 18px; z-index: 55;
     width: min(820px, calc(100vw - 36px)); max-height: calc(100vh - var(--top-h, 52px) - 28px);
