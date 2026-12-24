@@ -14,7 +14,10 @@ def mydata_summary(app, q, body):
 
 @api("GET", "/api/mydata/backup")
 def mydata_backup(app, q, body):
-    data, name = mydata.backup_bytes(app.db, app.config)
+    try:
+        data, name = mydata.backup_bytes(app.db, app.config)
+    except mydata.MyDataError as e:
+        raise ApiError(409, str(e))
     app.db.log("내 자료: 백업 파일 내려받기")
     return (200, data, "application/octet-stream",
             {"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})

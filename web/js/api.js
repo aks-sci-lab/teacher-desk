@@ -78,6 +78,7 @@ async function request(method, path, body, { signal, timeout } = {}) {
         return res;
     }
     const data = await res.json();
+    if (data?.damaged === true) window.dispatchEvent(new Event('desk-damaged'));   // 자료 파일이 상함 → 되살리기 안내(startnote.js)
     if (!res.ok) throw new ApiError(res.status, data.error || `요청 실패 (${res.status})`, data);
     return data;
 }
