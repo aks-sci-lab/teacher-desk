@@ -88,3 +88,21 @@ test("덮은 뒤 학생을 옮기는 등 결과를 또 고치면 되돌리기는
   w.ctx.classSectionsUndoRun();
   assert.equal(w.entries.g1.sectionResult, before);
 });
+
+test("다른 학년에 편성이 있으면 [자동 편성]은 지금 그룹만 바꾸고, 함께 다시 할 때는 어느 학년이 바뀌는지와 고정한 학생 수를 적는다", async () => {
+  const w = load([false]);
+  const source = w.ctx.classSectionsCurrent().source;
+  assert.equal(w.ctx.classSectionsOthersSolved("1", source.groups[0], source), false);   // 3학년은 아직 → 처음처럼 함께
+  assert.equal(w.ctx.classSectionsOthersSolved("1", source.groups[1], source), true);    // 2학년 편성이 있음 → 3학년만
+  const before = w.entries.g1.sectionResult;
+  w.ctx.classSectionsCurrent = () => ({ round: "1", group: source.groups[1], entry: w.entries.g2, source });
+  w.solve(result({ c: ["물리#1"] }));
+  await w.ctx.classSectionsSolveCurrent("solve");
+  assert.equal(w.asked.length, 0);
+  assert.equal(w.entries.g1.sectionResult, before);
+  assert.deepEqual(plain(w.entries.g2.sectionResult.assign), { c: ["물리#1"] });
+  w.entries.g1.pins = { students: { a: ["화학#1"], b: [] } };
+  w.solve({ groups: [{ result: result({ a: ["화학#1"], b: ["화학#1"] }) }, { result: result({ c: ["물리#1"] }) }], issues: [] });
+  await w.ctx.classSectionsSolveSemesterCurrent();
+  assert.match(w.asked[0], /· 2학년: 분반이 바뀌는 학생 1명, 미배정 0명 → 0명 · 고정한 학생 1명의 자리는 그대로/);
+});

@@ -46,7 +46,11 @@
   const readSync = () => { try { const v = JSON.parse(localStorage.getItem(SYNC_KEY) || "null"); return v && Number.isInteger(v.version) ? v : null; } catch { return null; } };
   const writeSync = (version, local, extra = {}) => { try { localStorage.setItem(SYNC_KEY, JSON.stringify({ version, local, ...extra })); } catch { /* 저장 못 하면 다음에 다시 견줌 */ } };
   const pcList = async () => (await call("GET", "/api/curriculum/backups")).json();
-  const blocked = () => typeof statePersistenceBlocked !== "undefined" && statePersistenceBlocked;
+  // 다른 창이 방금 저장해 이 창의 자료가 옛것인 짧은 동안(app.js 가 다시 읽기 전)도 보내지 않는다.
+  const behind = () => typeof workspaceStoreState !== "undefined" && workspaceStoreState.active && readWorkspaceRecord() !== lastSavedWorkspace;
+  const blocked = () => (typeof statePersistenceBlocked !== "undefined" && statePersistenceBlocked) || behind();
+  // 같은 브라우저의 두 창이 같은 자료를 함께 보내 서로 '두 곳에서 바뀜'으로 보지 않게 한 창씩 PC 와 주고받는다.
+  const oneWindow = (work) => (typeof navigator !== "undefined" && navigator.locks ? navigator.locks.request("desk-curriculum-pc", work) : work());
   const hasWork = () => typeof workspaceHasWork === "function" && workspaceHasWork();
 
   // 원본 보관소(앱과 같은 이름·판 번호·표 이름 — 없을 때 열면 앱과 똑같이 만든다)
@@ -113,8 +117,11 @@
     if (!force && failedAt && Date.now() - failedAt < RETRY_MS) return null;
     if (!force && Date.now() - lastSentAt < SEND_EVERY_MS) return null;
     if (typeof buildWorkspaceBackup !== "function" || typeof workspaceBackupGzip !== "function") return null;
-    sending = (async () => {
+    sending = oneWindow(async () => {
       try {
+        // 차례를 기다리는 동안 다른 창이 이 자료를 이미 보냈으면 다시 보내지 않는다.
+        if (blocked()) return;
+        if (overwrite === null && readSync()?.local === at) { lastSentSavedAt = at; lastSentAt = Date.now(); return; }
         const text = JSON.stringify(buildWorkspaceBackup(), typeof stateJsonReplacer === "function" ? stateJsonReplacer : undefined);
         const packed = await workspaceBackupGzip(text);
         if (!packed) return;
@@ -136,7 +143,7 @@
       } finally {
         sending = null;
       }
-    })();
+    });
     return sending;
   }
 
@@ -188,13 +195,12 @@
   // PC 와 이 브라우저 견주기(열 때·다시 보일 때): 더 새 쪽으로 맞춘다
   async function syncWithPc({ opening = false } = {}) {
     if (wiping || sending || conflict || blocked()) return;
-    let list;
-    try { list = await pcList(); } catch (error) { console.warn("교육과정 PC 자료 확인 실패:", error?.message || error); return; }
-    if (wiping) return;
+    let list, sync;
+    try { [list, sync] = await oneWindow(async () => { const now = await pcList(); return [now, readSync()]; }); } catch (error) { console.warn("교육과정 PC 자료 확인 실패:", error?.message || error); return; }
+    if (wiping || sending || blocked()) return;
     const cur = list.current && list.current.name ? list.current : null;
     const local = savedAt();
     const work = hasWork();
-    const sync = readSync();
     if (list.current?.wiped) {
       // 지운 뒤의 빈 창: 이제부터 넣는 자료는 이 판에 이어서 보낸다. blank: 아직 넣은 것이 없어, 다른 창에서 새로 넣으면 묻지 않고 그걸로 맞춤
       if (!work) writeSync(list.current.version, local, { blank: true });

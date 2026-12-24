@@ -6,10 +6,16 @@ function classSectionsUnassignedCount(result) {
   return new Set((result?.unassigned || []).map((item) => item.studentKey)).size;
 }
 
-// items: [{ label, previous: 저장된 결과, result: 새 결과 }] → 앞 결과가 있는 그룹마다 { label, moved, before, after }
+// 손으로 고정한 학생 수(물음 창에 적어, 고정한 자리는 그대로임을 알린다).
+function classSectionsPinnedCount(entry) {
+  return Object.values(entry?.pins?.students || {}).filter((ids) => ids?.length).length;
+}
+
+// items: [{ label, pinned, previous: 저장된 결과, result: 새 결과 }] → 앞 결과가 있는 그룹마다 { label, pinned, moved, before, after }
 function classSectionsOverwriteRows(items) {
   return (items || []).filter((item) => item.previous?.assign).map((item) => ({
-    label: item.label,
+    label: item.label || "",
+    pinned: item.pinned || 0,
     moved: classSectionsEditChangedStudents(item.previous.assign, item.result?.assign).length,
     before: classSectionsUnassignedCount(item.previous),
     after: classSectionsUnassignedCount(item.result)
@@ -19,8 +25,14 @@ function classSectionsOverwriteRows(items) {
 function classSectionsOverwriteText(rows) {
   const changed = rows.filter((row) => row.moved || row.after !== row.before);
   const worse = rows.some((row) => row.after > row.before);
-  const lines = changed.map((row) => `${rows.length > 1 ? `· ${row.label}: ` : "· "}분반이 바뀌는 학생 ${row.moved}명, 미배정 ${row.before}명 → ${row.after}명${row.after > row.before ? " (늘어남)" : ""}`);
+  const lines = changed.map((row) => `${row.label ? `· ${row.label}: ` : "· "}분반이 바뀌는 학생 ${row.moved}명, 미배정 ${row.before}명 → ${row.after}명${row.after > row.before ? " (늘어남)" : ""}${row.pinned ? ` · 고정한 학생 ${row.pinned}명의 자리는 그대로` : ""}`);
   return { worse, text: `${worse ? "새 편성은 미배정 학생이 지금보다 많습니다.\n" : ""}지금 편성을 새 편성으로 바꿀까요?\n\n${lines.join("\n")}\n\n바꾼 뒤에도 [편성 되돌리기]로 돌아올 수 있습니다.` };
+}
+
+// 같은 학기 다른 그룹에 이미 편성이 있는지. 있으면 [자동 편성]은 지금 그룹만 편성하고(다른 학년 편성과 고정은 그대로),
+// 함께 다시 하는 것은 [학기 전체 다시 편성]을 따로 눌러야 한다(2026-12-25).
+function classSectionsOthersSolved(round, group, source) {
+  return source.groups.some((item) => item.key !== group.key && item.semester === group.semester && classSectionsEntry(round, item.key, false)?.sectionResult?.assign);
 }
 
 // 덮어도 되는지: 앞 결과가 없거나 바뀌는 것이 없으면 묻지 않는다. onlyWorse면 미배정이 늘 때만 묻는다('바뀐 학생만 다시 계산').

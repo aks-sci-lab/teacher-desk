@@ -73,7 +73,7 @@ export async function fillForm(e, data) {
             el('p.eps-lead', '계획서 표의 영역·비율·시기·방법으로 한글 양식을 채워 결재용 문서를 만들어요. 원본 파일은 바뀌지 않고 올해 이름의 사본이 열려요.'),
             el('div.eps-choice',
                 el('button.btn.primary', { type: 'button', onclick: useSrc }, `📄 넣어 둔 '${plan.src_name}' 으로`),
-                el('button.btn', { type: 'button', onclick: ev => { m.close(); pickForm(ev, data); } }, '다른 양식 고르기'))),
+                el('button.btn', { type: 'button', onclick: () => { m.close(); pickForm(e, data); } }, '다른 양식 고르기'))),
         foot: [el('button.btn', { type: 'button', onclick: () => m.close() }, '취소')],
     });
 }

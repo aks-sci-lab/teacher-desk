@@ -99,3 +99,19 @@ test('CSV: 수식으로 읽힐 글은 글자로, 숫자는 그대로', () => {
     assert.deepEqual([' =1', '+a', '- 항목', '@x', '-3', '2.5', null].map(csvQ), ['"\' =1"', '"\'+a"', '"\'- 항목"', '"\'@x"', '"-3"', '"2.5"', '""']);
 });
 function clone(o) { return JSON.parse(JSON.stringify(o)); }
+
+test('태블릿 평가(활동지 양식 없음)의 채점 결과 표: 오류 없이 점수, 결시는 결시', () => {
+    const cut = (L, start) => { const i = L.findIndex(l => l.startsWith(start)); assert.ok(i >= 0, start); return L[i]; };
+    const home = read('09-home.js'), perf = read('08-perf.js');
+    const i = perf.findIndex(l => l.startsWith(' resHtml(tp){')), j = perf.findIndex((l, k) => k > i && l.includes('</table></div>`}'));
+    const ctx = vm.createContext({});
+    vm.runInContext(SRC.replace('PF={}', 'PF={uncT:()=>false,' + cut(home, ' absNote(p){') + perf.slice(i, j + 1).join('\n').replace(/,$/, '') + '}').replace('const typeOf', 'const labN=i=>lab(i),typeOf').replace('this.T=', 'this.R=t=>PF.resHtml(t);this.T='), ctx);
+    ctx.T.S = { qs: [clone(QR)], pages: [pg('1-1', { score: 2.5, text: '답' }), pg('1-1', {}, { absent: true, tk: {} }), pg('1-1', { text: '답' })] };
+    const cells = [...ctx.R(5).matchAll(/<td class="n">(.*?)<\/td>/g)].map(m => m[1]);
+    assert.deepEqual(cells, ['2.5<small>/5</small>', '결시', '-<small>/5</small>']);
+});
+
+test('자기 보고서·세특 표의 [열기] 단추에 할 일이 있음', () => {
+    const line = read('15-coach-report.js').find(l => l.includes("'접기':'열기'"));
+    assert.match(line, /<button class="btn ghost sm" onclick="SR\.tog\(/);
+});

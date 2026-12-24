@@ -245,9 +245,9 @@ function yearfileHomeroomData(homeroom, file = "") {
   return { grade, file, savedAt: new Date().toISOString(), students, separate: pairs(homeroom?.separate), together: pairs(homeroom?.together), issues: [...new Set(issues)] };
 }
 
-// 블록 시간표 → 6단계 '블록 요일·교시' 칸 글자 { A: '월5,화3,…' }
+// 블록 시간표 → 6단계 '블록 요일·교시' 칸 글자 { a: '월5,화3,…' }. 6단계 칸은 블록 글자를 소문자로 찾는다(classSectionsBuildInput).
 function yearfileBlockTimes(timetable) {
-  return Object.fromEntries(Object.entries(timetable?.blocks || {}).sort(([a], [b]) => a.localeCompare(b)).map(([letter, times]) => [letter, times.join(",")]));
+  return Object.fromEntries(Object.entries(timetable?.blocks || {}).sort(([a], [b]) => a.localeCompare(b)).map(([letter, times]) => [letter.toLowerCase(), times.join(",")]));
 }
 
 // 블록 배정 파일 → 6단계 지금 결과의 분반·학생 고정.

@@ -127,3 +127,16 @@ test("전체 초기화는 'PC 와 같은 판' 기록도 지운다(빈 창이 PC 
   assert.ok(re.test("desk-curriculum-pc-sync"));
   assert.ok(!re.test("desk-token"));
 });
+
+test("다른 창이 저장해 이 창이 옛 자료인 동안은 보내지 않고, 그 창이 이미 보낸 자료는 다시 보내지 않는다", async () => {
+  const w = await open({ ...synced, at: 100, state: emptyState({ curriculumCohorts: { 2026: PLAN } }) });
+  Object.assign(w.ctx, { workspaceStoreState: { active: true }, lastSavedWorkspace: "옛 기록", readWorkspaceRecord: () => "새 기록" });
+  w.ctx.savedAt = 200;
+  await w.focus();
+  assert.deepEqual(w.take(), []);
+  w.ctx.lastSavedWorkspace = "새 기록";     // 새 자료를 다시 읽음
+  w.ctx.localStorage.setItem("desk-curriculum-pc-sync", JSON.stringify({ version: 4, local: 200 })); // 저쪽 창이 이미 보냄
+  w.ctx.window.deskCurriculumBackup.sendBackup({ force: true });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(w.take(), []);
+});

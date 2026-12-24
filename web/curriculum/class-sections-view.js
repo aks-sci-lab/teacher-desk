@@ -85,6 +85,11 @@ function classSectionsEntry(round, groupKey, create = true) {
   if (!classSectionsPlain(store[round][groupKey])) { if (!create) return null; store[round][groupKey] = {}; }
   const entry = store[round][groupKey];
   for (const key of ["classCounts", "capacities", "blockMax", "blockTimes", "classUnit"]) if (!classSectionsPlain(entry[key])) entry[key] = {};
+  // 예전 '올해 파일 넣기'가 대문자('A')로 적어 둔 블록 시간은 화면에 안 보이면서 겹침 검사에만 쓰였다 → 칸이 비었으면 소문자 칸으로 옮긴다.
+  for (const letter of Object.keys(entry.blockTimes).filter((key) => /^[A-J]$/.test(key))) {
+    entry.blockTimes[letter.toLowerCase()] ||= entry.blockTimes[letter];
+    delete entry.blockTimes[letter];
+  }
   if (!classSectionsPlain(entry.pins)) entry.pins = {};
   for (const key of ["sections", "students", "teachers"]) if (!classSectionsPlain(entry.pins[key])) entry.pins[key] = {};
   return entry;
@@ -360,6 +365,10 @@ function classSectionsGroupSettings(source, group, entry) {
   };
 }
 
+function classSectionsBlockLetters(source, group, entry) { // 이 그룹에 있는 블록 글자(화면 '블록 요일·교시' 칸과 같음)
+  return [..."abcdefghij"].slice(0, Math.max(1, Math.min(10, classSectionsGroupSettings(source, group, entry).blocks)));
+}
+
 // 담임반 묶기 기준 반: 내년 반 배정표가 있으면 새 반(없는 학생은 '미정'), 없으면 지금 반.
 function classSectionsHomeroomStudents(group) {
   const { map } = classSectionsEffectiveClassMap(group);
@@ -567,9 +576,9 @@ function classSectionsBuildInput(round, group, entry, extra = {}) {
     if (other.key === group.key || other.grade !== group.grade || other.semester !== group.semester) continue;
     const otherEntry = classSectionsEntry(round, other.key, false);
     if (classSectionsClassUnitOnly(other, otherEntry, settings)) continue;
-    for (const [letter, text] of Object.entries(otherEntry?.blockTimes || {})) {
-      const times = classSectionsParseTimes(text);
-      if (times.length) cohortTimes.push({ label: `${other.label} ${letter}블록`, times });
+    for (const letter of otherEntry ? classSectionsBlockLetters(source, other, otherEntry) : []) {
+      const times = classSectionsParseTimes(otherEntry.blockTimes[letter]);
+      if (times.length) cohortTimes.push({ label: `${other.label} ${letter.toUpperCase()}블록`, times });
     }
   }
   const fixedSlots = settings.fixedSlots.map((slot) => ({ label: slot.label, times: classSectionsParseTimes(slot.times),
@@ -693,7 +702,7 @@ async function classSectionsSolveCurrent(kind = "solve") {
       const pick = compared.results[compared.recommended] || compared.results.move;
       CLASS_SECTIONS_VIEW.compare = { groupKey: group.key, round, rows: compared.rows, recommended: compared.recommended, reason: compared.reason, results: compared.results, input,
         baselineAt: previous?.createdAt || "" };
-      if (!await classSectionsConfirmOverwrite([{ previous, result: pick }])) {
+      if (!await classSectionsConfirmOverwrite([{ label: group.label, pinned: classSectionsPinnedCount(entry), previous, result: pick }])) {
         classSectionsSetStatus(`편성 방식 비교 완료 · 추천: ${CLASS_SECTIONS_MODE_LABELS[compared.recommended]} · 지금 편성은 그대로 두었습니다`, false, scope);
         return;
       }
@@ -704,7 +713,7 @@ async function classSectionsSolveCurrent(kind = "solve") {
       classSectionsSetStatus(`편성 방식 비교 완료 · 추천: ${CLASS_SECTIONS_MODE_LABELS[compared.recommended]}`, false, scope);
     } else {
       const result = await classSectionsRunSolver({ kind: "solve", input });
-      if (!await classSectionsConfirmOverwrite([{ previous, result }], { onlyWorse: kind === "partial" })) {
+      if (!await classSectionsConfirmOverwrite([{ label: group.label, pinned: classSectionsPinnedCount(entry), previous, result }], { onlyWorse: kind === "partial" })) {
         classSectionsSetStatus("새 편성을 쓰지 않고 지금 편성을 그대로 두었습니다.", false, scope);
         return;
       }
@@ -818,7 +827,7 @@ function classSectionsPairNoteHtml(round, group, source) {
   const list = classSectionsPairStatus(round, group, source);
   if (!list.length) return "";
   return `<div id="classSectionsPairs">${list.map((pair) => (pair.shared.length
-    ? `<p class="cs-note is-warn" data-cs-pair="${esc(pair.text)}" data-shared="${pair.shared.length}">같은 시간에 열 블록 쌍 ${esc(pair.text)}: 두 블록에 같은 교사 ${pair.shared.length}명(${esc(pair.shared.slice(0, 4).join(", "))}${pair.shared.length > 4 ? " …" : ""})이 있습니다. '자동 편성'을 누르면 겹치지 않게 다시 배정합니다.</p>`
+    ? `<p class="cs-note is-warn" data-cs-pair="${esc(pair.text)}" data-shared="${pair.shared.length}">같은 시간에 열 블록 쌍 ${esc(pair.text)}: 두 블록에 같은 교사 ${pair.shared.length}명(${esc(pair.shared.slice(0, 4).join(", "))}${pair.shared.length > 4 ? " …" : ""})이 있습니다. '학기 전체 다시 편성'을 누르면 겹치지 않게 다시 배정합니다.</p>`
     : `<p class="cs-note" data-cs-pair="${esc(pair.text)}" data-shared="0">같은 시간에 열 블록 쌍 ${esc(pair.text)}: 교사가 겹치지 않습니다(두 학년 블록 칸 수 합이 한 주 칸 수보다 많아 이 두 블록은 같은 시간에 엽니다).</p>`)).join("")}</div>`;
 }
 
@@ -842,7 +851,7 @@ async function classSectionsSolveSemesterCurrent() {
     const settingsNow = classSectionsSettings();
     const all = await classSectionsRunSolver({ kind: "solveAll", input: { groups: inputs, teachers: joint.teachers, departmentTeachers: joint.departmentTeachers, seed: inputs[0]?.seed || 1,
       pairing: { week: classSectionsWeekCells(settingsNow), forced: classSectionsBlockPairs(round, settingsNow) } } });
-    if (!await classSectionsConfirmOverwrite(all.groups.map((item, index) => ({ label: groups[index].label, previous: classSectionsEntry(round, groups[index].key, true).sectionResult, result: item.result })))) {
+    if (!await classSectionsConfirmOverwrite(all.groups.map((item, index) => ({ label: groups[index].label, pinned: classSectionsPinnedCount(classSectionsEntry(round, groups[index].key, true)), previous: classSectionsEntry(round, groups[index].key, true).sectionResult, result: item.result })))) {
       classSectionsSetStatus("새 편성을 쓰지 않고 지금 편성을 그대로 두었습니다.", false, scope);
       return;
     }
@@ -889,7 +898,7 @@ async function classSectionsSolveSemesterCurrent() {
       settingsNow.blockPairs[String(round)] = pairs;
       const missing = all.pairing.pairs.reduce((sum, pair) => sum + (pair.missing || 0), 0);
       const changed = before && before !== pairs.map((pair) => `${pair.a}×${pair.b}`).sort().join(",");
-      pairText = ` · 같은 시간에 열 블록 쌍: ${all.pairing.pairs.map((pair) => `${pair.a.grade}학년 ${pair.a.letter}블록 × ${pair.b.grade}학년 ${pair.b.letter}블록`).join(", ")}(${missing ? `분반 ${missing}개 담당 교사 비움` : "교사 겹침 없음"})${changed ? " — 앞서 정한 쌍과 달라졌습니다. 다른 학기도 '자동 편성'으로 같은 쌍에 맞추세요" : ""}`;
+      pairText = ` · 같은 시간에 열 블록 쌍: ${all.pairing.pairs.map((pair) => `${pair.a.grade}학년 ${pair.a.letter}블록 × ${pair.b.grade}학년 ${pair.b.letter}블록`).join(", ")}(${missing ? `분반 ${missing}개 담당 교사 비움` : "교사 겹침 없음"})${changed ? " — 앞서 정한 쌍과 달라졌습니다. 다른 학기도 '학기 전체 다시 편성'으로 같은 쌍에 맞추세요" : ""}`;
     }
     classSectionsSetStatus(`${group.semester}학기 전 학년 ${groups.length}개 그룹을 함께 다시 계산했습니다${problems ? ` · 확인 필요 ${problems}개` : " · 모두 배정"}${orderText}${shortText}${pairText}.`, problems > 0 || Boolean(shortText), scope);
   } catch (error) {
@@ -1250,6 +1259,7 @@ function renderClassSectionsView() {
   const statusHere = CLASS_SECTIONS_VIEW.status && CLASS_SECTIONS_VIEW.status.round === round && CLASS_SECTIONS_VIEW.status.group === group.key ? CLASS_SECTIONS_VIEW.status : null;
   const teacherNote = classSectionsTeacherNote(settings, group, input);
   const semesterGroups = source.groups.filter((item) => item.semester === group.semester).length;
+  const onlyThis = semesterGroups < 2 || classSectionsOthersSolved(round, group, source);
   // 직접 조정 칸에 값이 들어간 수(4단계와 다른 분반 수·분반별 정원·블록별 최대·블록 시간·블록 수·정원·방식): 접어 둔 채로도 알 수 있게 요약에 적는다.
   const manualCount = group.courses.filter((course) => entry.classCounts[course.key] !== undefined && Number(entry.classCounts[course.key]) !== course.classCount).length
     + Object.values(entry.capacities || {}).filter(Boolean).length + Object.values(entry.blockMax || {}).filter(Boolean).length + Object.values(entry.blockTimes || {}).filter(Boolean).length
@@ -1265,14 +1275,15 @@ function renderClassSectionsView() {
     </div>
     <section class="cs-card cs-auto" aria-label="자동 편성">
       <div class="cs-actions">
-        ${semesterGroups > 1
+        ${!onlyThis
           ? `<button class="button button-primary" id="classSectionsSolveSemester" type="button" title="${group.semester}학기 그룹 ${semesterGroups}개를 함께 풀어 학년 간 교사 겹침까지 맞춥니다. 블록 시간은 7단계 시간표가 정합니다."${CLASS_SECTIONS_VIEW.running ? " disabled" : ""}>자동 편성</button>`
-          : `<button class="button button-primary" id="classSectionsAuto" type="button" title="이 그룹을 편성합니다. 블록 시간은 7단계 시간표가 정합니다."${CLASS_SECTIONS_VIEW.running ? " disabled" : ""}>자동 편성</button>`}
+          : `<button class="button button-primary" id="classSectionsAuto" type="button" title="이 그룹만 편성합니다. 다른 그룹의 편성은 바꾸지 않습니다. 블록 시간은 7단계 시간표가 정합니다."${CLASS_SECTIONS_VIEW.running ? " disabled" : ""}>자동 편성</button>`}
         ${result ? `<button class="button" id="classSectionsPartial" type="button"${CLASS_SECTIONS_VIEW.running ? " disabled" : ""}>바뀐 학생만 다시 계산</button>` : ""}
+        ${onlyThis && semesterGroups > 1 ? `<button class="button" id="classSectionsSolveSemester" type="button" title="${group.semester}학기 그룹 ${semesterGroups}개를 모두 다시 풀어 학년 간 교사 겹침까지 맞춥니다. 다른 학년 편성도 바뀔 수 있어 바꾸기 전에 묻습니다."${CLASS_SECTIONS_VIEW.running ? " disabled" : ""}>학기 전체 다시 편성</button>` : ""}
         ${classSectionsUndoButtonHtml(round, group.key)}
         <span class="cs-status" id="classSectionsStatus" role="status" aria-live="polite" data-state="${statusHere?.error ? "error" : "ok"}">${esc(statusHere?.text || "")}</span>
       </div>
-      <p class="cs-note${limit && sum > limit ? " is-warn" : ""}" id="classSectionsAutoSummary">${semesterGroups > 1 ? `${esc(group.semester)}학기 ${semesterGroups}개 그룹을 함께 편성` : "이 그룹을 편성"} · 분반은 4단계 확정 수 그대로(합 ${sum}개${limit ? ` / 블록 ${base.blocks}개 × 최대 ${base.maxSectionsPerBlock}분반 = ${limit}개` : ""}) · 정원 ${base.capacity}명 · ${esc((CLASS_SECTIONS_MODE_OPTIONS.find(([value]) => value === (entry.mode || "move")) || [, "완전 이동"])[1])} · 시간표가 나오는 안만 제안(한 주 칸·교실 수·교과 교사 수)${manualCount ? ` · <strong>직접 조정 ${manualCount}개 적용 중</strong>` : ""}</p>
+      <p class="cs-note${limit && sum > limit ? " is-warn" : ""}" id="classSectionsAutoSummary">${!onlyThis ? `${esc(group.semester)}학기 ${semesterGroups}개 그룹을 함께 편성` : semesterGroups > 1 ? "이 그룹만 편성(다른 그룹은 그대로)" : "이 그룹을 편성"} · 분반은 4단계 확정 수 그대로(합 ${sum}개${limit ? ` / 블록 ${base.blocks}개 × 최대 ${base.maxSectionsPerBlock}분반 = ${limit}개` : ""}) · 정원 ${base.capacity}명 · ${esc((CLASS_SECTIONS_MODE_OPTIONS.find(([value]) => value === (entry.mode || "move")) || [, "완전 이동"])[1])} · 시간표가 나오는 안만 제안(한 주 칸·교실 수·교과 교사 수)${manualCount ? ` · <strong>직접 조정 ${manualCount}개 적용 중</strong>` : ""}</p>
       ${classSectionsClassesHtml(group, entry)}
       <details class="cs-advanced" id="classSectionsManual"${CLASS_SECTIONS_VIEW.manualOpen ? " open" : ""}>
         <summary>직접 조정 — 기준·과목별 분반·블록 시간·편성 방식</summary>
@@ -1296,7 +1307,7 @@ function renderClassSectionsView() {
           <thead><tr><th>과목</th><th>신청</th><th>4단계 분반</th><th>6단계 분반</th><th>분반별 정원</th><th>운영</th><th>담당 교과</th><th>특별실</th></tr></thead>
           <tbody>${courseRows}</tbody></table></div>
         <div class="cs-actions">
-          <button class="button" id="classSectionsSolve" type="button" title="이 그룹만 계산합니다(다른 학년 그룹의 저장 결과를 겹침 기준으로 씀)"${CLASS_SECTIONS_VIEW.running ? " disabled" : ""}>이 그룹만 계산</button>
+          ${onlyThis ? "" : `<button class="button" id="classSectionsSolve" type="button" title="이 그룹만 계산합니다(다른 학년 그룹의 저장 결과를 겹침 기준으로 씀)"${CLASS_SECTIONS_VIEW.running ? " disabled" : ""}>이 그룹만 계산</button>`}
           <button class="button" id="classSectionsCompare" type="button"${CLASS_SECTIONS_VIEW.running ? " disabled" : ""}>방식 비교·추천</button>
         </div>
       </details>
@@ -1411,7 +1422,7 @@ function classSectionsOtherChangedHtml(round, group, result) {
   const newer = source.groups.filter((other) => other.key !== group.key && other.semester === group.semester && other.grade !== group.grade)
     .filter((other) => { const saved = store[other.key]?.sectionResult; return saved && saved.batch !== result.batch && String(saved.createdAt) > String(result.createdAt); });
   if (!newer.length) return "";
-  return `<p class="cs-note is-warn" id="classSectionsOtherChanged">다른 학년 편성(${classSectionsEsc(newer.map((item) => item.label).join(", "))})이 이 결과보다 나중에 바뀌어 학년 간 교사 겹침을 다시 확인해야 합니다. ‘자동 편성’을 권합니다.</p>`;
+  return `<p class="cs-note is-warn" id="classSectionsOtherChanged">다른 학년 편성(${classSectionsEsc(newer.map((item) => item.label).join(", "))})이 이 결과보다 나중에 바뀌어 학년 간 교사 겹침을 다시 확인해야 합니다. ‘학기 전체 다시 편성’을 권합니다.</p>`;
 }
 
 var CLASS_SECTIONS_UNASSIGNED_REASONS = { capacity: "정원 부족", "no-block": "같은 블록 과목", closed: "폐강", "too-many": "블록 수 초과", "class-unit-other-room": "학급 단위 과목(그 반은 이동)" };
