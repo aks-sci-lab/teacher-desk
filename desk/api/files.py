@@ -58,6 +58,8 @@ def fileorg_moved(db, config, root, pairs):
     folderdoc.move_paths(db, config["folderdoc_folder"], full)
     _attach_moved(db, root, full)
     _items_moved(db, full)
+    from ..hwpmoved import follow
+    follow(config.data_dir, config["folderdoc_folder"], full)
     w = collectkeep.Batch(db)   # 수집 기록 경로 바꾸기는 모아서 한 번에 저장 (1,000개를 옮겨도 저장은 몇 번만)
     for key in ("edufine_folder", "coolmessenger_folder"):
         if not config[key]:
