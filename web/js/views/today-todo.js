@@ -6,9 +6,10 @@ import { el, guarded, toast, dayLabel, todayIso, whenLabel } from '../ui.js';
 import { findTab } from '../shell.js';
 import { openItem } from './inbox.js';
 import { openCalendar } from './calendar.js';
-import { ddayOf } from './today-merge.js';
+import { ddayOf, evDue } from './today-merge.js';
 import { undoToast } from '../undo.js';
 import { rowMenu, copyItem } from '../ctxmenu.js';
+import { dueButton, openDue } from './tododue.js';
 
 export const DRAG_TYPE = 'application/x-desk-todo';
 const REORDER = 'application/x-desk-reorder';
@@ -193,12 +194,12 @@ export function todoBox(r) {
         saveOrder(ids);
     };
     const mine = t => {
-        const node = el('li', { className: `todo${t.done ? ' done' : ''}`, dataset: { todo: t.id } },
+        const node = el('li', { className: `todo${t.done ? ' done' : ''}${t.date ? '' : ' no-due'}`, dataset: { todo: t.id } },
             el('span.todo-grip', { title: '끌어서 순서 바꾸기' }, t.done ? '' : '⠿'),
             el('input', { type: 'checkbox', checked: !!t.done, title: '끝냄으로 표시', 'aria-label': '끝냄', onchange: e => patchTodo(t, { done: e.target.checked }) }),
             el('span.ai-txt', { title: t.text }, t.item_id
                 ? el('a', { href: '#', title: '자료 열기', onclick: e => { e.preventDefault(); openItem(t.item_id); } }, t.text) : t.text),
-            t.done ? null : dueChip(t.date, t.time),
+            t.done ? null : dueButton(t, dueChip(t.date, t.time), rerender),
             ORIGIN[t.origin] && el('span.todo-from', { title: `${ORIGIN[t.origin]}에서 옮겨 온 할 일` }, ORIGIN[t.origin]),
             el('button', { className: `todo-memo${(t.notes || []).length ? ' has' : ''}`, title: '메모 (이 PC 에만 저장)', onclick: () => {
                 openNotes.has(t.id) ? openNotes.delete(t.id) : openMemo(t.id);
@@ -211,6 +212,7 @@ export function todoBox(r) {
             (openNotes.has(t.id) || (t.notes || []).length) && !t.done ? notesBox(t) : null);
         rowMenu(node, () => [
             copyItem(() => copyTodo(t), '같은 글·날짜로 바로 아래에 할 일을 하나 더 만들어요'),
+            !t.done && { label: '날짜 고치기', onclick: () => openDue(node, t, rerender) },
             !t.done && { label: '✎ 메모', onclick: () => { openMemo(t.id); rerender(); } },
             '-',
             { label: '지우기', danger: true, onclick: () => del(t) },
@@ -238,7 +240,7 @@ export function todoBox(r) {
             el('span.ai-txt', { title: text },
                 u.ai?.fresh && freshDot(u.ai.fresh),
                 el('a', { href: '#', title: itemId ? '자료 열기' : '달력에서 보기', onclick: e => { e.preventDefault(); itemId ? openItem(itemId) : openCalendar(); } }, text)),
-            dueChip(u.date, isEv ? u.ev.time : u.ai.time),
+            dueButton(isEv ? evDue(u.ev) : null, dueChip(u.date, isEv ? u.ev.time : u.ai.time), rerender),
             !isEv && el('button.ai-x', { title: '요약에서 숨기기 (필요 없음)', onclick: () => hideAi(u.ai.key) }, '✕'));
         return movable(node, isEv ? evPayload(u.ev) : aiPayload(u.ai), false);
     };
