@@ -402,7 +402,7 @@ function renderWeek(pane, tab) {
                     title: l.locked ? `잠금 (${l.why})` : l.block ? `${l.block} — 바꿀 수 없음` : (mine ? '눌러서 바꿀 자리 찾기' : ''),
                     onclick: mine ? () => pick(key, l) : null },
                     el('span.c', l.cls || ''), el('span.s', l.subj), l.moved && el('span.mv', '교체'), l.locked && el('span.lk', '잠금'),
-                    !l.locked && nextChip(lessonSlots[`${l.subj}|${classKey(l.cls)}`], l.subj, l.cls, () => tab.rerender()));
+                    !l.locked && nextChip(lessonSlots[`${l.subj}|${classKey(l.cls)}`], l.subj, l.cls));
             })));
         }
 
@@ -434,7 +434,7 @@ function renderWeek(pane, tab) {
                     el('button.btn.small', { onclick: () => { week = planDay(); picked = null; tab.rerender(); } }, thisWeekLabel())),
                 el('span.spacer'),
                 viewSwitch(tab), el('label.tt-view', '선생님 ', teacherSel),
-                mine && el('button.btn.small', { onclick: () => openLessons({ onClose: () => tab.rerender() }), title: '반별 진도·차시마다 수업 자료' }, icon('check'), '진도표'),
+                mine && el('button.btn.small', { onclick: () => openLessons(), title: '[수업] 메뉴의 진도표 열기: 반별 진도·차시마다 수업 자료' }, icon('check'), '진도표'),
                 !mine && !teacherReadOnly && el('button.btn.small.primary', { onclick: () => setMe(tid), title: '브리핑의 오늘 내 수업·텔레그램·교체 후보를 이 선생님 기준으로' }, `이 선생님을 '나'로`)),
             info.me == null && el('div.tt-me',
                 '내 이름을 시간표에서 고르세요 (설정의 담임 이름과 같으면 저절로 찾습니다): ', meSel),

@@ -46,7 +46,8 @@ def lessons_all(app, q, body):
         c["inbox"] = lessondrive.inbox(app.db, c["id"])
         for s in c["steps"]:
             s["slides"] = slides.get(s["id"], 0)   # 차시 슬라이드 장 수
-    return {"courses": courses, "timetable": bool(lessons.my_subjects(app.db)), "drive": lessondrive.ready(app.config)}
+    need_tt = "file" if not app.db.get_meta("timetable") else "me" if app.db.get_meta("timetable_me") is None else ""
+    return {"courses": courses, "need": need_tt, "drive": lessondrive.ready(app.config)}
 
 
 @api("GET", "/api/lessons/slots")

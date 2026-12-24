@@ -4,12 +4,13 @@
 // - 진도 체크는 묻지 않고 하고 알림의 [되돌리기] (흐름 검토 공통 규칙). 학생 정보 없음
 import { api } from '../api.js';
 import { el, guarded, toast, nowHm } from '../ui.js';
-import { showView } from '../shell.js';
+import { showView, on } from '../shell.js';
 import { openPopover, closePopover } from '../popover.js';
 import { openLessons, classKey, linkChip } from './lessons.js';
 
 let slots = null;          // /api/lessons/slots 결과 (브리핑을 다시 그릴 때마다 새로 읽음)
 let slotsAt = 0;
+on('view', () => { slotsAt = 0; });   // [수업] 화면에서 진도를 고치고 돌아오면 새로 읽음
 
 async function loadSlots(force = false) {
     if (!force && slots && Date.now() - slotsAt < 30000) return slots;
@@ -52,7 +53,7 @@ function lessonPop(anchor, l, x, redraw) {
             slot?.links?.length ? [el('dt', '자료'), el('dd', slot.links.map(k => linkChip({ ...k, title: k.title || k.url })))] : null),
         el('div.tl-pop-btns',
             slot?.step ? el('button.btn.small.primary', { type: 'button', onclick: mark }, `✓ ${slot.no}차시 했어요`) : null,
-            el('button.btn.small', { type: 'button', onclick: () => { closePopover(); openLessons({ subj: l.subj, cls, onClose: () => { loadSlots(true).then(redraw); } }); } }, '진도표'),
+            el('button.btn.small', { type: 'button', onclick: () => { closePopover(); openLessons({ subj: l.subj, cls }); } }, '진도표'),
             el('button.btn.small', { type: 'button', title: '바꿀 수업을 누르면 바꿀 수 있는 자리가 나와요', onclick: () => { closePopover(); showView('timetable'); } }, '시간표에서 바꾸기')));
     openPopover(anchor, { title: `${l.p}교시 · ${l.cls || ''} ${l.subj || ''}`.trim(), body, width: 340 });
 }

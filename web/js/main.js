@@ -19,6 +19,7 @@ import './views/cooltest.js';
 import './views/hwpcheck.js';   // E1 한컴 확인용 파일 (개발 중 기능)
 import { initQuickSearch, focusQuickSearch } from './views/search.js';
 import './views/documents.js';
+import './views/lessons.js';   // 12-24 왼쪽 메뉴 [수업]: 진도표
 import './views/edufine.js';   // 12-11 EF0 왼쪽 메뉴 [에듀파인]: 품의·공문 기안을 한 화면에
 import './views/curriculum.js';
 import './examconsent.js';   // 공유 준비 ③ 평가 채점 AI 처음 쓸 때 동의
@@ -39,7 +40,7 @@ import './leftmenu.js';   // 0.6.163 왼쪽 세로 메뉴: 접기·하위 메뉴
 import './goback.js';     // 12-08 마우스 뒤로 단추·Alt+← = 맨 위 팝업 닫기 → 바로 전 메뉴
 import './pagemotion.js';   // 12-21 P4 2차 칸 떠오름·굴리면 작아지는 큰 제목
 
-// 12-09 메뉴 6개: 브리핑·학사·수업(id 'lessons', 처음엔 개발자 모드)·문서 작성·교육과정·평가 — 없는 id 는 건너뜀
+// 12-09 메뉴 6개: 브리핑·학사·수업(id 'lessons', 12-24 모두에게)·문서 작성·교육과정·평가 — 없는 id 는 건너뜀
 // 12-11 EF0: 문서 작성 다음에 에듀파인(7개, 설정 '메뉴'에서 끌 수 있음)
 orderViews(['today', 'messenger', 'inbox', 'calendar', 'timetable', 'attendance', 'classroom', 'lessons', 'search', 'documents', 'edufine', 'files', 'curriculum', 'exam', 'neis-fill', 'settings']);
 

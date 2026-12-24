@@ -79,7 +79,13 @@ function normalizedViewOrder(order) {
     const aliases = { passes: 'attendance', absence: 'attendance', week: 'calendar' };
     const migrated = Array.isArray(order) ? order.map(id => aliases[id] || id) : [];
     const known = migrated.filter((id, i) => views.has(id) && migrated.indexOf(id) === i);
-    return [...known, ...defaultViewOrder.filter(id => !known.includes(id))];
+    // 순서를 저장해 둔 뒤 새로 생긴 메뉴는 맨 끝이 아니라 기본 순서의 앞 메뉴 바로 다음에 (12-24 [수업] 은 학사 다음)
+    defaultViewOrder.forEach((id, i) => {
+        if (known.includes(id)) return;
+        const prev = defaultViewOrder.slice(0, i).reverse().find(x => known.includes(x));
+        known.splice(prev ? known.indexOf(prev) + 1 : known.length, 0, id);
+    });
+    return known;
 }
 
 function applyViewOrder(order) {
