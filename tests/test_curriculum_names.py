@@ -73,7 +73,8 @@ class CurriculumNamesTest(unittest.TestCase):
         self.assertIn('"-seeded"', groups)
         # 옛 Supabase 연결 기록(curriculum-cloud-links:*)은 C2-4 에서 만드는 곳이 없어짐 — 전체 초기화는 남은 것도 지움
         app = read("app.js")
-        self.assertIn('const WORKSPACE_RESET_KEYS = /^(?:course-certificate-studio-|curriculum-color-semester-groups-v3|'
+        self.assertIn('const WORKSPACE_RESET_KEYS = /^(?:desk-curriculum-pc-sync$|course-certificate-studio-|'
+                      'curriculum-color-semester-groups-v3|'
                       'curriculum-last-backup-at$|curriculum-cloud-links:)/;', app,
                       "전체 초기화가 지우는 이름(로그인 정보는 남김)")
 

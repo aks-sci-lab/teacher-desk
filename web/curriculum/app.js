@@ -916,8 +916,14 @@
       try { localStorage.setItem(BACKUP_TIME_KEY, String(Date.now())); } catch { /* 표시용 기록이므로 실패해도 백업은 유효하다. */ }
       renderBackupStatus();
     }
+    // 남겨야 할 작업이 있는가: 모든 입학년도를 봄(desk/curbackup.py _has_work 와 같게). 열기만 해도 생기는 값은 세지 않음(빈 창이 PC 자료를 덮지 않게).
     function workspaceHasWork() {
-      return !!state.curriculumImportedLayout || roundHasResults(state) || Object.values(state.rounds || {}).some(roundHasResults);
+      const values = (map) => Object.values(map || {});
+      const hasPlan = (item) => Boolean(item && (item.fileName || item.importedLayout || item.plan?.length));
+      return Boolean(state.curriculumImportedLayout || state.curriculumPlan?.length || roundHasResults(state)) || values(state.rounds).some(roundHasResults) ||
+        [state.curriculumCohorts, state.curriculumAnnualPlans].some((map) => values(map).some(hasPlan)) ||
+        values(state.curriculumVersions).some((versions) => versions?.length) ||
+        values(state.applicationRosters).some((grades) => values(grades).some((roster) => roster?.students?.length));
     }
     function backupAgeLabel(time) {
       if (!time) return "백업 없음";
@@ -944,8 +950,8 @@
       showAppToast(`${reason} 후 백업 파일을 받아 두세요. 자료는 이 브라우저에만 저장됩니다.`);
     }
 
-    // 이 앱이 브라우저에 남기는 작업 자료만 지운다. 교사 로그인 정보는 유지한다.
-    const WORKSPACE_RESET_KEYS = /^(?:course-certificate-studio-|curriculum-color-semester-groups-v3|curriculum-last-backup-at$|curriculum-cloud-links:)/;
+    // 이 앱이 브라우저에 남기는 작업 자료만 지운다(PC 와 맞춘 기록 desk-curriculum-pc-sync 도). 교사 로그인 정보는 유지한다.
+    const WORKSPACE_RESET_KEYS = /^(?:desk-curriculum-pc-sync$|course-certificate-studio-|curriculum-color-semester-groups-v3|curriculum-last-backup-at$|curriculum-cloud-links:)/;
     let workspaceResetting = false;
     function clearWorkspaceStorage() {
       for (let index = localStorage.length - 1; index >= 0; index--) {

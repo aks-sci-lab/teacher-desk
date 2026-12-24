@@ -90,14 +90,24 @@ def _students(data):
 
 
 def _has_work(data):
+    """남길 작업이 있는가 — 창 쪽 app.js workspaceHasWork 와 같은 것을 봄(둘이 다르면 창은 보냈는데 여기서 버려짐)."""
     ws = data["workspace"]
-    if ws.get("curriculumImportedLayout") or _students(data):
-        return True
-    cohorts = ws.get("curriculumCohorts")
-    if isinstance(cohorts, dict) and any(isinstance(c, dict) and (c.get("fileName") or c.get("importedLayout")) for c in cohorts.values()):
-        return True
-    rounds = ws.get("rounds")
-    return isinstance(rounds, dict) and any(isinstance(r, dict) and r.get("students") for r in rounds.values())
+
+    def values(m):
+        return [v for v in m.values() if v] if isinstance(m, dict) else []
+
+    def has_plan(c):
+        return isinstance(c, dict) and bool(c.get("fileName") or c.get("importedLayout") or c.get("plan"))
+
+    def has_results(r):    # 학생별 결과 또는 과목별 인원 표(course.tally)
+        return isinstance(r, dict) and bool(r.get("students") or any(
+            isinstance(c, dict) and c.get("tally") for c in r.get("courses") or []))
+    return bool(ws.get("curriculumImportedLayout") or ws.get("curriculumPlan") or _students(data) or has_results(ws)
+                or any(has_results(r) for r in values(ws.get("rounds")))
+                or any(has_plan(c) for key in ("curriculumCohorts", "curriculumAnnualPlans") for c in values(ws.get(key)))
+                or values(ws.get("curriculumVersions"))
+                or any(isinstance(r, dict) and r.get("students")
+                       for grades in values(ws.get("applicationRosters")) for r in values(grades)))
 
 
 def _content_hash(raw):

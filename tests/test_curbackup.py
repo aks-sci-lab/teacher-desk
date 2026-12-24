@@ -71,6 +71,23 @@ class CurBackupTests(unittest.TestCase):
         self.assertEqual(r["reason"], "empty")
         self.assertEqual(len(curbackup.listing(self.dir)), 1)
 
+    def test_empty_chip_still_counts_as_work(self):
+        """빈 입학년도 칩을 보는 중이어도 다른 입학년도 편제표·변경 이력이 있으면 남김, 빈 껍데기뿐이면 안 남김 (12-24)."""
+        blank = {"fileName": "", "importedLayout": None, "templateRows": [], "plan": []}
+        shell = {"curriculumImportedLayout": None, "curriculumPlan": [], "curriculumCohorts": {"2025": blank},
+                 "curriculumAnnualPlans": {"2026": blank}, "curriculumVersions": {"2026": []}, "rounds": {"1": None},
+                 "applicationRosters": {"2026": {"1": {"students": []}}}, "schoolName": "가짜고"}
+        curbackup.save(self.dir, pack())
+        self.assertEqual(curbackup.save(self.dir, pack(students=(), **shell))["reason"], "empty")
+        for n, change in enumerate((
+                {"curriculumCohorts": {"2025": blank, "2026": {**blank, "plan": [{"subject": "공통국어1"}]}}},
+                {"curriculumAnnualPlans": {"2026": {**blank, "importedLayout": {"rows": []}}}},
+                {"curriculumVersions": {"2026": [{"id": "v1"}]}},
+                {"rounds": {"1": {"students": [], "courses": [{"tally": {"enrollment": 3}}]}}},
+                {"applicationRosters": {"2026": {"1": {"students": [{"number": 1}]}}}})):
+            with self.subTest(change=list(change)):
+                self.assertTrue(curbackup.save(self.dir, pack(students=(), **{**shell, **change}), saved_at=n + 1)["saved"])
+
     def test_keeps_last_seven_days(self):
         for d in range(1, 11):
             self.day = datetime(2026, 12, d, 9, 0)
