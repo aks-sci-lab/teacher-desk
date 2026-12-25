@@ -9,11 +9,12 @@ class FakeAI:
     """with FakeAI(답1, 답2 …) as fake: … fake.sent[n] = (규칙 글, 질문 글). 답은 dict(JSON 으로)·글·예외·함수(질문 글)."""
 
     def __init__(self, *replies):
-        self.replies, self.sent, self.timeouts = list(replies), [], []
+        self.replies, self.sent, self.timeouts, self.waits = list(replies), [], [], []
 
-    def ask(self, provider, model, question, system, timeout=0, images=(), **kw):
+    def ask(self, provider, model, question, system, timeout=0, images=(), wait=None):
         self.sent.append((system, question))
         self.timeouts.append(timeout)
+        self.waits.append(wait)
         r = self.replies.pop(0)
         r = r(question) if callable(r) else r
         if isinstance(r, Exception):

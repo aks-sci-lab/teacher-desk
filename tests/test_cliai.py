@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -50,6 +51,18 @@ class CliTests(unittest.TestCase):
         self.assertNotIn("달이", " ".join(cmd))   # 질문은 명령줄에 넣지 않음
         self.assertTrue(kw["cwd"])
         self.assertEqual(kw["timeout"], cliai.TIMEOUT)
+
+    def test_wait_counts_against_the_answer_time(self):
+        """에이전트(3분 한도): 앞 질문을 기다린 시간만큼 답 기다림도 줄고, 차례가 안 오면 그 시간 뒤 멈춤."""
+        with patch("desk.cliai.find", return_value="claude"), patch("desk.cliai.GAP_SECONDS", 0), \
+                patch("desk.cliai._run", return_value=done("답")) as run:
+            cliai._RUN_LOCK.acquire()
+            threading.Timer(1.1, cliai._RUN_LOCK.release).start()
+            cliai.ask("claude_cli", "", "질문", "시스템", timeout=30, wait=20)
+            self.assertIn(run.call_args.kwargs["timeout"], (27, 28))
+            with cliai._RUN_LOCK, self.assertRaisesRegex(ai.AIError, "오래 걸려"):
+                cliai.ask("claude_cli", "", "질문", "시스템", timeout=30, wait=0.05)
+        self.assertEqual(run.call_count, 1)
 
     def test_claude_runs_light_without_tools_and_old_cli_is_not_retried_with_tools(self):
         """0.6.39 기본 안내문·도구·MCP 를 빼서 질문 하나에 드는 Claude 사용량을 줄임.

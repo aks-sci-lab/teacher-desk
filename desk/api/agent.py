@@ -71,6 +71,18 @@ def agent_start(app, q, body):
     return {"id": run_id}
 
 
+@api("POST", "/api/agent/stop")
+def agent_stop(app, q, body):
+    """[그만]: 지금 AI 에게 묻는 것이 끝나면 멈춤."""
+    _dev(app)
+    need(isinstance(body.get("id"), int), "번호가 잘못되었습니다")
+    r = db_agent.run(app.db, body["id"])
+    need(r, "그 일을 찾지 못했습니다", 404)
+    if r["state"] == "running":
+        worker.stop(r["id"])
+    return {"ok": True}
+
+
 # ---------------------------------------------------------------- 카드에서 한 일 적기·되돌리기
 def _card_step(app, body):
     sid = body.get("step")

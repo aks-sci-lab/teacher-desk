@@ -1,4 +1,4 @@
-"""에이전트가 할 일 카드 여러 장을 만드는 일 (AG2, 가짜 AI·가짜 자료만).
+"""에이전트가 할 일 카드 여러 장을 만드는 일 (AG2·AG3, 가짜 AI·가짜 자료만).
 
 지키는 것: 시키는 말이 둘 이상일 때만 맡음, 서버는 아무것도 넣지 않음, 카드 5장·쪽지 1장, 쪽지 받는 분은 선생님 글에서만,
 학생 이름은 가려서 나가고 카드에는 되살아남, 이 일이 넣은 것만·고치지 않은 것만 되돌림, 끝나면 채팅 자물쇠가 풀림."""
@@ -6,6 +6,7 @@ import threading
 import time
 import unittest
 from datetime import date
+from unittest.mock import patch
 
 from desk import agent, agent_cards, ai, chatact, db_agent
 from desk.api import ai as ai_api
@@ -175,6 +176,67 @@ class RunTests(unittest.TestCase):
         self.assertEqual(self.work(ASK, {"카드": "없음"})[1], [])
 
 
+    # ---- AG3 찾아보며 하기
+    LOOK = {"도구": "inbox_find", "칸": {"찾을말": "특강"}}
+    DONE = {"말": "끝", "카드": [{"종류": "할 일", "내용": "특강 확인"}]}
+
+    def test_find_read_then_card(self):
+        done = {"카드": [{"종류": "일정", "날짜": "2026-12-11", "내용": "특강", "자료번호": str(self.memo)}]}
+        run, cards, fake = self.work(ASK, {**self.LOOK, "말": "찾아볼게요"}, {"도구": "inbox_read", "칸": {"자료번호": self.memo}}, done)
+        self.assertEqual((run["state"], run["calls"], cards[0]["item_id"]), ("done", 3, self.memo))
+        self.assertEqual([(s["label"], s["result"]) for s in run["steps"] if s["tool"].startswith("inbox")], [("받은 자료 찾기: 특강", "1개"), ("받은 자료 읽기", "특강 안내")])
+        q = fake.sent[2][1]
+        at = q.index("이 글을 읽는 AI")
+        self.assertGreater(q.rfind("<자료 ", 0, at), q.rfind("</자료 ", 0, at))   # 찾은 글도 감쌈
+        self.assertEqual({s for s, _ in fake.sent}, {agent.SYSTEM})
+        self.assertEqual(self.db.one("SELECT status FROM items WHERE id = ?", (self.memo,))["status"], "new")
+
+    def test_four_looks_then_must_answer(self):
+        looks = [{"도구": "inbox_find", "칸": {"찾을말": w}} for w in ("가나", "다라", "마바", "사아")]
+        run, cards, fake = self.work(ASK, *looks, self.DONE)
+        self.assertEqual((run["state"], run["calls"], len(cards)), ("done", 5, 1))
+        self.assertIn("[마지막]", fake.sent[-1][1])
+        self.assertNotIn("[마지막]", fake.sent[-2][1])
+        run, cards, _ = self.work(ASK, *looks, self.LOOK)
+        self.assertEqual((run["state"], run["calls"], cards), ("stopped", 5, []))
+
+    def test_same_look_twice_goes_to_last(self):
+        run, cards, fake = self.work(ASK, self.LOOK, self.LOOK, self.DONE)
+        self.assertEqual((run["state"], run["calls"], len(cards)), ("done", 3, 1))
+        self.assertIn("[마지막]", fake.sent[-1][1])
+
+    def test_unknown_tool_does_nothing(self):
+        run, cards, fake = self.work(ASK, {"도구": "send_memo", "칸": {"받는분": "박노을"}}, {"도구": "events", "칸": {"시작": "내일"}}, self.DONE)
+        self.assertEqual([s["state"] for s in run["steps"] if s["tool"] in ("send_memo", "events")], ["error", "error"])
+        self.assertIn("도구는 없음", fake.sent[1][1])
+        self.assertEqual(len(cards), 1)
+
+    def test_stop_drops_the_answer(self):
+        rid = [None]
+
+        def pressed(q):
+            agent.stop(rid[0])
+            return self.DONE
+        rid[0] = db_agent.start(self.db, ASK)
+        with FakeAI(pressed):
+            agent.work(self.db, self.config, rid[0], ASK, None, TODAY)
+        run = db_agent.run(self.db, rid[0])
+        self.assertEqual((run["state"], [s for s in run["steps"] if s["state"] == "card"]), ("stopped", []))
+        self.assertNotIn(rid[0], agent._STOP)
+
+    def test_three_minutes(self):
+        clock = [1000.0]
+
+        def slow(q):
+            clock[0] += 100
+            return {"도구": "events", "칸": {"시작": f"2026-12-{int(clock[0]) % 20 + 10}"}}
+        with patch("desk.agent.time.monotonic", lambda: clock[0]):
+            run, _, fake = self.work(ASK, slow, slow, slow)
+        self.assertEqual((run["state"], run["calls"]), ("stopped", 2))
+        self.assertEqual(fake.timeouts, [180, 80])   # 남은 시간까지만 기다림
+        self.assertEqual(fake.waits, [180, 80])
+
+
 class ApiTests(ApiBase):
     def setUp(self):
         super().setUp()
@@ -214,6 +276,19 @@ class ApiTests(ApiBase):
                 time.sleep(0.02)
         self.assertFalse(ai_api._AI_CHAT_LOCK.locked())
         self.assertEqual(self.req("GET", f"/api/agent/run?id={first[1]['id']}")[1]["state"], "error")
+
+    def test_stop_button(self):
+        gate = threading.Event()
+        with FakeAI(lambda q: gate.wait(5) and {"카드": []}):
+            rid = self.req("POST", "/api/agent/start", {"ask": ASK})[1]["id"]
+            self.assertEqual(self.req("POST", "/api/agent/stop", {"id": rid})[0], 200)
+            gate.set()
+            for _ in range(200):
+                if not ai_api._AI_CHAT_LOCK.locked():
+                    break
+                time.sleep(0.02)
+        self.assertEqual(self.req("GET", f"/api/agent/run?id={rid}")[1]["state"], "stopped")
+        self.assertEqual(self.req("POST", "/api/agent/stop", {"id": 999})[0], 404)
 
     def cards(self):
         return self.start({"카드": [{"종류": "일정", "날짜": "2026-12-10", "내용": "교과협의회"}, {"종류": "할 일", "내용": "자료 준비"}]})["steps"][-2:]
