@@ -14,7 +14,7 @@
 """
 
 from .common import *  # noqa: F401,F403
-from .alert import RED, QUIET, BUNDLE, school_off
+from .alert import RED, QUIET, BUNDLE, LEVEL_NAMES, school_off
 
 MORNING_AT, MORNING_UNTIL = "07:30", "17:00"   # 아침 한 통 (늦게 켜져도 이 시각 전이면)
 LEAVE_AT = "16:40"                             # 퇴근 한 통 (선생님 12-09 정할 것 ③)
@@ -55,7 +55,7 @@ class DigestMixin:
             box.append({"level": level, "kind": kind, "text": text[:4000], "buttons": buttons, "item": item_id,
                         "why": why, "wait": wait, "at": now.strftime("%Y-%m-%d %H:%M"), "label": self.digest_label(item_id, text)})
             self.db.set_meta("telegram_digest", box[-DIGEST_MAX * 2:])
-        applog.event("tg.alert", kind, step=level, where=wait, sound="모음", why=why)
+        applog.event("tg.alert", kind, step=LEVEL_NAMES.get(level, level), where=wait, sound="모음", why=why)
         return True
 
     def digest_label(self, item_id, text):
@@ -124,6 +124,7 @@ class DigestMixin:
         """모은 것을 한 통으로 보내고 통에서 뺌. 보낸 줄 수 (실패하면 통에 그대로 두고 0)."""
         taken = list(entries)   # 보내면 통에서 뺄 것 (PC 에서 본 쪽지도 같이 뺌)
         entries = [b for b in entries if not (b.get("item") and self.memo_seen(b["item"]))]
+        entries.sort(key=lambda b: b["level"] != RED)   # 🔴 를 맨 위로 (그 안에서는 온 차례)
         reds = [b for b in entries if b["level"] == RED]
         extra, next_key = list(head), None
         if lessons:

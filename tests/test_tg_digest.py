@@ -35,8 +35,8 @@ class ClassTests(DigestBase):
         red = self.memo("내일 회의 참석 여부 회신 부탁드립니다.")
         calm = self.memo("교무실 복사기 수리가 끝났습니다", sender="김가온", at="2026-12-09 09:58:00")
         with patch(LESSONS, return_value=CLASS):
-            self.assertTrue(self.bot.alert(A.RED, "짧은 쪽지", "📨 이하늘: 회신 부탁", item_id=red, now=WED))
             self.assertTrue(self.bot.alert(A.QUIET, "짧은 쪽지", "📨 김가온: 복사기", item_id=calm, now=WED))
+            self.assertTrue(self.bot.alert(A.RED, "짧은 쪽지", "📨 이하늘: 회신 부탁", item_id=red, now=WED))
             self.assertEqual(self.fake.sent, [])                       # 수업 중에는 하나도 안 감
             self.assertEqual(self.db.get_meta("telegram_nudges"), None)   # '아직 안 보셨어요' 대신 한 통
             self.assertEqual(self.bot.digest_tick(WED.replace(minute=30)), 0)   # 아직 수업 중
@@ -46,7 +46,7 @@ class ClassTests(DigestBase):
         one = self.last()
         self.assertIn("수업 중에 온 것 2", one["text"])
         self.assertIn("🔴 답장할 쪽지·급한 것이 있습니다.", one["text"])
-        self.assertIn("1. 🔴 이하늘", one["text"])
+        self.assertIn("1. 🔴 이하늘", one["text"])                     # 🔴 가 늦게 왔어도 맨 위
         self.assertIn("2. 📨 김가온", one["text"])
         self.assertNotIn("disable_notification", one)                  # 🔴 가 있으면 그 한 통만 소리
         self.assertEqual(self.buttons(one), ["dg:1:1", "dg:1:2"])
