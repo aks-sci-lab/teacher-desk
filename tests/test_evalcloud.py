@@ -352,8 +352,15 @@ class ApiTests(test_server.ServerTests):
             st, r = self.req("POST", "/api/evalcloud", {"action": "pull", "eval_id": eid})
             self.assertEqual((st, r["seats"]), (200, 2))
             self.assertEqual(self.req("GET", "/api/evalcloud")[1]["evals"][0]["seats"], 2)
+            st, r = self.req("POST", "/api/evalcloud", {"action": "delete", "eval_id": eid})   # 학생이 답하는 중이면 막음
+            self.assertEqual(st, 400)
+            self.assertIn("[닫기]", r["error"])
             self.assertEqual(self.req("POST", "/api/evalcloud", {"action": "close", "eval_id": eid})[1]["status"], "closed")
-            self.assertEqual(self.req("POST", "/api/evalcloud", {"action": "delete", "eval_id": eid})[0], 200)
+            with mock.patch.object(ec.EvalCloud, "pull", side_effect=ec.EvalCloudError("인터넷에 연결되지 않았어요.", "offline")):
+                self.assertEqual(self.req("POST", "/api/evalcloud", {"action": "delete", "eval_id": eid})[0], 502)   # 답을 못 받으면 안 지움
+            self.assertEqual(len(self.req("GET", "/api/evalcloud")[1]["evals"]), 1)
+            st, r = self.req("POST", "/api/evalcloud", {"action": "delete", "eval_id": eid})   # 지우기 전에 답을 한 번 더 받음
+            self.assertEqual((st, r["students_with_answers"]), (200, 0))
             self.assertEqual(self.req("GET", "/api/evalcloud")[1]["evals"], [])
             self.assertEqual(self.req("POST", "/api/evalcloud", {"action": "bogus"})[0], 400)
             self.assertEqual(self.req("POST", "/api/evalcloud", {"action": "open", "eval_id": "없는평가"})[0], 400)

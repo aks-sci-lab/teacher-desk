@@ -3,7 +3,7 @@
 import { api } from '../api.js';
 import { el, clear, toast, guarded, modal, askConfirm, whenLabel } from '../ui.js';
 import { loadState } from '../store.js';
-import { item } from './setfields.js';
+import { item, moreBox } from './setfields.js';
 
 const CONSOLE = 'https://console.firebase.google.com/project/td-eval-90696';
 const STATUS = { draft: '준비 중', open: '열림', closed: '닫힘' };
@@ -68,7 +68,7 @@ function evalRow(e, paint) {
             el('button.btn.small', { type: 'button', onclick: () => done('pull', r => `새 답 ${r.answers}개·AI 질문 ${r.questions}개를 받아 왔어요. 이 PC 에 답이 모인 학생 ${r.students_with_answers ?? 0}명.`) }, '답 받아 오기'),
             el('button.btn.small', { type: 'button', onclick: () => { copy(e.url); toast('학생 주소를 복사했어요.'); } }, '주소 복사'),
             el('button.btn.small.danger', { type: 'button', onclick: async () => {
-                if ((await askConfirm('클라우드에서 이 평가를 지울까요?\n학생이 쓴 답이 클라우드에서 사라져요. 먼저 [답 받아 오기]로 이 PC 에 받아 두었는지 확인하세요. (이 PC 에 받아 둔 답은 남아요)', { title: '클라우드에서 평가 지우기', ok: '지우기', danger: true }))) done('delete', '클라우드에서 지웠어요.');
+                if ((await askConfirm('클라우드에서 이 평가를 지울까요? 되돌릴 수 없어요.\n지우기 전에 학생 답을 이 PC 로 한 번 더 받아 오고, 받지 못하면 지우지 않아요. 지운 뒤에는 이 평가의 자리표와 모아 보기가 비어 보여요. 그대로 두셔도 올린 지 반년이 지나면 저절로 지워져요.', { title: '클라우드에서 평가 지우기', ok: '지우기', danger: true }))) done('delete', r => `클라우드에서 지웠어요. 이 PC 에 학생 ${r.students_with_answers ?? 0}명의 답이 있어요.`);
             } }, '클라우드에서 지우기')));
 }
 
@@ -87,6 +87,10 @@ export function evalCloudBox() {
             clear(box, el('p.small', '수행평가를 학생 태블릿에 열고, 학생 답을 이 PC 로 받아 오는 길이에요. 쓰려면 선생님 계정을 한 번 연결하세요.'), consoleSteps(), connectForm(paint));
             return;
         }
+        const unfolded = !!box.querySelector('.ecl-list')?.closest('details').open;   // 열기·지우기를 눌러 다시 그려도 펼친 채로
+        const list = st.evals.length ? moreBox(`올린 평가 ${st.evals.length}개`, el('p.hint', '열기·답 받기는 [평가]에서 하면 돼요. 여기서는 올린 것을 한꺼번에 보고 지워요.'),
+            el('ul.ecl-list', st.evals.map(e => evalRow(e, paint)))) : null;
+        if (list) list.open = unfolded;
         clear(box,
             el('p', el('b', '✅ 연결됨'), ` · ${st.email}`),
             rulesLine(st),
@@ -106,10 +110,7 @@ export function evalCloudBox() {
                     paint();
                 }) }, '연결 끊기')),
             el('p.hint', '규칙 복사는 여기 한 곳뿐이에요. 수행평가·수강신청·자기 평가서·전자칠판 규칙이 하나로 합쳐져 있어 한 번만 게시하면 돼요.'),
-            el('h4.ecl-h', '올린 평가'),
-            st.evals.length
-                ? el('ul.ecl-list', st.evals.map(e => evalRow(e, paint)))
-                : el('p.small.muted', '아직 올린 평가가 없어요. 평가를 만들어 학생에게 열면 여기에 나타나요.'));
+            list);
     });
     paint();
     return item('평가 클라우드 수행평가 학생 태블릿 Firebase 계정 규칙 답 받아 오기 인증코드', box);
