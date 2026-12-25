@@ -107,11 +107,7 @@ export async function fillMemo({ to, group, reply_to: id, title, body }) {
     if (id) await openMemoNote({ id, source: 'cool' });
     const reply = id && state.memos.find(x => x.id === id)?.who?.name;   // 답장 칸이 없는 쪽지면 새 쪽지로
     const draft = draftFor(reply ? `reply:${id}` : 'new');
-    const open = async () => {
-        if (reply) return openReply({ id });
-        startWrite([]);
-        showHere();
-    };
+    const open = async () => (reply ? openReply({ id }) : writeWithFiles([]));
     await open();
     const who = reply ? {} : { ...pickPeople(to, state.people, { group, me: store.settings?.teacher_name }), title };
     if (!fillDraft(draft, { ...who, body })) throw new Error('쓰던 쪽지에 파일을 붙이는 중이에요. 다 붙은 뒤 다시 눌러 주세요.');
