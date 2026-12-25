@@ -337,7 +337,8 @@ def old_cli(err, out=""):
 
 
 @aihealth.watched(0)
-def ask(provider, model, question, system, timeout=TIMEOUT, images=()):
+def ask(provider, model, question, system, timeout=TIMEOUT, images=(), wait=None):
+    """wait: 앞 질문이 끝나길 기다리는 시간(초). 주면 기다린 만큼 답 기다림(timeout)도 줄여, 둘을 더해도 timeout 을 넘지 않음(에이전트 3분 한도)."""
     global _last_end
     path = need(provider)
     check_model(model)
@@ -346,12 +347,15 @@ def ask(provider, model, question, system, timeout=TIMEOUT, images=()):
     # 0.6.73 TERM=dumb 는 Gemini CLI 에서 'Basic terminal detected' 경고를 띄우므로 대신 NO_COLOR=1 만 사용
     env = {**cliconnect.env(), "NO_COLOR": "1"}   # 업무 데스크가 받아 둔 Node 도 찾게
     label = TOOLS[provider][1]
-    if not _RUN_LOCK.acquire(timeout=WAIT_LIMIT):
+    asked = time.monotonic()
+    if not _RUN_LOCK.acquire(timeout=WAIT_LIMIT if wait is None else wait):
         raise ai.AIError(f"다른 {label} 질문이 오래 걸려 이 질문은 멈췄습니다. 잠시 뒤 다시 해 보세요.")
     try:
         rest = GAP_SECONDS - (time.monotonic() - _last_end)
         if rest > 0:
             time.sleep(rest)
+        if wait is not None:
+            timeout = max(1, int(timeout - (time.monotonic() - asked)))
         with applog.timed("ai", "CLI AI 질문", cli=TOOLS[provider][0], model=model or "기본"):
             # 2026-12-21 학교 PC: Antigravity CLI 가 끝난 뒤에도 잠깐 임시 폴더를 쥐고 있어 지우다 PermissionError(WinError 32)
             # → 답은 받았는데 [연결] 이 '서버 오류: PermissionError' 로 실패(선생님 확인 답 12-11). 못 지운 빈 폴더는 윈도우 임시 폴더 정리에 맡김.

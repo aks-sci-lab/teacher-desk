@@ -1,4 +1,4 @@
-// AI 채팅창 '🤖 맡은 일' 카드 (에이전트 AG2, 2026-12-26, 개발 중 기능): 여러 일을 한 번에 시키면 할 일 카드를 한 장씩 보여 줌.
+// AI 채팅창 '🤖 맡은 일' 카드 (에이전트 AG2·AG3, 2026-12-26, 개발 중 기능): 여러 일을 한 번에 시키면 할 일 카드를 한 장씩 보여 줌.
 // - 일정·할 일: 처음엔 아무것도 안 고른 채. 고르고 [고른 것 넣기 (N)] → 줄마다 [되돌리기] (선생님 12-11 "카드가 여러개면 선택하도록")
 // - 쪽지·결석계·증·문서: 지금 채팅 카드 그대로. 누르기 전에는 쓰기 칸·양식을 열지 않음(ctx.hold)
 // - 서버(desk/agent.py)는 읽고 카드만 만들고, 넣기는 여기서 원래 화면과 같은 API 로. 넣은 것·뺀 것은 '한 일'(/api/agent/step)에 적음
@@ -6,6 +6,7 @@ import { api } from './api.js';
 import { el, clear } from './ui.js';
 import { emit } from './shell.js';
 import { setAnswer } from './aidock-md.js';
+import './aidock-agentlog.js';   // 채팅창 머리의 '🤖 한 일' 단추
 
 const MARK = { running: '✱', done: '✓', error: '⚠' };
 const MADE = { event: ['/api/events', '📅'], todo: ['/api/todos', '✔'] };
@@ -20,13 +21,22 @@ export function agentCard(plan, ctx, actionCard) {
     const steps = el('ul.agent-steps');
     const status = el('div.dock-card-status', { role: 'status' }, '무엇을 할지 나누는 중…');
     const out = el('div.agent-out');
-    const node = el('div.dock-card.agent-card', el('div.dock-card-title', '🤖 맡은 일'), steps, status, out);
-    const fail = msg => { status.classList.add('err'); status.textContent = msg; ctx.done(`🤖 ${msg}`); ctx.scroll(); };
+    const halt = el('button.btn.small', { type: 'button', hidden: true }, '그만');
+    const node = el('div.dock-card.agent-card', el('div.agent-line', el('div.dock-card-title', '🤖 맡은 일'), halt), steps, status, out);
+    const fail = msg => { halt.hidden = true; status.classList.add('err'); status.textContent = msg; ctx.done(`🤖 ${msg}`); ctx.scroll(); };
     (async () => {
         const { id } = await api.post('/api/agent/start', { ask: plan.ask, item_id: plan.item_id ?? null });
+        halt.hidden = false;
+        halt.onclick = async () => {
+            halt.disabled = true;
+            status.textContent = '지금 묻는 것이 끝나면 멈춰요…';
+            await api.post('/api/agent/stop', { id }).catch(e => { halt.disabled = false; status.textContent = e.message; });
+        };
         const run = await follow(id, r => { drawSteps(steps, r); ctx.scroll(); });
         if (run.state === 'error') return fail(run.note || '하다가 멈췄어요.');
-        status.textContent = '';
+        halt.hidden = true;
+        status.textContent = run.state === 'stopped' ? run.note || '멈췄어요.' : '';
+        if (run.state === 'stopped') return ctx.done(`🤖 ${status.textContent}`);
         drawResult(out, run, ctx, actionCard);
         const log = node.closest('.dock-log');   // 카드가 길어도 첫 줄부터 보이게
         if (log) log.scrollTop += node.getBoundingClientRect().top - log.getBoundingClientRect().top - 16;
@@ -51,7 +61,7 @@ async function follow(id, show) {
 }
 
 const isCard = s => s.args?.kind === s.tool;
-const drawSteps = (box, run) => clear(box, run.steps.filter(s => !isCard(s)).map(s => el(`li.${s.state}`, `${MARK[s.state] || '✓'} ${s.label}`)));
+const drawSteps = (box, run) => clear(box, run.steps.filter(s => !isCard(s) && (s.tool !== 'ai' || s.state === 'running')).map(s => el(`li.${s.state}`, `${MARK[s.state] || '✓'} ${s.label}`, s.result ? el('small', ` · ${s.result}`) : null)));
 
 function drawResult(out, run, ctx, actionCard) {
     const cards = run.steps.filter(isCard);

@@ -1,21 +1,22 @@
-// '🤖 맡은 일' 카드 (에이전트 AG2): 처음엔 안 고른 채, 고른 것만 넣고, 줄마다 되돌리기, 쪽지는 누르기 전에 안 열림
+// '🤖 맡은 일' 카드 (에이전트 AG2·AG3): 처음엔 안 고른 채, 고른 것만 넣고, 줄마다 되돌리기, 쪽지는 누르기 전에 안 열림
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installDom } from './fake_dom.mjs';
 
 const calls = [];
-let run = {}, nextId = 100;
+let run = {}, log = [], nextId = 100;
 installDom((method, path, body) => {
     calls.push([method, path, body]);
     if (path === '/api/agent/start') return { id: 7 };
     if (path === '/api/agent/run') return run;
+    if (path === '/api/agent/runs') return { runs: log };
     if (path === '/api/events' || path === '/api/todos') return { id: ++nextId, ...body };
     return { ok: true };
 });
 const { actionCard } = await import('../web/js/aidock-actions.js');
 const tick = () => new Promise(r => setTimeout(r, 15));
 const button = (n, re) => n.querySelectorAll('button').find(b => re.test(b.textContent) && !b.hidden);
-const boxes = n => n.querySelectorAll('.agent-line').map(l => l.querySelector('input'));
+const boxes = n => n.querySelectorAll('.agent-row').map(l => l.querySelector('input'));
 const sent = (m, p) => calls.filter(c => c[0] === m && c[1] === p).map(c => c[2]);
 const read = { id: 1, tool: 'today', label: '오늘 할 것 보기', args: {}, state: 'done' };
 const ev = (id, over = {}) => ({ id, tool: 'event', label: '일정: 협의회', state: 'card', args: { kind: 'event', date: '2026-12-10', end_date: '', time: '15:00',
@@ -92,4 +93,31 @@ test('시작을 못 하면 까닭을 보여 준다', async () => {
     const node = actionCard({ kind: 'agent', ask: '부탁' }, { done: t => said.push(t), scroll() {} });
     await tick();
     assert.match(node.textContent, /로그인이 필요합니다/);
+});
+
+test('하는 중이면 [그만] 이 보이고, 누르면 멈춘 까닭을 보여 준다', async () => {
+    calls.length = 0;
+    run = { id: 7, state: 'running', answer: '', note: '', steps: [{ ...read, state: 'running' }] };
+    const node = actionCard({ kind: 'agent', ask: '부탁' }, { done() {}, scroll() {} });
+    await tick();
+    button(node, /^그만$/).click();
+    await tick();
+    assert.deepEqual(sent('POST', '/api/agent/stop'), [{ id: 7 }]);
+    run = { ...run, state: 'stopped', note: '그만하라고 하셔서 멈췄어요.' };
+    await new Promise(r => setTimeout(r, 1100));
+    assert.match(node.textContent, /그만하라고 하셔서/);
+    assert.equal(button(node, /^그만$/), undefined);
+});
+
+test('한 일 목록: 넣은 줄에만 [되돌리기] 가 있다', async () => {
+    const { draw } = await import('../web/js/aidock-agentlog.js');
+    const body = document.createElement('div');
+    log = [{ id: 7, at: '2026-12-26 09:10:00', ask: '부탁', state: 'done', note: '', steps: [read, { ...ev(2), state: 'added' }, { ...todo, state: 'skipped' }] }];
+    await draw(body);
+    assert.match(body.textContent, /부탁 09:10.*협의회 넣음.*자료 준비 뺌/s);
+    assert.equal(body.querySelectorAll('button').length, 1);
+    calls.length = 0;
+    button(body, /^되돌리기$/).click();
+    await tick();
+    assert.deepEqual(sent('POST', '/api/agent/undo'), [{ step: 2 }]);
 });
