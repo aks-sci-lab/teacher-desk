@@ -783,7 +783,8 @@ class Collector:
                 from . import edufolder   # 공문 폴더가 옮겨져 없어졌으면 업무 폴더 안 알맞은 폴더로 스스로 맞춤
                 healed = edufolder.heal(self.config)
                 if healed:
-                    self.db.log(f"에듀파인 공문 폴더가 없어 업무 폴더 안 '{Path(healed[1]).name}' 폴더로 맞췄습니다")
+                    self.db.log(f"에듀파인 공문 폴더{'를' if not healed[0] else '가 없어'} 업무 폴더 안 '{Path(healed[1]).name}' 폴더로 "
+                                f"{'정했' if not healed[0] else '맞췄'}습니다")
                 for source, key in SOURCES.items():
                     folder = self.config[key]
                     if source == "edufine" and tidy_on(self.config) and edufolder.is_edu_dir(self.config, folder):

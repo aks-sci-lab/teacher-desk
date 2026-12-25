@@ -3,7 +3,7 @@
 // 문서 작성에는 '업무 폴더: … [바꾸기]' 한 줄만.
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
-import { saveSettings } from '../store.js';
+import { store, saveSettings } from '../store.js';
 
 // folder: 지금 업무 폴더(없으면 ''), open: 처음부터 고르기 칸을 펼침, onSaved(path): 저장한 뒤
 // closed(edit): 고른 폴더를 보여 주는 줄을 다른 모양으로 그림 (설정 작은 창)
@@ -14,8 +14,10 @@ export function workFolderLine({ folder = '', open = false, onSaved, closed } = 
     const save = guarded(async () => {
         const path = input.value.trim();
         if (!path) return toast('폴더를 적거나 [찾아보기]로 고르세요', 'error');
-        await saveSettings({ folderdoc_folder: path });
-        toast('업무 폴더를 저장했습니다. [업무 폴더 읽기 시작]을 누르면 파일을 읽습니다.');
+        const edu = store.settings?.edufine_folder;
+        const s = await saveSettings({ folderdoc_folder: path });
+        toast('업무 폴더를 저장했습니다. [업무 폴더 읽기 시작]을 누르면 파일을 읽습니다.'
+            + (!edu && s.edufine_folder ? " 공문 받는 폴더도 그 안의 '에듀파인 받은 공문'으로 정했습니다." : ''), 'info', 6000);
         await onSaved?.(path);
     });
     const browse = el('button.btn.small', { type: 'button', onclick: guarded(async () => {

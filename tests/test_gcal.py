@@ -54,7 +54,7 @@ class UrlCheckTests(unittest.TestCase):
                 env.config.update({"gcal_ical_url": "https://evil.example/a.ics"})
             with self.assertRaises(ValueError):
                 env.config.update({"gcal_push_types": ["absence"]})
-            self.assertFalse(env.config["gcal_import"])   # 기본 끔
+            self.assertTrue(env.config["gcal_import"])    # 주소를 넣으면 켜짐 (2026-12-25)
             self.assertFalse(env.config["gcal_push"])
             self.assertFalse(env.config["gcal_mask"])
         finally:

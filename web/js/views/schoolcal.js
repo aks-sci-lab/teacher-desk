@@ -5,8 +5,11 @@ import { emit, openPopup } from '../shell.js';
 import { store, saveSettings, loadState } from '../store.js';
 import { createFileDropZone } from '../filedrag.js';
 import { josa } from '../josa.js';
+import { secretField } from './setfields.js';
 
 const MODE_NAMES = { grid: '달력표', list: '목록', text: '글', neis: '나이스' };
+
+const neisKey = after => secretField('neis_key', '나이스 인증키', '없으면 시험용으로 몇 건만 받습니다. open.neis.go.kr 에 가입하면 무료로 받아요.', '받은 인증키', after);
 
 function defaultYear() {
     const d = new Date();
@@ -122,8 +125,9 @@ export function openSchoolCal() {
                     const q = el('input', { type: 'text', placeholder: '학교 이름 (예: 한빛고등학교)', value: sch.name || store.settings.school_name || '' });
                     clear(sourceBox,
                         el('p.small', '나이스에는 모든 학교의 학사일정이 있어 파일 양식과 상관없이 가져올 수 있습니다.'),
-                        !store.settings.neis_key_set && el('p.small', { style: 'color: var(--warn)' },
-                            '나이스 인증키가 없으면 시험용으로 몇 건만 받습니다. open.neis.go.kr 에서 무료 인증키를 받아 ⚙ 설정에 넣으세요.'),
+                        // 인증키는 쓸 때 여기서 물음 (12-25 설정에서 옮김)
+                        store.settings.neis_key_set
+                            ? el('details.small', el('summary', '나이스 인증키 바꾸기'), neisKey(renderSource)) : neisKey(renderSource),
                         el('div.row', q, el('button.btn', { onclick: guarded(async () => {
                             const list = await api.get(`/api/neis/schools?q=${encodeURIComponent(q.value)}`);
                             clear(results, list.length ? el('ul.list', list.map(s => el('li', { onclick: guarded(async () => {

@@ -9,6 +9,7 @@ import subprocess
 from pathlib import Path
 
 from . import ai
+from .config import DEFAULTS
 
 MODELS = {
     "qwen3-4b": {
@@ -64,6 +65,45 @@ def hardware(data_dir: Path) -> dict:
         return data
     except (OSError, ValueError, subprocess.TimeoutExpired) as e:
         raise SetupError("PC 사양 확인에 실패했습니다. 잠시 뒤 다시 확인해 주세요.") from e
+
+
+def _lms_port():
+    """LM Studio 명령 도구(lms)가 알려 주는 켜진 서버의 포트. 도구가 없거나 꺼져 있으면 None."""
+    exe = shutil.which("lms") or str(Path.home() / ".lmstudio" / "bin" / "lms.exe")
+    try:
+        r = subprocess.run([exe, "server", "status", "--json"], capture_output=True, timeout=15,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        data = json.loads(r.stdout.decode("utf-8-sig"))
+        port = data.get("port") if isinstance(data, dict) and data.get("running") else None
+        return port if isinstance(port, int) and 0 < port < 65536 else None
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
+def find(config, db=None) -> dict:
+    """LM Studio 주소 저절로 찾기 (2026-12-25): 지금 주소 → 처음 주소(1234) → lms 가 알려 주는 포트.
+    지금 주소가 살아 있으면 다른 곳은 보지 않음. 처음 주소를 쓰던 PC 만 찾은 주소로 바로 바꾸고,
+    직접 정한 주소는 바꾸지 않고 찾은 곳만 알려 줌(moved). 어디에도 없으면 지금 주소의 오류 그대로."""
+    base = config["ai_base"]
+    try:
+        ai.models(base)
+    except ai.AIError as e:
+        why = e
+    else:   # 살아 있으면 여기 (모델을 안 불러왔으면 그 안내)
+        return {**ai.check(base, db), "base": base, "saved": True}
+    default = DEFAULTS["ai_base"]
+    for other in (lambda: default, lambda: (p := _lms_port()) and f"http://127.0.0.1:{p}/v1"):
+        url = other()
+        if not url or url == base or url.endswith(f":{config['port']}/v1"):
+            continue
+        try:
+            found = ai.check(url, db)
+        except ai.AIError:
+            continue
+        if base == default:
+            config.update({"ai_base": url})
+        return {**found, "base": url, "saved": base == default}
+    raise why
 
 
 def recommend(spec: dict) -> dict:

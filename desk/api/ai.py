@@ -43,9 +43,10 @@ def ai_hidden(app, q, body):
 
 @api("POST", "/api/ai/check")
 def ai_check(app, q, body):
-    base = text_field(body.get("base"), "AI 주소", 200) or app.config["ai_base"]
+    """LM Studio 연결 확인. base 를 적으면 그 주소만, 비우면 지금 주소부터 보고 안 되면 저절로 찾음(localai.find)."""
+    base = text_field(body.get("base"), "AI 주소", 200)
     try:
-        return ai.check(base, app.db)
+        return ai.check(base, app.db) if base else {**localai.find(app.config, app.db), "settings": app.config.public()}
     except ai.AIError as e:
         raise ApiError(400, str(e))
 

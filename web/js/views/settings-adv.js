@@ -6,7 +6,7 @@ import { store } from '../store.js';
 import { checkUpdate, startUpdate } from '../update.js';
 import { openSetup } from './setup.js';
 import { openShareExport, openShareImport } from './share.js';
-import { item, line, switchLine, actLine, moreBox } from './setfields.js';
+import { item, line, switchLine, actLine, autoFields } from './setfields.js';
 
 // 0.6.42 개발자 모드: '지금 버전' 글자를 3초 안에 7번 누르면 켜고 끔 (선생님 "개발자용 기능은 나만 보이게").
 // 켜면 위쪽 막대에 텔레그램·드라이브·기록이 보이고, 아래 기록 칸을 쓸 수 있음. 이 PC 의 config.json 에만 저장.
@@ -66,9 +66,9 @@ export const fixBox = (st, pane, tab) => [
         await api.post('/api/shutdown', {});
         toast('업무 데스크를 종료했습니다. 다시 쓰려면 start-desk.bat을 실행하세요.');
     }, { danger: true }),
-    moreBox('더 보기',
-        switchLine('app_window', '전용 창으로 열기', '다음에 켤 때부터', '주소창 없는 전용 창(크롬, 없으면 엣지)으로 엽니다. 끄면 기본 브라우저의 새 탭으로 엽니다.'),
-        switchLine('ui_web', '화면을 웹에서 받기', '다음에 켤 때부터', '화면만 웹 주소에서 받고, 학생 기록·파일은 지금처럼 이 PC 에만 둡니다. 인터넷이 안 되거나 웹에 맞는 화면이 없으면 저절로 이 PC 화면으로 엽니다.'),
-        switchLine('usage_log', '사용 기록 남기기', '', '무엇을 언제 했는지(누른 메뉴·텔레그램 명령·수집·AI·오류와 걸린 시간)만 이 PC 의 data/logs 에 남깁니다. '
-            + '쪽지·공문 내용, 사유, 보낸 글은 남기지 않고 학생 이름은 가립니다. 텔레그램에서 \'로그\' 를 보내면 파일로 받습니다. 모두 10MB 까지, 오래된 것부터 지웁니다.')),
+    autoFields(
+        ['app_window', () => switchLine('app_window', '전용 창으로 열기', '다음에 켤 때부터', '주소창 없는 전용 창(크롬, 없으면 엣지)으로 엽니다. 끄면 기본 브라우저의 새 탭으로 엽니다.')],
+        ['ui_web', () => switchLine('ui_web', '화면을 웹에서 받기', '다음에 켤 때부터', '화면만 웹 주소에서 받고, 학생 기록·파일은 지금처럼 이 PC 에만 둡니다. 인터넷이 안 되거나 웹에 맞는 화면이 없으면 저절로 이 PC 화면으로 엽니다.')],
+        ['usage_log', () => switchLine('usage_log', '사용 기록 남기기', '', '무엇을 언제 했는지(누른 메뉴·텔레그램 명령·수집·AI·오류와 걸린 시간)만 이 PC 의 data/logs 에 남깁니다. '
+            + '쪽지·공문 내용, 사유, 보낸 글은 남기지 않고 학생 이름은 가립니다. 텔레그램에서 \'로그\' 를 보내면 파일로 받습니다. 모두 10MB 까지, 오래된 것부터 지웁니다.')]),
 ];

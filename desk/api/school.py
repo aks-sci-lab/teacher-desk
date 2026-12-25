@@ -225,9 +225,11 @@ def gcal_action(app, q, body):
             out["result"] = g.push_now()
         elif action == "clear_ical":
             app.config.set_value("gcal_ical_url", "")
+            app.config.set_value("gcal_import", False)   # 주소를 넣으면 켜지고 지우면 꺼짐 (2026-12-25)
             g.clear_import()
         else:
             app.config.set_value("gcal_push_url", "")
+            app.config.set_value("gcal_push", False)
     except gcal.GcalError as e:
         raise ApiError(502, str(e))
     return {**gcal_state(app), **out}

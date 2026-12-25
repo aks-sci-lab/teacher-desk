@@ -8,7 +8,8 @@
   교시 시각은 시간표 화면에서 정한 것(meta.timetable_periods), 없으면 bell.DEFAULT_PERIODS.
 - 주말·공휴일, 학사일정상 그 학년 수업이 없는 날(현장체험학습·휴업 등, note level 'off')은 수업이 아님.
 - 시간표를 불러오지 않았거나 내 이름을 안 골랐으면 예전처럼 언제든 (화면에 그 사실을 알림).
-- 설정 'ai_auto_class_only' 를 끄면 언제든.
+- 설정 'ai_auto_class_only' 가 "auto"(새 설치 기본, 2026-12-25)면 이 PC 의 AI 가 일할 때만 이 규칙을 따르고, 밖의 AI 만 쓰면 언제든.
+  예전부터 저장된 True(수업 시간에만)·False(언제든)는 어떤 AI 를 쓰든 그대로.
 - 선생님이 직접 누른 요약·텔레그램 질문 답 등은 이 규칙과 상관없이 바로.
 - 시간표 파일은 읽기만 함.
 - 학생 평가가 열려 있으면(eval_cloud 'open', 마감 전) 자동 요약을 미룸 — CLI 는 한 번에 하나만 답해서
@@ -18,6 +19,7 @@
 from datetime import datetime, timedelta, timezone
 
 from . import holidays, queries
+from .ai import work_provider
 from .bell import DEFAULT_PERIODS
 
 LOOK_DAYS = 14   # '다음 자동 요약' 을 찾는 날 수 (방학이면 못 찾을 수 있음)
@@ -62,6 +64,14 @@ def eval_open(db):
         return False
 
 
+def class_only(config):
+    """자동 요약을 수업 시간에만 할지. "auto" 면 이 PC 의 LM Studio 가 일하는 설정(업무자료 AI 또는 보내기 전 한 번 더 가리기)일 때만."""
+    v = config["ai_auto_class_only"]
+    if v == "auto":
+        return work_provider(config) == "local" or bool(config["ai_local_guard"])
+    return bool(v)
+
+
 def window(db, config, now=None):
     """지금 자동 요약을 돌려도 되는지와 화면에 보일 상태.
     {mode: off|always|no_timetable|class|eval, allowed, current, next, text}"""
@@ -69,7 +79,7 @@ def window(db, config, now=None):
     if eval_open(db):
         return {"mode": "eval", "allowed": False, "current": None, "next": None,
                 "text": "학생 평가가 열려 있어 자동 요약을 미뤄요(학생 AI 질문 먼저). 평가를 닫으면 다시 해요"}
-    if not config["ai_auto_class_only"]:
+    if not class_only(config):
         return {"mode": "always", "allowed": True, "current": None, "next": None,
                 "text": "자동 요약은 언제든 합니다"}
     today = slots(db, now.date())

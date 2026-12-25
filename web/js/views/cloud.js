@@ -4,7 +4,7 @@ import { api } from '../api.js';
 import { el, clear, toast, guarded, askConfirm } from '../ui.js';
 import { on } from '../shell.js';
 import { store, loadState } from '../store.js';
-import { item, textField, checkField, secretField } from './setfields.js';
+import { item, textField, checkField, secretField, autoFields, textAuto } from './setfields.js';
 
 const MODE = {
     off: '꺼짐', starting: '확인 중…', ok: '이어 쓰는 중', readonly: '읽기 전용 (다른 PC 사용 중)',
@@ -261,9 +261,9 @@ export function cloudBox({ compact = false } = {}) {
         parts.push(item('4 백업 되살리기 날짜별 복원', el('h4', '4. 백업·되살리기'), backupBox()));
         parts.push(el('details.set-adv', el('summary', '더 보기'), el('div',
             ownerGuide(),
-            textField('gdrive_pc_name', '이 PC 이름', '다른 PC 에 "○○ 에서 쓰는 중" 으로 보일 이름 (비우면 컴퓨터 이름)', { placeholder: '예: 학교 교무실 PC' }),
-            textField('gdrive_client_id', '구글 로그인 클라이언트 ID', '업무 데스크를 나눠 준 선생님(배포자)이 Google Cloud 에서 만든 "데스크톱 앱" 클라이언트. 비우면 기본값.'),
-            secretField('gdrive_client_secret', '구글 로그인 클라이언트 보안 비밀', '위 클라이언트와 함께 받은 값', '클라이언트 보안 비밀'))));
+            autoFields(['gdrive_pc_name', () => textAuto('gdrive_pc_name', '이 PC 이름', '비우면 컴퓨터 이름', v => `직접 정하신 이름: ${v}`, { placeholder: '예: 학교 교무실 PC' })]),
+            store.settings.dev_mode && textField('gdrive_client_id', '구글 로그인 클라이언트 ID', '업무 데스크를 나눠 준 선생님(배포자)이 Google Cloud 에서 만든 "데스크톱 앱" 클라이언트. 비우면 기본값.'),
+            store.settings.dev_mode && secretField('gdrive_client_secret', '구글 로그인 클라이언트 보안 비밀', '위 클라이언트와 함께 받은 값', '클라이언트 보안 비밀'))));
     }
     const wrap = el('div.cloud-box', parts);
     wrap.refresh = c2 => { status.redraw?.(c2); login.redraw?.(c2); };

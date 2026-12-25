@@ -4,8 +4,9 @@ import { api } from '../api.js';
 import { el, clear, toast, guarded, download } from '../ui.js';
 import { store, loadState, saveSettings } from '../store.js';
 import {
-    item, line, offLine, textLine, switchLine, pick, actLine, moreBox, secretField, aiCheck, aiWindowLine, localModelField, modelPicker,
+    item, line, offLine, textLine, switchLine, switchBox, pick, actLine, moreBox, secretField, aiCheck, aiWindowLine, localModelField, modelPicker, keptLine,
 } from './setfields.js';
+import { kept } from '../setauto.js';
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 
@@ -171,11 +172,17 @@ export function whichBox() {
             clear(area, el('p.small.muted', '지금은 이 PC 의 LM Studio 로만 씁니다. 다른 AI 를 누르면 바뀝니다.'));
         }
     };
-    const draw = () => { drawTiles(); drawArea(); };
+    const when = el('div');
+    const draw = () => { drawTiles(); drawArea(); clear(when, whenLine()); };
     draw();
     refresh();
-    return [offLine('ai_enabled', 'AI 를 안 쓰고 있어요'), tiles, msg, area];
+    return [offLine('ai_enabled', 'AI 를 안 쓰고 있어요'), tiles, msg, area, when];
 }
+
+// 미리 요약하는 때 (12-25 저절로): 이 PC 의 AI 가 일하면 수업 시간에, 밖의 AI 는 받는 대로. 다르게 쓰던 선생님은 그대로 두고 한 줄로 알림
+const whenLine = () => kept(store.settings, 'ai_auto_class_only') && keptLine('ai_auto_class_only', '미리 요약하는 때',
+    v => (v ? '지금은 내 수업 시간에만 해요. 밖의 AI 는 받는 대로 해도 PC 가 느려지지 않아요' : '지금은 언제든 해요. 이 PC 의 AI 가 일하는 동안 PC 가 느려질 수 있어요'),
+    { button: store.settings.ai_auto_class_only ? '받는 대로' : '수업 시간에만' });
 
 // 2026-12-08 프롬프트 캐시 진단: API 키로 쓸 때만, 최근 7일 요청의 캐시 적중 비율 한 줄 (요청이 없으면 안 보임)
 function cacheLine() {
@@ -204,31 +211,43 @@ function aiKnownLine() {
     return line;
 }
 
+// 학생 이름 가리기 (12-25 하나로): 텔레그램과 구글 캘린더에 함께. 예전에 하나만 켜 둔 선생님은 그 하나만 그대로 두고 알려 줌
+function maskLine() {
+    const label = '텔레그램·캘린더에서 학생 이름 가리기';
+    const box = item(`${label} 이름 ○○`);
+    const top = el('div');
+    const draw = () => {
+        const { telegram_mask_names: tg, gcal_mask: cal } = store.settings;
+        const input = switchBox({ checked: !!(tg && cal), 'aria-label': label, onchange: guarded(async () => {
+            try { await saveSettings({ telegram_mask_names: input.checked, gcal_mask: input.checked }); toast(`${label} 저장됨`, 'info', 1500); } finally { draw(); }
+        }) });
+        clear(top, el('label.set-line', el('span.set-lt', label,
+            !!tg !== !!cal && el('small', `지금은 ${tg ? '텔레그램' : '구글 캘린더'}에서만 가려요. 켜면 둘 다 가려요`)), input));
+    };
+    draw();
+    box.prepend(top, el('details.set-why', el('summary', '자세히'), el('p', '텔레그램 글의 학생 이름은 "김○○", 캘린더에 올리는 일정의 이름은 ○○○ 로 바꿉니다. '
+        + '둘 다 선생님 본인에게만 가므로 처음에는 꺼져 있습니다. 조퇴·외출 사유는 켜고 끄는 것과 상관없이 보내지 않습니다.')));
+    return box;
+}
+
 // 밖으로 보내는 자료: 처음 쓸 때 한 번 동의한 것들과 학생 이름 가리기
 export function outBox() {
     return [
         switchLine('ai_external_ok', '일반 질문을 AI 로 보내기', '', '채팅창의 일반 질문을 밖의 AI 로 보내도 되는지 매번 묻지 않습니다. 끄면 다음 질문 때 다시 한 번 묻습니다. 학생 이름·연락처가 든 글은 이 길에서 계속 막힙니다.'),
         switchLine('exam_ai_ok', '평가 답안을 AI 채점에 보내기', '가리지 않고 그대로 갑니다', '[평가] 채점 앱의 AI 채점·세특은 학생 답안 그림을 밖의 AI 로 보냅니다(활동지 이름 칸은 흰색·번호로 가림). 끄면 [평가]를 열 때 다시 묻습니다.'),
-        switchLine('telegram_mask_names', '텔레그램에서 학생 이름 가리기', '', '켜면 텔레그램 글의 학생 이름을 "김○○" 처럼 가립니다. 선생님 본인 채팅으로만 가므로 처음에는 꺼져 있습니다. 조퇴·외출 사유는 켜고 끄는 것과 상관없이 보내지 않습니다.'),
-        switchLine('gcal_mask', '구글 캘린더에 올릴 때 학생 이름 가리기', '', '켜면 일정 제목·설명의 학생 이름(명단에 있는 이름)을 ○○○ 로 바꿔 올립니다. 선생님 본인 계정이라 처음에는 꺼져 있습니다.'),
+        maskLine(),
         item('무엇을 가리나요', el('details.set-adv', el('summary', '무엇을 가리나요'),
             el('p.small', '학교 자료를 밖의 AI 로 보내기 전에 늘 가립니다: 학생 이름 → [학생1], 학번 → [학번1], 전화번호·주민번호·이메일 → [전화1] 처럼. 답이 오면 이 PC 안에서 원래대로 되돌립니다. 사진·스캔은 가리지 않고 그대로 갑니다.'),
             aiKnownLine())),
     ];
 }
 
-// 0.6.98: 처음엔 묻지 않음. [다시 확인]을 누를 때만 (LM Studio 를 쓰는 설정이면 창을 열 때 바로)
-function aiGuardState() {
-    const state = el('p.small.muted', 'LM Studio 가 켜져 있는지는 [다시 확인]을 누르면 봅니다.');
-    const refresh = () => api.get('/api/ai/guard').then(r => {
-        const g = r.last;
-        const lm = r.local_ok
-            ? el('span.set-good', `● 이 PC 의 LM Studio 연결됨${r.local_model ? ' · ' + r.local_model : ''}`)
-            : el('span.set-bad', '● 이 PC 에 LM Studio 가 없거나 꺼져 있음 → 규칙 가림만 하고 보냅니다');
-        clear(state, lm, g ? el('span.muted', ` · 마지막 ${g.at}: ${g.state === 'ok' ? '로컬 거치기 함' : g.state === 'partial' ? '로컬 거치기 함 (' + (g.reason || '긴 글은 앞부분만 살핌') + ')' : g.state === 'fallback' ? '규칙 가림만 (' + (g.reason || '로컬 AI 응답 없음') + ')' : '규칙 가림만'}`) : '');
-    }).catch(e => clear(state, el('span.set-bad', e.message)));
-    const box = item('로컬 LLM 상태', el('div.row', state, el('button.btn.small', { type: 'button', onclick: () => { clear(state, '확인 중…'); refresh(); } }, '다시 확인')));
-    box.check = () => { clear(state, '확인 중…'); refresh(); };
+// '한 번 더 가리기'를 마지막으로 한 결과 한 줄 (한 적이 없으면 안 보임). 연결 상태는 aiCheck 가 보여 줌
+function lastGuard() {
+    const box = el('p.small.muted');
+    api.get('/api/ai/guard').then(({ last: g }) => g && clear(box, `마지막 ${g.at}: ${g.state === 'ok' ? '한 번 더 가림'
+        : g.state === 'partial' ? `한 번 더 가림 (${g.reason || '긴 글은 앞부분만 살핌'})`
+            : g.state === 'fallback' ? `규칙 가림만 (${g.reason || '로컬 AI 응답 없음'})` : '규칙 가림만'}`)).catch(() => {});
     return box;
 }
 
@@ -314,20 +333,16 @@ export function localBox(pane) {
         }));
     };
     drawOnly();
-    const guard = aiGuardState();
-    if (using) guard.check();
     return [
         el('p.small.muted', 'LM Studio 를 깐 PC 에서만 씁니다. 깔지 않았으면 그대로 두세요.'),
         switchLine('ai_local_guard', '보내기 전에 이 PC 의 AI 로 한 번 더 가리기', '', '규칙이 모르는 학부모 이름·주소 같은 것까지 찾아 가립니다. LM Studio 가 꺼져 있으면 저절로 규칙 가림만 하고 보냅니다. 한 건에 10~30초 더 걸릴 수 있습니다.'),
+        store.settings.ai_local_guard && lastGuard(),
         only,
-        guard,
+        aiCheck({ auto: using }),   // 0.6.98: LM Studio 를 쓰는 설정일 때만 창을 열 때 바로 찾음
         localModelField(),
         line('보내는 양', '', pick('ai_input_size', '보내는 양', [['normal', '보통 (꼼꼼, 4~5분)'], ['short', '짧게 (빠름, 2분쯤)']], 'normal')),
-        switchLine('ai_auto_class_only', '수업 시간에만 미리 요약', '', '이 PC 의 AI 가 요약하는 동안 PC 가 느려지므로, 누르지 않은 요약은 시간표의 내 수업 교시에만 합니다. 밖의 AI 만 쓰면 꺼도 됩니다. 직접 누른 요약·질문은 언제든 바로 합니다.'),
-        item('자동 요약 시간 다음 교시', aiWindowLine()),
+        using && [item('자동 요약 시간 다음 교시', aiWindowLine()), whenLine()],
         moreBox('더 보기',
-            textLine('ai_base', 'LM Studio 주소', '이 PC 주소만 됩니다', { placeholder: 'http://127.0.0.1:1234/v1' }),
-            item('LM Studio 연결 확인', aiCheck()),
             item('LM Studio 설치 도우미', el('details.set-adv', el('summary', 'LM Studio 설치 도우미'), el('div', aiSetup(pane)))),
             item('처음 한 번 필요한 LM Studio 설정 메모리 해제 JIT',
                 el('details.set-adv', el('summary', '처음 한 번 필요한 LM Studio 설정'), el('ol.small',

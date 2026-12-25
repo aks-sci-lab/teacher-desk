@@ -253,10 +253,14 @@ def get_state(app, q, body):
 
 @api("PUT", "/api/settings")
 def put_settings(app, q, body):
+    had_folder = bool(app.config.values.get("folderdoc_folder"))
     try:
         app.config.update(body)
     except ValueError as e:
         raise ApiError(400, str(e))
+    if body.get("folderdoc_folder") and not had_folder:
+        from . import edufolder   # 업무 폴더를 처음 고르면 공문 받는 폴더도 그 안에 정함 (이미 정한 것은 그대로, 2026-12-25)
+        edufolder.first_pick(app.config)
     if any(k.startswith("ai_") for k in body):
         aihealth.clear()
     if {"tidy_use", "folder_use", "folderdoc_folder"} & set(body):
