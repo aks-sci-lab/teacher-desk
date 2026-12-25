@@ -188,3 +188,10 @@
 .evp-row input { width: 100%; box-sizing: border-box; }
 .evp-foot { display: flex; justify-content: flex-end; gap: var(--sp-2); }
 .evp-added { margin: 0; color: var(--ok); font-weight: 600; }
+
+/* 받은 자료에서 만든 것 한 줄 (web/js/views/itemacts.js): 만든 일정·할 일이 있을 때만 */
+.made-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); font-size: var(--t-sm); padding: var(--sp-1) 0; }
+.made-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; border-radius: var(--r-pill);
+    background: var(--surface-2); color: var(--ink); font: inherit; min-height: var(--hit-min); padding: 2px var(--sp-2); cursor: pointer; }
+.made-chip:hover { background: var(--accent-soft); color: var(--accent-ink); }
+.made-chip.done { color: var(--muted); }

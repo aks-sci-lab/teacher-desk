@@ -46,6 +46,14 @@ class ItemDoneTests(unittest.TestCase):
         self.assertEqual(db.one("SELECT done FROM events WHERE id = ?", (dl,))["done"], 0)
         self.assertEqual(self.req("POST", "/api/undo", {"undo": it["undo"]})[0], 404)
 
+    def test_item_shows_its_made_todos(self):
+        """쪽지 창 '만든 것' 한 줄: 그 자료에서 만든 할 일만 자료와 같이 옴."""
+        iid, other = self._memo("협의록을 내 주세요", "협의록"), self._memo("다른 안내", "다른 것")
+        self._todo(iid, "협의록 내기")
+        self._todo(other, "다른 일")
+        s, it = self.req("GET", f"/api/items/{iid}")
+        self.assertEqual((s, [(t["text"], t["done"]) for t in it["todos"]]), (200, [("협의록 내기", 0)]))
+
     def test_checking_last_todo_finishes_item_and_unchecking_reopens(self):
         db = self.env.db
         iid = self._memo("생활기록부 점검 두 가지", "생기부 점검")
