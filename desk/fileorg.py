@@ -815,7 +815,8 @@ class WeeklyTidy:
         text = tidywait.weekly_text(tidywait.count(self.db, self.org, self.auto))
         if not text:
             return "none"
-        self.bot.send(text)
+        ride = getattr(self.bot, "digest_ride", None)   # 텔레그램 봇이면 퇴근 한 통과 같이, 소리 없이 (개편 T3a)
+        ride("금요일 정리", text, "leave") if ride else self.bot.send(text)
         return "sent"
 
     def loop(self):
