@@ -51,7 +51,8 @@ function dayCol(c, off = false) {
     const empty = !c.events.length && !c.todos.length && !school.length;
     return el('section', { className: `wk-col${today ? ' today' : ''}${off ? ' off' : ''}`, dataset: { date: c.date }, title: '두 번 누르면 이 날짜에 일정·할 일 넣기',
         ondblclick: e => { if (!e.target.closest('button')) openEventPop(e.currentTarget.querySelector('h3') || e.currentTarget, { date: c.date }); } },
-        el('h3', dayLabel(c.date, !today), today && el('span.badge', '오늘'), off && parseIso(c.date).getDay() % 6 !== 0 && el('span.badge.off', '수업 없음')),
+        el('h3', dayLabel(c.date, !today), today && el('span.badge', '오늘'), off && parseIso(c.date).getDay() % 6 !== 0 && el('span.badge.off', '수업 없음'),
+            el('button.row-more.cell-add', { type: 'button', title: '이 날짜에 일정·할 일 넣기', 'aria-label': `${dayLabel(c.date, false)} 일정·할 일 넣기`, onclick: e => openEventPop(e.currentTarget, { date: c.date }) }, '+')),
         check && !checkInLine && el('div.wk-check', `⚠ 확인 필요: ${check}`),
         off && c.reason && !school.some(e => e.text === c.reason) && el('div.wk-check.muted', c.reason),
         school.map(e => schoolRow(e, checkInLine && e.text === check)),
@@ -127,6 +128,6 @@ export function renderWeek(pane, tab, { modeSwitch = null } = {}) {
                 w.undated.length ? w.undated.map(todoRow) : el('div.muted.small', '없음')),
             weekend.length > 0 && el('section.wk-box', el('h3', '주말 일정'),
                 el('div.wk-weekend', weekend.map(o => dayCol(o, true)))),
-            el('p.small.muted', '날짜 칸을 두 번 누르면 그 날짜에 일정을 직접 추가합니다. 일정을 누르면 원래 자료가 열리고, 학사일정(초록 글)을 누르면 고칠 수 있습니다. 일정을 오른쪽 클릭하면 복사(같은 일정을 다른 날에). 조퇴·외출 기록은 여기에 나오지 않습니다.'));
+            el('p.small.muted', '날짜 옆 + 로 그 날짜에 일정·할 일을 넣어요(칸을 두 번 눌러도 돼요). 일정 옆 ⋯ 에서 고치기·복사. 일정을 누르면 원래 자료가 열리고, 학사일정(초록 글)을 누르면 고칠 수 있습니다. 조퇴·외출 기록은 여기에 나오지 않습니다.'));
     })();
 }

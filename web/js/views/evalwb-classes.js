@@ -6,6 +6,7 @@ import { wantFresh } from './evalwb-pull.js';
 import { api } from '../api.js';
 import { el, toast, guarded, modal, askConfirm } from '../ui.js';
 import { josa } from '../josa.js';
+import { rowMenu, moreButton } from '../ctxmenu.js';
 import { openWholeRoster } from './roster.js';
 
 const ST = { draft: '준비', open: '열림', closed: '닫힘' };
@@ -71,19 +72,21 @@ export function classChips(wb) {
     const remove = async c => {
         if (await askRemove(c)) call({ action: 'remove', eval_id: c.eval_id }, `${josa(c.name || '이 반', '을')} 지웠어요.`);
     };
-    const chip = c => el('span.wb-class-item',
+    const rename = c => askName('반 이름 바꾸기', c.name, name => call({ action: 'rename', eval_id: c.eval_id, name }, '반 이름을 바꿨어요.'));
+    // 이름 바꾸기·지우기는 칩 옆 ⋯ 하나에 (전에는 이름 바꾸기가 두 번 누르기로만 됨, 12-25). 오른쪽 클릭도 같은 메뉴
+    const menu = c => () => [{ label: '이름 바꾸기', onclick: () => rename(c) }, { label: '지우기', danger: true, onclick: () => remove(c) }];
+    const chip = c => rowMenu(el('span.wb-class-item',
         el('button.wb-class', { type: 'button', ariaPressed: String(!!c.current), dataset: { st: c.status },
-            title: c.current ? '누르면 이 반 답을 새로 받아 와요 · 두 번 누르면 이름 바꾸기 · 오른쪽 클릭으로 지우기' : '이 반으로 바꾸고 답을 새로 받아 와요 · 오른쪽 클릭으로 지우기',
+            title: c.current ? '누르면 이 반 답을 새로 받아 와요' : '이 반으로 바꾸고 답을 새로 받아 와요',
             onclick: () => { wantFresh(c.eval_id); return c.current ? wb.reload() : call({ action: 'pick', eval_id: c.eval_id }); },   // 누르면 그 반 답을 새로 받음(2026-12-22)
-            ondblclick: () => askName('반 이름 바꾸기', c.name, name => call({ action: 'rename', eval_id: c.eval_id, name }, '반 이름을 바꿨어요.')),
-            oncontextmenu: e => { e.preventDefault(); remove(c); } },
+            ondblclick: () => rename(c) },
         el('b', c.name || '이 반'), el('span', `${c.opens_at && c.status !== 'open' ? '예약' : ST[c.status] || c.status} · ${c.submitted}/${(d.sheet?.mode === 'self' && c.expected) || c.named || c.seats}`)),
-        el('button.wb-class-x', { type: 'button', title: `${c.name || '이 반'} 지우기`, ariaLabel: `${c.name || '이 반'} 지우기`, onclick: () => remove(c) }, '✕'));
+        moreButton(menu(c), `${c.name || '이 반'} 이름 바꾸기·지우기`)), menu(c));
     return el('div.wb-classes',
         el('span.small.muted', '반'),
         list.map(chip),
         el('button.btn.small', { type: 'button', title: '같은 문항으로 다른 반을 더해요(명렬·인증코드·답은 반마다 따로)', onclick: () => addClass(d, list, call) }, '+ 반 더하기'),
-        left.length ? el('p.small.wb-warn-line', `같은 반이 두 개씩 있어요(${left.join(', ')}). 둘 다 답이 있어 그대로 두었어요. 쓰지 않을 쪽을 ✕로 지워 주세요.`) : null);
+        left.length ? el('p.small.wb-warn-line', `같은 반이 두 개씩 있어요(${left.join(', ')}). 둘 다 답이 있어 그대로 두었어요. 쓰지 않을 쪽을 ⋯ › 지우기로 지워 주세요.`) : null);
 }
 
 // 반 지우기 확인 (2026-12-16 선생님 "반 삭제가 안되"). 아무도 안 쓴 반은 한 번 묻고,

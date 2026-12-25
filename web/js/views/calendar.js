@@ -6,7 +6,7 @@ import { registerView, findPopup, emit, on, openPopup } from '../shell.js';
 import { openItem } from './inbox.js';
 import { openSchoolCal } from './schoolcal.js';
 import { renderWeek, openSchoolEdits } from './week.js';
-import { rowMenu, copyItem } from '../ctxmenu.js';
+import { rowMenu, moreButton, copyItem } from '../ctxmenu.js';
 import { openEventPop } from '../eventpop.js';
 
 const MODE_KEY = 'desk.cal.mode';
@@ -41,13 +41,14 @@ export function copyEvent(e) {
     openEventForm({ date: e.date, end_date: e.end_date || '', time: e.time || '', kind: e.kind || 'event',
         category: e.category || '참고', text: e.item_title && !e.text ? e.item_title : e.text, copied: true });
 }
-// 달력·주간 계획의 일정 줄 오른쪽 클릭: 고치기·복사 (쪽지 일정은 쪽지 보기도)
+// 달력·주간 계획의 일정 줄: ⋯(마우스를 올리면 나옴)와 오른쪽 클릭이 같은 메뉴 — 고치기·복사 (쪽지 일정은 쪽지 보기도)
 export function eventMenu(node, e) {
-    return rowMenu(node, () => [
+    const items = () => [
         { label: '고치기', onclick: () => openEventForm(e.item_source === 'school' ? { ...e, school: true } : e) },
         copyItem(() => copyEvent(e), '같은 내용으로 새 일정 창을 열어요 (날짜만 바꿔 저장)'),
         e.item_id && { label: '📨 쪽지 보기', onclick: () => openItem(e.item_id) },
-    ]);
+    ];
+    return rowMenu(el('div.ev-row', node, moreButton(items, '고치기·복사')), items);
 }
 
 // e.school: 학사일정(나이스·파일에서 가져온 것) — 고치면 기록에 남고 다시 가져와도 고친 대로 (0.6.18)
@@ -125,7 +126,8 @@ function renderMonth(pane, tab) {
             // 새 일정은 어디서나 같은 일정 창 (그 칸 옆에 작게). 넣은 일정 고치기는 원래 창
             ondblclick: ev => { if (!ev.target.closest('.ev, button')) openEventPop(cell, { date: d }); },
             title: '두 번 누르면 일정·할 일 넣기',
-        }, el('div.num', dt.getDate()));
+        }, el('div.num', dt.getDate()),
+            el('button.row-more.cell-add', { type: 'button', title: '이 날짜에 일정·할 일 넣기', 'aria-label': `${dt.getMonth() + 1}월 ${dt.getDate()}일 일정·할 일 넣기`, onclick: () => openEventPop(cell, { date: d }) }, '+'));
         cells.set(d, cell);
         grid.append(cell);
     }
@@ -150,7 +152,7 @@ function renderMonth(pane, tab) {
             el('button.btn.small', { onclick: exportIcs, title: '구글 캘린더 가져오기용' }, '.ics 내보내기')),
         grid,
         el('p.small.muted', '공휴일 표: 2026~2028년. 2028년은 한국천문연구원의 공식 발표 전 자료입니다. 그 밖의 연도와 임시공휴일은 직접 확인해 주세요.'),
-        el('p.small.muted', '날짜 칸을 두 번 누르면 일정·할 일을 넣습니다. 일정을 누르면 고치기, 오른쪽 클릭하면 복사(같은 일정을 다른 날에).'));
+        el('p.small.muted', '날짜 칸의 + 로 일정·할 일을 넣어요(칸을 두 번 눌러도 돼요). 일정을 누르면 고치기, 일정 옆 ⋯ 에서 복사(같은 일정을 다른 날에).'));
     guarded(async () => {
         const [evs, holidayNames, gevs] = await Promise.all([
             api.get(`/api/events?from=${days[0]}&to=${days[41]}`),

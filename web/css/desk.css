@@ -2206,6 +2206,18 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .ctx-item.danger { color: var(--danger); }
 .ctx-keys { flex: none; font-size: var(--t-sm); color: var(--muted); background: none; border: 0; padding: 0; }
 .ctx-sep { height: 1px; margin: 3px 4px; background: var(--line); flex: none; }
+/* 줄 옆 ⋯ (js/ctxmenu.js moreButton): 오른쪽 클릭과 같은 메뉴를 누르기로. 달력처럼 좁은 칸에서는 마우스를 올리거나 초점이 갔을 때만 */
+.row-more { flex: none; min-width: var(--hit-min); min-height: var(--hit-min); padding: 0 var(--sp-1); border: 0; border-radius: var(--r-pill); background: none; color: var(--muted); font: inherit; font-weight: 700; line-height: 1; cursor: pointer; }
+.row-more:hover, .row-more:focus-visible { background: var(--surface-2); color: var(--ink); }
+.ev-row { position: relative; margin-top: 2px; }
+.ev-row > button:first-child { margin-top: 0; }
+.ev-row > .row-more { position: absolute; right: 0; top: 0; bottom: 0; min-height: 0; border-radius: var(--r-sm); background: var(--surface); color: var(--ink); opacity: 0; }
+.ev-row:hover > .row-more, .ev-row > .row-more:focus-visible, .day:hover > .cell-add, .cell-add:focus-visible, .wk-col:hover .cell-add { opacity: 1; }
+.cell-add { opacity: 0; }
+.cal .day { position: relative; }
+.cal .cell-add { position: absolute; top: 2px; right: 2px; }
+.wk-col h3 .cell-add { margin-left: auto; }
+@media (hover: none) { .ev-row > .row-more, .cell-add { opacity: 1; } }
 .rn-line { display: flex; align-items: center; gap: var(--sp-1); }
 .rn-input { flex: 1; min-width: 0; width: 100%; box-sizing: border-box; }
 .rn-ext { color: var(--muted); }
