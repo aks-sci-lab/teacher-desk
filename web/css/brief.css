@@ -126,19 +126,27 @@
 /* ---- 할 일 칸: 쓰기 칸을 맨 위에, 줄 = 손잡이 · 체크 · 글 · (오른쪽) 날짜 · 단추 */
 .brief3 .todo-add { margin-bottom: 4px; }
 .brief3 .todo-add input { width: 100%; font-size: 1em; padding: 7px 10px; }
-.brief3 .todo-list li.todo { display: grid; grid-template-columns: 14px 22px minmax(0, 1fr) auto auto auto auto auto; align-items: center; gap: 0 8px; padding: 6px 0; }
+.brief3 .todo-list li.todo { display: grid; grid-template-columns: 14px 22px minmax(0, 1fr) auto auto; align-items: center; gap: 0 8px; cursor: pointer; padding: 6px 0; }
 .brief3 .todo-list li.todo > input[type=checkbox] { margin: 0; width: 17px; height: 17px; align-self: center; }
 .brief3 .todo-list li.todo > .ai-txt { grid-column: 3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; padding-left: 2px; line-height: 1.45; }   /* 좁은 화면에서도 두 줄까지는 다 보이게 */
 .brief3 .todo-list li.todo > .due { grid-column: 4; margin-left: 6px; }
-.brief3 .todo-list li.todo > .todo-from { margin: 0 0 0 4px; }
-.brief3 .todo-list li.todo > .todo-notes { margin-left: 44px; }
+.brief3 .todo-list li.todo > .todo-notes { margin-left: 44px; cursor: default; }
+/* 줄 끝 ▾ 와 펼친 도구: 평소에는 날짜만, 줄에 마우스를 올리면 ▾ 가 보임 */
+.todo-open { grid-column: 5; width: var(--hit-min); margin-right: var(--sp-1); min-height: var(--hit-min); padding: 0; border: 0; border-radius: var(--r-pill); background: none; color: var(--muted); font: inherit; cursor: pointer; opacity: 0; }
+li.todo:hover > .todo-open, li.todo.open > .todo-open, .todo-open:focus-visible { opacity: 1; }
+.todo-open:hover { background: var(--surface-2); color: var(--ink); }
+.todo-list li.todo.open { background: var(--surface-2); border-radius: var(--r-md); }
+.todo-list li.todo.open > .todo-notes { margin-right: var(--sp-3); }
+.todo-tools { grid-column: 3 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); padding-top: var(--sp-1); cursor: default; }
+.todo-tool { min-height: var(--hit-min); padding: 0 var(--sp-2); border: 0; border-radius: var(--r-pill); background: var(--surface); color: var(--ink); font: inherit; font-size: var(--t-sm); cursor: pointer; }
+.todo-tool:hover { background: var(--accent-soft); color: var(--accent); }
+.todo-tool.danger { color: var(--danger); }
+@media (hover: none) { .todo-open { opacity: 1; } }
 .brief3 .todo-list li.todo.sys > .ai-txt a { color: var(--ink); }
 .brief3 .todo-list li.todo.sys .todo-grip { opacity: .2; }
 .brief3 .todo-list li.todo.in-grp { padding-left: 18px; }
 .brief3 .todo-list li.todo.in-grp > .ai-txt { font-size: .96em; }
 .brief3 .todo-from { font-size: var(--b-tag); font-weight: 700; }
-.brief3 .todo-memo { font-size: var(--b-meta); opacity: .7; white-space: nowrap; }   /* 12-09 노트북에서 "메모 1" 이 두 줄로 꺾이던 것 · 12-11 늘 보이게("메모 ✎ 가 없음") */
-.brief3 .todo-memo.has, .brief3 li.todo:hover > .todo-memo, .brief3 .todo-memo:focus { opacity: 1; }   /* 메모가 없으면 마우스를 올렸을 때만 */
 .brief3 .todo-list li.todo-sec + li.todo { border-top: 0; }
 /* 같은 자료에서 나온 AI 할 일 묶음 (접어 둔 한 줄) */
 .todo-list li.todo-group { display: flex; align-items: center; gap: 8px; padding: 7px 8px; margin: 2px -8px; border-radius: var(--r-sm); border-top: 0; background: var(--surface-2); cursor: pointer; }
@@ -172,8 +180,8 @@
 .brief3 .todo-list li.todo { position: relative; }
 .brief3 .todo-card { container-type: inline-size; }
 @container (max-width: 420px) {   /* 할 일 칸이 좁으면 날짜를 글 밑 줄로 (12-21 P6: 노트북 1칸 너비 약 370px 도 포함) */
-    .brief3 .todo-list li.todo > .ai-txt { grid-column: 3 / 6; grid-row: 1; }   /* 메모·✕ 는 같은 줄 오른쪽에 그대로 */
-    .brief3 .todo-list li.todo > .due { grid-column: 3 / 6; grid-row: 2; justify-self: start; margin-left: 2px; }
+    .brief3 .todo-list li.todo > .ai-txt { grid-column: 3 / 5; grid-row: 1; }   /* 줄 끝 ▾ 는 같은 줄 오른쪽에 그대로 */
+    .brief3 .todo-list li.todo > .due { grid-column: 3 / 5; grid-row: 2; justify-self: start; margin-left: 2px; }
     .brief3 .todo-list li.todo.no-due > .ai-txt { grid-column: 3; }   /* 날짜가 없으면 [+ 날짜] 는 같은 줄에 (줄이 두 배로 늘지 않게) */
     .brief3 .todo-list li.todo > .due-none { grid-column: 4; grid-row: 1; }
 }
@@ -186,7 +194,6 @@
 .due-quick, .due-pick { display: flex; gap: var(--sp-2); }
 .due-quick > *, .due-pick > * { flex: 1 1 0; min-width: 0; white-space: nowrap; }
 .due-foot { display: flex; justify-content: space-between; }
-/* 12-15 고-6: 메모 단추가 위에 떠서(absolute) 날짜·'AI' 표시를 가리던 것 → 제자리(칸 6)에 둠. 늘 흐리게 보임(12-11) */
 
 /* ---- 받은 자료 칸 */
 .inb { list-style: none; margin: 0; padding: 0; }

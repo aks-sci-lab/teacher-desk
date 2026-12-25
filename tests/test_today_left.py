@@ -59,6 +59,22 @@ class LeftWidget(unittest.TestCase):
         self.assertIn("r.must.length", block, "오늘 마감 수는 '오늘까지 할 일' 위젯과 같은 셈")
         self.assertIn("u.total", block, "받은 자료 수는 '받은 자료 숫자' 위젯·상태 줄과 같은 셈")
 
+    def test_after_last_lesson(self):
+        """수업이 다 끝나면 넓은 '오늘 수업' 이 '오늘 남은 것' 으로, 작은 위젯은 수업 요약으로 (같은 것이 두 번 나오지 않게, 12-25)."""
+        left = read("web/js/views/today-left.js")
+        for label in ("체크 안 한 수업", "오늘 마감 할 일", "안 읽은 자료"):
+            self.assertIn(f"'{label}'", left)
+        self.assertIn("list.length > 0 && list.every(x => x.past)", left, "수업이 없는 날은 그대로")
+        block = self.today.split("defineWidget('left'", 1)[1].split("defineWidget(", 1)[0]
+        self.assertIn("leftIsWide(r)", block)
+        self.assertIn("peekButton(redraw)", self.today, "끝난 교시 카드도 다시 볼 수 있음")
+
+    def test_class_is_picked_in_one_place(self):
+        """[수업] 반 고르기는 위 칩 줄 하나 (12-25)."""
+        self.assertEqual(read("web/js/views/lessons.js").count("pickClass(k)"), 1)
+        for name in ("lessonmap", "lesson-card"):
+            self.assertNotIn("pick(", read(f"web/js/views/{name}.js"))
+
     def test_in_first_boards(self):
         for name in ("DEFAULT_BOARD", "HOMEROOM_BOARD"):
             self.assertIn("id: 'left'", re.search(name + r" = \[(.*?)\];", self.board, re.S).group(1))

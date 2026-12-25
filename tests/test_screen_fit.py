@@ -13,12 +13,12 @@ class ScreenFitTests(unittest.TestCase):
         self.assertRegex(css, r"\.ed-head \.btn, \.ed-head \.step-nav \{ font-size: max\(13px,")
 
     def test_todo_row_moves_date_down_on_laptop_width(self):
-        # 노트북 한 칸(약 370px)에서도 할 일 글이 한두 글자씩 꺾이지 않게: 날짜는 밑 줄, 메모·✕ 는 같은 줄
+        # 노트북 한 칸(약 370px)에서도 할 일 글이 한두 글자씩 꺾이지 않게: 날짜는 밑 줄, 줄 끝 ▾ 는 같은 줄
         css = (CSS / "brief.css").read_text(encoding="utf-8")
         m = re.search(r"@container \(max-width: (\d+)px\) \{[^@]*?todo-list li\.todo > \.due", css)
         self.assertIsNotNone(m)
         self.assertGreaterEqual(int(m.group(1)), 400)
-        self.assertIn(".ai-txt { grid-column: 3 / 6; grid-row: 1; }", css)
+        self.assertIn(".ai-txt { grid-column: 3 / 5; grid-row: 1; }", css)
 
     def test_search_box_shows_focus(self):
         css = (CSS / "parts.css").read_text(encoding="utf-8")
