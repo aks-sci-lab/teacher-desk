@@ -66,7 +66,7 @@ def summary(db, config):
     """용량 묶음별·자료 개수. 파일 이름·내용은 돌려주지 않음."""
     d = config.data_dir
     groups = [
-        ("업무 기록(학생 명단·출결·수신함·일정)", ["desk.db", "desk.db-wal", "desk.db-shm"]),
+        ("업무 기록(학생 명단·출결·받은 자료·일정)", ["desk.db", "desk.db-wal", "desk.db-shm"]),
         ("만든 문서·받은 파일", ["documents", "hwpedit_versions", "attachments", "received", "uploads"]),
         ("사용 기록(로그)", ["logs"]),
         ("되돌리기용 백업", ["backups", "cloud-backups"]),
@@ -98,7 +98,7 @@ def summary(db, config):
     counts = {"학생": count("SELECT COUNT(*) AS n FROM students")}
     for table, _col, label in YEAR_TABLES:
         counts[label] = count(f"SELECT COUNT(*) AS n FROM {table}")
-    counts["수신함 항목"] = count("SELECT COUNT(*) AS n FROM items")
+    counts["받은 자료"] = count("SELECT COUNT(*) AS n FROM items")
     counts["일정"] = count("SELECT COUNT(*) AS n FROM events")
     counts["채점 자료"] = count("SELECT COUNT(*) AS n FROM exam_kv WHERE kind = 'json'")
     return {"groups": rows, "total": sum(r["bytes"] for r in rows), "folder": str(d),

@@ -55,7 +55,7 @@ P_NUMBER = re.compile(r"(?<!\d)(\d{1,2})\s*번(?!\s*째)")
 VIEWS = [
     ("today", "브리핑", r"브리핑|오늘\s*화면|첫\s*화면"),
     ("week", "주간 계획", r"주간\s*계획|주간"),
-    ("inbox", "수신함", r"수신함|받은\s*자료|받은\s*쪽지|받은\s*공문"),
+    ("inbox", "받은 자료", r"수신함|받은\s*자료|받은\s*쪽지|받은\s*공문"),
     ("calendar", "달력", r"달력|캘린더"),
     ("timetable", "시간표", r"시간표"),
     ("attendance", "출결", r"출결|출석부|결석계\s*목록|월별\s*통계|조퇴\s*목록"),
@@ -218,18 +218,21 @@ def plan_cool(text, item=None, me=""):
         from . import coolsend
         sender = Bot.memo_text(item.get("body") or "")[1] if P_COOL_SENDER.search(item.get("body") or "") else ""
         plan.update(reply_to=item["id"], title=coolsend.reply_title(item.get("title") or ""))
+        sender = coolsend.clean_name(sender) or sender
         if sender and not to:
-            plan["to"] = coolsend.clean_name(sender) or sender
+            plan["to"] = sender
+        elif to and to != sender:   # '이 쪽지 내용으로 ○○ 선생님께 답장' 처럼 다른 분이면 원래 보낸 분이 아니라 그분께 새 쪽지로
+            plan["reply_to"] = None
     elif reply and not to:
         plan["warn"].append("답장할 쪽지를 열어 둔 채로 말하거나, 받는 사람 이름을 적어 주세요.")
     if not plan["title"] and plan["body"]:
         plan["title"] = plan["body"].splitlines()[0][:40]
-    if group:   # 선생님 12-10 '한번에 보내게': 부서 전체(나 빼고) 한 통 — 화면 [받는 사람 찾기]가 부서 사람을 모두 보여 줌
+    if group:   # 선생님 12-10 '한번에 보내게': 부서 전체(나 빼고) 한 통 — 화면 쓰기 칸에 부서 사람이 모두 들어감 (msgwho.js)
         plan["group"] = True
     if not plan["to"] and mine:
         plan["warn"].append("'나에게' 는 설정의 내 이름으로 보냅니다. ⚙ 설정에서 내 이름을 넣거나 이름 칸을 채워 주세요.")
     elif not plan["to"]:
-        plan["warn"].append("받는 사람을 알아듣지 못했습니다. 이름 칸을 채워 주세요.")
+        plan["warn"].append("받는 사람을 알아듣지 못했습니다. 받는 사람 칸을 채워 주세요.")
     if not plan["body"]:
         plan["warn"].append("보낼 내용을 적어 주세요.")
     return plan
@@ -436,38 +439,3 @@ def quick_answer(db, config, text, bot, today=None, now=None):
     if got and got[0] == "lessons" and re.search(r"내\s*수업|수업\s*(?:뭐|몇|알려|보여)|오늘\s*수업|내일\s*수업|[월화수목금]요일\s*수업", text):
         return bot.lessons_text(text, today=today)
     return None
-
-
-# ---------------------------------------------------------------- 쿨메신저 받는 사람 (찾은 결과를 잠깐 맡아 둠)
-class CoolPicks:
-    """조직도에서 찾은 사람 목록을 10분 동안 맡아 둠. 화면은 번호(token·순서)만 보내 다른 사람에게 가지 않게."""
-    TTL = 600
-
-    def __init__(self):
-        import threading
-        self.lock = threading.Lock()
-        self.items = {}
-
-    def put(self, people):
-        import secrets
-        import time
-        token = secrets.token_hex(8)
-        with self.lock:
-            now = time.monotonic()
-            self.items = {k: v for k, v in self.items.items() if v[0] > now}
-            self.items[token] = (now + self.TTL, people)
-        return token
-
-    def take(self, token, index):
-        """한 번만 꺼냄 (두 번 눌러 두 번 보내지 않게). 없거나 시간이 지났으면 None."""
-        import time
-        with self.lock:
-            got = self.items.pop(token, None) if isinstance(token, str) else None
-        if not got or got[0] < time.monotonic() or not isinstance(index, int) or not 0 <= index < len(got[1]):
-            return None, None
-        return got[1][index], got
-
-    def give_back(self, token, got):
-        """아무것도 누르지 않고 멈췄으면(잠금·창 못 올림·다른 쪽지 중) 다시 누를 수 있게 돌려 둠."""
-        with self.lock:
-            self.items[token] = got

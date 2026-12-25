@@ -455,7 +455,7 @@ def create_item(app, q, body):
     need(source in ("paste", *SOURCES), "출처가 잘못되었습니다")
     title = text_field(body.get("title"), "제목", 200) or None
     res = add_text_item(app.db, source, text, title=title)
-    need(res, "같은 내용이 이미 수신함에 있습니다", 409)
+    need(res, "같은 내용이 이미 받은 자료에 있습니다", 409)
     app.db.log(f"직접 입력: 일정 {res['events']}건")
     return app.db.item(res["id"])
 
@@ -594,7 +594,7 @@ def open_attach_folder(app, q, body, rec_id):
     need(r, "기록이 없습니다", 404)
     p = Path(r["path"])
     need(p.exists(), "파일이 그 자리에 없습니다 (옮겼거나 지웠을 수 있음)", 404)
-    need(os.name == "nt", "폴더 열기는 윈도우에서만 됩니다")
+    need(os.name == "nt", "폴더에서 보기는 윈도우에서만 됩니다")
     import subprocess
     subprocess.Popen(["explorer", "/select,", str(p)])   # noqa: S603 S607 — 기록된 첨부 경로만
     return {"ok": True}
@@ -829,7 +829,7 @@ def delete_items(app, q, body):
     marks = ",".join("?" * len(ids))
     n = app.db.one(f"SELECT COUNT(*) AS n FROM items WHERE id IN ({marks})", ids)["n"]
     app.db.execute(f"DELETE FROM items WHERE id IN ({marks})", ids)
-    app.db.log(f"수신함 항목 {n}건을 지웠습니다")
+    app.db.log(f"받은 자료 {n}건을 지웠습니다")
     return {"deleted": n}
 
 

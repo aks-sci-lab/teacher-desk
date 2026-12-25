@@ -232,7 +232,7 @@ export function createPreviewPane({ getCanOpen, isEditable, dateText, sizeText, 
                     bodyPreview ? el('pre.fx-pv-body', bodyPreview)
                         : el('p.small.muted', `읽기 실패: ${d.error}`)),
                 el('div.fx-pv-foot',
-                    el('button.fx-link.small', { type: 'button', title: '폴더 팝업에서 이 파일이 있는 폴더 열기', onclick: () => onLocate(f) }, icon('folder'), '이 파일이 있는 폴더 열기'))
+                    el('button.fx-link.small', { type: 'button', title: '이 파일이 있는 폴더를 폴더 팝업에서 봅니다', onclick: () => onLocate(f) }, icon('folder'), '폴더에서 보기'))
             );
         };
 

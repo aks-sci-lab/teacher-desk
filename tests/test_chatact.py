@@ -69,6 +69,8 @@ class PlanTests(unittest.TestCase):
         item = {"id": 5, "source": "cool", "title": "회의 안내", "body": "내용\n(보낸 사람: 민서현(민서현))"}
         p = plan("답장 보내줘: 확인했습니다", item)
         self.assertEqual((p["to"], p["title"], p["body"], p["reply_to"]), ("민서현", "RE: 회의 안내", "확인했습니다", 5))
+        p = plan("김철수 선생님께 답장 보내줘: 확인했습니다", item)   # 보낸 분이 아닌 다른 분이면 그분께 새 쪽지로
+        self.assertEqual((p["to"], p["reply_to"]), ("김철수", None))
         self.assertTrue(plan("답장 보내줘: 확인했습니다")["warn"])   # 연 쪽지가 없으면 받는 사람을 채우라고
 
     def test_absence(self):
@@ -129,19 +131,6 @@ class PlanTests(unittest.TestCase):
         self.assertIsNone(plan("출석부 열어서 7번 학생 결석 며칠인지 세어 줘"))   # 긴 말은 화면 열기가 아님
 
 
-class CoolPicksTests(unittest.TestCase):
-    def test_take_once_and_give_back(self):
-        picks = chatact.CoolPicks()
-        token = picks.put([{"label": "(김철수)", "dept": "교무", "name": "김철수"}])
-        self.assertEqual(picks.take(token, 1), (None, None))   # 없는 번호 → 꺼내지 않음… 하지만 한 번 꺼낸 셈
-        token = picks.put([{"label": "(김철수)", "dept": "교무", "name": "김철수"}])
-        person, got = picks.take(token, 0)
-        self.assertEqual(person["dept"], "교무")
-        self.assertEqual(picks.take(token, 0), (None, None))   # 두 번 보내지 않음
-        picks.give_back(token, got)
-        self.assertEqual(picks.take(token, 0)[0]["dept"], "교무")
-
-
 class LimitsTests(unittest.TestCase):
     def test_local_vs_cli(self):
         local = sidechat.limits({"ai_work_provider": "local"})
@@ -169,46 +158,6 @@ class ChatApiTests(unittest.TestCase):
         status, r = self.req("POST", "/api/ai/chat/plan", {"question": "2-3 시간표"})
         self.assertEqual(status, 200)
         self.assertIn("시간표", r["answer"])   # 읽기 명령은 AI 없이 바로 답
-
-    def test_cool_send_needs_pick_and_sends_once(self):
-        person = {"label": "(김철수)8661(교무)", "dept": "교무", "name": "김철수"}
-        with patch("desk.server.os.name", "nt"), patch("desk.coolsend.find_people", return_value=[person]):
-            status, r = self.req("POST", "/api/cool/people", {"name": "김철수"})
-        self.assertEqual(status, 200)
-        self.assertEqual(r["people"], [{"name": "김철수", "dept": "교무"}])
-        token = r["token"]
-        with patch("desk.coolsend.send", side_effect=coolsend.Locked("PC 화면이 잠겨 있습니다")):
-            status, r = self.req("POST", "/api/cool/send", {"token": token, "person": 0, "title": "t", "body": "내용"})
-        self.assertEqual(status, 409)   # 아무것도 누르지 않음 → 다시 누를 수 있음
-        restarts = []
-        with patch("desk.coolsend.send", side_effect=coolsend.A11yOff(coolsend.A11Y_TEXT)), \
-                patch("desk.api.messenger.RESTART", lambda: restarts.append(1) or (False, "쓰기 창이 열려 있음")):
-            status, r = self.req("POST", "/api/cool/send", {"token": token, "person": 0, "title": "t", "body": "내용"})
-        # 0.6.125 쿨메신저 접근성 꺼짐 → 0.6.173 묻지 않고 다시 켜 봄, 안 되면 423 (화면 [🔄 쿨메신저 다시 켜기], 같은 카드로 다시 보냄)
-        self.assertEqual(status, 423)
-        self.assertEqual(restarts, [1])
-        self.assertIn("다시 켜", r["error"])
-        with patch("desk.coolsend.send", return_value="✅ 쿨메신저로 보냈습니다.") as m:
-            status, r = self.req("POST", "/api/cool/send", {"token": token, "person": 0, "title": "t", "body": "내용"})
-            self.assertEqual(status, 200)
-            self.assertEqual(m.call_args[0][:3], (person, "t", "내용"))
-            self.assertEqual(m.call_args[1]["via"], "AI 채팅창")
-            status, _ = self.req("POST", "/api/cool/send", {"token": token, "person": 0, "title": "t", "body": "내용"})
-        self.assertEqual(status, 409)   # 같은 카드로 두 번 보내지 않음
-        self.assertEqual(m.call_count, 1)
-        self.assertEqual(self.req("POST", "/api/cool/send", {"token": "nope", "person": 0, "body": "x"})[0], 409)
-
-    def test_cool_send_whole_department(self):   # 12-10 선생님 '한번에 보내게'
-        group = [{"label": "(김철수)1", "dept": "교육연구부", "name": "김철수"}, {"label": "(이영희)2", "dept": "교육연구부", "name": "이영희"}]
-        with patch("desk.server.os.name", "nt"), patch("desk.coolsend.find_dept", return_value=group) as fd:
-            status, r = self.req("POST", "/api/cool/people", {"name": "교육연구부", "group": True})
-        self.assertEqual(status, 200)
-        self.assertEqual(r["people"], [{"name": "교육연구부 전체 2명", "dept": "나 빼고", "names": ["김철수", "이영희"]}])
-        self.assertEqual(fd.call_args[0][0], "교육연구부")
-        with patch("desk.coolsend.send_many", return_value="✅ 쿨메신저로 보냈습니다.") as m:
-            status, _ = self.req("POST", "/api/cool/send", {"token": r["token"], "person": 0, "title": "t", "body": "내용"})
-        self.assertEqual(status, 200)
-        self.assertEqual(m.call_args[0][0], group)
 
     def test_chat_log_saved_listed_and_cleared(self):
         self.env.config.values["ai_chat_save"] = True

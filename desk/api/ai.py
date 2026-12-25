@@ -305,16 +305,7 @@ def ai_chat(app, q, body):
 
 
 # ---------------- AI 채팅창에서 앱 기능 실행 (0.6.38) ----------------
-_COOL_PICKS = None
 _CHAT_BOT = None
-
-
-def _cool_picks():
-    global _COOL_PICKS
-    if _COOL_PICKS is None:
-        from .. import chatact
-        _COOL_PICKS = chatact.CoolPicks()
-    return _COOL_PICKS
 
 
 def _chat_bot(app):
@@ -343,7 +334,7 @@ def ai_chat_plan(app, q, body):
         item = app.db.one("SELECT id, source, title, body FROM items WHERE id = ?", (body["item_id"],))
     plan = chatact.plan(app.db, app.config, question, item=item)
     if plan:
-        return {"match": True, "plan": plan, "cool_ready": os.name == "nt"}
+        return {"match": True, "plan": plan}
     try:
         answer = chatact.quick_answer(app.db, app.config, question, _chat_bot(app))
     except Exception as e:   # 읽기 명령 글을 못 만들어도 채팅은 AI 로
@@ -401,50 +392,6 @@ def ai_memory_change(app, q, body):
     except chatmem.MemoError as e:
         raise ApiError(400, str(e)) from e
     return {**out, "items": chatmem.items(app.db)}
-
-
-@api("POST", "/api/cool/people")
-def cool_people(app, q, body):
-    """쿨메신저 조직도에서 받는 사람 찾기 (누르지 않음, 읽기만). 찾은 사람은 서버가 맡아 두고 화면에는 번호만."""
-    from .. import coolsend, coolto
-    name = text_field(body.get("name"), "받는 사람", 200, True)
-    need(os.name == "nt", "쿨메신저 쪽지 보내기는 학교 PC(윈도우)에서만 됩니다")
-    try:   # 12-10 부서 전체(나 빼고)는 한 줄로 — 고르면 한 통에 모두
-        group = coolsend.find_dept(name, app.config.get("teacher_name") or "") if body.get("group") else None
-        people = ([group] if group else []) if body.get("group") else coolto.find(name)
-    except coolsend.SendError as e:
-        raise ApiError(400, str(e)) from e
-    except Exception as e:   # 창 읽기 실패는 종류만
-        applog.exception("server", "쿨메신저 조직도 읽기 실패", e)
-        raise ApiError(400, "쿨메신저 조직도를 읽지 못했습니다. 쿨메신저가 켜져 있는지 확인해 주세요.") from e
-    if not people:
-        return {"token": None, "people": []}
-    people = people[:8]
-    show = [coolto.show(p, bool(body.get("group"))) for p in people]
-    return {"token": _cool_picks().put(people), "people": show}
-
-
-@api("POST", "/api/cool/send")
-def cool_send(app, q, body):
-    """채팅창 카드의 [📨 보내기]: 선생님이 확인한 받는 사람·제목·내용으로 한 통. 같은 카드로 두 번 보내지 않음."""
-    from .. import coolsend
-    title = text_field(body.get("title"), "제목", coolsend.TITLE_LIMIT)
-    text = text_field(body.get("body"), "내용", coolsend.BODY_LIMIT, True)
-    token = body.get("token")
-    person, got = _cool_picks().take(token, body.get("person"))
-    need(person, "받는 사람 확인이 오래되었거나 이미 보냈습니다. [받는 사람 찾기]를 다시 눌러 주세요.", 409)
-    try:
-        from .messenger import _a11y_retry
-        sent = _a11y_retry(app, lambda: coolsend.send_many(person, title, text, log=app.db.log) if isinstance(person, list) else coolsend.send(person, title, text, log=app.db.log, via="AI 채팅창"))
-    except (coolsend.Locked, coolsend.Away, coolsend.Busy) as e:   # 아무것도 누르지 않았음 → 다시 누를 수 있게
-        _cool_picks().give_back(token, got)
-        raise ApiError(409, f"{e} (아무것도 보내지 않았습니다. 잠시 뒤 다시 눌러 주세요.)") from e
-    except coolsend.A11yOff as e:   # 0.6.125 쿨메신저가 접근성 옵션 없이 켜짐 → 화면이 [🔄 쿨메신저 다시 켜기]를 보여 줌
-        _cool_picks().give_back(token, got)
-        raise ApiError(423, str(e)) from e
-    except coolsend.SendError as e:
-        raise ApiError(400, str(e) + ("\n쓰던 쪽지 창은 PC 에 열어 두었습니다. 보내지는 않았습니다." if e.left_open else "")) from e
-    return {"text": sent}
 
 
 @api("GET", "/api/ai/chat/log")

@@ -17,11 +17,13 @@ const FOUND = { match: true, form: true, year: null, indexed: 1, can_open: true,
 
 let to = 'ai';          // 지금 보내는 문장을 서버가 어떻게 알아들었다고 할지
 let found = FOUND;
+const posts = [];       // 일정에 넣은·고친·지운 요청
 const errors = [];      // 사용 기록으로 간 화면 오류
 const dom = installDom((method, path, body) => {
-    if (path === '/api/ai/chat/plan') return PLANS[to] ? { match: true, plan: PLANS[to], cool_ready: false } : { match: false };
+    if (path === '/api/ai/chat/plan') return PLANS[to] ? { match: true, plan: PLANS[to] } : { match: false };
     if (path === '/api/filetags/find') return to === 'find' ? found : { match: false };
     if (path === '/api/ai/chat' || path === '/api/ai/question') return { text: '가짜 AI 답', model: 'fake', sources: [] };
+    if (path.startsWith('/api/events') && method !== 'GET') { posts.push({ method, path, body }); return { id: 31, ...body }; }
     if (path === '/api/log/client') errors.push(...body.events.filter(e => e.kind === 'error'));
     return {};
 });
@@ -65,6 +67,34 @@ for (const ex of EXAMPLES) {
         else assert.ok(last.querySelector('.dock-card'), '카드가 없음');
     });
 }
+
+test('날짜와 내용이 분명한 일정은 바로 넣고 [되돌리기]·[고치기], 주말이면 카드로 먼저 (12-25 업무 흐름 규칙 9)', async () => {
+    const card = m => m.querySelector('.dock-card');
+    const btn = (m, t) => m.querySelectorAll('button').find(b => b.textContent === t);
+    const until = async ok => { for (let i = 0; i < 100 && !ok(); i++) await wait(10); assert.ok(ok()); };
+    to = 'event';
+    posts.length = 0;
+    const sure = (await sendText('내일 3시 학년 협의회 일정 넣어 줘')).last;
+    await until(() => btn(sure, '되돌리기'));
+    assert.deepEqual(posts.map(p => [p.method, p.path, p.body.date, p.body.time]), [['POST', '/api/events', '2026-12-23', '15:00']]);
+    assert.ok(card(sure).querySelector('.dock-card-form').hidden);
+    btn(sure, '고치기').click();
+    assert.ok(!card(sure).querySelector('.dock-card-form').hidden);
+    btn(sure, '고친 대로 저장').click();
+    await until(() => posts.length === 2);
+    assert.deepEqual([posts[1].method, posts[1].path], ['PATCH', '/api/events/31']);   // 하나 더 넣지 않고 넣은 것을 고침
+    await until(() => btn(sure, '되돌리기'));
+    btn(sure, '되돌리기').click();
+    await until(() => posts.length === 3);
+    assert.deepEqual([posts[2].method, posts[2].path], ['DELETE', '/api/events/31']);
+    PLANS.event.warn = ['토요일입니다.'];
+    const unsure = (await sendText('토요일 3시 학년 협의회 일정 넣어 줘')).last;
+    await wait(60);
+    PLANS.event.warn = [];
+    assert.equal(posts.length, 3);
+    assert.ok(!card(unsure).querySelector('.dock-card-form').hidden);
+    assert.ok(btn(unsure, '넣기'));
+});
 
 test('"찾아줘" 는 맞는 파일이 없거나 업무 폴더를 안 읽었어도 까닭을 말한다', async () => {
     to = 'find';

@@ -389,5 +389,28 @@ class LineIconTests(unittest.TestCase):
         for name in ("tidy", "list", "grid", "pc", "clip", "link", "paste"):
             self.assertRegex(icons, r"\n    %s: '" % name, name)
 
+# 12-25 규칙 검토: 이름을 하나로 바꾼 옛 낱말 (docs/UI-RULES.md '업무 흐름 규칙' 2). 화면에 보이는 글에 다시 쓰지 않음.
+OLD_WORDS = {"수신함": "받은 자료", "달력에 넣기": "넣기", "달력에 등록": "넣기", "쪽지로 문서 만들기": "문서 만들기", "폴더 열기": "폴더에서 보기"}
+
+
+def code_without_comments(text):
+    """JS 에서 글(따옴표·백틱)은 두고 주석만 지움. 줄 수는 그대로."""
+    pat = r"""('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|/\*.*?\*/|(?<![:\\/])//[^\n]*"""
+    return re.sub(pat, lambda m: m.group(1) or re.sub(r"[^\n]", "", m.group(0)), text, flags=re.S)
+
+
+class OldWordTests(unittest.TestCase):
+    def test_old_words_do_not_come_back(self):
+        bad = []
+        files = [WEB / "index.html", *sorted(p for p in (WEB / "js").rglob("*.js") if "vendor" not in p.parts)]
+        for p in files:
+            for i, ln in enumerate(code_without_comments(p.read_text(encoding="utf-8")).splitlines(), 1):
+                bad += [f"{p.relative_to(ROOT).as_posix()}:{i} '{old}' → '{new}'" for old, new in OLD_WORDS.items() if old in ln]
+        self.assertEqual(bad, [], "옛 낱말 대신 새 이름으로 (UI-RULES '업무 흐름 규칙' 2)")
+
+    def test_comments_are_not_checked(self):
+        self.assertEqual(code_without_comments("a('수신함'); // 수신함\n/* 수신함 */b"), "a('수신함'); \nb")
+
+
 if __name__ == "__main__":
     unittest.main()

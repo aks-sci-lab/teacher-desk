@@ -169,7 +169,7 @@ class MenuMixin:
         for n, r in enumerate(page, offset + 1):
             lines.append(f"\n{n}. [{SOURCE_NAMES.get(r['source'], r['source'])}] {r['received_at'][5:10].replace('-', '/')} · {r['category']}")
             lines.append(cut(self.mask(r["title"]), 70))
-        lines.append("\n읽음 처리는 업무 데스크 수신함에서 합니다. 원문은 단추나 '원문 n'.")
+        lines.append("\n읽음 처리는 업무 데스크 받은 자료에서 합니다. 원문은 단추나 '원문 n'.")
         buttons = self.item_buttons([r["id"] for r in page], ids) or []
         if offset + UNREAD_PAGE < len(rows) and offset + UNREAD_PAGE < 100:
             buttons.append([{"text": f"더보기 ▸ ({len(rows) - offset - UNREAD_PAGE}건 더)",
@@ -321,7 +321,7 @@ class MenuMixin:
             return self.reply(cid, "이미 달력에 들어 있습니다.")
         self.db.execute("UPDATE items SET registered = 1 WHERE id = ?", (item_id,))
         n = self.db.one("SELECT COUNT(*) AS n FROM events WHERE item_id = ?", (item_id,))["n"]
-        return self.reply(cid, f"📅 '{cut(self.mask(it['title']), 30)}' 일정 {n}건을 달력에 넣었습니다. (취소는 업무 데스크 수신함에서 체크를 푸세요)")
+        return self.reply(cid, f"📅 '{cut(self.mask(it['title']), 30)}' 일정 {n}건을 달력에 넣었습니다. (취소는 업무 데스크 달력에서 지우세요)")
 
     def run_arg(self, cid, cmd, args):
         if cmd == "general":

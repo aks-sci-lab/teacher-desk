@@ -215,7 +215,7 @@ export async function pickForm(anchor, { onPick, title } = {}) {
     const formDirBtn = () => el('button.btn.small', { type: 'button', onclick: guarded(async () => {
         const x = await api.post('/api/hwpedit/form-dir', {});
         toast(x.opened ? "'양식' 폴더를 열었어요. 서식을 넣고 이 창을 다시 열면 맨 위에 나와요." : "업무 폴더에 '양식' 폴더를 만들었어요.", 'ok', 6000);
-    }) }, r.can_open ? "📂 '양식' 폴더 열기" : "'양식' 폴더 만들기");
+    }) }, r.can_open ? "'양식' 폴더 보기" : "'양식' 폴더 만들기");
     const body = el('div.hwp-forms');
     const find = el('input.hwp-find', { type: 'search', placeholder: '한글 파일 이름으로 찾기' });
     const draw = () => {

@@ -4,6 +4,7 @@
 // 사람은 왼쪽 주소록에서 끌어 놓거나 이름으로 더하고, 파일은 [📎 파일 첨부]나 끌어 놓기.
 import { api } from '../api.js';
 import { el, clear, toast } from '../ui.js';
+import { josa } from '../josa.js';
 import { quickRow } from './msgquick.js';
 import { takeDraft, giveBack, reopen, dropWaiting, waitingOf, holding, isBlank, isHeld, setView } from './msgdraft.js';
 
@@ -106,6 +107,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, open 
     const status = el('p.mc-status.small.muted', { role: 'status' }, '');
     const fix = el('div.md-fix');
     const wait = el('div.mc-wait');
+    const ask = el('div.mc-wait');        // 못 정한 받는 사람 (같은 이름이 여럿·주소록에 없음)
     const all = el('p.mc-all.small', { hidden: true });   // [보내기] 바로 위: 받는 분 모두 (단추에 다 못 적을 때, 쓰던 쪽지에 더해졌을 때)
     const go = el('button.btn.primary.mc-send', { type: 'button' });
     const docs = docRowMaker ? docRowMaker(draft, () => paint()) : null;
@@ -138,6 +140,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, open 
             }, '×'))));
         docs?.refresh();
         drawWaiting();
+        drawAsk();
         drawFail();
         shown = contents();
         const who = namesText(names());
@@ -169,6 +172,15 @@ export function composer({ draft, people, reply = null, onSent = () => {}, open 
                 m.fail ? el('span.mc-wait-why', m.fail.msg) : null),
             el('button.btn.small', { type: 'button', title: '이 쪽지를 쓰는 칸에 엽니다 (지금 쓰던 쪽지는 여기에 남겨 둡니다)', onclick: () => { again(m); text.focus(); } }, '다시 쓰기'),
             el('button.mc-x', { type: 'button', title: '이 쪽지 지우기', 'aria-label': '남겨 둔 쪽지 지우기', onclick: () => dropWaiting(draft, m) }, '×'))));
+    }
+    // 말로 부탁한 이름 가운데 못 정한 분: 부서를 누르면 받는 사람에 들어감. 주소록에서 같은 이름을 골라도 없어짐
+    function drawAsk() {
+        draft.ask = (draft.ask || []).filter(a => !draft.to.some(p => p.name === a.name));
+        clear(ask, draft.ask.map(a => el('div.mc-wait-row.mc-ask',
+            el('span.mc-wait-txt', a.list.length ? `${a.name} 선생님이 ${a.list.length}분이에요. 받는 분을 골라 주세요.`
+                : `주소록에서 ${josa(`'${a.name}'`, '을')} 찾지 못했어요. 이름으로 더하거나 빼 주세요.`),
+            a.list.map(p => el('button.btn.small', { type: 'button', onclick: () => { addPerson(p); text.focus(); } }, [p.dept, p.note].filter(Boolean).join(' · ') || p.label)),
+            el('button.mc-x', { type: 'button', title: '받는 사람에서 빼기', 'aria-label': `${a.name} 빼기`, onclick: () => { draft.ask = draft.ask.filter(x => x !== a); paint(); } }, '×'))));
     }
     function again(m) {
         if (!reopen(draft, m)) toast('파일을 붙이는 중이에요. 다 붙은 뒤 다시 눌러 주세요.', 'info', 4000);
@@ -227,6 +239,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, open 
         }
         draft.body = text.value;
         if (isHeld(draft)) { status.textContent = '파일을 붙이는 중이에요. 다 붙은 뒤 [보내기]를 눌러 주세요.'; return; }
+        if (draft.ask?.length) { status.textContent = `${draft.ask.map(a => a.name).join(', ')} 선생님을 고르거나 빼 주세요.`; return; }
         if (!names().length) { status.textContent = '받는 사람을 더해 주세요.'; add.focus(); return; }
         if (!draft.body.trim()) { status.textContent = '보낼 내용을 써 주세요.'; text.focus(); return; }
         const who = namesText([...new Set([...(asNew ? [asNew.name] : reply ? [reply.sender] : []), ...draft.to.map(p => p.name)])]);
@@ -316,7 +329,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, open 
             el('div.mc-row.mc-to', el('span.mc-label', '받는 사람'), el('div.mc-tobox', chips, sug)),
             reply ? el('div.mc-row', el('span.mc-label', '제목'), el('span.mc-re', { title: `RE: ${reply.title}` }, `RE: ${reply.title}`))
                 : el('label.mc-row', el('span.mc-label', '제목'), title)),
-        quick, text, files, all,
+        ask, quick, text, files, all,
         el('div.mc-foot',
             el('button.btn.small', { type: 'button', title: '업무 폴더 추천 파일이나 PC 의 파일을 첨부합니다 (끌어 놓아도 됩니다)', onclick: () => picker.click() }, '📎 파일 첨부'),
             picker, status, go),
