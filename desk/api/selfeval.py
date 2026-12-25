@@ -5,7 +5,7 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
-from .. import evalcloud, evalroster, evalseats, evalselfseat, evalwb, selfeval
+from .. import evalcloud, evalgone, evalroster, evalseats, evalselfseat, evalwb, selfeval
 
 
 MAX_ADD = 20   # 반 더하기 한 번에 (한 학년 반 수보다 넉넉히)
@@ -66,13 +66,13 @@ def sync_entry(app, d):
     if not evalselfseat.is_common(d) or not app.evalcloud.connected():
         return 0
     cur = evalwb.get_draft(app.db, d["id"])["eval_id"]
-    return _cloud(evalselfseat.sync_entry, app.evalcloud, selfeval.classes(app.db, d["id"], cur), app.db, app.config)
+    return _cloud(evalselfseat.sync_entry, app.evalcloud, selfeval.live(app.db, d["id"], cur), app.db, app.config)
 
 
 def tidy(app, d):
     """반 이름을 한 양식('1-1')으로 맞추고, 겹친 반 중 아무도 안 쓴 반은 클라우드·이 PC 에서 지움(2026-12-16 선생님 "양식이 안맞는거 같아").
     명렬이 없고 아무도 안 들어온 반은 데스크 명렬로 채움. → {renamed, dropped, left:[답이 있어 남긴 겹친 반], filled}"""
-    have = selfeval.classes(app.db, d["id"], d["eval_id"])
+    have = selfeval.live(app.db, d["id"], d["eval_id"])   # 클라우드에서 지운 반(보기만)은 건드리지 않음
     labels = {c["eval_id"]: (app.db.one("SELECT COUNT(label) AS n FROM eval_seat WHERE eval_id = ?", (c["eval_id"],))["n"] or 0)
               for c in have}
     plan = evalroster.plan_tidy(have, labels)
@@ -88,7 +88,7 @@ def tidy(app, d):
         evalwb.set_eval_id(app.db, d["id"], rest[0] if rest else None)
     filled = 0
     if app.evalcloud.connected() and not evalselfseat.is_common(d):   # 설문은 자리를 미리 만들지 않음(학생이 학번·이름으로)
-        for c in selfeval.classes(app.db, d["id"], evalwb.get_draft(app.db, d["id"])["eval_id"]):
+        for c in selfeval.live(app.db, d["id"], evalwb.get_draft(app.db, d["id"])["eval_id"]):
             if not labels.get(c["eval_id"]) and not c["entered"] and not c["submitted"] and c["status"] != "open":
                 if _cloud(fill_roster, app, d, c["eval_id"], c["name"]):
                     filled += 1
@@ -117,7 +117,7 @@ def selfeval_classes(app, q, body, did):
         names = [evalroster.norm(text_field(n, "반 이름", 40, True)) for n in raw]   # 한 양식('1-1')으로
         need(names and len(names) <= MAX_ADD, f"반은 한 번에 1~{MAX_ADD}개까지 더할 수 있어요")
         need(len(set(names)) == len(names), "같은 반 이름이 두 번 있어요")
-        have = {evalroster.norm(c["name"]) for c in selfeval.classes(app.db, d["id"], d["eval_id"])}
+        have = {evalroster.norm(c["name"]) for c in selfeval.live(app.db, d["id"], d["eval_id"])}   # 클라우드에서 지운 반은 같은 이름으로 다시 할 수 있음
         same = [n for n in names if n in have]
         need(not same, f"같은 이름의 반이 이미 있어요: {', '.join(same)}")
         common = evalselfseat.is_common(d)   # 설문: 인증코드 없이 공통 QR(학생이 학번·이름으로 듦)
@@ -149,7 +149,7 @@ def selfeval_classes(app, q, body, did):
         need(app.evalcloud.connected(), "평가 클라우드에 연결해야 반을 채울 수 있어요.")
         filled = 0
         sync_entry(app, d)   # 설문: 새 명렬로 '학번·이름 맞춰 보기'를 다시 맞춤
-        for c in ([] if evalselfseat.is_common(d) else selfeval.classes(app.db, d["id"], d["eval_id"])):   # 설문은 이름을 받아 올 때 붙임
+        for c in ([] if evalselfseat.is_common(d) else selfeval.live(app.db, d["id"], d["eval_id"])):   # 설문은 이름을 받아 올 때 붙임
             if not c["entered"] and not c["submitted"] and _cloud(fill_roster, app, d, c["eval_id"], c["name"]):
                 filled += 1
                 _cloud(trim_spare, app, c["eval_id"])
@@ -162,8 +162,9 @@ def selfeval_classes(app, q, body, did):
         eid = body.get("eval_id")
         have = selfeval.classes(app.db, d["id"], d["eval_id"])
         need(any(c["eval_id"] == eid for c in have), "이 평가의 반이 아니에요")
-        need(app.evalcloud.connected(), "평가 클라우드에 연결해야 반을 지울 수 있어요.")
-        _cloud(app.evalcloud.delete_cloud, eid)   # 학생이 더는 못 들어오게 클라우드부터
+        if evalgone.shown(app.db, eid) != evalgone.GONE:   # 이미 클라우드에서 지운 반은 이 PC 것만
+            need(app.evalcloud.connected(), "평가 클라우드에 연결해야 반을 지울 수 있어요.")
+            _cloud(app.evalcloud.delete_cloud, eid)   # 학생이 더는 못 들어오게 클라우드부터
         selfeval.drop_class(app.db, d["id"], eid)
         if d["eval_id"] == eid:   # 지금 보던 반이면 남은 첫 반으로(없으면 아직 올리지 않은 평가로 돌아감)
             rest = [c["eval_id"] for c in have if c["eval_id"] != eid]

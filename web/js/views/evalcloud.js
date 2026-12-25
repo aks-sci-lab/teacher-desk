@@ -68,7 +68,7 @@ function evalRow(e, paint) {
             el('button.btn.small', { type: 'button', onclick: () => done('pull', r => `새 답 ${r.answers}개·AI 질문 ${r.questions}개를 받아 왔어요. 이 PC 에 답이 모인 학생 ${r.students_with_answers ?? 0}명.`) }, '답 받아 오기'),
             el('button.btn.small', { type: 'button', onclick: () => { copy(e.url); toast('학생 주소를 복사했어요.'); } }, '주소 복사'),
             el('button.btn.small.danger', { type: 'button', onclick: async () => {
-                if ((await askConfirm('클라우드에서 이 평가를 지울까요? 되돌릴 수 없어요.\n지우기 전에 학생 답을 이 PC 로 한 번 더 받아 오고, 받지 못하면 지우지 않아요. 지운 뒤에는 이 평가의 자리표와 모아 보기가 비어 보여요. 그대로 두셔도 올린 지 반년이 지나면 저절로 지워져요.', { title: '클라우드에서 평가 지우기', ok: '지우기', danger: true }))) done('delete', r => `클라우드에서 지웠어요. 이 PC 에 학생 ${r.students_with_answers ?? 0}명의 답이 있어요.`);
+                if ((await askConfirm('클라우드에서 이 평가를 지울까요? 되돌릴 수 없어요.\n지우기 전에 학생 답을 이 PC 로 한 번 더 받아 오고, 받지 못하면 지우지 않아요. 지운 뒤에도 받아 둔 답은 [평가]에서 그대로 볼 수 있어요. 그대로 두셔도 마감하고 반년이 지나면 저절로 지워져요.', { title: '클라우드에서 평가 지우기', ok: '지우기', danger: true }))) done('delete', r => `클라우드에서 지웠어요. 이 PC 에 학생 ${r.students_with_answers ?? 0}명의 답이 있어요.`);
             } }, '클라우드에서 지우기')));
 }
 

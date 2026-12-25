@@ -38,9 +38,15 @@ function askCount(title, def, run, picker = null, common = false) {
     if (!common) n.select();
 }
 
+// 클라우드에서 지운 평가(마감 반년 뒤 저절로, 또는 설정에서): 열기·명렬·QR 대신 안내 한 줄. 받은 답은 아래에 그대로 (2026-12-25)
+const goneCard = () => el('div.wb-card-box',
+    el('h3', '클라우드에서는 지운 평가예요'),
+    el('p.small', '받아 둔 답은 이 PC 에 그대로 있어요. 학생은 더 들어올 수 없어요. 같은 문항으로 다시 하려면 위의 [+ 반 더하기]를 눌러 주세요.'));
+
 // 진행 위쪽: 올리기·열기. wb: { cur, reload(), sheet() }
 export function openStep(wb) {
     const d = wb.cur;
+    if (d.cloud_eval?.status === 'gone') return el('div.wb-open', classChips(wb), goneCard());
     if (!d.cloud) return needCloud(wb);
     const warns = checkSheet(wb.sheet());
     const common = d.sheet?.mode === 'self';   // 설문: 공통 QR + 학번·이름
@@ -72,13 +78,14 @@ export function openStep(wb) {
     }
     // 2026-12-21 선생님 "화면 배치가 비효율적, 고친 문항 다시 올리기 부분의 빈공간을 없애": 위쪽 칸을 한 줄 막대로, QR·명렬 칸은 아래 전체 폭
     // also: 알림의 [나머지도 같이] 로 온 것 → 이제 모든 반이 같음
+    const live = (d.classes || []).filter(c => c.status !== 'gone');   // 클라우드에서 지운 반은 열 수 없음
     const period = (opens, closes, ids, also = false) => guarded(async () => {
         let r = null;
         try {
             for (const id of ids) r = await api.post('/api/evalcloud', { action: 'open', eval_id: id, opens_at: opens, closes_at: closes });
         } finally { await wb.reload(); }
-        const { who, rest } = periodTarget(d.classes || [], also ? (d.classes || []).map(c => c.eval_id) : ids);
-        const left = rest ? (d.classes || []).filter(c => !ids.includes(c.eval_id)).map(c => c.eval_id) : [];
+        const { who, rest } = periodTarget(live, also ? live.map(c => c.eval_id) : ids);
+        const left = rest ? live.filter(c => !ids.includes(c.eval_id)).map(c => c.eval_id) : [];
         const n = who ? `${who} ` : '';
         toast(`${n}${r?.opens_at ? `${when(opens)}에 저절로 열게 예약했어요.` : `${until(closes)}까지 열었어요.`}${rest ? ` 나머지 ${rest}개 반은 그대로예요.` : ''}`, 'info', rest ? 10000 : 5000,
             rest ? { action: { label: '나머지도 같이', onClick: () => period(opens, closes, left, true) } } : {});
@@ -96,7 +103,7 @@ export function openStep(wb) {
             open || e.opens_at ? null : el('span.ecl-st', { dataset: { st: e.status } }, STATUS[e.status] || e.status),
             pText ? el('span.wb-bar-t', pText) : null,
             el('button.btn', { className: `btn${open || e.opens_at ? '' : ' primary'}`, type: 'button', title: '언제부터 언제까지 학생이 쓸 수 있는지 정해요(나중 시작은 예약)',
-                onclick: () => askPeriod(d.classes || [], e.eval_id, e, period) }, open ? '🗓 응답 기간 바꾸기' : e.opens_at ? '🗓 예약 바꾸기' : '▶ 학생에게 열기'),
+                onclick: () => askPeriod(live, e.eval_id, e, period) }, open ? '🗓 응답 기간 바꾸기' : e.opens_at ? '🗓 예약 바꾸기' : '▶ 학생에게 열기'),
             e.opens_at ? el('button.btn', { type: 'button', title: '이 평가의 예약된 반 모두', onclick: unsched }, '예약 지우기') : null,
             el('span.grow'),
             common ? null : el('button.btn', { type: 'button', onclick: () => copy(e.url, '학생 주소를 복사했어요.') }, '🔗 학생 주소 복사'),   // 설문은 아래 QR 카드에 하나만
