@@ -1,0 +1,24 @@
+/* AI 채팅창 '🤖 맡은 일' 카드 (web/js/aidock-agent.js) */
+.agent-card { gap: var(--sp-2); }
+.agent-steps { list-style: none; margin: 0; padding: 0; font-size: var(--t-sm); color: var(--muted); overflow-wrap: anywhere; }
+.agent-steps .running { color: var(--accent); font-weight: 600; }
+.agent-steps .error { color: var(--danger); }
+.agent-out, .agent-puts, .agent-other { display: flex; flex-direction: column; gap: var(--sp-2); }
+.agent-puts .check { margin: 0; }
+.agent-all { padding: 0 8px; font-size: var(--t-sm); }
+.agent-row, .agent-other { padding: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.agent-row { display: flex; flex-direction: column; gap: 6px; }
+.agent-row.added { background: var(--surface-2); }
+.agent-row.bad .agent-note { color: var(--danger); }
+.agent-line { display: flex; align-items: flex-start; gap: 4px; }
+.agent-line > .check { flex: 1; flex-wrap: nowrap; min-width: 0; align-items: flex-start; }
+.agent-line > .btn { flex: none; }
+.agent-what { min-width: 0; overflow-wrap: anywhere; }
+.agent-what small { display: block; font-size: var(--t-sm); color: var(--muted); }
+.agent-fields { display: flex; flex-direction: column; gap: 6px; }
+.agent-fields[hidden] { display: none; }
+.agent-fields input, .agent-fields select { min-width: 0; max-width: 100%; font-size: var(--t-sm); }
+.agent-note { font-size: var(--t-sm); color: var(--muted); }
+.agent-note:empty { display: none; }
+.dock-card-memo { padding: 6px 8px; border-radius: var(--r-sm); background: var(--surface-2); font-size: var(--t-sm); white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-line input[type=checkbox] { flex: none; }

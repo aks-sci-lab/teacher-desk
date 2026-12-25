@@ -157,6 +157,7 @@ DEFAULTS = {
     "setup_wizard": "",
     # 0.6.42 개발자 모드: 텔레그램·드라이브 상태, 아래 기록 칸, 화면 배치를 보임 (선생님 PC 에서만 켬, 화면에서는 버전 글자 7번)
     "dev_mode": False,
+    "agent_use": False,            # 개발 중 기능: AI 채팅창에서 여러 일을 한 번에 맡기기 (에이전트 AG2, 개발자 모드에서만)
     # 0.6.109 한 번만 하는 설정 바꾸기를 이미 했다는 표시 (새로 만든 config.json 에는 처음부터 True → 다시 하지 않음)
     "cool_photo_fetch_off_done": True,
 }
@@ -173,11 +174,11 @@ EDITABLE_KEYS = {
     "ai_claude_cli_model", "ai_gemini_cli_model", "ai_codex_cli_model", "ai_agy_cli_model", "ai_work_provider", "ai_chat_save",
     "ai_openai_key", "ai_anthropic_key", "ai_gemini_key", "ai_local_guard", "ai_external_ok", "exam_ai_ok", "ai_compat_base", "ai_compat_model", "ai_compat_key", "setup_wizard",
     "gcal_import", "gcal_ical_url", "gcal_push", "gcal_push_url", "gcal_push_types", "gcal_mask",
-    "gdrive_enabled", "gdrive_client_id", "gdrive_client_secret", "gdrive_pc_name", "usage_log", "keep_awake", "dev_mode",
+    "gdrive_enabled", "gdrive_client_id", "gdrive_client_secret", "gdrive_pc_name", "usage_log", "keep_awake", "dev_mode", "agent_use",
     "cool_power", "cool_power_on", "cool_power_off", "cool_power_skip_off_days",
 }
 SETUP_WIZARD_STATES = ("", "later", "done", "notified")
-BOOL_KEYS = {"cool_power", "cool_power_skip_off_days", "folder_use", "tidy_use", "tidy_recent_links", "fileorg_weekly", "usage_log", "keep_awake", "gdrive_enabled", "gcal_import", "gcal_push", "gcal_mask", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_remind", "telegram_cool_send", "watch_enabled", "auto_update", "app_window", "ui_web", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_chat_save", "ai_local_guard", "ai_external_ok", "exam_ai_ok", "dev_mode"}
+BOOL_KEYS = {"cool_power", "cool_power_skip_off_days", "folder_use", "tidy_use", "tidy_recent_links", "fileorg_weekly", "usage_log", "keep_awake", "gdrive_enabled", "gcal_import", "gcal_push", "gcal_mask", "telegram_photos", "telegram_cool_photo_fetch", "telegram_cool_text", "telegram_cool_summary", "telegram_calllog", "telegram_mask_names", "telegram_docwrite", "telegram_remind", "telegram_cool_send", "watch_enabled", "auto_update", "app_window", "ui_web", "ai_enabled", "ai_auto_item", "ai_auto_class_only", "ai_chat_save", "ai_local_guard", "ai_external_ok", "exam_ai_ok", "dev_mode", "agent_use"}
 
 
 # 예전 기본값을 그대로 쓰던 설정은 새 기본값으로 (저장소를 옮기면서 주소가 바뀜)
