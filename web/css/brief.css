@@ -178,6 +178,13 @@ li.todo:hover > .todo-open, li.todo.open > .todo-open, .todo-open:focus-visible 
 .up-row.movable:hover > :not(a):not(.up-when):not(.to-todo):not(.ai-x) { visibility: hidden; }
 .up-row > .ai-x ~ .to-todo, .up-row:has(> .ai-x) > .to-todo { right: 1.8em; }
 .brief3 .todo-list li.todo { position: relative; }
+.brief3 .todo-card { container-type: inline-size; }
+@container (max-width: 420px) {   /* 할 일 칸이 좁으면 날짜를 글 밑 줄로 (12-21 P6: 노트북 1칸 너비 약 370px 도 포함) */
+    .brief3 .todo-list li.todo > .ai-txt { grid-column: 3 / 5; grid-row: 1; }   /* 줄 끝 ▾ 는 같은 줄 오른쪽에 그대로 */
+    .brief3 .todo-list li.todo > .due { grid-column: 3 / 5; grid-row: 2; justify-self: start; margin-left: 2px; }
+    .brief3 .todo-list li.todo.no-due > .ai-txt { grid-column: 3; }   /* 날짜가 없으면 [+ 날짜] 는 같은 줄에 (줄이 두 배로 늘지 않게) */
+    .brief3 .todo-list li.todo > .due-none { grid-column: 4; grid-row: 1; }
+}
 /* 날짜 표시를 누르면 그 자리에서 고침 (12-24, js/views/tododue.js) */
 .due-btn { border: 0; background: none; padding: 2px 4px; border-radius: var(--r-sm); font-family: inherit; cursor: pointer; }
 .due-btn:hover, .due-btn:focus-visible { background: var(--surface-2); }
