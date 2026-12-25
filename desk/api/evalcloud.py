@@ -5,7 +5,7 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
-from .. import evalcloud, evalsched
+from .. import evalcloud, evalsched, evaltake
 
 
 def _run(fn, *args, **kwargs):
@@ -78,9 +78,12 @@ def evalcloud_post(app, q, body):
         _run(ec.release_seat, eval_id, body.get("code"))
         return {"ok": True}
     if act == "delete":
+        row = app.db.one("SELECT status, closes_at FROM eval_cloud WHERE eval_id = ?", (eval_id,))
+        need(not row or evaltake.class_state(row) != "open", "학생이 답하는 중인 평가예요. [닫기]를 먼저 눌러 주세요.")
+        got = _run(ec.pull, eval_id)   # 마지막으로 받은 뒤 낸 답이 클라우드에만 있을 수 있음 — 못 받으면 여기서 멈추고 지우지 않음 (2026-12-25)
         r = _run(ec.delete_cloud, eval_id)
-        app.db.log("평가 클라우드: 클라우드에서 평가 지움")
-        return r
+        app.db.log("평가 클라우드: 답을 받아 온 뒤 클라우드에서 평가 지움")
+        return {**r, "answers": got["answers"], "students_with_answers": got.get("students_with_answers", 0)}
     raise ApiError(400, "알 수 없는 동작입니다")
 
 
