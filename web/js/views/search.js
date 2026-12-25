@@ -14,7 +14,7 @@ import { openFolderWin } from '../lazyviews.js';   // 업무 폴더 창은 처�
 import { openDocument } from './fileview.js';
 import { openDock } from '../aidock.js';
 import { fileRow } from '../filerow.js';   // 업무 폴더 파일 한 줄 (이름 우선, 단추는 올릴 때 — 모든 파일 목록이 같은 부품, 12-09)
-import { findActions, actionList } from './search-actions.js';   // 맨 위 '할 수 있는 일'·설정 (12-08 사용성 점검 ①)
+import { findActions, actionList, starterActions } from './search-actions.js';   // 맨 위 '할 수 있는 일'·설정 (12-08 사용성 점검 ①)
 
 let query = '';
 let kind = 'all';
@@ -142,6 +142,8 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
         if (!q) {
             setChipCounts(null);
             results.className = 'sr-results sr-cols-1';
+            if (popup) return clear(results, group('할 수 있는 일', '', actionList(starterActions(), nav)),
+                el('p.small.muted', '쪽지·공문·일정·학생·파일 이름을 치면 바로 찾아요. ‘텔레그램’ 같은 설정 이름도 돼요.'));
             return clear(results, el('div.empty',
                 '받은 쪽지·공문(제목·내용·요약·문서번호), 일정, 조퇴·외출 기록, 학생 명단, 업무 폴더 파일(색인한 것)에서 찾습니다. 띄어 쓰면 모든 낱말이 들어간 것만 보여 줍니다. '
                 + '‘조퇴증 쓰기’·‘텔레그램’처럼 할 일이나 설정 이름을 쳐도 맨 위에서 바로 열 수 있어요.'));
@@ -305,37 +307,31 @@ export function initQuickSearch() {
     const showAndSearch = immediate => {
         const q = inp.value.trim();
         query = inp.value;
-        if (!q) {
-            closeQuickSearch();
-            return;
-        }
         const pop = ensureQuickPopup();
         pop.classList.remove('behind');
         if (pop.hidden) {
             pop.hidden = false;
             quickDrag?.reset();
         }
-        if (quickTitle) quickTitle.textContent = `“${q}”`;
+        if (quickTitle) quickTitle.textContent = q ? `“${q}”` : '';
+        pop.classList.toggle('starting', !q);   // 아직 안 쳤으면 '할 수 있는 일' 만 (걸러 보기·AI 단추는 숨김)
         quickPanel.aiBtn.disabled = !store.settings?.ai_enabled;
         if (immediate) quickPanel.runNow();
         else quickPanel.run();
     };
-    inp.addEventListener('input', () => showAndSearch(false));
+    inp.addEventListener('input', () => showAndSearch(!inp.value.trim()));
+    inp.addEventListener('focus', () => { if (!quickPop || quickPop.hidden) showAndSearch(true); });   // 열자마자 '할 수 있는 일' (쓰던 낱말이 있으면 그 결과)
+    document.addEventListener('pointerdown', e => {   // 아무것도 안 친 채 다른 곳을 누르면 접음
+        if (quickPop && !quickPop.hidden && !inp.value.trim() && !quickPop.contains(e.target) && !e.target.closest?.('#find')) closeQuickSearch();
+    }, true);
     inp.addEventListener('keydown', e => {
         if (e.key === 'Enter' && !e.isComposing) {
             e.preventDefault();
             if (inp.value.trim()) showAndSearch(true);
         } else if (e.key === 'Escape') {
-            if (quickPop && !quickPop.hidden) {
-                e.preventDefault();
-                closeQuickSearch();
-            } else if (inp.value) {
-                e.preventDefault();
-                inp.value = '';
-                query = '';
-            } else {
-                inp.blur();
-            }
+            e.preventDefault();   // 한 번에 결과도 칸도 접힘. 친 낱말은 남겨 두어 다시 열면 이어 봄 (12-25)
+            closeQuickSearch();
+            inp.blur();
         }
     });
     document.addEventListener('keydown', e => {

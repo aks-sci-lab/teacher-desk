@@ -78,6 +78,11 @@ export async function findActions(q) {
     return [...[...acts, ...menus].slice(0, MAX_ACTS), ...sets];
 }
 
+// 찾기를 막 열어 아직 아무것도 안 쳤을 때 보여 줄 일 몇 개 (12-25: 빈칸이라 무엇을 칠 수 있는지 몰랐던 것)
+const STARTERS = ['조퇴증 쓰기', '새 쪽지 쓰기', '일정 더하기', '할 일 쓰기', '시간표 열기', '업무 폴더 창 열기'];
+export const starterActions = () => STARTERS.map(name => ACTIONS.find(a => a.label === name)).filter(Boolean)
+    .map(a => ({ ico: a.ico, label: a.label, sub: '', run: a.run }));
+
 // 찾기 결과 맨 위 '할 수 있는 일' 줄들 (search.js 의 묶음 칸 안에 넣음). nav: 결과 팝업 닫기를 감싼 함수
 export function actionList(acts, nav = fn => fn) {
     return el('ul.list.sr-list.sr-acts', acts.map(a => el('li.sr-row.sr-act', {

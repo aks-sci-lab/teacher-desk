@@ -3,6 +3,7 @@
 import { api } from '../api.js';
 import { el, clear, guarded, toast, todayIso, dayLabel, askConfirm, addDays, isoDate, monthKey } from '../ui.js';
 import { icon } from '../icons.js';
+import { josa } from '../josa.js';
 import { emit } from '../shell.js';
 import { store } from '../store.js';
 import { openForm, openPass, openRoster, passesMonth } from './passes.js';
@@ -97,6 +98,17 @@ function visibleDays(all) {
     return all.filter(d => mondayOf(d) === mon);
 }
 
+// 조퇴증 발급 취소. B2·UI 규칙 13: 되돌릴 수 있어 묻지 않고 취소, 알림에 [되돌리기] (통계·출석부에서 빠지고 기록은 '취소'로 남음)
+const cancelBtn = pass => el('button.btn.small', { type: 'button', title: `조퇴증 ${pass.serial} 발급 취소 (알림에서 되돌리기)`, onclick: guarded(async () => {
+    const setStatus = async status => {
+        await api.patch(`/api/passes/${pass.id}`, { status });
+        emit('data-changed');
+        emit('passes-changed');
+    };
+    await setStatus('cancelled');
+    toast(`조퇴증 ${pass.serial} 발급을 취소했어요`, 'info', 6000, { action: { label: '되돌리기', onClick: guarded(() => setStatus('issued')) } });
+}) }, '발급 취소');   // 이달 증 목록과 같은 이름 (12-08 점검 어-13)
+
 function drawDetail(box, student, day, entries, row) {
     const base = { student_number: student.student_number, student_name: student.student_name, date: day };
     const current = entries.find(e => e.src !== 'pass') || null;
@@ -118,17 +130,18 @@ function drawDetail(box, student, day, entries, row) {
             el('div.field', el('span', '출결'), seg([['absent', '결석'], ['late', '지각'], ['early', '조퇴'], ['result', '결과']], 'kind')),
             el('div.field', el('span', '종류 (나중에 정해도 됨)'), seg(Object.entries(TYPE_NAME), 'type')),
             state.kind === 'result' && el('label.field', el('span', '교시 (예: 3,4)'),
-                el('input', { value: state.periods, maxLength: 20, oninput: e => { state.periods = e.target.value; } })),
+                el('input', { type: 'text', value: state.periods, maxLength: 20, oninput: e => { state.periods = e.target.value; } })),
             state.kind !== 'absent' && el('label.field', el('span', '메모 (선택)'),
-                el('input', { value: state.note, maxLength: 200, oninput: e => { state.note = e.target.value; } })),
+                el('input', { type: 'text', value: state.note, maxLength: 200, oninput: e => { state.note = e.target.value; } })),
             el('p.small.muted', state.kind === 'absent'
-                ? '결석으로 저장하면 결석계 초안이 생기거나 늘어납니다(종류가 같은 이어진 날은 한 장). 종류를 바꾸면 이 날만 바뀝니다.'
+                ? '저장하면 결석계 초안이 생겨요. 이어진 날은 한 장으로 묶여요.'
                 : (state.kind === 'early' && !earlyPass ? '조퇴증 없이 기록만 남깁니다.' : '')),
             el('div.row',
                 el('button.btn.primary', { onclick: guarded(async () => {
-                    await sendRegister({ ...base, kind: state.kind, type: state.type, periods: state.periods, note: state.note });
+                    if (await sendRegister({ ...base, kind: state.kind, type: state.type, periods: state.periods, note: state.note }))
+                        toast(`${student.student_name} ${dayText(day)} ${state.type === '미정' ? '' : `${TYPE_NAME[state.type]} `}${josa(KIND_NAME[state.kind], '로')} 저장했어요`);
                 }) }, '체크 저장'),
-                current && el('button.btn', { onclick: guarded(async () => { await sendRegister({ ...base, kind: 'clear' }); }) }, '체크 지우기')));
+                current && el('button.btn', { onclick: guarded(async () => { if (await sendRegister({ ...base, kind: 'clear' })) toast(`${student.student_name} ${dayText(day)} 체크를 지웠어요`); }) }, '체크 지우기')));
     };
     drawForm();
 
@@ -137,6 +150,8 @@ function drawDetail(box, student, day, entries, row) {
     for (const e of passes) {
         const li = el('li', el('button.linkish', { onclick: guarded(async () => openPass(await api.get(`/api/passes/${e.id}`))) }, entryText(e)));
         passBox.append(li);
+        // 출석부에서도 조퇴증을 취소할 수 있게 그 증 옆에 ([체크 지우기]는 체크만 풀고 증은 남김, 0.6.30)
+        if (e === earlyPass) li.append(cancelBtn(e));
         guarded(async () => {
             const p = await api.get(`/api/passes/${e.id}`);
             if (p.reason) li.append(el('span.muted', ` · ${p.reason}`));
@@ -171,23 +186,10 @@ function drawDetail(box, student, day, entries, row) {
                 el('button.btn', { onclick: () => passFor(student, day, 'out') }, '외출증'),
                 absence
                     ? el('button.btn', { onclick: guarded(() => openAbsenceById(absence.id)) }, '결석계 열기')
-                    : el('button.btn', { onclick: () => absenceFor(student, day) }, '결석계'),
-                // 증이 있는 날: 출석부에서도 조퇴증을 취소할 수 있게 ([체크 지우기]는 체크만 풀고 증은 남김, 0.6.30)
-                earlyPass && el('button.btn.danger', { title: `조퇴증 ${earlyPass.serial} 발급 취소 (알림에서 되돌리기)`, onclick: guarded(async () => {
-                    // B2·UI 규칙 13: 되돌릴 수 있어 묻지 않고 취소, 알림에 [되돌리기] (통계·출석부에서 빠지고 기록은 '취소'로 남음)
-                    const setStatus = async status => {
-                        await api.patch(`/api/passes/${earlyPass.id}`, { status });
-                        emit('data-changed');
-                        emit('passes-changed');
-                    };
-                    await setStatus('cancelled');
-                    toast(`조퇴증 ${earlyPass.serial} 발급을 취소했어요`, 'info', 6000,
-                        { action: { label: '되돌리기', onClick: guarded(() => setStatus('issued')) } });
-                }) }, '발급 취소'))),   // 이달 증 목록과 같은 이름 (12-08 점검 어-13)
+                    : el('button.btn', { onclick: () => absenceFor(student, day) }, '결석계'))),
         el('dl.att-detail-month',
             el('dt', '이번 달'), el('dd', `결석 ${n.absent} · 지각 ${n.late} · 조퇴 ${n.early} · 결과 ${n.result} · 외출 ${n.out}`),
-            phone && el('dt', '보호자'), phone && el('dd', phone)),
-        el('p.small.muted.att-detail-foot', '다른 칸을 누르면 이 칸 내용만 바뀝니다'));
+            phone && el('dt', '보호자'), phone && el('dd', phone)));
 }
 
 function openDetail(student, day) {

@@ -1,4 +1,5 @@
 // 오른쪽 AI 채팅창 (0.6.33~0.6.147): 화면·업무 폴더·첨부 파일(엑셀·PDF·한글 등) 참고, 메뉴·문서 단위 대화, 일 시키기 카드, 🧠 기억(aidock-memo.js).
+import { settingsBtn, showFail } from './gosettings.js';
 import { api } from './api.js';
 import { askBrowser } from './browser-ai.js';
 import { el, clear, modal } from './ui.js';
@@ -155,7 +156,8 @@ function build() {
         const screen = withScreen.checked || withFolder.checked || hasFiles || sendDoc || hasForm;   // 학교 자료(화면·문서·업무 폴더·첨부·양식)는 개인정보 가림 경로로
         const g = generalProvider();
         if (screen) {
-            where.textContent = `보낼 곳: ${WORK[g] || GENERAL[g] || g} · ${g === 'local' ? '학생 이름 가림' : '개인정보 가려서 보냄'}` + (s.ai_enabled ? '' : ' · ⚠ 설정 → AI 에서 AI 쓰기가 꺼져 있음');
+            where.textContent = `보낼 곳: ${WORK[g] || GENERAL[g] || g} · ${g === 'local' ? '학생 이름 가림' : '개인정보 가려서 보냄'}` + (s.ai_enabled ? '' : ' · ⚠ AI 쓰기가 꺼져 있음 ');
+            if (!s.ai_enabled) where.append(settingsBtn('ai'));
         } else {
             where.textContent = `보낼 곳: ${GENERAL[g] || WORK[g] || g} · 일반 질문 (화면·업무 폴더 안 보냄, 🧠 기억은 함께)`;
         }
@@ -284,9 +286,7 @@ function build() {
             pending.node.append(...memory.answerNotes(0, r.remembered),
                 el('div.dock-note', `${r.model ? `${r.model} · ` : ''}AI 답은 틀릴 수 있어요 · 넣은 뒤에도 [되돌리기] 됨`));
         } catch (e) {
-            pending.node.classList.remove('wait');
-            pending.node.classList.add('err');
-            pending.body.textContent = e.message || String(e);
+            showFail(pending, e);
         } finally {
             busy = false;
             send.disabled = false;
@@ -451,9 +451,7 @@ function build() {
                     try { await copyAnswer(answer); e.target.textContent = '복사됨'; } catch { e.target.textContent = '복사 안 됨'; }
                 } }, '복사')));
         } catch (e) {
-            pending.node.classList.remove('wait');
-            pending.node.classList.add('err');
-            pending.body.textContent = e.message || String(e);
+            showFail(pending, e);
         } finally {
             busy = false;
             send.disabled = false;
