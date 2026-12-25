@@ -44,28 +44,29 @@ class TelegramGuidedTests(unittest.TestCase):
         markup = next(m["reply_markup"] for m in reversed(self.fake.sent) if "keyboard" in m["reply_markup"])
         self.assertTrue(markup["is_persistent"])
         self.assertTrue(markup["resize_keyboard"])
-        self.assertEqual(markup["keyboard"], [["📋 브리핑", "🗓 주간", "📥 수신함"], ["📅 달력", "▦ 시간표", "☑ 출결"],
-                                              ["🔍 검색", "🤖 AI 질문", "☰ 메뉴"]])   # 웹 화면 메뉴 순서, 3줄
-        # 같은 묶음의 인라인 메뉴: 묶음을 누르면 같은 메시지를 고쳐 하위 메뉴, '← 메뉴' 로 돌아감
-        more = self.fake.sent[-1]["reply_markup"]["inline_keyboard"]
-        self.assertEqual([b["text"] for row in more for b in row],
-                         ["📋 브리핑", "🗓 주간", "📥 수신함", "📅 달력", "▦ 시간표", "☑ 출결", "🔍 검색", "🤖 AI 질문", "⚙ 기타"])
+        self.assertEqual(markup["keyboard"], [["📋 브리핑", "💬 메신저", "🗓 시간표·일정"], ["👥 학급", "🔍 찾기", "☰ 더 보기"]])   # 데스크 메뉴 이름 6개 (T5)
+        self.assertEqual(len(self.fake.sent), 1)   # '메뉴' 는 한 통 (예전: 단추 판 + 인라인 메뉴 두 통)
+        # 묶음 화면: 단추를 누르면 같은 메시지를 고쳐 하위 화면, '← 메뉴' 로 돌아감
         before = len(self.fake.sent)
         self.bot.handle_update(press("mn:g:more"))
         self.assertEqual(len(self.fake.sent), before)   # 새 메시지 없이 고침
         sub = self.fake.edited[-1]["reply_markup"]["inline_keyboard"]
         self.assertEqual(sub[-1], [{"text": "← 메뉴", "callback_data": "mn:home"}])
         self.bot.handle_update(press(next(b["callback_data"] for row in sub for b in row if b["text"] == "⚙ 상태")))   # 상태
-        self.assertGreater(len(self.fake.sent), before)
-        self.assertIn("업무 데스크 상태", self.fake.sent[-1]["text"])
+        self.assertEqual(len(self.fake.sent), before)   # 상태도 그 자리에서
+        self.assertIn("업무 데스크 상태", self.fake.edited[-1]["text"])
+        self.assertEqual(self.fake.edited[-1]["reply_markup"]["inline_keyboard"], [[{"text": "← ☰ 더 보기", "callback_data": "mn:g:more"}]])
         self.bot.handle_update(press("mn:home"))
-        self.assertEqual(self.fake.edited[-1]["reply_markup"]["inline_keyboard"], more)
+        more = self.fake.edited[-1]["reply_markup"]["inline_keyboard"]
+        self.assertEqual([b["text"] for row in more for b in row], ["📋 브리핑", "💬 메신저", "🗓 시간표·일정", "👥 학급", "🔍 찾기", "☰ 더 보기"])
         for old in ("상태", "요약", "새로고침", "자료 검색", "취소"):   # 예전 '그 밖의 명령' 메시지의 단추도 동작
             self.assertIsNotNone(self.bot.handle_update(press(f"mn:{old}")), old)
         self.bot.dialog = None
         self.assertIsNone(self.bot.handle_update(press("mn:위험한명령")))
         self.bot.handle_update(msg("/help"))
-        self.assertIn("단계별", self.texts())
+        self.assertIn("이렇게 말해 보세요", self.texts())   # 한 화면 도움말 + [📖 자세히]
+        self.bot.handle_update(press(self.last_button()))
+        self.assertIn("단계별", self.fake.edited[-1]["text"])
         self.assertIn("취소", self.texts())
         self.assertNotIn("최별빛", self.texts())
 

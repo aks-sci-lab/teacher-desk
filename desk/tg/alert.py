@@ -95,6 +95,9 @@ class AlertMixin:
         chat_id = chat_id or self.chat_id
         if not (self.token and chat_id):
             return False
+        # 메뉴가 바뀐 버전으로 처음 켜졌으면 새 아래 단추 판을 단추 없는 다음 메시지에 한 번 실음 (텔레그램 개편 T5, 따로 알림 없이)
+        board = not buttons and chat_id == self.chat_id and self.db.get_meta("telegram_menu_pending")
+        keyboard = keyboard or bool(board)
         quiet = {"disable_notification": True} if silent else {}
         parts = chunks(text) if len(text) > TEXT_LIMIT else [text]
         for part in parts[:-1]:   # 긴 글은 줄 단위로 나눠 보내고, 단추는 마지막 조각에만
@@ -108,7 +111,13 @@ class AlertMixin:
             params["reply_markup"] = {"keyboard": KEYBOARD, "resize_keyboard": True,
                                       "is_persistent": True, "input_field_placeholder": "메뉴를 고르거나 명령을 입력하세요"}
         result = self.api("sendMessage", params, timeout=15)
-        return (result.get("message_id") if isinstance(result, dict) else None) or True
+        mid = (result.get("message_id") if isinstance(result, dict) else None) or True
+        if board:
+            self.db.set_meta("telegram_menu_pending", None)
+        tl = self.__dict__.get("_send_tls")   # 아래 단추를 누른 그 스레드가 보낸 화면 번호 (hubs.py key_press)
+        if tl is not None and getattr(tl, "on", False):
+            tl.mid = mid
+        return mid
 
     def send_file(self, chat_id, name, data, caption="", photo=False, silent=False):
         """파일 하나 보내기 (sendDocument, photo=True 면 sendPhoto, multipart). 표준 라이브러리만. 보낸 메시지 번호(못 알면 True)."""

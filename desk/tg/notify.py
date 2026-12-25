@@ -567,19 +567,14 @@ class NotifyMixin:
         return self.alert(RED, "업데이트 실패", f"⚠ 업데이트가 끝나지 않은 것 같습니다 (목표 {target}, 지금 {VERSION}). PC 의 업데이트 창을 확인하세요.")
 
     def announce_menu(self):
-        """메뉴(아래 단추 판·'/' 목록·☰ 메뉴)가 바뀐 버전으로 처음 켜지면 한 번 알리고 아래 단추 판을 새것으로 바꿈 (0.6.10).
-        텔레그램은 아래 단추 판을 새로 보내기 전까지 예전 것을 그대로 두므로, 업데이트 뒤에도 예전 메뉴가 남아 있었음."""
+        """메뉴(아래 단추 판·'/' 목록·☰ 메뉴)가 바뀐 버전으로 처음 켜지면 새 아래 단추 판을 보낼 차례로 적음 (0.6.10).
+        텔레그램은 아래 단추 판을 새로 보내기 전까지 예전 것을 그대로 두므로 바꿔 줘야 함. 텔레그램 개편 T5: 따로 '메뉴 바뀜'
+        알림(17일에 3통)을 보내지 않고, 단추 없는 다음 메시지에 실음(alert.send) — 옛 판의 단추도 그대로 되므로 그동안 막히지 않음."""
         if not self.chat_id or self.db.get_meta("telegram_menu_sig") == MENU_SIG:
             return False
-        try:
-            sent = self.alert(QUIET, "메뉴 바뀜", f"🆕 텔레그램 메뉴를 업무 데스크 {VERSION} 기능에 맞게 새로 고쳤습니다 "
-                             "(아래 단추 판 · '/' 명령 목록 · ☰ 메뉴).\n전체 안내는 '도움말' 을 보내세요.", keyboard=True)
-        except Exception as e:   # 알림 실패가 명령 받기를 막지 않음 (다음에 켤 때 다시)
-            self.note_error(e, "메뉴 알림")
-            return False
-        if sent:
-            self.db.set_meta("telegram_menu_sig", MENU_SIG)
-        return sent
+        self.db.set_meta("telegram_menu_pending", True)
+        self.db.set_meta("telegram_menu_sig", MENU_SIG)
+        return True
 
     def notify_update(self, info):
         """새 버전이 나왔다고 텔레그램으로 한 번 알림 (같은 버전은 다시 보내지 않음). 바꾸는 것은 화면에서 직접 눌러야 함."""

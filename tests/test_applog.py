@@ -114,7 +114,8 @@ class TelegramLogTests(unittest.TestCase):
             self.assertTrue(P_LOG.match(word), word)
         for word in ("로그인 방법", "로그 보는 법", "로그인"):
             self.assertFalse(P_LOG.match(word), word)
-        self.assertIn("log", [c["command"] for c in BOT_MENU])
+        self.assertNotIn("log", [c["command"] for c in BOT_MENU])   # '/' 목록 8개에서는 빠졌지만 (T5) 쳐서 보내면 됨
+        self.assertTrue(P_LOG.match("/log 7"))
         self.assertIn("log", [a for _, rows in SUBMENUS.values() for row in rows for _, a in row])
         self.assertEqual(MENU_ACTIONS["log"], "로그")
         self.assertIn("로그 7", HELP)

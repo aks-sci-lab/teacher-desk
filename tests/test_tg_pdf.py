@@ -51,7 +51,7 @@ class TelegramPdfTests(unittest.TestCase):
     def test_button_and_command_convert_hwp(self):
         iid = self.file_item("계획.hwp")
         rows = self.bot.item_buttons([iid], [iid])
-        self.assertIn({"text": "📄 1 PDF", "callback_data": f"pdf:{iid}"}, rows[0])
+        self.assertIn({"text": "📄 1 PDF 로 보기", "callback_data": f"pdf:{iid}"}, rows[0])
         self.bot.handle_update(press(f"pdf:{iid}"))
         self.assertEqual(self.converted, [".hwp"])
         self.assertIn(urllib.parse.quote("계획.pdf"), self.fake.docs[-1].decode("utf-8", "replace"))
@@ -70,7 +70,7 @@ class TelegramPdfTests(unittest.TestCase):
         self.assertEqual(self.converted, [])
         self.assertIn(b"%PDF-1.4 x", self.fake.docs[-1])
         iid = self.file_item("안내.docx")
-        self.assertEqual(self.bot.item_buttons([iid], [iid])[0][-1]["text"], "1 원본 파일 받기")
+        self.assertEqual(self.bot.item_buttons([iid], [iid])[0][-1]["text"], "📎 1 첨부")
         self.bot.handle_update(msg("PDF 1"))
         self.assertIn("PDF 로 바꿀 수 없습니다", self.fake.sent[-1]["text"])
 

@@ -176,7 +176,9 @@ class TelegramDocWriteTests(unittest.TestCase):
         self.assertTrue(self.say("문서 작성").startswith("📝"))
         self.bot.menu_button(CHAT, "doc", None)
         self.assertEqual(self.bot.dialog["kind"], "doc")
-        self.assertIn("doc", [c["command"] for c in __import__("desk.telegram", fromlist=["BOT_MENU"]).BOT_MENU])
+        from desk.telegram import P_DOC, SUBMENUS
+        self.assertIn("doc", [a for _, rows in SUBMENUS.values() for row in rows for _, a in row])   # ☰ 더 보기 (T5)
+        self.assertTrue(P_DOC.match("/doc 회의록"))   # '/' 목록에서는 빠졌지만 쳐서 보내면 됨
 
 
 if __name__ == "__main__":
