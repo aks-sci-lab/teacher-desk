@@ -132,7 +132,7 @@
 .brief3 .todo-list li.todo > .due { grid-column: 4; margin-left: 6px; }
 .brief3 .todo-list li.todo > .todo-notes { margin-left: 44px; cursor: default; }
 /* 줄 끝 ▾ 와 펼친 도구: 평소에는 날짜만, 줄에 마우스를 올리면 ▾ 가 보임 */
-.todo-open { grid-column: 5; width: var(--hit-min); min-height: var(--hit-min); padding: 0; border: 0; border-radius: var(--r-pill); background: none; color: var(--muted); font: inherit; cursor: pointer; opacity: 0; }
+.todo-open { grid-column: 5; width: var(--hit-min); margin-right: var(--sp-1); min-height: var(--hit-min); padding: 0; border: 0; border-radius: var(--r-pill); background: none; color: var(--muted); font: inherit; cursor: pointer; opacity: 0; }
 li.todo:hover > .todo-open, li.todo.open > .todo-open, .todo-open:focus-visible { opacity: 1; }
 .todo-open:hover { background: var(--surface-2); color: var(--ink); }
 .todo-list li.todo.open { background: var(--surface-2); border-radius: var(--r-md); }
