@@ -8,7 +8,7 @@ import {
     snapshotOrig, collectDiffs, addCachedValues, formulaValues, rangeBounds, rangeRefText, rangeStats,
 } from './xlsxcalc.js';
 import { viewButton, drawViewButton } from '../hwp/viewmode.js';
-import { buildPanel, syncHead } from './xlsxtools.js';
+import { buildPanel, syncHead, syncOutput } from './xlsxtools.js';
 import { renderSheetTabs, guardUnload } from './xlsxsheets.js';
 import { barFolded, barPlace, setPlace } from '../edkit/bar.js';
 import { statusBar } from '../edkit/status.js';
@@ -468,6 +468,7 @@ class XlsxEditor {
         // 안 그러면 원본 양식을 다시 눌렀을 때 채운 사본이 원본 이름으로 열리고 다음 저장이 사본을 덮어씀 (12-24)
         const at = res.where === 'folder' ? { path: res.path } : res.where === 'output' ? { output: res.output } : null;
         if (at && this.rekey(at, res.saved_as) && at.path) { this.tab.setFile?.(this.tab.spec.file); syncHead(this, at.path); }
+        if (at?.output) syncOutput(this, res.saved_as);
         const now = new Date();
         markSaved(this, `✓ 저장됨 ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`);   // 한글과 같은 말, 파일 이름은 풍선말 (D4)
         this.stateEl.title = `저장한 파일: ${res.saved_as}`;

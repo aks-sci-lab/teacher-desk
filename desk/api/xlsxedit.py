@@ -3,7 +3,7 @@
 - 기존 파일(업무 폴더·만든 문서·내 PC)은 원본 ZIP 을 그대로 두고 바뀐 칸(diffs)만 patch 해 서식을 보존합니다.
 - 업무 폴더의 엑셀은 그 파일에 바로 저장하고, 저장 직전 내용은 판 기록(data/xlsxedit_versions/)에 남겨 되돌릴 수 있게 합니다
   (12-10 점검 부장 어-7·정할 것 라: 고칠 때마다 '_고침' 사본이 쌓였음). '양식'·'서식' 폴더의 엑셀은 사본(_고침)으로.
-  만든 문서·내 PC 파일은 예전처럼 편집기가 만든 파일 목록(data/xlsxedit_created.json)에 있는 파일만 이어 씁니다.
+  앱이 만든 문서('만든 문서' 폴더)도 그 파일에 바로 저장하고 판 기록을 남깁니다(2026-12-25). 내 PC 파일은 '만든 문서'에 새 파일로.
 - 내 PC 파일 열기(/api/xlsxedit/open)는 원본 바이트를 data/xlsxedit_tmp/<id>.xlsx 에 하루 동안 보관합니다.
 """
 
@@ -57,16 +57,29 @@ def _keep_version(app, rel, p, why="저장 전"):
         old.unlink(missing_ok=True)
 
 
+def _out_key(name):
+    """만든 문서의 판 기록 열쇠 (업무 폴더 상대 경로와 겹치지 않게 ':' 을 붙임)."""
+    return f"output:{name}"
+
+
+def _own_output(app, body):
+    """'만든 문서'에서 연 엑셀이면 그 파일. [사본으로 저장]이거나 연 때의 지문이 없으면 None = 새 파일로."""
+    if body.get("as_copy") or not body.get("base_sha"):
+        return None
+    return folderdoc.output_path(_folderdoc_dir(app), body.get("output"))   # 있는 파일인지는 out_bytes 가 이미 봄
+
+
 def _write_in_place(app, rel, target, data):
-    """업무 폴더 엑셀을 그 자리에 저장 (옛 내용은 판 기록). 엑셀 프로그램에서 열려 있으면 알려 줌."""
-    _keep_version(app, rel, target)
+    """엑셀을 그 자리에 저장 (옛 내용은 판 기록). rel=None 이면 만든 문서. 엑셀 프로그램에서 열려 있으면 알려 줌."""
+    _keep_version(app, rel or _out_key(target.name), target)
     try:
         _atomic_write(target, data)
     except ApiError as e:
         if any(k in str(e) for k in ("Permission", "denied", "WinError 32", "WinError 5")):
             raise ApiError(409, "엑셀 프로그램에서 이 파일이 열려 있으면 저장할 수 없어요. 엑셀에서 닫은 뒤 다시 저장해 주세요")
         raise
-    indexone.saved(app.db, app.config, rel)   # 바뀐 글로 바로 찾게
+    if rel:
+        indexone.saved(app.db, app.config, rel)   # 바뀐 글로 바로 찾게
 
 
 def _data_dir(app):
@@ -404,6 +417,10 @@ def post_xlsxedit_save(app, q, body):
         out_dir = Path(_folderdoc_dir(app))
         out_dir.mkdir(parents=True, exist_ok=True)
         target_out = text_field(body.get("target_output"), "저장 이름", 200, required=False) or ""
+        own = _own_output(app, body) if source == "output" else None
+        if own:   # 앱이 만든 문서: 사본 없이 그 파일에 (옛 판은 판 기록)
+            _write_in_place(app, None, own, data)
+            return {"ok": True, "where": "output", "saved_as": own.name, "output": own.name, "target_output": own.name, "in_place": True, "sha": _sha(data)}
         if not body.get("as_copy") and target_out and "/" not in target_out and "\\" not in target_out and _is_created(app, "output", target_out):
             target = out_dir / target_out
         else:
@@ -449,9 +466,12 @@ def post_xlsxedit_export(app, q, body):
 
 @api("GET", "/api/xlsxedit/versions")
 def get_xlsxedit_versions(app, q, body):
-    """?path=업무 폴더 엑셀 → 옛 판 목록 [{id, at, size}] (새것 먼저)."""
-    rel = text_field(q.get("path"), "파일", 500, required=True)
-    d = _vers_dir(app, movedpaths.follow(app.db, app.config["folderdoc_folder"], rel) or rel)
+    """?path=업무 폴더 엑셀 또는 ?output=만든 문서 → 옛 판 목록 [{id, at, size}] (새것 먼저)."""
+    if q.get("output"):
+        d = _vers_dir(app, _out_key(text_field(q["output"], "만든 문서", 200)))
+    else:
+        rel = text_field(q.get("path"), "파일", 500, required=True)
+        d = _vers_dir(app, movedpaths.follow(app.db, app.config["folderdoc_folder"], rel) or rel)
     out = []
     for p in sorted(d.glob("*.xlsx"), reverse=True) if d.is_dir() else ():
         at = datetime.strptime(p.stem[:15], "%Y%m%d-%H%M%S")
@@ -461,12 +481,19 @@ def get_xlsxedit_versions(app, q, body):
 
 @api("POST", "/api/xlsxedit/restore")
 def post_xlsxedit_restore(app, q, body):
-    """{path, id} → 그 옛 판으로 되돌림 (지금 내용도 판 기록에 남김)."""
-    rel = text_field(body.get("path"), "파일", 500, required=True)
+    """{path 또는 output, id} → 그 옛 판으로 되돌림 (지금 내용도 판 기록에 남김)."""
+    out = text_field(body.get("output"), "만든 문서", 200)
+    rel = None if out else text_field(body.get("path"), "파일", 500, required=True)
     vid = text_field(body.get("id"), "판", 40, required=True)
     need(re.fullmatch(r"\d{8}-\d{6}-\d{6}", vid), "판 번호가 바르지 않습니다")
-    rel, target = _folder_at(app, rel)
-    src = _vers_dir(app, rel) / f"{vid}.xlsx"
+    if out:
+        try:
+            target = folderdoc.output_path(_folderdoc_dir(app), out)
+        except folderdoc.FolderDocError as e:
+            raise ApiError(404, str(e))
+    else:
+        rel, target = _folder_at(app, rel)
+    src = _vers_dir(app, rel or _out_key(target.name)) / f"{vid}.xlsx"
     need(src.is_file(), "그 판을 찾을 수 없습니다", 404)
     with _SAVE_LOCK:
         _write_in_place(app, rel, target, src.read_bytes())

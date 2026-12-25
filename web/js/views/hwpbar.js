@@ -59,7 +59,7 @@ export function buildBar(ed) {
         const needPara = s => !s ? '본문 줄을 먼저 누르세요' : s.kind !== 'para' ? '표 밖 본문 줄을 누르면 그 줄 끝에 표가 생겨요' : true;
 
         // ① 서식 도구 상자: 빠른 줄(저장·되돌리기·다시 실행·찾기 — 엑셀 편집기와 같은 차례·이름) + 글꼴·크기 / 글자 / 정렬·번호
-        ed.saveBtn = tile('save', '저장', 'Alt+S', () => ed.save(), { kind: 'big', cls: '.main', tip: '저장 — 원본은 그대로 두고 새 파일(_고침)로, 그 뒤로는 그 파일에 이어 저장' });
+        ed.saveBtn = tile('save', '저장', 'Alt+S', () => ed.save(), { kind: 'big', cls: '.main', tip: '저장 — 원본은 그대로 두고 새 파일(_고침)로, 앱이 만든 문서는 그 파일에 이어 저장' });
         ed.undoBtn = tile('undo', '되돌리기', 'Ctrl+Z', () => ed.undo(), { kind: 'big', need: () => ed.history.length > 0 || '되돌릴 것이 없어요' });
         ed.redoBtn = tile('redo', '다시 실행', 'Ctrl+Shift+Z', () => ed.redo(), { kind: 'big', need: () => ed.future.length > 0 || '다시 할 것이 없어요' });
         ed.size = el('span.hwp-size-val', '–');

@@ -4,6 +4,7 @@
 - 여는 파일: 색인에 있는 업무 폴더 파일, 문서 작성에서 만든 문서, '양식' 폴더 서식. 이 PC 의 다른 파일은 화면에서 직접 고른 것만.
 - 저장: 원본은 절대 덮어쓰지 않음. 업무 폴더 파일은 같은 폴더에 '이름_고침.hwp'(겹치면 _고침2…),
   양식·내 PC 파일은 문서 작성의 '만든 문서' 폴더(data/documents)에 새 이름으로.
+- 2026-12-25 앱이 만든 문서('만든 문서'에서 연 것, 편집기가 전에 저장한 것)는 사본 없이 그 파일에 이어 저장. 고치기 전 내용은 판 기록에.
 - 0.6.57 자동 저장·판 기록: 처음 저장할 때 문서 번호(doc)를 정하고, 그 뒤 저장(자동·직접)은 그 새 파일에 이어 씀.
   저장할 때마다 data/hwpedit_versions/<doc>/ 에 판(v0001.hwpx …)을 남겨 [판 기록]에서 보고 되돌림. 이 PC 안에만.
 """
@@ -12,7 +13,7 @@ from ..server import *  # noqa: F401,F403  공통 도우미(need·text_field·ap
 import hashlib
 import threading
 
-from .. import cleantext, movedpaths
+from .. import cleantext, hwpown, movedpaths
 from .files import _folderdoc_dir
 
 EDIT_EXTS = (".hwp", ".hwpx")
@@ -269,6 +270,8 @@ def post_hwpedit_save(app, q, body):
     with _SAVE_LOCK:   # 이름 고르기~파일 쓰기를 한 번에 하나씩 (연달아 저장해도 같은 이름·임시 파일이 겹치지 않게, 리뷰 반영)
         if more:
             r = _save_doc(app, body, name, ext, data)
+        elif own := hwpown.own_doc(app, body, ext):
+            r = {**_save_doc(app, {**body, "doc": own}, name, ext, data), "own": True}
         else:
             r = _save_locked(app, body, name, ext, data)
             r = r if body.get("as_form") else _start_doc(app, body, r, data, ext)
@@ -466,7 +469,8 @@ def _save_doc(app, body, name, ext, data):
     need(target is not None, "저장하던 파일 자리를 찾을 수 없습니다", 404)
     need(target.suffix.lower() == ext, "처음 저장한 형식과 다릅니다")
     _check_base(body, target, data)
-    if meta.get("new") and meta.get("where") == "outputs" and Path(name).stem != meta.get("stem"):
+    hwpown.keep_disk(d, meta, target, ext)
+    if meta.get("new") and meta.get("where") == "outputs" and Path(name).stem != meta.get("stem") and name != target.name:   # 다시 연 문서는 파일 이름 그대로
         newp = _form_name(target.parent, Path(name).stem, ext)
         if target.exists():
             os.replace(target, newp)

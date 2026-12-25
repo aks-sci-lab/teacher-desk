@@ -1,7 +1,7 @@
 // ✎ 한글 편집기 (0.6.46, 선생님 "경량 한글 편집 프로그램", "오른쪽에 편집 기능 막대"): hwp·hwpx 를 쪽 모양 그대로 보고
 // 글·표 칸을 눌러 고친 뒤 새 이름으로 저장. 엔진은 rhwp(MIT, 브라우저 안 WASM) — 문서는 이 PC 밖으로 나가지 않음.
 // - 여는 곳: 문서 작성의 [양식에서 시작]·[내 PC 파일]·만든 문서, 파일 탐색기·AI 채팅창의 업무 폴더 한글 파일.
-// - 저장: 원본은 그대로. 업무 폴더 파일은 같은 폴더에 '이름_고침.hwp', 나머지는 '만든 문서' 에 (desk/api/hwpedit.py).
+// - 저장: 원본은 그대로. 업무 폴더 파일은 같은 폴더에 '이름_고침.hwp', 나머지는 '만든 문서' 에. 앱이 만든 문서는 그 파일에 이어서 (desk/api/hwpedit.py).
 // - 오른쪽 AI 채팅창: 고른 칸을 같이 보고 다듬기·빈칸 채우기 → [칸에 넣기] 를 눌러야 문서에 들어감 (aidock.js setDockHelper).
 import { api } from '../api.js';
 import { el, clear, toast, guarded, download, makeDraggable, errorState } from '../ui.js';
@@ -26,6 +26,7 @@ import { bindDropZone } from '../filedrag.js';
 import { mountShelf } from './hwpstart.js';
 import { syncPlace } from './hwpplace.js';
 import { batch } from '../hwp/inline.js';
+import { savedText, lossNotice, nothingToSave } from '../hwp/savetext.js';
 import { autoWait, retryAfter } from '../hwp/autowait.js';
 import { askUnsaved } from '../edkit/closeask.js';
 import { fileSha, isConflict, askConflict, noteConflict } from './hwpconflict.js';
@@ -1375,7 +1376,7 @@ class Editor {
         const lost = lossText(this.lastLoss);
         if (!lost || (auto && this.lossWarned)) return;
         this.lossWarned = true;
-        toast(`저장은 했지만 한글 엔진이 이 파일에 옮기지 못한 것이 있어요: ${lost}. 원본 파일은 그대로예요 — 한컴 한글에서 원본과 견주어 봐 주세요.`, 'error', 12000);
+        toast(lossNotice(lost, this.keptOld), 'error', 12000);
     }
 
     lossNote() { return lossFields(this.lastLoss); }
@@ -1385,11 +1386,13 @@ class Editor {
     // 저장: 처음엔 새 파일(원본은 그대로), 그 뒤로는 그 파일에 이어 저장하고 판을 하나씩 남김 (0.6.57)
     async save(auto = false, note) {
         if (this.saving) { if (!auto) this.saveAgain = true; return this.saving; }
+        if (!auto) this.flushTyping();
+        if (!auto && nothingToSave(this)) { toast('고친 것이 없어서 파일은 그대로예요.'); return; }
         const rev = this.rev;   // 이 내용이 저장됨 — 응답 오기 전에 고친 것은 계속 '저장 전'
         const first = !this.docId;
         let clash = null;
         let shrunk = null;
-        const fields = { name: this.saveName(), title: first ? this.firstLine() : undefined, new: this.src.blank || undefined, doc: this.docId || undefined, base_sha: (this.docId && this.baseSha) || undefined,
+        const fields = { name: this.saveName(), title: first ? this.firstLine() : undefined, new: this.src.blank || undefined, doc: this.docId || undefined, base_sha: this.baseSha || undefined, output: this.src.output || undefined,
             auto: auto || undefined, note: note || undefined, path: this.src.path && !this.src.copy ? this.src.path : undefined };
         // 0.6.60 파일 그대로 보냄 (예전 base64 JSON 은 15MB 까지만 됐음). '그림 줄여서 저장'을 켰으면 큰 그림만 줄여서
         this.saving = (async () => {
@@ -1405,6 +1408,7 @@ class Editor {
             const r = await this.saving;
             if (shrunk?.count && !auto) toast(`그림 ${shrunk.count}개를 줄여 ${mb(shrunk.before)} → ${mb(shrunk.after)} 로 저장했어요.`, 'ok', 6000);
             if (r.doc) this.docId = r.doc;
+            if (r.own) this.keptOld = true;   // 앱이 만든 문서에 바로 이어 저장함
             this.baseSha = r.sha || ''; this.conflict = false;
             this.applySaved(r, !auto && !this.closing);   // 사람이 누른 저장에서만 묻기 (자동 저장 중에 창이 끼어들지 않게)
             this.warnLoss(auto);
@@ -1413,8 +1417,7 @@ class Editor {
             this.autoErr = null; this.fails = this.retryAt = 0;
             this.dirtySince = 0;
             if (!auto || first) {
-                toast(r.where === 'folder' ? `업무 폴더에 '${r.name}' 로 저장했어요 (원본은 그대로). 이제부터 이 파일에 이어 저장돼요.` : first && this.src.path ? `서식은 그대로 두고 '${r.name}' 로 저장했어요. 넣을 폴더를 골라 주세요.`
-                    : `'${r.name}' 로 저장했어요. 문서 작성 → 만든 문서에서 받을 수 있어요.`, 'ok', 6000);
+                toast(savedText(r, first && !!this.src.path), 'ok', 6000);
             }
         } catch (e) {
             if (!isConflict(e)) { if (!auto) throw e; } else if (auto) noteConflict(this); else clash = e;
