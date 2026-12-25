@@ -1,5 +1,7 @@
 // 받은 자료(쪽지·공문) 창이 같이 쓰는 단추 줄과 '만든 것' 한 줄 (2026-12-25 규칙 검토, docs/UI-RULES.md '업무 흐름 규칙' 3·4·10)
-// - 두 창의 단추는 늘 같은 이름·같은 차례: [📝 문서 만들기][✓ 끝냄][⋯]. 덜 쓰는 것은 ⋯ 안.
+// - 두 창의 단추는 늘 같은 이름·같은 차례: [할 일로][📝 문서 만들기][✓ 끝냄][⋯]. 덜 쓰는 것은 ⋯ 안.
+// - 할 일로: 한 번 누르면 제목과 가까운 마감이 할 일로 (선생님 12-25 '[할 일로] 단추 하나'). 안 끝난 할 일이 이미 있으면 흐리게.
+//   일정은 글 속 날짜를 눌러 넣고 일정 단추는 따로 두지 않음.
 // - ✓ 끝냄: 그 자료에서 만든 할 일·마감도 같이 끝내고, 알림의 [되돌리기] 하나로 모두 돌아옴.
 // - 만든 것: 달력에 넣은 일정·만든 할 일이 있을 때만 한 줄 (이미 만들었는지 모르고 또 만들지 않게).
 import { api } from '../api.js';
@@ -9,7 +11,7 @@ import { showMenu } from '../ctxmenu.js';
 import { makeDocFromItem } from '../docmake.js';
 import { memoSource } from '../memoctx.js';
 import { dueText } from '../memodue.js';
-import { undoToast, finishedText } from '../undo.js';
+import { undoToast, movedToast, finishedText } from '../undo.js';
 import { shortDay } from '../eventpop.js';
 
 const kindOf = it => (it.source === 'cool' || it.source === 'cool_sent' ? '쪽지' : it.source === 'edufine' ? '공문' : '자료');
@@ -23,10 +25,22 @@ export const finishItem = guarded(async (it, reload) => {
     undoToast(finishedText(objOf(it), r), r.undo, reload);
 });
 
+// 마감 날짜는 서버가 그 자료에서 찾아 붙임 (desk/api/today.py todo_add)
+const toTodo = guarded(async (it, reload) => {
+    const t = await api.post('/api/todos', { text: it.title || kindOf(it), item_id: it.id, origin: 'item' });
+    emit('data-changed');
+    await reload();
+    movedToast(t, reload);
+});
+
 // more(): ⋯ 메뉴에 넣을 줄들 (ctxmenu.js 모양). beforeDoc(): 문서 창을 열기 직전 (이 창을 뒤로)
 export function itemActs(it, { reload, beforeDoc = null, more = () => [] }) {
     const kind = kindOf(it);
+    const has = (it.todos || []).some(t => !t.done);   // 있으면 '만든 것' 줄에 보임
     return [
+        it.status === 'done' ? null : el('button.btn', { type: 'button', disabled: has,
+            title: has ? '이미 할 일에 있어요' : `이 ${objOf(it)} 할 일에 넣어요. 마감이 있으면 날짜도 같이 들어가요`,
+            onclick: () => toTodo(it, reload) }, has ? '할 일에 있음' : '할 일로'),
         // 선생님 12-08 "메신저에서 메신저 내용으로 이 기능": 새 한글 문서를 열고 AI 가 이 자료 내용으로 쓴 글을 바로 넣음 (docmake.js)
         ['cool', 'cool_sent', 'edufine', 'paste'].includes(it.source) ? el('button.btn', { type: 'button',
             title: `AI 가 이 ${kind === '자료' ? '글' : kind}(와 붙임)을 읽고 회신·보고서·계획서 등을 한글 문서로 써서 열어요`,
