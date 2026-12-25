@@ -33,7 +33,7 @@ description: teacher-desk 의 내장 한글 편집기(hwp·hwpx, rhwp 엔진 —
 - 표 칸 안 글상자(`cellIndex >= 65534`)는 고칠 칸·커서에서 뺌. 한 칸이 못 읽혀도 문서 전체는 열려야 함 (0.6.62).
 - 커서의 글자 자리(`off`)는 그림을 세지 않음. 엔진이 돌려주는 `logicalOffset` 을 커서에 쓰지 말 것 (0.6.91).
 - 글자처럼(`treatAsChar: true`) 그림은 `relocateFloatingPicture` 가 거절 → 먼저 띄움 (0.6.104).
-- 저장은 연 형식 그대로(`.hwp`→`exportHwp`, `.hwpx`→`exportHwpx`), 원본은 절대 덮어쓰지 않음 (`_고침`, 만든 문서).
+- 저장은 연 형식 그대로(`.hwp`→`exportHwp`, `.hwpx`→`exportHwpx`), 업무 폴더 원본은 절대 덮어쓰지 않음(`_고침`). 앱이 만든 문서만 그 파일에 이어 저장(`desk/hwpown.py`).
 - 엔진 WASM 은 jsdelivr 에서 받아 SHA-256 확인 뒤에만 씀. 버전 올리면 `RHWP_VERSION`·`RHWP_WASM_SHA256`·`web/vendor/rhwp/rhwp.js` 를 같이 바꿈.
 - 한글 조합 중(`this.composing`)에는 뒤쪽 타이머가 끼어들지 않게 (0.6.84).
 

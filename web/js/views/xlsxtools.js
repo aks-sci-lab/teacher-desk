@@ -33,11 +33,11 @@ const XLSX_KEYS = [
 export function buildPanel(ed) {
     ed.titleInp = el('input.xlsx-title', {
         type: 'text', value: ed.name.replace(/\.xlsx$/i, ''), readOnly: ed.existing,
-        title: ed.existing ? (inPlace(ed) ? '저장하면 이 파일에 바로 저장돼요 (옛 판은 [판 기록])' : '기존 파일은 원본 옆에 _고침 파일로 저장됩니다') : '파일 이름',
+        title: ed.existing ? (ed.source === 'local' ? '저장하면 만든 문서에 새 파일로 저장돼요' : inPlace(ed) ? '저장하면 이 파일에 바로 저장돼요 (옛 판은 [판 기록])' : '기존 파일은 원본 옆에 _고침 파일로 저장됩니다') : '파일 이름',
         oninput: () => { if (!ed.existing) { ed.name = (ed.titleInp.value.trim() || '새 엑셀') + '.xlsx'; ed.markDirty({ other: true }); } },
     });
     const whereText = ed.source === 'folder' ? (inPlace(ed) ? '업무 폴더 · 이 파일에 바로 저장' : '서식 폴더 · 저장하면 _고침 파일')
-        : ed.source === 'output' ? '만든 문서'
+        : ed.source === 'output' ? '만든 문서 · 이 파일에 바로 저장'
         : ed.source === 'local' ? '내 PC 파일 · 저장하면 만든 문서에'
         : '새 문서 — 저장하면 만든 문서에';
     ed.whereEl = el('span.hwp-file-where', whereText);
@@ -64,8 +64,8 @@ export function buildPanel(ed) {
         toolBtn('print', '인쇄', 'Ctrl+P', () => openXlsxPrint(ed), { tip: '용지·방향·크기를 보고 인쇄 — 저장하지 않은 고침도 나와요' }),
         ed.exportBtn = toolBtn('download', '받기', '', () => ed.exportFile(), { tip: '지금 모양 그대로 내 PC 로 받기' }),
         toolBtn('folder', '불러오기', '', () => localIn.click(), { tip: '내 PC 의 다른 엑셀 파일 열기' }), localIn,
-        ed.verBtn = Object.assign(toolBtn('history', '판 기록', '', () => openVersions(ed),   // 옛 판은 업무 폴더 파일만 남음 → 다른 파일은 흐리게(까닭 풍선)
-            { tip: inPlace(ed) ? '저장하기 전 옛 판 보기·되돌리기' : '판 기록은 업무 폴더에서 연 엑셀 파일에만 남아요' }), { disabled: !inPlace(ed) })),
+        ed.verBtn = Object.assign(toolBtn('history', '판 기록', '', () => openVersions(ed),   // 옛 판은 이 파일에 바로 저장하는 것만 남음 → 다른 파일은 흐리게(까닭 풍선)
+            { tip: inPlace(ed) ? VER_TIP : '판 기록은 업무 폴더나 만든 문서에서 연 엑셀 파일에만 남아요' }), { disabled: !inPlace(ed) })),
         placeLine(ed));
     // 묶음: 탭 없이 모두 펼쳐 둠 (선생님 12-11 "카드 형태로 하지 말고 다 풀어놔") — 묶음마다 작은 단추 줄
     const groups = [
@@ -174,8 +174,20 @@ export function showHeadMenu(ed, e, axis, idx) {
 }
 
 // 12-10 점검 부장 어-7·정할 것 라: 업무 폴더 엑셀은 그 파일에 바로 저장('양식'·'서식' 폴더만 _고침 사본), 옛 판은 판 기록에서 되돌리기
+// 12-25: 앱이 만든 문서('만든 문서')도 그 파일에 바로 저장
+const VER_TIP = '저장하기 전 옛 판 보기·되돌리기';
 export function inPlace(ed) {
-    return ed.source === 'folder' && !String(ed.src.path || '').split('/').slice(0, -1).some(d => d === '양식' || d === '서식');
+    return ed.source === 'output' || ed.source === 'folder' && !String(ed.src.path || '').split('/').slice(0, -1).some(d => d === '양식' || d === '서식');
+}
+
+// 저장해서 '만든 문서' 것이 된 뒤 (내 PC 파일)
+export function syncOutput(ed, name) {
+    if (ed.source !== 'output') return;   // 새 엑셀은 이름 칸을 계속 고칠 수 있게 그대로
+    ed.titleInp.value = name.replace(/\.xlsx$/i, '');
+    ed.titleInp.title = '저장하면 이 파일에 바로 저장돼요 (옛 판은 [판 기록])';
+    ed.whereEl.textContent = '만든 문서 · 이 파일에 바로 저장';
+    ed.verBtn.disabled = false;
+    ed.verBtn.title = ed.verBtn.dataset.tip = VER_TIP;
 }
 
 // '다른 폴더에 저장' 한 뒤 막대 머리·판 기록을 새 파일 것으로
@@ -187,14 +199,15 @@ export function syncHead(ed, path) {
     ed.titleInp.title = '저장하면 이 파일에 바로 저장돼요';
     ed.whereEl.textContent = `업무 폴더${dir.length ? ` › ${dir.join(' › ')}` : ''} · 이 파일에 바로 저장`;
     ed.verBtn.disabled = form;
-    if (!form) ed.verBtn.title = ed.verBtn.dataset.tip = '저장하기 전 옛 판 보기·되돌리기';
+    if (!form) ed.verBtn.title = ed.verBtn.dataset.tip = VER_TIP;
 }
 
 async function openVersions(ed) {
-    const { versions } = await api.get(`/api/xlsxedit/versions?path=${encodeURIComponent(ed.src.path)}`);
+    const at = ed.source === 'output' ? { output: ed.src.output } : { path: ed.src.path };
+    const { versions } = await api.get(`/api/xlsxedit/versions?${new URLSearchParams(at)}`);
     const restore = async (v, m) => {
         if (ed.dirty && !(await askConfirm({ title: '저장 안 한 고침이 있어요', message: '되돌리면 지금 화면에서 저장하지 않은 고침은 사라져요.', ok: '되돌리기', cancel: '그만두기' }))) return;
-        await api.post('/api/xlsxedit/restore', { path: ed.src.path, id: v.id });
+        await api.post('/api/xlsxedit/restore', { ...at, id: v.id });
         m.close();
         ed.undoStack.length = 0;
         await ed.load();
