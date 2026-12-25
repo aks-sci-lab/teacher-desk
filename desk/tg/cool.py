@@ -4,6 +4,7 @@ Bot 이 이 클래스를 물려받아 씁니다 (desk/telegram.py).
 """
 
 from .common import *  # noqa: F401,F403  명령 낱말·한도·도우미 함수
+from .alert import RED, QUIET   # 알리기 한 곳 (텔레그램 개편 T1)
 
 
 class CoolMixin:
@@ -355,8 +356,8 @@ class CoolMixin:
             for q in old:
                 self.cool_queue.remove(q)
         for q in old:
-            self.reply(q["cid"], f"🗑 {q['at']} 에 대기해 둔 쪽지({self.mask(q['person']['name'])} 님께)는 그날 안에 PC 잠금이 "
-                                 "풀리지 않아 보내지 않고 버렸습니다. 필요하면 다시 보내 주세요.")
+            self.alert(RED, "대기 쪽지 버림", f"🗑 {q['at']} 에 대기해 둔 쪽지({self.mask(q['person']['name'])} 님께)는 그날 안에 "
+                       "PC 잠금이 풀리지 않아 보내지 않고 버렸습니다. 필요하면 다시 보내 주세요.", chat_id=q["cid"])
         if not self.cool_queue:
             return 0
         try:
@@ -408,5 +409,6 @@ class CoolMixin:
             if q in self.cool_queue:
                 self.cool_queue.remove(q)
             left = len(self.cool_queue)
-        self.reply(q["cid"], text)
+        # 맡긴 일이 됐으면 소리 없이, 안 됐으면 🔴 (텔레그램 개편 T1)
+        self.alert(QUIET if text.startswith("✅") else RED, "대기 쪽지 결과", text, chat_id=q["cid"])
         return left

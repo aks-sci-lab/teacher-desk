@@ -289,6 +289,16 @@ def idle_seconds():
     return ((now - info.dwTime) & 0xFFFFFFFF) / 1000.0   # 49일마다 0 으로 돌아가는 값이라 차이만 씀
 
 
+_OWN_INPUT = [None]   # 이 앱이 마지막으로 진짜 입력(SendInput·Alt)을 넣은 때 (time.monotonic)
+
+
+def own_input_age():
+    """이 앱이 마지막으로 마우스·키 입력을 넣은 뒤 지난 초 (넣은 적 없으면 None).
+    idle_seconds() 는 앱이 넣은 입력(쪽지 보내며 화면 깨우기 등)도 사람 손으로 세므로, 텔레그램 알림이 이것과 견줘
+    '선생님이 PC 앞' 으로 잘못 보지 않게 함 (텔레그램 개편 T1)."""
+    return None if _OWN_INPUT[0] is None else time.monotonic() - _OWN_INPUT[0]
+
+
 def wake_screen():
     """모니터가 꺼졌거나 화면 보호기가 돌면 깨움 (화면 켜기 알림 + 마우스를 0칸 움직임). 잠금을 풀지는 않음 —
     암호를 거는 화면 보호기였으면 깨운 뒤 잠금 화면이 되므로, 부르는 쪽이 screen_locked() 를 다시 봄 (0.6.28)."""
@@ -306,6 +316,7 @@ def bring_front(hwnd, wait=0.3):
     if user32.IsIconic(hwnd) or not user32.IsWindowVisible(hwnd):
         user32.ShowWindow(hwnd, 9)   # SW_RESTORE (트레이로 숨긴 창도 다시 띄움)
     if user32.GetForegroundWindow() != hwnd:
+        _OWN_INPUT[0] = time.monotonic()
         user32.keybd_event(VK_MENU, 0, 0, 0)    # Alt 를 한 번 눌러야 윈도우가 앞으로 가져오기를 허락함
         user32.keybd_event(VK_MENU, 0, 2, 0)
         user32.SetForegroundWindow(hwnd)
@@ -455,6 +466,7 @@ def raise_and_click(hwnd, wait=0.3):
 
 
 def _send(inputs):
+    _OWN_INPUT[0] = time.monotonic()
     arr = (INPUT * len(inputs))(*inputs)
     return user32.SendInput(len(inputs), arr, ctypes.sizeof(INPUT)) == len(inputs)
 
