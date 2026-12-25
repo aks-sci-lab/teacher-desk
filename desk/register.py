@@ -122,10 +122,10 @@ def _put_day(db, number, name, day, kind_type, grade, texts):
         db.execute("DELETE FROM absences WHERE id = ?", (after["id"],))
 
 
-def mark_absent(db, number, name, day, kind_type="미정", grade="", force=False):
+def mark_absent(db, number, name, day, kind_type="미정", grade="", force=False, exact=False):
     """그 날을 결석으로. 앞뒤 수업일의 초안 결석계가 있으면 기간을 늘려 하나로 묶음.
     이미 결석이면 **누른 날의 종류만** 바꿈: 여러 날짜리 결석계면 그 날만 따로 떼고 나머지 날은 그대로 (12-24).
-    떼었으면 화면에 보여 줄 말을 돌려줌."""
+    떼었으면 화면에 보여 줄 말을 돌려줌. exact 면 이미 고른 종류도 미정으로 되돌림(종류 고르기의 [되돌리기])."""
     if kind_type not in TYPES:
         raise RegisterError("결석 종류가 잘못되었습니다")
     if not is_school_day(db, day, grade):
@@ -135,7 +135,7 @@ def mark_absent(db, number, name, day, kind_type="미정", grade="", force=False
     if not current:
         _clear_marks(db, number, name, day)            # 결석인 날은 지각·조퇴·결과 기록을 지움
         _put_day(db, number, name, day, kind_type, grade, dict.fromkeys(TEXTS, ""))
-    elif kind_type in ("미정", current["absence_type"]):
+    elif kind_type == current["absence_type"] or (kind_type == "미정" and not exact):
         return None
     else:
         texts = {k: current[k] or "" for k in TEXTS}
@@ -221,6 +221,24 @@ def set_mark(db, number, name, day, kind, kind_type="미정", periods="", note="
                (number, name, day.isoformat(), kind, kind_type, (periods or "").strip()[:20] or None,
                 (note or "").strip()[:200] or None, now_str()))
     bump_attendance_rev(db)
+
+
+def set_type(db, number, name, day, kind, kind_type, grade="", force=False):
+    """이미 체크한 출결의 종류(질병·인정…)만 바꿈. 적어 둔 교시·메모·결석계 글은 그대로 (학생 작은 창, 12-25)."""
+    if kind_type not in TYPES:
+        raise RegisterError("출결 사유 종류가 잘못되었습니다")
+    if kind == "absent":
+        if not absence_on(db, number, name, day, grade):
+            raise RegisterError("이 날은 결석으로 체크되어 있지 않습니다")
+        return mark_absent(db, number, name, day, kind_type, grade, force, exact=True)
+    where, args = _same_student(number, name)
+    cond = f"{where} AND date = ? AND kind = ?"
+    params = (*args, day.isoformat(), kind)
+    if not db.one(f"SELECT id FROM attendance_marks WHERE {cond}", params):
+        raise RegisterError("이 날은 그 출결로 체크되어 있지 않습니다")
+    db.execute(f"UPDATE attendance_marks SET mark_type = ? WHERE {cond}", (kind_type, *params))
+    bump_attendance_rev(db)
+    return None
 
 
 def clear_day(db, number, name, day, kind=None, grade="", force=False):

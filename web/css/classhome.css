@@ -88,6 +88,7 @@
 .ch-pop-memo { display: flex; align-items: center; gap: 6px; }
 .ch-pop-memo input { flex: 1; min-width: 0; }
 .ch-pop .btn.on { background: var(--accent-soft); color: var(--accent); }
+.ch-pop-type button { padding: 4px var(--sp-3); }
 
 .cl-back { display: flex; align-items: center; gap: var(--sp-2); margin-bottom: var(--sp-2); }
 

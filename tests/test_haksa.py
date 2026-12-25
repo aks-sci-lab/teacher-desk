@@ -50,7 +50,7 @@ class HaksaScreens(unittest.TestCase):
         self.assertIn("OLD_DEFAULT", wg)
         self.assertIn("brief: { v: 2", wg)
         today = read("web/js/views/today.js")
-        self.assertIn("lessonStrip(r, s)", today)
+        self.assertIn("lessonStrip(r, s, redraw)", today)
         self.assertIn("max: [6, 2]", today)
         strip = read("web/js/views/today-lessons.js")
         self.assertIn("'/api/lessons/mark'", strip)

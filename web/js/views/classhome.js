@@ -7,7 +7,7 @@
 import { api } from '../api.js';
 import { el, clear, guarded, toast, longDate, askConfirm } from '../ui.js';
 import { findTab, showView, emit } from '../shell.js';
-import { openPopover, closePopover } from '../popover.js';
+import { openPopover, closePopover, anchorAt } from '../popover.js';
 import { store } from '../store.js';
 import { icon } from '../icons.js';
 import { openForm } from './passes.js';
@@ -138,8 +138,10 @@ function sidePanels(d, nameOf, openSection) {
     const todo = el('section.ch-pane.grow', el('h4', '오늘 챙길 것', d.todo.length ? el('span.ch-n', d.todo.length) : null),
         d.todo.length ? d.todo.map(t => el('div.ch-todo',
             el('div', el('b', t.number != null ? `${t.number} ${nameOf(t.number)} ${t.title}` : t.title), el('small', { className: t.over ? 'over' : '' }, t.sub)),
-            el('button.btn.small.soft', { type: 'button', onclick: () => (t.kind === 'task' ? openSection('tasks') : showView('attendance', true)) },
-                t.kind === 'task' ? '보기' : '출결'))) : el('p.ch-none', '✓ 오늘 챙길 것 없음'));
+            t.kind === 'mark'   // 결석·지각 종류는 그 자리에서 학생 작은 창으로 (12-25)
+                ? el('button.btn.small.soft', { type: 'button', onclick: e => openStudent(d, t.number, nameOf(t.number), e.currentTarget, true) }, '정하기')
+                : el('button.btn.small.soft', { type: 'button', onclick: () => (t.kind === 'task' ? openSection('tasks') : showView('attendance', true)) },
+                    t.kind === 'task' ? '보기' : '출결'))) : el('p.ch-none', '✓ 오늘 챙길 것 없음'));
     const du = d.duty || {};
     const nm = list => list.map(x => x.name || nameOf(x.number)).join(' · ');
     const rows = [
@@ -159,21 +161,33 @@ function sidePanels(d, nameOf, openSection) {
 // 오늘 출결([지각]·[결석] 바로 표시 + 되돌리기) · 증 쓰기 · 학부모 연락처 · 특징 메모 · 안 낸 제출물 · 상담
 const MARKS = [['late', '지각'], ['absent', '결석']];
 
-async function mark(d, n, name, kind, on) {
-    const change = { student_number: n, student_name: name, date: d.date, kind: on ? 'clear' : kind, ...(on ? { only: kind } : {}) };
+// 종류(질병·인정…)도 여기서: 이달 출석부로 옮겨 가 7번 누르던 것 (12-25). 이름은 이달 출석부와 같음
+const TYPES = [['질병', '질병'], ['출석인정', '인정'], ['기타', '기타'], ['미인정', '미인정']];
+
+async function send(d, n, name, change) {
+    const full = { student_number: n, student_name: name, date: d.date, ...change };
+    let r;
     try {
-        await api.post('/api/attendance/register', change);
+        r = await api.post('/api/attendance/register', full);
     } catch (e) {
         if (e.status !== 409) throw e;
-        if (!(await askConfirm(`${e.message}\n계속할까요?`, { title: '확인해 주세요', ok: '계속' }))) return false;
-        await api.post('/api/attendance/register', { ...change, force: true });
+        if (!(await askConfirm(`${e.message}\n계속할까요?`, { title: '확인해 주세요', ok: '계속' }))) return null;
+        r = await api.post('/api/attendance/register', { ...full, force: true });
     }
     emit('absences-changed');
     emit('passes-changed');
-    return true;
+    return r;
+}
+const mark = (d, n, name, kind, on) => send(d, n, name, on ? { kind: 'clear', only: kind } : { kind });
+// 화면 자료를 새로 받아 자리표를 다시 그림. reopen 이면 같은 자리에 학생 작은 창을 이어서 띄움(종류를 마저 고르게)
+async function refresh(d, reopen) {
+    Object.assign(d, await api.get('/api/class/home'));
+    rerender();
+    reopen?.();
 }
 
-function openStudent(d, n, name, anchor) {
+// typeFirst: 종류 고르기 줄에 바로 초점
+function openStudent(d, n, name, anchor, typeFirst = false) {
     const st = d.status[n];
     const info = (store.students || []).find(x => x.number === n) || {};
     const phones = [info.parent_phone, info.parent_phone2].filter(Boolean);
@@ -189,7 +203,9 @@ function openStudent(d, n, name, anchor) {
     input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); saveMemo(); closePopover(); } });
     input.addEventListener('change', saveMemo);
     const go = fn => () => { closePopover(); fn(); };
-    const onKind = kind => (kind === 'absent' ? st?.kind === 'absent' : st?.kind === kind);
+    const onKind = kind => st?.mark === kind;
+    const at = anchorAt(anchor);   // 자리표를 다시 그려도 같은 자리에 다시 띄우게
+    const again = () => openStudent(d, n, name, at, true);
     const markBtn = ([kind, label]) => el('button', {
         type: 'button', className: `btn small${onKind(kind) ? ' on' : ''}`, 'aria-pressed': String(onKind(kind)),
         title: onKind(kind) ? `${label} 표시 지우기` : `오늘 ${label}으로 표시 (이달 출석부에 바로 들어감)`,
@@ -197,10 +213,26 @@ function openStudent(d, n, name, anchor) {
             const on = onKind(kind);
             closePopover();
             if (!(await mark(d, n, name, kind, on))) return;
-            rerender();
+            await refresh(d, on ? null : again);
             toast(on ? `${n} ${name} ${label} 표시를 지웠어요` : `${n} ${name} 오늘 ${label}`, 'info', 8000, on ? {} : {
-                action: { label: '되돌리기', onClick: guarded(async () => { await mark(d, n, name, kind, true); rerender(); }) },
+                action: { label: '되돌리기', onClick: guarded(async () => { closePopover(); await mark(d, n, name, kind, true); await refresh(d); }) },
             });
+        }),
+    }, label);
+    const typeBtn = ([type, label]) => el('button', {
+        type: 'button', className: st.type === type ? 'on' : '', 'aria-pressed': String(st.type === type),
+        onclick: guarded(async () => {
+            if (st.type === type) return closePopover();
+            const { mark: kind, type: before } = st;
+            const word = kind === 'absent' ? '결석' : st.label;
+            closePopover();
+            const r = await send(d, n, name, { kind, type, type_only: true });
+            if (!r) return;
+            await refresh(d);
+            toast(r.message || `${n} ${name} ${word} · ${label}`, 'info', 8000, { action: { label: '되돌리기', onClick: guarded(async () => {
+                await send(d, n, name, { kind, type: before, type_only: true, force: true });
+                await refresh(d);
+            }) } });
         }),
     }, label);
     const prefill = { student_number: n, student_name: name };
@@ -210,6 +242,8 @@ function openStudent(d, n, name, anchor) {
             el('div.ch-pop-row', el('span.ch-pop-k', '오늘'),
                 st ? el('span', { className: `pill st-${KIND_CLASS[st.kind]}` }, st.label) : el('span.muted', '출결 기록 없음'),
                 el('span.spacer'), MARKS.map(markBtn)),
+            st?.mark ? el('div.ch-pop-row', el('span.ch-pop-k', '종류'),
+                el('span.seg.ch-pop-type', { role: 'group', 'aria-label': '출결 종류' }, TYPES.map(typeBtn))) : null,
             el('div.ch-pop-row', el('span.ch-pop-k', '증'),
                 el('button.btn.small', { type: 'button', onclick: go(() => openForm({ kind: 'early', ...prefill })) }, '조퇴증'),
                 el('button.btn.small', { type: 'button', onclick: go(() => openForm({ kind: 'out', ...prefill })) }, '외출증'),
@@ -222,6 +256,7 @@ function openStudent(d, n, name, anchor) {
             el('div.ch-pop-row.foot', el('span.muted', '특징은 이 PC 에만 · Enter 로 저장'), el('span.spacer'),
                 el('button.btn.small.soft', { type: 'button', onclick: go(() => d.openSection('counsel')) }, '상담 기록'))),
     });
+    if (typeFirst) document.querySelector('.ch-pop-type button')?.focus();
 }
 
 export function renderClassHome(pane, openSection) {

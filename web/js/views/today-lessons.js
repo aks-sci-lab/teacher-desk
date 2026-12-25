@@ -1,5 +1,6 @@
 // 📋 브리핑 '오늘 수업' (12-09 선생님 "오늘 시간표만 브리핑으로 보내고 전체 시간표는 학사 팝업으로")
 // - '지금' 위젯을 넓히면(가로 3칸 이상) 오늘 내 수업이 교시 카드 한 줄로: 교시·시각·반·과목·다음 차시
+// - 끝났는데 오늘 진도를 체크 안 한 수업은 그 카드에 [✓ N차시 했어요] 가 그날 끝까지 남음 (12-25: 10분 칩을 놓치면 두 번씩 누르던 것)
 // - 카드를 누르면 그 자리 옆 작은 창(popover, 학사 학생 팝업과 같은 부품): 다음 차시·자료 · [N차시 했어요] · [진도표] · [시간표]
 // - 진도 체크는 묻지 않고 하고 알림의 [되돌리기] (흐름 검토 공통 규칙). 학생 정보 없음
 import { api } from '../api.js';
@@ -29,7 +30,8 @@ function chipText(slot) {
 
 // 진도 체크 한 번: 묻지 않고 하고 알림의 [되돌리기] (작은 창·'오늘 남은 것'·'방금 끝난 수업 ✓' 이 같이 씀)
 // 다음 수업이 수행평가면 [오늘 봤어요] = 그 반의 본 날
-const doneWord = slot => (slot.eval ? `${slot.eval.name} 봤어요` : `${slot.no}차시 했어요`);
+const doneParts = slot => (slot.eval ? [slot.eval.name, ' 봤어요'] : [`${slot.no}차시`, ' 했어요']);
+const doneWord = slot => doneParts(slot).join('');
 const markSlot = (slot, cls, redraw) => guarded(async () => {
     if (slot.eval) {
         closePopover();
@@ -67,25 +69,29 @@ function lessonPop(anchor, l, x, redraw) {
 }
 
 // 교시 카드 한 줄. r = today-merge arrange() 결과(timeline 에 지난/지금/다음 표시), s = 브리핑 자료
-export function lessonStrip(r, s) {
+// redraw: 진도를 체크하면 머리 줄 칩·'오늘 남은 것' 숫자도 같이 바뀌게 브리핑을 다시 그림
+export function lessonStrip(r, s, redraw) {
     const items = r.timeline.filter(x => x.type === 'lesson');
     const strip = el('div.tl-strip', { role: 'list', 'aria-label': '오늘 수업' });
     const draw = () => {
+        const todo = new Map(uncheckedLessons(r).map(u => [u.l, u.slot]));
         strip.replaceChildren(...(items.length ? items.map(x => {
             const l = x.lesson;
             const slot = slotOf(l);
             const chip = chipText(slot);
+            const left = todo.get(l);
             const card = el('button.tl-card', {
-                type: 'button', role: 'listitem',
+                type: 'button',
                 className: ['tl-card', x.past && 'past', x.cur && 'cur', x.next && 'next', l.moved && 'moved'].filter(Boolean).join(' '),
                 title: `${l.p}교시 ${l.cls || ''} ${l.subj || ''} — 눌러서 진도·자료`,
-                onclick: e => { e.stopPropagation(); lessonPop(card, l, x, draw); } },
+                onclick: e => { e.stopPropagation(); lessonPop(card, l, x, redraw); } },
                 el('span.tl-card-p', `${l.p}교시`, el('small', x.cur ? '지금' : l.start || '')),
                 el('span.tl-card-c', el('b', l.cls || ''), el('span.tl-card-s', ` ${l.subj || ''}`)),
                 slot?.eval || (slot?.no != null && slot.title) ? el('span.tl-card-t', slot.eval ? slot.eval.title : slot.title) : null,   // 다음 차시 이름 (화면이 높을 때만, CSS)
-                chip ? el('span.tl-card-n', chip.startsWith('다음 ') ? [el('span.tl-card-nx', '다음 '), chip.slice(3)] : chip) : null,
+                chip && !left ? el('span.tl-card-n', chip.startsWith('다음 ') ? [el('span.tl-card-nx', '다음 '), chip.slice(3)] : chip) : null,
                 l.note ? el('span', { className: `tl-card-note ${l.note.level}`, title: l.note.text }, l.note.level === 'off' ? '수업 없음' : '확인') : null);
-            return card;
+            return el('div.tl-cell', { role: 'listitem' }, card, left ? el('button.tl-done', { type: 'button', title: `${doneWord(left)} — 진도 체크 (되돌리기 있음)`,
+                onclick: markSlot(left, classKey(l.cls), redraw) }, '✓ ', doneParts(left)[0], el('span.tl-done-w', doneParts(left)[1])) : null);
         }) : [el('p.wg-now-l.muted', '오늘 수업 없음')]));
     };
     draw();

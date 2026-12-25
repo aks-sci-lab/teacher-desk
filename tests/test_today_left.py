@@ -70,6 +70,13 @@ class LeftWidget(unittest.TestCase):
         chip = re.search(r"\.ended-chip \{[^}]*\}", self.css).group(0)
         self.assertNotIn("animation", chip, "1분마다 다시 그리므로 나타나기 효과 없음")
 
+    def test_past_card_keeps_check_button(self):
+        """12-25: 10분 칩을 놓쳐도 지난 수업 카드에 [✓ N차시 했어요] 가 남고, 누르면 브리핑 전체를 다시 그림."""
+        strip = self.lessons.split("export function lessonStrip", 1)[1].split("\nexport function", 1)[0]
+        self.assertIn("uncheckedLessons(r)", strip)
+        self.assertIn("button.tl-done", strip)
+        self.assertIn("lessonStrip(r, s, redraw)", self.today)
+
     def test_check_has_undo(self):
         self.assertIn("label: '되돌리기'", self.lessons.split("const markSlot", 1)[1].split("// 수업 작은 창", 1)[0])
 

@@ -85,6 +85,13 @@ body.wg-moving, body.wg-moving * { cursor: grabbing !important; user-select: non
 .tl-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(104px, 1fr); gap: var(--sp-2); overflow-x: auto; align-items: stretch; padding-bottom: 2px; }
 .tl-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: var(--sp-1) var(--sp-2); border: 1px solid transparent; border-radius: var(--r-md);
     background: var(--surface-2); font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background var(--dur-press) var(--ease-out), border-color var(--dur-press) var(--ease-out); }
+/* 끝났는데 진도 체크를 안 한 수업: 카드 아래에 [✓ N차시 했어요]. 카드 단추와 겹쳐 놓은 형제 단추 (12-25) */
+.tl-cell { display: grid; min-width: 0; }
+.tl-cell > * { grid-area: 1 / 1; }
+.tl-done { align-self: end; justify-self: start; max-width: calc(100% - 2 * var(--sp-2)); min-height: var(--hit-min); margin: 0 var(--sp-2) var(--sp-1); padding: 2px var(--sp-3);
+    border: 0; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent); font: inherit; font-size: var(--t-sm); font-weight: 700; cursor: pointer;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background var(--dur-press) var(--ease-out); }
+.tl-done:hover { background: var(--accent); color: var(--accent-ink); }
 .tl-card:hover { background: var(--fill); }
 .tl-card.cur:hover { background: var(--accent); opacity: .92; }
 .tl-card:active { scale: .98; }
@@ -111,6 +118,8 @@ body.wg-moving, body.wg-moving * { cursor: grabbing !important; user-select: non
     .tl-card-c { grid-area: 2 / 1; }
     .tl-card-n { grid-area: 1 / 2; margin: 0; white-space: nowrap; }
     .tl-card-note { grid-area: 2 / 2; white-space: nowrap; }
+    .tl-done { align-self: start; justify-self: end; max-width: 62%; margin: 10px var(--sp-1) 0 0; padding: 2px var(--sp-2); }   /* 낮은 창에서는 차시 칩 자리(오른쪽 위)에 '✓ 4차시' 만 */
+    .tl-done-w { display: none; }
 }
 @container (max-width: 170px) { .tl-card-p small, .tl-card-nx { display: none; } .tl-card .tl-card-n { padding: 0 var(--sp-1); }
     .tl-card:has(.tl-card-note) .tl-card-s { display: none; } }
