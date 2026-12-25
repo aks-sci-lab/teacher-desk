@@ -1,4 +1,4 @@
-// 12-24 이름이 같은 분이 둘이면 [✉ 새 쪽지]가 첫 번째 분께 가던 고장 (web/js/views/messenger.js writeToSender)
+// 12-24 이름이 같은 분이 둘이면 [✉ 새 쪽지]가 첫 번째 분께 가던 고장 (web/js/views/messenger.js memoMore, 12-25 부터 ⋯ 안)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installDom } from './fake_dom.mjs';
@@ -15,19 +15,21 @@ const { doc } = installDom(async (method, path) => {
 Object.defineProperty(doc.body.constructor.prototype, 'clientWidth', { value: 300, configurable: true });
 const m = await import('../web/js/views/messenger.js');
 const wait = async ok => { for (let i = 0; i < 100 && !ok(); i++) await new Promise(r => setTimeout(r, 10)); assert.ok(ok()); };
-const btn = () => doc.body.querySelectorAll('button').find(b => b.textContent === '✉ 새 쪽지' && b.closest?.('.md-actions'));
+const btn = () => doc.body.querySelectorAll('button').find(b => b.textContent === '⋯' && b.closest?.('.md-actions'));
+const items = () => doc.body.querySelectorAll('.ctx-item').filter(x => x.textContent.startsWith('✉ 새 쪽지'));
 const chips = () => doc.body.querySelectorAll('.mc').at(-1)?.querySelectorAll('.mc-chip').map(x => x.textContent.replace(/×$/, '')) || [];
 
 test('쪽지에 부서가 적혀 있으면 그 부서 분께, 모르면 고르게 한다', async () => {
     await m.showMemo(memos[0]);
     await wait(btn);
     btn().click();
+    await wait(() => items().length === 1);
+    items()[0].click();
     await wait(() => chips().length === 1);
     assert.deepEqual(chips(), ['박노을행정실']);
     await m.showMemo(memos[1]);
     await wait(btn);
     btn().click();
-    const items = () => doc.body.querySelectorAll('.ctx-item');
     await wait(() => items().length === 2);
-    assert.deepEqual(items().map(x => x.textContent), ['박노을 · 과학과', '박노을 · 행정실']);
+    assert.deepEqual(items().map(x => x.textContent), ['✉ 새 쪽지 — 박노을 · 과학과', '✉ 새 쪽지 — 박노을 · 행정실']);
 });

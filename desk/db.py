@@ -568,6 +568,7 @@ class DB:
             return None
         decode_item(it)
         it["events"] = self.query("SELECT * FROM events WHERE item_id = ? ORDER BY date, time", (item_id,))
+        it["todos"] = self.query("SELECT id, text, done, date FROM todos WHERE item_id = ? ORDER BY id", (item_id,))   # 이 자료에서 만든 할 일
         it["related"] = self.related_items(it)
         return it
 

@@ -41,7 +41,7 @@ export class Node {
     removeAttribute(k) { this.attrs.delete(k); }
     addEventListener(t, f) { if (!this.listeners.has(t)) this.listeners.set(t, new Set()); this.listeners.get(t).add(f); }
     removeEventListener(t, f) { this.listeners.get(t)?.delete(f); }
-    dispatchEvent(ev) { ev.target ??= this; this[`on${ev.type}`]?.(ev); for (const f of this.listeners.get(ev.type) || []) f(ev); return true; }
+    dispatchEvent(ev) { ev.target ??= this; ev.currentTarget = this; this[`on${ev.type}`]?.(ev); for (const f of this.listeners.get(ev.type) || []) f(ev); return true; }
     click() { this.dispatchEvent({ type: 'click', preventDefault() {}, stopPropagation() {} }); }
     focus() {} blur() {} scrollIntoView() {}
     getBoundingClientRect() { return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }; }

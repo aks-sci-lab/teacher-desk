@@ -84,8 +84,9 @@ function restartButton(status, fix) {
  * opts.tall: 새 쪽지처럼 칸 전체를 쓰는 큰 쓰기 칸 (내용 칸이 남은 높이를 다 씀)
  * opts.open(): 이 쓰는 칸을 화면에 띄움 (칸을 떠난 뒤 못 보냈다는 알림의 [다시 쓰기])
  * opts.prepare(draft): [보내기] 바로 전 (0.6.146 열린 문서에서 붙인 파일을 저장한 내용으로 다시 붙임, msgattach.js)
+ * opts.sentAct(): 보냈다는 알림에 붙일 단추 { label, onClick } (답장이면 [✓ 끝냄], 없으면 null)
  */
-export function composer({ draft, people, reply = null, onSent = () => {}, open = () => {}, tall = false, prepare = null }) {
+export function composer({ draft, people, reply = null, onSent = () => {}, open = () => {}, tall = false, prepare = null, sentAct = null }) {
     const box = el(tall ? 'div.mc.tall' : 'div.mc');
     const chips = el('div.mc-chips');
     const add = el('input.mc-add', { type: 'search', placeholder: '＋ 이름으로 더하기', 'aria-label': '받는 사람 더하기' });
@@ -248,7 +249,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, open 
             });
             ended();
             const check = r.check || {};
-            toast(`✅ ${who} 선생님께 ${r.text}${check.state === 'ok' ? ' ' + check.text : ''}`, 'info', 6000);
+            toast(`✅ ${who} 선생님께 ${r.text}${check.state === 'ok' ? ' ' + check.text : ''}`, 'info', 6000, { action: sentAct?.() || null });
             if (check.state && check.state !== 'ok') toast(check.text, 'error', 12000);
             for (const n of r.notes || []) toast(n, 'info', 8000);
             onSent(r);
