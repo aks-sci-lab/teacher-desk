@@ -35,9 +35,9 @@
 .lp-lw { position: relative; display: inline-flex; align-items: center; }
 .lp-lw .lp-lx { position: absolute; right: calc(-1 * var(--sp-2)); top: 50%; translate: 0 -50%; min-width: 20px; min-height: 20px; padding: 0;
     background: var(--surface); box-shadow: var(--shadow-card); border-radius: var(--r-pill); }
-.lp-lx, .lp-del { border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; min-width: var(--hit-min); min-height: var(--hit-min); border-radius: var(--r-sm); opacity: 0; }
-.lp-lw:hover .lp-lx, .lp-table tr:hover .lp-del, .lp-lx:focus-visible, .lp-del:focus-visible { opacity: 1; }
-.lp-lx:hover, .lp-del:hover { color: var(--danger); background: var(--danger-soft); }
+.lp-lx { border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; min-width: var(--hit-min); min-height: var(--hit-min); border-radius: var(--r-sm); opacity: 0; }
+.lp-lw:hover .lp-lx, .lp-lx:focus-visible { opacity: 1; }
+.lp-lx:hover { color: var(--danger); background: var(--danger-soft); }
 .lp-plus { border: 1px dashed var(--line-strong); background: none; color: var(--muted); border-radius: var(--r-pill); padding: 1px var(--sp-2);
     font-size: var(--t-sm); cursor: pointer; opacity: 0; }
 .lp-table tr:hover .lp-plus, .lp-plus:focus-visible, .lp-plus.show { opacity: 1; }

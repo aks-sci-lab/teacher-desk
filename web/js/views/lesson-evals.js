@@ -8,7 +8,7 @@ import { el, toast, guarded, todayIso } from '../ui.js';
 import { showView } from '../shell.js';
 import { openExamArea } from '../lazyviews.js';
 import { openPopover, closePopover } from '../popover.js';
-import { rowMenu } from '../ctxmenu.js';
+import { rowMenu, moreButton } from '../ctxmenu.js';
 
 const md = iso => { const [, m, d] = iso.split('-'); return `${Number(m)}/${Number(d)}`; };
 export const evalName = e => [e.name, e.title].filter(Boolean).join(' · ');
@@ -43,13 +43,14 @@ export function evalRow(c, e, { cls, load }) {
                     x.done ? [el('span.lp-ck', '✓'), el('small', md(x.done))]
                         : x.planned ? [el('small', md(x.planned)), el('small', '예정')] : el('small', due ? '다음' : '날짜')));
         }),
-        el('td.lp-x', el('button.lp-del', { type: 'button', title: '진도표에서 빼기 (계획서는 그대로)', 'aria-label': `${e.name} 빼기`, onclick: () => hide(c, e, load) }, '×')));
-    rowMenu(tr, () => [
+        el('td.lp-x', moreButton(() => items(), `${e.name}: 반별 날짜·평가에서 열기·빼기`)));
+    const items = () => [
         { label: '반별 날짜·계획서 요약', onclick: () => evalPop(tr.querySelector('.lp-evt'), c, e, load) },
         { label: '평가에서 열기', onclick: () => openInExam(e.area_id) },
         '-',
         { label: '진도표에서 빼기', danger: true, onclick: () => hide(c, e, load) },
-    ]);
+    ];
+    rowMenu(tr, items);
     return tr;
 }
 
