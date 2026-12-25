@@ -20,6 +20,7 @@ import { inboxCard } from './today-inbox.js';
 import { loadAi, aiBlocks, aiFooter } from './today-ai.js';
 import { defineWidget, widgetBoard, boardButton } from './today-widgets.js';
 import { lessonStrip, lessonSide, uncheckedLessons, uncheckedList, endedChip, whenSlots } from './today-lessons.js';
+import { dayOver, showLeft, leftIsWide, leftBoard, lessonsDone, peekButton } from './today-left.js';
 import { openPopover } from '../popover.js';
 import { msgDock } from '../msgdock.js';
 
@@ -185,9 +186,10 @@ function laterCard(r, o = {}) {
 // ---------------------------------------------------------------- 위젯 (12-09 갤럭시 위젯처럼, today-widgets.js)
 const O = (k, label, def = true) => ({ k, label, def });
 // '지금' 위젯: 좁으면(가로 1~2칸) 시각·지금/다음 수업, 넓히면(3칸 이상) '오늘 수업' 교시 카드 한 줄 (12-09 학사, today-lessons.js)
-defineWidget('now', { title: '오늘 수업', hint: '오늘 내 수업·다음 차시 (좁히면 시각·지금/다음)', min: [1, 1], max: [6, 2], opts: [O('lesson', '지금·다음 수업'), O('date', '날짜')],
+defineWidget('now', { title: '오늘 수업', hint: '오늘 내 수업·다음 차시, 수업이 끝나면 오늘 남은 것 (좁히면 시각·지금/다음)', min: [1, 1], max: [6, 2], opts: [O('lesson', '지금·다음 수업'), O('date', '날짜')],
     render: ({ r, s }, o, x) => {
-        if (x?.w >= 3 && o.lesson !== false) return card('오늘 수업', null, lessonSide(r), lessonStrip(r, s, redraw), 'now-card now-wide');
+        if (x?.w >= 3 && o.lesson !== false && showLeft(r)) return card('오늘 남은 것', null, peekButton(redraw), leftBoard(r, redraw, { openMust: a => mustPop(a, r), openInbox: allInbox }), 'now-card now-wide now-left');
+        if (x?.w >= 3 && o.lesson !== false) return card('오늘 수업', null, dayOver(r) ? peekButton(redraw) : lessonSide(r), lessonStrip(r, s, redraw), 'now-card now-wide');
         const d = parseIso(todayIso());
         const L = x => `${x.p}교시 ${x.cls || ''} ${x.subj || ''}`.replace(/\s+/g, ' ').trim();
         const lines = o.lesson === false ? [] : [
@@ -216,19 +218,22 @@ defineWidget('unread', { title: '받은 자료 숫자', hint: '안 읽은 것 + 
         return card('받은 자료', null, null, el('button.wg-num', { type: 'button', onclick: open, title: '눌러서 보기' },
             el('b', String(n)), el('span', label), o.memo !== false && o.doc !== false && u.memos != null ? el('small', `쪽지 ${memos} · 공문·파일 ${u.total - memos}`) : null), 'num-card');
     } });
+const allInbox = () => import('./search.js').then(m => m.searchItems());
+const mustPop = (a, r) => openPopover(a, { title: '오늘까지 할 일',
+    body: r.must.length ? el('ul.must-list.left-must', r.must.map(mustRow)) : el('p.wg-none', '✓ 오늘까지 할 일 없음'), width: 380 });
 // 12-21 B5 퇴근 전 '오늘 남은 것' (흐름 검토 5. 퇴근 전): 받은 자료 N · 오늘 마감 할 일 N · 체크 안 한 수업 N, 줄마다 그 일을 하는 창.
 // 숫자 셈은 다른 위젯과 같음(받은 자료 = '받은 자료 숫자' 위젯·상태 줄, 할 일 = '오늘까지 할 일'). 텔레그램 퇴근 한 통(T3b)도 이 세 줄을 씀
 defineWidget('left', { title: '오늘 남은 것', hint: '퇴근 전에: 받은 자료·오늘 마감·체크 안 한 수업', min: [1, 1], max: [3, 2],
     opts: [O('inbox', '받은 자료'), O('must', '오늘 마감 할 일'), O('lesson', '체크 안 한 수업')],
     render: ({ r }, o) => {
+        if (leftIsWide(r)) return card('오늘 수업', null, null, lessonsDone(r, redraw), 'left-card');
         const row = (label, n, open, why) => el('button.left-row', { type: 'button', className: `left-row${n ? '' : ' zero'}`, title: why,
             onclick: e => { e.stopPropagation(); open(e.currentTarget); } }, el('span', label), el('b', n == null ? '…' : n ? String(n) : '✓'));
         const u = r.unread || { total: r.inbox.length };
         const lessonRow = row('체크 안 한 수업', null, a => openPopover(a, { title: '체크 안 한 수업', body: uncheckedList(r, redraw), width: 360 }), '오늘 끝난 수업 가운데 진도를 체크 안 한 것');
         const rows = [
-            o.inbox !== false && row('받은 자료', u.total, () => import('./search.js').then(m => m.searchItems()), '안 읽은 것 + 할 일 남은 것'),
-            o.must !== false && row('오늘 마감 할 일', r.must.length, a => openPopover(a, { title: '오늘까지 할 일',
-                body: r.must.length ? el('ul.must-list.left-must', r.must.map(mustRow)) : el('p.wg-none', '✓ 오늘까지 할 일 없음'), width: 380 }), '기한이 오늘이거나 지난 것'),
+            o.inbox !== false && row('받은 자료', u.total, allInbox, '안 읽은 것 + 할 일 남은 것'),
+            o.must !== false && row('오늘 마감 할 일', r.must.length, a => mustPop(a, r), '기한이 오늘이거나 지난 것'),
             o.lesson !== false && lessonRow].filter(Boolean);
         if (o.lesson !== false) whenSlots(() => { const n = uncheckedLessons(r).length; lessonRow.classList.toggle('zero', !n); lessonRow.lastChild.textContent = n ? String(n) : '✓'; });
         return card('오늘 남은 것', null, null, el('div.wg-left', rows), 'left-card');

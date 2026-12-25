@@ -141,11 +141,11 @@ export function endedChip(r, redraw) {
 }
 
 // '체크 안 한 수업 N' 을 누르면 뜨는 작은 창 안: 그 수업들 한 줄씩 + [✓ N차시 했어요]
-export function uncheckedList(r, redraw) {
+export function uncheckedList(r, redraw, soft = false) {
     const list = uncheckedLessons(r);
     return el('ul.left-pop', list.length ? list.map(({ l, slot }) => {
         const cls = classKey(l.cls);
         return el('li', el('span.left-pop-t', el('b', `${l.p}교시 ${cls}`), ` ${l.subj || ''} · ${slot.eval ? evalName(slot.eval) : `${slot.no}차시 ${slot.title || ''}`}`),
-            el('button.btn.small.primary', { type: 'button', onclick: markSlot(slot, cls, redraw) }, `✓ ${doneWord(slot)}`));
+            el('button', { type: 'button', className: `btn small ${soft ? 'soft' : 'primary'}`, onclick: markSlot(slot, cls, redraw) }, `✓ ${doneWord(slot)}`));
     }) : [el('li.muted', '체크할 수업이 없어요')]);
 }
