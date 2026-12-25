@@ -221,19 +221,22 @@ def get_filetags(app, q, body):
 
 @api("GET", "/api/filetags/files")
 def get_filetags_files(app, q, body):
-    from .. import filetags
+    from .. import filetags, otherfiles
     tags = [t for t in (q.get("tags") or "").split("\n") if t.strip()][:8]
-    return filetags.files(app.db, tags, text_field(q.get("q"), "찾을 말", 100) or "",
-                          folder=text_field(q.get("folder"), "폴더", 500) or "",
-                          include=text_field(q.get("include"), "파일", 500) or "",
-                          sort=q.get("sort") or "mtime", desc=q.get("desc", "1") != "0")
+    word, folder = text_field(q.get("q"), "찾을 말", 100) or "", text_field(q.get("folder"), "폴더", 500) or ""
+    sort, desc = q.get("sort") or "mtime", q.get("desc", "1") != "0"
+    r = filetags.files(app.db, tags, word, folder=folder, include=text_field(q.get("include"), "파일", 500) or "", sort=sort, desc=desc)
+    if q.get("others") == "1" and not tags:   # 폴더 창: 내용을 읽지 않는 종류(.xls·그림·.zip …)도 이름으로 (otherfiles.py)
+        otherfiles.merge(r, otherfiles.listing(app.db, app.config["folderdoc_folder"], folder, word), sort, desc)
+    return r
 
 
 @api("GET", "/api/filetags/folders")
 def get_filetags_folders(app, q, body):
     """파일 탐색기 왼쪽 폴더 나무 (0.6.41): 색인된 파일 경로로만."""
-    from .. import filetags
-    return filetags.folder_tree(app.db)
+    from .. import filetags, otherfiles
+    extra = [x["path"] for x in otherfiles.listing(app.db, app.config["folderdoc_folder"])] if q.get("others") == "1" else ()
+    return filetags.folder_tree(app.db, extra)
 
 
 @api("GET", "/api/filetags/file")
@@ -287,11 +290,15 @@ def post_filetags_find(app, q, body):
 
 @api("POST", "/api/filetags/open")
 def post_filetags_open(app, q, body):
-    """[열기]: 기본 프로그램으로 / [폴더에서 보기]: 탐색기에서 그 파일을 골라 둠 (윈도우, 색인에 있는 업무 폴더 파일만)."""
-    from .. import fileopened, filetags
+    """[열기]: 기본 프로그램으로 / [폴더에서 보기]: 탐색기에서 그 파일을 골라 둠 (윈도우, 업무 폴더 파일만. 실행되는 파일은 열지 않음)."""
+    from .. import fileopened, filetags, otherfiles
     rel = text_field(body.get("path"), "파일", 500, required=True)
+    other = body.get("other") is True   # 폴더 창에서 이름만 보이는 종류
     try:
-        p = filetags.file_path(app.db, app.config["folderdoc_folder"], rel)
+        if other:
+            p = otherfiles.file_path(app.db, app.config["folderdoc_folder"], rel, opening=not body.get("select"))
+        else:
+            p = filetags.file_path(app.db, app.config["folderdoc_folder"], rel)
     except filetags.TagError as e:
         raise ApiError(400, str(e))
     need(os.name == "nt", "파일 열기는 윈도우에서만 됩니다")
@@ -300,7 +307,8 @@ def post_filetags_open(app, q, body):
         subprocess.Popen(["explorer", "/select,", str(p)])   # noqa: S603 S607 — 색인된 업무 폴더 파일만
     else:
         os.startfile(str(p))  # noqa: S606 — 색인된 업무 폴더 파일만
-        fileopened.record(app.db, rel, "native")
+        if not other:
+            fileopened.record(app.db, rel, "native")
     return {"ok": True}
 
 
@@ -458,12 +466,11 @@ def post_folderdoc_form_fill(app, q, body):
     except formfill.FormError as e:
         raise ApiError(400, str(e)) from e
     valid_ids = {x["id"] for x in fields}
-    names = [s["name"] for s in app.db.students()]
     values = {}
     for k, v in raw_vals.items():
         if k in valid_ids and isinstance(v, str) and v.strip():
-            # 만든 문서 파일은 텔레그램·외부 전달 가능하므로 학생 이름은 ○○○ 그대로 (AGENTS.md)
-            values[k] = ai.blank_names(v.strip()[:4000], names)
+            # 학생 이름은 한글 양식과 같게 그대로 넣음 (2026-12-25 점검 45). AI 로 보낼 때 가리는 것은 그대로
+            values[k] = v.strip()[:4000]
     need(values, "서식 칸과 맞는 채울 내용이 없습니다.")
     try:
         filled = form.fill(values)

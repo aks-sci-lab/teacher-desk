@@ -600,3 +600,16 @@ test("전년도 교사시수표 시트 학년도: 시트명의 4자리·2자리 
   assert.equal(picked.allocation, "26 창체 및 교양시수");
   assert.match(hoursStats, /교과별 시수표 \$\{picked\.stats\.length\}개\$\{picked\.allocations\.length \? ` · 교과 시수 배정표 \$\{picked\.allocations\.length\}개`/);
 });
+
+test("연극은 음악에 넣어 두되 '확인할 것'으로 한 번만 알리고, 교과를 고르면 알리지 않는다 (2026-12-25 점검 90)", () => {
+  const drama = { "2027": [designated("연극", "예술", 2), designated("연극", "예술", 2, "2")], "2026": [], "2025": [] };
+  const run = (settings) => statsContext({ "2027": { classCounts: { "1": 8 }, ...settings } }, drama).computeHoursStats("2027");
+  const found = (stats) => stats.issues.filter((issue) => issue.text.startsWith("연극:"));
+  const first = run({});
+  assert.deepEqual([...new Set(first.items.map((item) => item.department))], ["음악"]);
+  assert.equal(found(first).length, 1);
+  assert.equal(found(first)[0].level, "info");
+  const picked = run({ departmentOverrides: { "연극": "국어" } });
+  assert.equal(picked.items[0].department, "국어");
+  assert.equal(found(picked).length, 0);
+});

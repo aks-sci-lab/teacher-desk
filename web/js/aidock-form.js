@@ -164,7 +164,7 @@ export function createChatForm({ onChange, onStatus, onReady }) {
                     emit('outputs-changed');
                     const isHwp = /\.hwpx?$/i.test(res.file);
                     clear(status,
-                        el('div', `✅ 「${res.file}」 생성 완료 (${res.filled.length}칸 채움 · 학생 이름은 ○○○ 보호)`),
+                        el('div', `✅ 「${res.file}」 생성 완료 (${res.filled.length}칸 채움)`),
                         el('div.dock-card-btns',
                             isHwp && el('button.btn.small.primary', {
                                 type: 'button',
