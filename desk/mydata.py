@@ -285,6 +285,7 @@ def clean_year(db, config, year):
             cur = db.conn.execute(f"DELETE FROM {table} WHERE {col} >= ? AND {col} < ?", (lo, hi))
             if cur.rowcount:
                 deleted[label] = cur.rowcount
+        db.conn.execute("DELETE FROM undo_log WHERE kind = 'attendance'")   # 지운 출결이 되돌리기 기록에 남지 않게
     db.read.scrub()   # 지운 학생 자료가 -wal 파일에 남지 않게
     return {"deleted": deleted, "kept": kept}
 

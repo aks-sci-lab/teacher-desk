@@ -224,6 +224,42 @@ class RegisterTests(ApiBase):
         self.assertIn("지각 1건", text)
         self.assertNotIn("가짜하나", text)
 
+    def undo(self, answer):
+        return self.req("POST", "/api/undo", {"undo": answer[1]["undo"]})
+
+    def saved(self):
+        return [self.env.db.query(f"SELECT * FROM {t} ORDER BY id") for t in ("absences", "attendance_marks")]
+
+    def test_undo_brings_back_everything_as_it_was(self):
+        """[되돌리기]: 합쳐진 결석계·써 둔 사유·지워진 지각 메모까지 바꾸기 전 그대로 (12-25)."""
+        self.set("2099-03-02", "absent", type="질병")
+        self.set("2099-03-04", "absent", type="질병")
+        self.env.db.execute("UPDATE absences SET reason = '가짜 사유' WHERE start_date = '2099-03-02'")
+        self.set("2099-03-03", "late", type="기타", note="버스 지연")
+        self.set("2099-03-03", "absent", number=2, name="가짜둘")          # 다른 학생 것은 안 건드림
+        before = self.saved()
+        for change in ({"kind": "absent", "type": "질병"}, {"kind": "clear"}, {"kind": "late", "type": "질병", "type_only": True},
+                       {"kind": "result", "periods": "3,4"}):
+            got = self.set("2099-03-03", **change)
+            self.assertEqual(got[0], 200, got)
+            self.assertNotEqual(self.saved(), before, change)
+            self.assertEqual(self.undo(got)[0], 200)
+            self.assertEqual(self.saved(), before, change)
+        gone = self.set("2099-03-02", "clear", force=True)                   # 사유를 써 둔 결석계를 지워도 살아남
+        self.assertEqual(self.undo(gone)[0], 200)
+        self.assertEqual(self.saved(), before)
+        self.assertEqual(self.undo(gone)[0], 404)                            # 한 번만
+
+    def test_undo_does_not_overwrite_a_later_change(self):
+        first = self.set("2099-03-02", "late")
+        self.set("2099-03-02", "late", type="질병", type_only=True)
+        now = self.saved()
+        st, err = self.undo(first)
+        self.assertEqual(st, 409, err)
+        self.assertEqual(self.saved(), now)
+        same = self.set("2099-03-02", "late", type="질병", type_only=True)   # 바뀐 것이 없으면 되돌릴 것도 없음
+        self.assertIsNone(same[1]["undo"])
+
     def test_state_signal_changes(self):
         sig = lambda: self.req("GET", "/api/state")[1]["counts"]["passes"]
         before = sig()

@@ -4,7 +4,7 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·check_date·api 등)와 기능 모듈
-from .. import collect, itemdone, sidechat, slidestore, todowhen, undo
+from .. import collect, itemdone, register, sidechat, slidestore, todowhen, undo
 
 # ---- 대시보드(오늘)·주간 계획 ----
 @api("GET", "/api/today")
@@ -194,6 +194,11 @@ def undo_any(app, q, body):
             slidestore.undelete(app.db, data)
         elif kind == sidechat.UNDO_KIND:
             sidechat.undelete(app.db, data)
+        elif kind == register.UNDO_KIND:
+            try:
+                register.restore(app.db, data)
+            except register.RegisterError as e:
+                raise ApiError(409, str(e)) from e
         else:
             _restore_todo(app.db, kind, data)
     return {"ok": True, "kind": kind}
