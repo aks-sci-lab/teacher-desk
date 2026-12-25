@@ -544,6 +544,16 @@ export function openTimetable() {
         actions: [el('button.btn.small', { type: 'button', title: '지금까지 기록한 내 수업 교체', onclick: e => swapsPop(e.currentTarget) }, '교체 기록')] });
 }
 
+// 설정 › 시간표와 학사일정 › 교시 시각: 내 시간표 맨 아래 교시 칸을 펼쳐서 바로 보여 줌
+export function openPeriods() {
+    viewTid = info?.me ?? viewTid;
+    viewMode = 'teacher';
+    openTimetable();
+    findPopup('timetable').rerender();
+    const box = findPopup('timetable').pane.querySelector('.tt-periods');
+    if (box) { box.open = true; box.scrollIntoView({ block: 'center' }); }
+}
+
 // 교체 기록: 예전 왼쪽 목록 칸 → 팝업 머리 [교체 기록] 의 작은 창
 function swapsPop(anchor) {
     const swaps = [...(info?.swaps || [])].reverse();

@@ -1,4 +1,4 @@
-// ⚙ 설정 → 평가 클라우드 (0.6.137, D2): 수행평가를 학생 태블릿에 열고 답을 받아 오는 길(평가용 Firebase)의 선생님 쪽 연결.
+// ⚙ 설정 › 학생 태블릿 평가 (평가 클라우드, 0.6.137, D2): 수행평가를 학생 태블릿에 열고 답을 받아 오는 길(평가용 Firebase)의 선생님 쪽 연결.
 // 동작은 서버(desk/evalcloud.py)가 하고 화면은 단추·상태만. 평가 만들기(D3)·학생에게 열기(D4)가 이 위에 들어옴.
 import { api } from '../api.js';
 import { el, clear, toast, guarded, modal, askConfirm, whenLabel } from '../ui.js';

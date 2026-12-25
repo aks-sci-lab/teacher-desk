@@ -38,7 +38,7 @@ def _recent(app):
 def post_tidy_recent_open(app, q, body):
     """[탐색기에서 최근 정리된 파일 보기]: 바로 가기를 지금 목록에 맞춘 뒤 그 폴더를 윈도우 탐색기로 엶."""
     from .. import fileorg, recentlinks, tidy
-    need(recentlinks.enabled(app.config), "자료 정리 또는 '최근 정리된 파일 바로 가기'가 꺼져 있어요 (⚙ 설정 › 📂 업무 폴더)", 400)
+    need(recentlinks.enabled(app.config), "자료 정리 또는 '최근 정리된 파일 바로 가기'가 꺼져 있어요 (⚙ 설정 › 자료 정리)", 400)
     try:
         root = tidy._root(app.fileorg)
     except fileorg.OrgError as e:

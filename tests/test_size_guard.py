@@ -36,12 +36,11 @@ CEILING = {
     "neis-work-auto/page-bridge.js": 1350,
     "neis-work-auto/popup.js": 800,
     "pass/timetable/index.html": 1550,
-    "web/css/desk.css": 2650,
+    "web/css/desk.css": 2300,   # 2026-12-25 설정 네 칸: 설정 모양은 settings.css 로
     "web/js/hwp/core.js": 800,
     "web/js/views/classroom.js": 700,
     "web/js/views/hwpedit.js": 2050,   # K0(12-14) 막대·단축키·작은 창을 hwpbar·hwpkeys·hwpdlg 로 나눠 1,988줄
     "web/js/views/messenger.js": 650,
-    "web/js/views/settings.js": 1100,
     # 교육과정 앱(예전 curriculum-planner 에서 들여온 그대로, 고칠 때 조금씩 나눔)
     "web/curriculum/app.js": 9550,
     "web/curriculum/class-sections-print.js": 1750,
@@ -75,7 +74,7 @@ CHAR_CEILING = {
     "desk/tg/menu.py": 44_000,
     "neis-work-auto/page-bridge.js": 46_000,
     "pass/timetable/index.html": 98_000,
-    "web/css/desk.css": 194_000,
+    "web/css/desk.css": 164_000,
     "web/curriculum/app.js": 563_000,
     "web/curriculum/class-sections-edit.js": 44_000,
     "web/curriculum/class-sections-print.js": 125_000,
@@ -109,7 +108,6 @@ CHAR_CEILING = {
     "web/exam/js/14-exam-check.js": 64_000,
     "web/js/hwp/core.js": 46_000,
     "web/js/views/hwpedit.js": 102_000,   # K0(12-14) 나눠서 98,280자
-    "web/js/views/settings.js": 64_000,
 }
 
 

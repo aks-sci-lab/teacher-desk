@@ -2,7 +2,7 @@
 import { api } from '../api.js';
 import { IS_WEB } from '../desk-link.js';
 import { el, clear, toast, guarded, oneAtATime, todayIso, addDays, dayLabel, longDate, nowHm, pad, monthKey, dayHead, download } from '../ui.js';
-import { refreshSide, emit, on, showView, openPopup } from '../shell.js';
+import { refreshSide, emit, on, openPopup } from '../shell.js';
 import { openSettings } from '../lazyviews.js';   // 설정 화면은 처음 열 때 받음 (12-11)
 import { store, loadStudents } from '../store.js';
 import { openAbsenceForm } from './absence.js';
@@ -280,7 +280,7 @@ export function openForm(init = {}) {
                     el('div.pass-preview',
                         preview,
                         missing.length > 0 && el('p.hint.small', `${missing.join('·')} 칸이 비어 있어 빈칸으로 인쇄됩니다. `,
-                            el('a', { href: '#', onclick: e => { e.preventDefault(); showView('settings'); openSettings(); } }, '설정에서 넣기')))));
+                            el('a', { href: '#', onclick: e => { e.preventDefault(); openSettings('school'); } }, '설정에서 넣기')))));
             // B2: 단추는 팝업 아래 줄에 — 노트북 150% 에서도 굴리지 않고 보임
             tab.setFoot(
                 el('button.btn', { type: 'button', onclick: guarded(() => save(false)) }, '저장'),

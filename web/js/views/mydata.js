@@ -1,12 +1,10 @@
-// ⚙ 설정 → 내 자료 (0.6.152, 공유 준비 ①에서 보강): 이 PC 에 쌓인 내 자료가 무엇이고 어디 있는지 보고,
-// 백업·되살리기·지난 학년도 정리·키 지우기·기록 보내기를 한 곳에서 합니다.
+// ⚙ 설정 › 내 자료와 백업 (0.6.152, 공유 준비 ①에서 보강): 이 PC 에 쌓인 내 자료가 무엇이고 어디 있는지 보고,
+// 백업·되살리기·지난 학년도 정리·키 지우기를 한 곳에서 합니다. (사용 기록 받기는 설정 › 문제 해결)
 // 동작은 서버(desk/mydata.py). 자료는 늘 이 PC 에만 있고, 다른 선생님께 나눠 줘도 각자 자기 PC 에서 관리합니다.
 import { api } from '../api.js';
 import { el, clear, toast, guarded, download, askConfirm, modal, emptyState, errorState, loadingState } from '../ui.js';
 import { item } from './setfields.js';
 import { openCurriculumRestore } from './curriculum.js';
-
-export const mydataLine = () => '무엇이 어디에 · 자동 백업(교육과정 포함) · 지난 학년도 정리';
 
 const mb = n => (n >= 1024 * 1024 * 1024 ? `${(n / 1024 / 1024 / 1024).toFixed(1)}GB` : n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(n / 1024))}KB`);
 const shortAt = at => `${Number(at.slice(5, 7))}/${Number(at.slice(8, 10))} ${at.slice(11, 16)}`;
@@ -222,18 +220,9 @@ function secretsBox() {
     }) }, '키·토큰 모두 지우기')));
 }
 
-function logBox() {
-    return item('문제 생겼을 때 기록 보내기 로그 사용 기록 내려받기', el('div.field', el('span', '문제가 생겼을 때'),
-        el('span.hint', '최근 3일 사용 기록을 파일로 받아 만든 분께 보내 주세요. 학생 이름·내용은 가려져 있어요.')),
-    el('div.row', el('button.btn.small', { type: 'button', onclick: guarded(async () => {
-        const res = await api.get('/api/logs/usage?days=3');
-        download(await res.blob(), `teacher-desk-log-${new Date().toISOString().slice(0, 10)}.txt`);
-    }) }, '사용 기록 내려받기')));
-}
-
 export function mydataBoxes() {
     painters.length = 0;
-    const boxes = [overviewBox(), backupBox(), curriculumBox(), booksBox(), yearsBox(), secretsBox(), logBox()];
+    const boxes = [overviewBox(), backupBox(), curriculumBox(), booksBox(), yearsBox(), secretsBox()];
     refresh();
     return boxes;
 }

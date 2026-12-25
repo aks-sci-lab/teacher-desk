@@ -1079,7 +1079,7 @@ def cloud_action(app, q, body):
     c = app.cloud
     try:
         if action == "login":
-            need(gdrive.client_id(app.config), "구글 로그인 정보(클라이언트 ID)가 없습니다. 설정 → 드라이브 → 고급에서 넣으세요")
+            need(gdrive.client_id(app.config), "구글 로그인 정보(클라이언트 ID)가 없습니다. 설정 → 여러 PC 이어 쓰기 → 더 보기에서 넣으세요")
             c.login = gdrive.Login(app.config, app.config["port"])
             return {**c.status(), "url": c.login.url()}
         if action == "client":
@@ -1155,7 +1155,7 @@ def serve(app, open_browser=True):
     extlink.sync(app)   # 확장 자동 연결(키·desk-link.json)
     url = f"http://127.0.0.1:{port}/"
     print(f"업무 데스크가 켜졌습니다: {url}")
-    print("브라우저를 닫아도 계속 실행됩니다. 완전히 끄려면 설정의 '프로그램 종료'를 누르세요.")
+    print("브라우저를 닫아도 계속 실행됩니다. 완전히 끄려면 설정 › 문제 해결의 '앱 종료'를 누르세요.")
     if open_browser:
         window_mod.open_ui(port, app.config.data_dir, app.config["app_window"], app.config["ui_web"])
     return httpd

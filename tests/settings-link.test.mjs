@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { rowOf } from '../web/js/setrows.js';
 
 const read = p => fs.readFileSync(new URL(`../web/js/${p}`, import.meta.url), 'utf8');
 const cut = (src, from, to) => src.slice(src.indexOf(from), src.indexOf(to)).replace(/export /g, '');
@@ -12,6 +13,7 @@ test('설정을 가리키는 글에서 묶음 id 를 찾음', () => {
     assert.equal(settingsIn("AI 가 꺼져 있습니다. ⚙ 설정 → AI 에서 'AI 쓰기' 를 켜세요."), 'ai');
     assert.equal(settingsIn('업무 폴더 쓰기가 꺼져 있어요. ⚙ 설정 › 📂 업무 폴더에서 켜면 쓸 수 있어요.'), 'folder');
     assert.equal(settingsIn('먼저 ⚙ 설정 → 평가 클라우드에서 선생님 계정을 연결해 주세요'), 'evalcloud');
+    assert.equal(settingsIn('자료 정리가 꺼져 있어요. ⚙ 설정 → 자료 정리에서 켜세요.'), 'tidy');
 });
 
 test('다른 프로그램의 설정이나 보통 글에는 안 붙음', () => {
@@ -20,9 +22,10 @@ test('다른 프로그램의 설정이나 보통 글에는 안 붙음', () => {
     assert.equal(settingsIn(undefined), '');
 });
 
-test('찾은 묶음 id 는 설정 화면에 진짜 있음', () => {
-    const groups = read('views/settings.js') + read('views/settings-folder.js');
-    for (const id of ['ai', 'folder', 'evalcloud', 'telegram', 'cloud', 'mydata']) assert.match(groups, new RegExp(`id: '${id}'`), id);
+test('찾은 묶음 id 로 설정 창이 열림', () => {
+    const ids = [...cut(read('ui.js'), 'const SET_IDS', 'export function toast(').matchAll(/: '([a-z]+)'/g)].map(m => m[1]);
+    assert.ok(ids.length >= 6, ids.join());
+    for (const id of ids) assert.ok(rowOf(id), id);
 });
 
 test('시간표 과목은 학년마다 한 칩, 이어진 반은 묶음', () => {

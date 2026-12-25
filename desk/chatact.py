@@ -389,7 +389,7 @@ def plan(db, config, text, today=None, item=None):
     return None
 
 
-TIDY_OFF = "자료 정리가 꺼져 있습니다. ⚙ 설정 → 📂 업무 폴더에서 켠 뒤 다시 말해 주세요."
+TIDY_OFF = "자료 정리가 꺼져 있습니다. ⚙ 설정 → 자료 정리에서 켠 뒤 다시 말해 주세요."
 
 
 def _tidy_gate(p, config):

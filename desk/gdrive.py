@@ -23,7 +23,7 @@ TIMEOUT = 30
 REDIRECT_PATH = "/oauth/google"
 # 배포자(선생님)가 Google Cloud 에서 만든 '데스크톱 앱' OAuth 클라이언트. 구글 문서상 데스크톱 앱의 클라이언트 값은
 # 비밀로 지킬 수 없는 값이라 저장소에 둘 수 있습니다(실제 보호는 PKCE·선생님 계정 로그인·좁은 범위).
-# 비어 있으면 설정 → 드라이브 → 고급에서 넣습니다. README 「여러 PC 이어 쓰기」의 '배포자 준비' 참고.
+# 비어 있으면 설정 → 여러 PC 이어 쓰기 → 더 보기에서 넣습니다. README 「여러 PC 이어 쓰기」의 '배포자 준비' 참고.
 DEFAULT_CLIENT_ID = ""
 DEFAULT_CLIENT_SECRET = ""
 

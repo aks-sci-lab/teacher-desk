@@ -3,7 +3,6 @@
 import { api } from '../api.js';
 import { el, toast, guarded, modal } from '../ui.js';
 import { openSettings } from '../lazyviews.js';   // 설정 화면은 처음 열 때 받음 (12-11)
-import { showView } from '../shell.js';
 import { checkSheet } from './evalwb-sheet.js';
 import { aiStatusLine } from './evalwb-studentai.js';
 import { rosterCard, seatBoard } from './evalwb-seats.js';
@@ -23,7 +22,7 @@ function needCloud(wb) {
         el('p.small', '학생 태블릿으로 평가를 보내고 답을 받아 오는 길이에요. 선생님 계정을 한 번만 연결하면 돼요.'),
         el('div.row',
             el('button.btn.primary', { type: 'button', onclick: () => openConnectPopup(() => wb.reload()) }, '☁ 평가 클라우드 연결하기'),
-            el('button.btn', { type: 'button', title: '설정 화면에서 열기(올린 평가 목록도 거기에)', onclick: () => { showView('settings'); openSettings('evalcloud'); } }, '⚙ 설정에서 열기')));
+            el('button.btn', { type: 'button', title: '학생 태블릿 평가 설정 창 열기(올린 평가 목록도 거기에)', onclick: () => openSettings('evalcloud') }, '⚙ 설정에서 열기')));
 }
 
 // picker: 처음 올릴 때 반 고르기(classPicker — 여럿 골라도 되고 비워도 됨, 2026-12-16)

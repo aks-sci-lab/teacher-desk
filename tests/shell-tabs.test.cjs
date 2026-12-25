@@ -200,7 +200,7 @@ test('0.6.77 background 옵션은 현재 화면을 바꾸지 않고 문서 탭�
     assert.deepEqual(titles, ['문서 작성', '가.hwpx', '나.hwpx']);
 });
 
-test('0.6.85 메뉴 편집(menuList · setMenuOn · setMenusHidden · moveMenuStep · setMenuLabel · resetMenus)', () => {
+test('0.6.85 메뉴 편집(menuList · setMenuOn · moveView · 예전에 바꾼 이름 · resetMenus)', () => {
     const { context } = setup();
     vm.runInContext(`
         registerView({ id: 'brief', icon: '', label: '브리핑', noSide: true, renderSide() {}, open() {} });
@@ -220,14 +220,14 @@ test('0.6.85 메뉴 편집(menuList · setMenuOn · setMenusHidden · moveMenuSt
     assert.equal(vm.runInContext("views.get('calendar').button.classList.contains('menu-off')", context), true);
     assert.equal(vm.runInContext("views.get('settings').button.classList.contains('menu-off')", context), false);
 
-    // 3) 순서 옮기기 (files 를 위로 한 칸) + 이름 바꾸기
-    vm.runInContext(`moveMenuStep('files', -1); setMenuLabel('files', '내 자료');`, context);
+    // 3) 순서 옮기기 (files 를 calendar 앞으로). 이름 바꾸는 칸은 없어졌지만(2026-12-25 네 칸) 예전에 바꿔 둔 이름은 그대로 보임
+    vm.runInContext(`moveView('files', 'calendar', false); setLayout({ menuLabels: { files: '내 자료' } });`, context);
     const ids1 = Array.from(vm.runInContext('menuList().map(m => m.id)', context));
     assert.deepEqual(ids1, ['brief', 'files', 'calendar', 'settings']);
     assert.equal(vm.runInContext("menuList().find(m => m.id === 'files').label", context), '내 자료');
 
-    // 4) 일괄 숨기기 및 기본값 복원
-    vm.runInContext(`setMenusHidden(['calendar', 'files', 'settings']);`, context);
+    // 4) 여럿 숨기기 및 [처음대로]
+    vm.runInContext(`setMenuOn('calendar', false); setMenuOn('files', false);`, context);
     assert.equal(vm.runInContext("menuList().filter(m => m.on).map(m => m.id).join(',')", context), 'brief,settings');
     vm.runInContext(`resetMenus();`, context);
     assert.deepEqual(Array.from(vm.runInContext('menuList().map(m => m.id)', context)), ['brief', 'calendar', 'files', 'settings']);

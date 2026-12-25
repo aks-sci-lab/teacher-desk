@@ -87,7 +87,7 @@ function askExternalConsent() {
             onClose: () => finish(false),
             body: el('div.modal-pad',
                 el('p', '이 질문은 외부 AI(Claude·Gemini·Codex·API)로 전송되고, 서비스에 따라 요금이 들 수 있어요.'),
-                el('p.small.muted', '한 번 동의하면 다시 묻지 않습니다. 설정 → AI 의 "일반 질문 외부 전송 동의"에서 언제든 끌 수 있어요. 학생 이름·연락처가 든 글은 이 경로로 보내지지 않고 막히고, 🧠 기억은 이름을 가려 함께 보냅니다.')),
+                el('p.small.muted', '한 번 동의하면 다시 묻지 않습니다. ⚙ 설정 › 밖으로 보내는 자료에서 언제든 끌 수 있어요. 학생 이름·연락처가 든 글은 이 경로로 보내지지 않고 막히고, 🧠 기억은 이름을 가려 함께 보냅니다.')),
             actions: [],
         });
         m.box.querySelector('.modal-pad').append(el('div.row',
@@ -234,13 +234,14 @@ function build() {
         }
         const { plan } = r;
         if (plan.kind === 'open') {
-            // F4: 업무 폴더 쓰기·자료 정리를 끈 PC 는 그 화면 대신 ⚙ 설정 › 📂 업무 폴더를 엶
+            // F4: 업무 폴더 쓰기·자료 정리를 끈 PC 는 그 화면 대신 켜는 설정 창을 엶
             const off = (plan.view === 'files' && !folderUse()) || (plan.view === 'tidy' && !tidyOn());
-            if (off) openSettings('folder');
+            const where = plan.view === 'tidy' && folderOn() ? '자료 정리' : '업무 폴더';
+            if (off) openSettings(where === '자료 정리' ? 'tidy' : 'folder');
             else if (plan.view === 'files') (await import('./views/files.js')).openFolderWin();   // 업무 폴더 창 메뉴 화면 대신 폴더 창
             else if (plan.view === 'tidy') (await import('./views/files.js')).openFiles({ tidy: true });   // F1 정리 도우미
             else showView(plan.view);
-            const msg = off ? `${plan.view === 'tidy' ? '자료 정리' : '업무 폴더 쓰기'}가 꺼져 있어 ⚙ 설정 › 📂 업무 폴더를 열었습니다. 켜면 쓸 수 있어요.`
+            const msg = off ? `${plan.view === 'tidy' ? '자료 정리' : '업무 폴더 쓰기'}가 꺼져 있어 ⚙ 설정 › ${where} 창을 열었습니다. 켜면 쓸 수 있어요.`
                 : `📂 ${plan.label} 화면을 열었습니다.`;
             bubble('ai', msg);
             saveTurn(text, msg, { kind: 'act' });
@@ -515,7 +516,7 @@ function build() {
     });
     const historyBtn = el('button.icon-btn', { type: 'button', title: '저장한 대화 보기', 'aria-label': '저장한 대화', 'data-lbl': '기록',
         onclick: () => docScope.toggleHistory(conv) }, '🕘');
-    const gear = el('button.icon-btn', { type: 'button', title: 'AI 설정 열기 (설정 → AI)', 'aria-label': 'AI 설정', 'data-lbl': '설정', onclick: () => { showView('settings'); openSettings('ai'); } }, '⚙');
+    const gear = el('button.icon-btn', { type: 'button', title: 'AI 설정 열기 (설정 → AI)', 'aria-label': 'AI 설정', 'data-lbl': '설정', onclick: () => openSettings('ai') }, '⚙');
     // 📌 고정: 켜면 예전처럼 오른쪽에 늘 붙어 있고, 끄면 오른쪽 끝에서 밀려나오는 창 (0.6.51)
     const pin = el('button.icon-btn.dock-pin', { type: 'button', 'data-lbl': '고정', onclick: () => {
         const pinned = !getLayout().dockPinned;

@@ -55,7 +55,7 @@ export const STEPS = [
             pathField('edufine_folder', '에듀파인 공문 저장 폴더',
                 '에듀파인에서 공문(한글·PDF)을 저장하는 폴더를 고르세요. [찾아보기]로 고르면 바로 저장됩니다.',
                 'edufine', '예: C:\\Users\\선생님\\Documents\\공문', folderCheck('edufine')),
-            el('p.small.muted', '쿨메신저 파일 위치를 직접 고르거나 수집 시각을 바꾸는 것은 나중에 ⚙ 설정 → 수집 → 고급에서 할 수 있습니다.'),
+            el('p.small.muted', '쿨메신저 파일 위치를 직접 고르거나 수집 시각을 바꾸는 것은 나중에 ⚙ 설정 › 쿨메신저 › 더 보기에서 할 수 있습니다.'),
         ],
     },
     {
@@ -93,12 +93,12 @@ export const STEPS = [
         done: s => !!s.ai_enabled,
         summary: s => (s.ai_enabled ? '켜짐' : ''),
         build: () => [
-            item('', el('p.small', '둘 중 하나로 연결하세요 (⚙ 설정 → AI → ① 업무자료 AI):'),
+            item('', el('p.small', '둘 중 하나로 연결하세요 (⚙ 설정 › 쓰는 AI):'),
                 el('ul.small',
                     el('li', el('b', 'CLI (추천)'), ' — Claude Code·Gemini·Codex 중 하나를 고르고 [연결] 한 번: 설치 → 로그인 창 → 확인까지 저절로 합니다. 구독 계정으로 씁니다.'),
                     el('li', el('b', 'API 키'), ' — OpenAI·Claude·Gemini 등에서 받은 키를 붙여 넣습니다. 쓴 만큼 요금이 나옵니다.')),
-                el('div.row', el('button.btn.small.primary', { type: 'button', onclick: () => openSettings('ai') }, '설정 → AI 열기')),
-                el('p.small.muted', '노트북에 LM Studio(로컬 AI)를 직접 깐 경우만 설정 → AI 맨 아래 \'고급 — 로컬 AI\' 를 쓰세요.')),
+                el('div.row', el('button.btn.small.primary', { type: 'button', onclick: () => openSettings('ai') }, '쓰는 AI 고르기')),
+                el('p.small.muted', '노트북에 LM Studio(로컬 AI)를 직접 깐 경우만 ⚙ 설정 › 이 PC 안의 AI 를 쓰세요.')),
             checkField('ai_enabled', 'AI 쓰기', '연결을 마친 뒤 켜세요. 끄면 AI 를 전혀 쓰지 않습니다.'),
         ],
     },
@@ -140,7 +140,7 @@ function renderSetup(pane) {
     const go = n => { current = Math.max(0, Math.min(total - 1, n)); draw(); };
     const later = guarded(async () => {
         await saveSettings({ setup_wizard: 'later' });
-        toast('언제든 ⚙ 설정 → 설정 도우미에서 이어서 할 수 있습니다.', 'info', 5000);
+        toast('언제든 ⚙ 설정 › 문제 해결 › 설정 도우미에서 이어서 할 수 있습니다.', 'info', 5000);
         closeTab('setup');
     });
     const finish = guarded(async () => {
@@ -182,7 +182,7 @@ function renderSetup(pane) {
                         el('span.muted', ok ? (st.summary(s) || '설정됨') : (st.summary(s) ? `${st.summary(s)} (덜 채움)` : (skipped.has(st.id) ? '건너뜀' : '비어 있음') + (st.optional ? ' (선택)' : ''))),
                         el('button.btn.small', { type: 'button', onclick: () => go(i) }, ok ? '고치기' : '채우기'));
                 })),
-                el('p.small.muted', '이 도우미는 ⚙ 설정 → 설정 도우미에서 언제든 다시 열 수 있습니다.'));
+                el('p.small.muted', '이 도우미는 ⚙ 설정 › 문제 해결 › 설정 도우미에서 언제든 다시 열 수 있습니다.'));
             clear(foot,
                 el('button.btn', { type: 'button', onclick: () => go(current - 1) }, '◀ 이전'),
                 el('span.grow'),

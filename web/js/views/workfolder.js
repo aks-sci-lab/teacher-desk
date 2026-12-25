@@ -6,7 +6,8 @@ import { el, clear, guarded, toast } from '../ui.js';
 import { saveSettings } from '../store.js';
 
 // folder: 지금 업무 폴더(없으면 ''), open: 처음부터 고르기 칸을 펼침, onSaved(path): 저장한 뒤
-export function workFolderLine({ folder = '', open = false, onSaved } = {}) {
+// closed(edit): 고른 폴더를 보여 주는 줄을 다른 모양으로 그림 (설정 작은 창)
+export function workFolderLine({ folder = '', open = false, onSaved, closed } = {}) {
     const box = el('div.wf-line');
     const input = el('input', { type: 'text', style: 'flex: 1 1 180px; min-width: 0', value: folder, 'aria-label': '업무 폴더',
         placeholder: '예: G:\\내 드라이브\\업무  또는  D:\\업무\\2026' });
@@ -29,10 +30,11 @@ export function workFolderLine({ folder = '', open = false, onSaved } = {}) {
     const editor = el('div.row', { style: 'gap: 6px; flex-wrap: wrap' }, input, browse,
         el('button.btn.small.primary', { type: 'button', onclick: save }, '저장'),
         folder && el('button.btn.small', { type: 'button', onclick: () => draw(false) }, '취소'));
-    const draw = editing => clear(box, editing ? editor
+    const edit = () => { draw(true); input.focus(); };
+    const draw = editing => clear(box, editing ? editor : closed ? closed(edit)
         : el('div.row', { style: 'gap: 6px; align-items: center; flex-wrap: wrap' },
             el('span', { title: folder }, '📁 업무 폴더: ', el('b', folder.split(/[\\/]/).filter(Boolean).pop() || folder)),
-            el('button.btn.small', { type: 'button', onclick: () => { draw(true); input.focus(); } }, '바꾸기')));
+            el('button.btn.small', { type: 'button', onclick: edit }, '바꾸기')));
     draw(open || !folder);
     return box;
 }

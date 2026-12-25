@@ -83,7 +83,7 @@ class MenuMixin:
         if cmd == "myclass":
             grade, no = str(self.config["grade"] or "").strip(), str(self.config["class_no"] or "").strip()
             if not (grade.isdigit() and no.isdigit()):
-                return self.reply(cid, "담임 학급이 설정에 없습니다. 업무 데스크 ⚙ 설정 → 기본 설정에서 학년·반을 넣거나 '2-3 시간표'처럼 보내세요.")
+                return self.reply(cid, "담임 학급이 설정에 없습니다. 업무 데스크 ⚙ 설정 → 학교와 우리 반에서 학년·반을 넣거나 '2-3 시간표'처럼 보내세요.")
             return self.timetable_command(cid, "class_day", {"cls": f"{grade}-{no}", "text": "오늘"})
         if cmd == "stats":
             return self.reply(cid, self.month_stats_text())
@@ -245,7 +245,7 @@ class MenuMixin:
     # ---- 질문에 답하기 (assist) ----
     def ask(self, cid, question):
         if not self.config["ai_enabled"]:
-            return self.send_found(cid, question, "(AI 를 켜면 자료를 읽고 답해 드립니다: 업무 데스크 설정 → AI 요약)")
+            return self.send_found(cid, question, "(AI 를 켜면 자료를 읽고 답해 드립니다: 업무 데스크 ⚙ 설정 → AI)")
         if self.asking:
             return self.reply(cid, f"앞 질문('{self.asking[:20]}')에 답하는 중입니다. 끝나면 다시 보내 주세요.")
         self.asking = question
@@ -669,7 +669,7 @@ class MenuMixin:
                     + (" · 텔레그램 실행 불가" if self.config["ai_provider"] == "browser" else " · /ask 질문")
                     + ("\nAI가 앞 질문에 답하는 중입니다." if self.asking else "")
                     + ("\n시간표 준비됨" if queries.my_lessons(self.db, self.config, today) is not None else "\n시간표 미등록")
-                    + "\n업무자료 AI 연결은 설정 → 업무자료 AI 요약, 일반 질문 설정은 AI 질문에서 확인하세요.")
+                    + "\nAI 연결은 ⚙ 설정 → AI 에서 확인하세요.")
         if cmd == "today":
             s = queries.today_summary(self.db, today)
             lines = [f"📅 {fmt_day(today.isoformat(), today)} 업무"]
@@ -746,7 +746,7 @@ class MenuMixin:
     def send_log(self, cid, arg=""):
         """사용 기록 파일을 선생님 채팅으로 (0.6.15). 내용·이름 없이 동작만 담긴 글 파일."""
         if not self.config["usage_log"]:
-            return self.reply(cid, "사용 기록 남기기가 꺼져 있습니다. 업무 데스크 ⚙ 설정 → 업데이트·고급에서 켜면 그때부터 남습니다.")
+            return self.reply(cid, "사용 기록 남기기가 꺼져 있습니다. 업무 데스크 ⚙ 설정 → 문제 해결 → 더 보기에서 켜면 그때부터 남습니다.")
         days = 0 if arg == "전체" else 1 if arg == "오늘" else int(arg) if arg.isdigit() else LOG_DAYS
         days = min(days, 31)
         data, n = applog.export_text(VERSION, days, limit=FILE_LIMIT)

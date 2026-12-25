@@ -10,7 +10,8 @@ import { openForm } from './passes.js';
 import { openAbsenceForm } from './absence.js';
 import { openEventPop } from '../eventpop.js';
 import { openPaste, collectNow } from './inbox.js';
-import { openFolderWin, openSettings, settingsIndex } from '../lazyviews.js';   // 업무 폴더·설정 화면은 처음 열 때 받음 (12-11)
+import { findRows } from '../setrows.js';
+import { openFolderWin, openSettings } from '../lazyviews.js';   // 업무 폴더·설정 화면은 처음 열 때 받음 (12-11)
 
 const MAX_ACTS = 5;
 const MAX_SETS = 3;
@@ -45,23 +46,6 @@ const ACTIONS = [
         run: () => toast('Ctrl 과 + 를 같이 누르면 글자가 커지고, Ctrl 과 - 는 작아져요. Ctrl 과 0 은 원래대로예요.', 'info', 9000) },
 ];
 
-// 설정 묶음마다 이름·설명에 없는, 선생님이 칠 만한 낱말 (settings.js 의 묶음 id 기준)
-const SET_WORDS = {
-    general: '학교 학급 담임 이름 학년 반 전용 창 웹 화면 크롬 엣지 공통',
-    menus: '메뉴 순서 숨기기 보이기 이름 바꾸기 왼쪽',
-    collect: '수집 시각 주기 쿨메신저 에듀파인 공문 쪽지 폴더',
-    folder: '업무 폴더 정리 자동 정리 파일 경로',
-    schedule: '시간표 엑셀 학사일정 나이스 구글 캘린더 교시 시각',
-    attendance: '학생 명단 출결 조퇴 외출 공유 페이지 증',
-    telegram: '텔레그램 봇 토큰 폰 휴대폰 알림 연결',
-    ai: 'ai 키 api 모델 claude gemini openai cli 요약 lm studio 가림',
-    capture: '브라우저 확장 크롬 단축키 에듀파인 나이스 보내기',
-    cloud: '드라이브 구글 동기화 여러 pc 암호화 복구 키',
-    evalcloud: '평가 수행평가 태블릿 학생 firebase 계정',
-    mydata: '내 자료 백업 용량 되살리기 지우기 학년도 키 토큰',
-    update: '업데이트 새 버전 절전 사용 기록 로그 종료 끄기 도우미 고급',
-};
-
 const has = (hay, words) => words.every(w => hay.includes(w));
 
 // 찾은 '할 수 있는 일' 줄: [{ ico, label, sub, run }] — 할 일 → 메뉴 열기 → 설정 차례
@@ -72,9 +56,8 @@ export async function findActions(q) {
         .map(a => ({ ico: a.ico, label: a.label, sub: '', run: a.run }));
     const menus = menuList().filter(m => m.on && m.id !== 'settings' && has(`${m.label} ${m.defaultLabel} 메뉴 열기 화면`.toLowerCase(), words))
         .map(m => ({ ico: m.id, label: `${m.label} 열기`, sub: '메뉴', run: () => showView(m.id) }));
-    const sets = (await settingsIndex().catch(() => [])).filter(g => has(`설정 ${g.title} ${g.desc} ${SET_WORDS[g.id] || ''}`.toLowerCase(), words))
-        .slice(0, MAX_SETS)
-        .map(g => ({ ico: 'settings', label: `설정 › ${g.title}`, sub: g.desc, run: () => openSettings(g.id, q) }));
+    const sets = findRows(q).filter(h => !h.gone).slice(0, MAX_SETS)
+        .map(h => ({ ico: 'settings', label: `설정 › ${h.title}`, sub: h.where, run: () => openSettings(h.row, h.mark) }));
     return [...[...acts, ...menus].slice(0, MAX_ACTS), ...sets];
 }
 

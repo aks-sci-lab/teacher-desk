@@ -1,5 +1,5 @@
 // ☁ 여러 PC 이어 쓰기 (0.5.96): 선생님 본인 구글 드라이브의 숨은 앱 폴더에 암호화해 올리고 받기
-// 설정 → 드라이브 묶음과 설정 도우미(선택 단계)가 함께 씀. 동작은 서버(desk/cloudsync.py)가 하고 화면은 상태·단추만.
+// 설정 › 여러 PC 이어 쓰기 창과 설정 도우미(선택 단계)가 함께 씀. 동작은 서버(desk/cloudsync.py)가 하고 화면은 상태·단추만.
 import { api } from '../api.js';
 import { el, clear, toast, guarded, askConfirm } from '../ui.js';
 import { on } from '../shell.js';
@@ -241,7 +241,7 @@ function backupBox() {
         list);
 }
 
-// 설정 → 드라이브 와 도우미가 쓰는 묶음 (짧게: 도우미는 compact)
+// 설정 창과 도우미가 쓰는 묶음 (짧게: 도우미는 compact)
 export function cloudBox({ compact = false } = {}) {
     const c = store.state?.cloud || {};
     const status = statusBox();
@@ -259,7 +259,7 @@ export function cloudBox({ compact = false } = {}) {
     ];
     if (!compact) {
         parts.push(item('4 백업 되살리기 날짜별 복원', el('h4', '4. 백업·되살리기'), backupBox()));
-        parts.push(el('details.set-adv', el('summary', '고급 — 보통은 그대로 두세요'), el('div',
+        parts.push(el('details.set-adv', el('summary', '더 보기'), el('div',
             ownerGuide(),
             textField('gdrive_pc_name', '이 PC 이름', '다른 PC 에 "○○ 에서 쓰는 중" 으로 보일 이름 (비우면 컴퓨터 이름)', { placeholder: '예: 학교 교무실 PC' }),
             textField('gdrive_client_id', '구글 로그인 클라이언트 ID', '업무 데스크를 나눠 준 선생님(배포자)이 Google Cloud 에서 만든 "데스크톱 앱" 클라이언트. 비우면 기본값.'),
