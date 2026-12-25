@@ -19,6 +19,8 @@ class TodoApiTests(unittest.TestCase):
                                                      "item_id": it["id"], "event_id": ev, "origin": "event"})
         self.assertEqual(status, 200, t1)
         self.assertEqual(self.req("POST", "/api/todos", {"text": "운영위원회", "event_id": ev, "origin": "event"})[1]["id"], t1["id"])
+        self.assertNotIn("existed", t1)   # 새로 만든 것만 화면이 [되돌리기](지우기)를 붙임
+        self.assertTrue(self.req("POST", "/api/todos", {"text": "운영위원회", "event_id": ev, "origin": "event"})[1]["existed"])
         # AI 요약의 '알아 둘 내용' 줄에서 옮겨 옴 → 원래 칸에서는 숨김, 지우면 되돌아감
         key = "note||교과서주문확인"
         status, t2 = self.req("POST", "/api/todos", {"text": "교과서 주문 확인", "origin": "ai", "hide_key": key})

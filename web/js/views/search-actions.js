@@ -1,14 +1,14 @@
 // ⚡ 찾기(Ctrl+K)에 '할 수 있는 일'·'설정' (12-08 갤럭시·아이폰식 사용성 점검 ①, 선생님 '묶음 1 작게 바로'):
 // 폰 검색처럼 낱말을 치면 자료보다 먼저 '조퇴증 쓰기'·'시간표 열기'·'설정 › 텔레그램' 같은 줄이 나오고, 누르면 바로 그 일.
 // 고르는 법은 자료 찾기와 같음: 띄어 쓴 낱말이 모두 이름·낱말 목록에 들어 있어야 함(대소문자 무시). 화면에 없는 기능은 넣지 않음.
-import { el, toast } from '../ui.js';
+import { el, toast, todayIso } from '../ui.js';
 import { icon } from '../icons.js';
 import { menuList, showView } from '../shell.js';
 import { msgDock } from '../msgdock.js';
 import { openDock } from '../aidock.js';
 import { openForm } from './passes.js';
 import { openAbsenceForm } from './absence.js';
-import { openEventForm } from './calendar.js';
+import { openEventPop } from '../eventpop.js';
 import { openPaste, collectNow } from './inbox.js';
 import { openFolderWin, openSettings, settingsIndex } from '../lazyviews.js';   // 업무 폴더·설정 화면은 처음 열 때 받음 (12-11)
 
@@ -29,7 +29,7 @@ const ACTIONS = [
     { ico: 'timetable', label: '시간표 열기', words: '시간표 수업 교체 빈 시간 학사 열기 보기', run: () => showView('timetable') },
     { ico: 'lessons', label: '진도표 열기', words: '진도 진도표 차시 수업 자료 전자칠판 칠판 열기 보기', run: () => showView('lessons') },
     { ico: 'calendar', label: '달력 열기', words: '달력 일정 학사일정 한 달 주간 학사 열기 보기', run: () => showView('calendar') },
-    { ico: 'calendar', label: '일정 더하기', words: '일정 달력 행사 회의 약속 새 더하기 추가 넣기 등록', run: () => openEventForm() },
+    { ico: 'calendar', label: '일정 더하기', words: '일정 달력 행사 회의 약속 새 더하기 추가 넣기 등록', run: () => openEventPop(null, { date: todayIso() }) },
     { ico: 'check', label: '할 일 쓰기', words: '할 일 할일 투두 새 쓰기 써 추가 더하기', run: focusTodo },
     { ico: 'plus', label: '받은 자료 붙여넣기', words: '붙여넣기 붙여 넣기 붙이기 공문 쪽지 글 복사', run: () => openPaste() },
     { ico: 'refresh', label: '지금 수집 (쪽지·공문 새로 읽기)', words: '수집 지금 새로 읽기 고침 가져오기 쿨메신저 에듀파인 공문 쪽지', run: () => collectNow() },

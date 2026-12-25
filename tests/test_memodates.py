@@ -67,6 +67,22 @@ class DatesTests(unittest.TestCase):
         ref = date(2026, 12, 8)
         self.assertEqual(memodates.clean_title("쌤, 내일 오후 2시 학년 회의 예정입니다.", ref), "학년 회의")
         self.assertEqual(memodates.clean_title("일시: 12월 3일", ref), "")
+        self.assertEqual(memodates.clean_title("1월 11일(월) 15:30 교과협의회를 합니다.", ref), "교과협의회")   # 남은 '를' 떼기
+        self.assertEqual(memodates.clean_title("12/15(화) 시간표 변경 협의회 있습니다.", ref), "시간표 변경 협의회")
+        # 옮긴 안내는 날짜를 빼면 이름이 안 되므로 쪽지 제목으로
+        self.assertEqual(memodates.clean_title("오늘(12/10) 예정이던 교과협의회를 12월 11일(금) 16:30 과학실로 옮깁니다", ref), "")
+
+    def test_gives_candidate_to_pick(self):
+        # 날짜 창은 새 일정을 만들지 않고 찾아 둔 후보를 '넣음'으로 바꿈 → 되돌리면 다시 후보
+        self.db.execute("INSERT INTO items(id, source, title, body, received_at, created_at) VALUES(1, 'cool', 't', 'b', 'x', 'x')")
+        eid = self.db.execute("INSERT INTO events(date, kind, category, text, item_id) VALUES('2026-12-15', 'event', '회의', '과학과 협의회', 1)")
+        got = {d["match"]: d for d in memodates.memo_dates(self.db, item())}
+        self.assertEqual(got["12/15(화)"]["candidate"]["id"], eid)
+        self.assertIsNone(got["12월 18일"]["candidate"])
+        self.db.execute("UPDATE events SET picked = 1 WHERE id = ?", (eid,))
+        got = {d["match"]: d for d in memodates.memo_dates(self.db, item())}
+        self.assertTrue(got["12/15(화)"]["added"])
+        self.assertIsNone(got["12/15(화)"]["candidate"])
 
 
 class DatesApiTests(ApiBase):

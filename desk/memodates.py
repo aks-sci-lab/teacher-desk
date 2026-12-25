@@ -51,13 +51,14 @@ def memo_dates(db, item):
             seen.add((match, iso))
             e = by_date.get(iso) or {}
             t = e.get("time") or extract.find_time(line[end:end + 25])
-            txt = clean_title(e.get("text") or line, ref) or title
+            txt = clean_title(e.get("text") or line, ref) or title   # 날짜를 빼고 남은 글이 이름이 못 되면 쪽지 제목
             ev = {"match": match, "date": iso, "end_date": (end_d.isoformat() if end_d else e.get("end_date")),
                   "time": t, "kind": e.get("kind") or "event", "category": e.get("category") or "참고",
                   "text": txt[:120]}
             got = _existing(db, item["id"], ev)
             ev["added"] = bool(got)
             ev["event_id"] = got["id"] if got else None
+            ev["candidate"] = None if got else _candidate(db, item["id"], iso)
             out.append(ev)
             if len(out) >= MAX_DATES:
                 return out
@@ -74,7 +75,13 @@ def clean_title(line, ref):
     s = re.sub(r"[~∼～]\s*", " ", s)
     s = GREET.sub("", _norm(s))
     s = re.sub(r"\s*까지\b", "", s)
-    s = TAIL.sub("", s).strip(" ,.-:·")
+    s = _norm(re.sub(r"\(\s*\)", " ", s))
+    if re.search(r"예정이(었)?던", s):
+        return ""   # '오늘(12/10) 예정이던 회의를 …로 옮깁니다' 에서 날짜만 빠진 조각은 이름으로 못 씀 → 쪽지 제목
+    bare = TAIL.sub("", s).strip(" ,.-:·")
+    if bare != s and re.search(r"[가-힣]{2}[을를]$", bare):
+        bare = bare[:-1]   # '교과협의회를 합니다' → '교과협의회'
+    s = bare
     s = _norm(re.sub(r"^\(?\s*[월화수목금토일]\s*\)?\s+", "", s))
     s = re.sub(r"(은|는)\s+(마감|제출)", r" \2", s)
     if re.fullmatch(r"(일시|기간|장소|날짜|시간|때|일정|기한|마감)\s*[:：]?", s):
@@ -86,6 +93,12 @@ def clean_title(line, ref):
 # 12-09 업무 지도: 쪽지를 받을 때 규칙이 찾아 둔 '일정 후보'(자료를 아직 등록 안 함)는 달력에 없는데도 ✓ '이미 넣은 일정'으로 보였음
 _SHOWN = ("FROM events e LEFT JOIN items i ON i.id = e.item_id "
           "WHERE (i.status IS NULL OR i.status != 'archived') AND (i.id IS NULL OR i.registered = 1 OR e.picked = 1) AND ")
+
+
+def _candidate(db, item_id, day):
+    """그 날짜로 규칙이 찾아 둔 후보 한 줄 (아직 달력에 없음). 화면은 새로 만들지 않고 이 줄을 '넣음'으로 바꿔, 되돌리면 후보로 돌아옴."""
+    return db.one("SELECT id, date, end_date, time, kind, category, text FROM events "
+                  "WHERE item_id = ? AND date = ? AND done = 0 AND picked = 0 ORDER BY source IS NOT NULL, id LIMIT 1", (item_id, day))
 
 
 def _existing(db, item_id, ev):

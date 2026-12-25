@@ -1,13 +1,23 @@
 // 바로 하고 되돌리기 (12-09 흐름 검토 규칙 5): 누르면 바로 되고, 알림 한 줄에 [되돌리기](8초)가 붙음.
 // 서버가 준 표(undo)를 /api/undo 로 돌려주면 끝냄·숨기기·지운 할 일이 예전대로 (기록은 DB 에 30일).
 import { api } from './api.js';
-import { toast, guarded } from './ui.js';
+import { toast, guarded, movedText } from './ui.js';
 import { emit } from './shell.js';
 
 export function undoToast(message, token, after = null) {
     if (!token) return toast(message, 'ok');
     toast(message, 'info', 8000, { action: { label: '되돌리기', onClick: guarded(async () => {
         await api.post('/api/undo', { undo: token });
+        emit('data-changed');
+        await after?.();
+    }) } });
+}
+
+// [할 일로] 뒤 알림: 새로 넣은 것이면 [되돌리기](그 할 일을 지움, AI 줄은 원래 칸으로), 이미 있던 것이면 그렇다고만
+export function movedToast(t, after = null) {
+    if (t?.existed) return toast('이미 할 일에 있어요', 'info');
+    toast(movedText(t), 'info', 8000, { action: { label: '되돌리기', onClick: guarded(async () => {
+        await api.del(`/api/todos/${t.id}`);
         emit('data-changed');
         await after?.();
     }) } });
