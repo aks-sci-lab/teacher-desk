@@ -22,7 +22,7 @@ export function createSlide({ isBusy }) {
         floating: () => !getLayout().dockPinned && app.classList.contains('dock-float'),
         stayOpen: () => isBusy() || !!textarea()?.value.trim(),   // 쓰는 중·답 기다리는 중이면 그대로
         // AI 채팅창에서 띄운 확인 창 안을 누를 때, 또는 문서 작성 중 직접 연 채팅은 문서 편집 클릭에도 유지
-        ignore: '.modal-back, .sr-pop, #find, #toasts',
+        ignore: '#ipop, .modal-back, .sr-pop, #find, #toasts',
         keepOnClick: (t, engaged) => engaged && app.dataset?.view === 'documents' && !!t.closest?.('#main'),
     });
     function open({ hover = false, focus = false } = {}) {

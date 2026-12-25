@@ -163,7 +163,7 @@ export function openSchoolCal() {
                 el('div.grid2', el('label.field', el('span', '학년도'), yearSel), el('div.field', el('span', '가져올 곳'), seg)),
                 el('section.card', sourceBox),
                 preview,
-                el('p.small.muted', { style: 'margin-top: 16px' }, '가져온 일정은 달력에 ', catBadge('학사'), ' 색으로 표시되고, 수신함에는 "학사일정" 항목 하나로 묶여 들어갑니다.'));
+                el('p.small.muted', { style: 'margin-top: 16px' }, '가져온 일정은 달력에 ', catBadge('학사'), ' 색으로 표시되고, 받은 자료에는 "학사일정" 항목 하나로 묶여 들어갑니다.'));
             renderSource();
         },
     });

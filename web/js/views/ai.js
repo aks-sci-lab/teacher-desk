@@ -131,7 +131,7 @@ export function openAI() {
         mode.onchange = update;
         update();
         pane.append(el('h1', 'AI 질문'),
-            el('p.sub', '일반 질문용 AI를 선택합니다. 수신함·학생 명단·출결 자료를 자동으로 보내지 않으며 이전 대화도 붙이지 않습니다.'),
+            el('p.sub', '일반 질문용 AI를 선택합니다. 받은 자료·학생 명단·출결 자료를 자동으로 보내지 않으며 이전 대화도 붙이지 않습니다.'),
             el('section.card', el('label.field', el('span', 'AI 사용 방식'), mode), notice, details,
                 el('div.row', save, probe)),
             el('section.card', el('label.field', el('span', '일반 질문'), question), consentLabel, send, status, answer));
