@@ -175,6 +175,15 @@ def plan_todo(text, today):
             "warn": [] if rest else ["할 일 내용을 적어 주세요."]}
 
 
+def reply_sender(item):
+    """받은 쪽지 → (답장 받을 분, 'RE: 제목')."""
+    from .telegram import P_COOL_SENDER, Bot
+    from . import coolsend
+    body = item.get("body") or ""
+    sender = Bot.memo_text(body)[1] if P_COOL_SENDER.search(body) else ""
+    return coolsend.clean_name(sender) or sender, coolsend.reply_title(item.get("title") or "")
+
+
 def plan_cool(text, item=None, me=""):
     """'김철수 선생님께 "내일 회의 3시" 쪽지 보내 줘' / '이 쪽지에 답장: 확인했습니다'."""
     tg = P_TG_COOL.match(text)
@@ -214,11 +223,8 @@ def plan_cool(text, item=None, me=""):
         body = re.sub(r"(다|라)고$", r"\1.", _squash(body))
     plan = {"kind": "cool", "to": to, "title": "", "body": body[:4000], "reply_to": None, "warn": []}
     if reply and item and item.get("source") == "cool":
-        from .telegram import P_COOL_SENDER, Bot
-        from . import coolsend
-        sender = Bot.memo_text(item.get("body") or "")[1] if P_COOL_SENDER.search(item.get("body") or "") else ""
-        plan.update(reply_to=item["id"], title=coolsend.reply_title(item.get("title") or ""))
-        sender = coolsend.clean_name(sender) or sender
+        sender, title = reply_sender(item)
+        plan.update(reply_to=item["id"], title=title)
         if sender and not to:
             plan["to"] = sender
         elif to and to != sender:   # '이 쪽지 내용으로 ○○ 선생님께 답장' 처럼 다른 분이면 원래 보낸 분이 아니라 그분께 새 쪽지로
@@ -333,7 +339,11 @@ def plan_doc(db, text, config=None):
     if not P_DOC.search(text) or not P_DOC_DO.search(text):
         return None
     task = _squash(P_DOC_DO.sub("", text))
-    task = _squash(re.sub(r"^(?:업무\s*폴더\s*(?:보고|참고해서|참고해)\s*)", "", task))
+    return doc_card(db, _squash(re.sub(r"^(?:업무\s*폴더\s*(?:보고|참고해서|참고해)\s*)", "", task)), config)
+
+
+def doc_card(db, task, config=None):
+    """쓸 글 → 문서 만들기 카드(참고할 업무 폴더 파일을 골라 둠)."""
     files = []
     if config is not None and not folder_on(config):   # F4 업무 폴더 쓰기 끔: 색인에서 찾지 않음
         return {"kind": "doc", "task": task[:300], "files": [], "warn": [folder_off_text(config) + "."]}
@@ -372,6 +382,10 @@ def plan(db, config, text, today=None, item=None):
     opened = plan_open(first)
     if opened:
         return opened
+    if (config or {}).get("dev_mode"):   # 시키는 말이 둘 이상이면 카드 여러 장으로 (개발 중 기능, 에이전트 AG2)
+        from . import agent
+        if agent.wants(config, text):
+            return {"kind": "agent", "ask": text, "item_id": item["id"] if item else None}
     if is_absence_short(db, text) and not is_command(text):
         p = plan_absence(db, text, today, config, short=True)
         if p:

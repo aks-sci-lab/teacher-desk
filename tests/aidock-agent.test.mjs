@@ -1,0 +1,95 @@
+// '🤖 맡은 일' 카드 (에이전트 AG2): 처음엔 안 고른 채, 고른 것만 넣고, 줄마다 되돌리기, 쪽지는 누르기 전에 안 열림
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { installDom } from './fake_dom.mjs';
+
+const calls = [];
+let run = {}, nextId = 100;
+installDom((method, path, body) => {
+    calls.push([method, path, body]);
+    if (path === '/api/agent/start') return { id: 7 };
+    if (path === '/api/agent/run') return run;
+    if (path === '/api/events' || path === '/api/todos') return { id: ++nextId, ...body };
+    return { ok: true };
+});
+const { actionCard } = await import('../web/js/aidock-actions.js');
+const tick = () => new Promise(r => setTimeout(r, 15));
+const button = (n, re) => n.querySelectorAll('button').find(b => re.test(b.textContent) && !b.hidden);
+const boxes = n => n.querySelectorAll('.agent-line').map(l => l.querySelector('input'));
+const sent = (m, p) => calls.filter(c => c[0] === m && c[1] === p).map(c => c[2]);
+const read = { id: 1, tool: 'today', label: '오늘 할 것 보기', args: {}, state: 'done' };
+const ev = (id, over = {}) => ({ id, tool: 'event', label: '일정: 협의회', state: 'card', args: { kind: 'event', date: '2026-12-10', end_date: '', time: '15:00',
+    event_kind: 'event', category: '회의', text: '협의회', item_id: null, warn: [], ...over } });
+const todo = { id: 3, tool: 'todo', label: '할 일: 자료 준비', state: 'card', args: { kind: 'todo', text: '자료 준비', date: '', time: '', item_id: 5, warn: [] } };
+const memo = { id: 4, tool: 'cool', label: '쪽지: 서마루', state: 'card', args: { kind: 'cool', to: '서마루', title: '안내', body: '내일 3시입니다.', reply_to: null, warn: [] } };
+
+async function card(...steps) {
+    calls.length = 0;
+    run = { id: 7, state: 'done', answer: '준비했어요.', note: '', steps: [read, ...steps] };
+    const said = [];
+    const node = actionCard({ kind: 'agent', ask: '부탁', item_id: 5 }, { done: t => said.push(t), scroll() {} });
+    await tick();
+    return { node, said };
+}
+
+test('여러 장이면 아무것도 고르지 않은 채 시작하고, 고른 것만 넣고 나머지는 뺌으로 남긴다', async () => {
+    const { node, said } = await card(ev(2), todo);
+    assert.deepEqual(sent('POST', '/api/agent/start'), [{ ask: '부탁', item_id: 5 }]);
+    assert.deepEqual(boxes(node).map(b => b.checked), [false, false]);
+    assert.equal(button(node, /^고른 것 넣기 \(0\)$/).disabled, true);
+    boxes(node)[1].checked = true;
+    boxes(node)[1].dispatchEvent({ type: 'change' });
+    button(node, /^고른 것 넣기 \(1\)$/).click();
+    await tick();
+    assert.equal(sent('POST', '/api/events').length, 0);
+    assert.deepEqual(sent('POST', '/api/todos'), [{ text: '자료 준비', date: null, time: null, item_id: 5, origin: 'ai' }]);
+    assert.deepEqual(sent('POST', '/api/agent/step'), [{ step: 3, state: 'added', made_id: nextId }, { step: 2, state: 'skipped' }]);
+    assert.match(said.at(-1), /넣음: 자료 준비/);
+    button(node, /^되돌리기$/).click();
+    await tick();
+    assert.deepEqual(sent('POST', '/api/agent/undo'), [{ step: 3 }]);
+    assert.equal(button(node, /^되돌리기$/), undefined);
+});
+
+test('[모두 고르기] 는 모두 고르고, 한 장이면 고르는 칸 없이 [넣기] 하나', async () => {
+    const { node } = await card(ev(2), todo);
+    const all = node.querySelector('.agent-all').querySelector('input');
+    all.checked = true;
+    all.dispatchEvent({ type: 'change' });
+    assert.ok(button(node, /^고른 것 넣기 \(2\)$/));
+    const one = (await card(ev(2))).node;
+    assert.equal(one.querySelector('.agent-all'), null);
+    assert.equal(sent('POST', '/api/events').length, 0);   // 누르기 전에는 안 넣음
+    button(one, /^넣기$/).click();
+    await tick();
+    assert.equal(sent('POST', '/api/events')[0].text, '협의회');
+});
+
+test('날짜를 모르는 일정은 넣지 않고 그 줄에 알린다. 나머지는 넣는다', async () => {
+    const { node } = await card(ev(2, { date: '' }), todo);
+    const all = node.querySelector('.agent-all').querySelector('input');
+    all.checked = true;
+    all.dispatchEvent({ type: 'change' });
+    button(node, /고른 것 넣기/).click();
+    await tick();
+    assert.equal(sent('POST', '/api/events').length, 0);
+    assert.equal(sent('POST', '/api/todos').length, 1);
+    assert.match(node.textContent, /날짜를 골라 주세요/);
+    assert.match(node.textContent, /1개 넣었어요\. 1개는 못 넣었어요/);
+});
+
+test('쪽지 카드는 내용을 보여 주기만 하고 누르기 전에는 쓰기 칸을 열지 않는다', async () => {
+    const { node } = await card(memo);
+    assert.match(node.textContent, /받는 분: 서마루.*내일 3시입니다/s);
+    assert.ok(button(node, /^쓰기 칸에 채우기$/));
+    assert.ok(!calls.some(c => /messenger|people|cool/.test(c[1])));
+});
+
+test('시작을 못 하면 까닭을 보여 준다', async () => {
+    calls.length = 0;
+    run = { id: 7, state: 'error', answer: '', note: '로그인이 필요합니다.', steps: [read] };
+    const said = [];
+    const node = actionCard({ kind: 'agent', ask: '부탁' }, { done: t => said.push(t), scroll() {} });
+    await tick();
+    assert.match(node.textContent, /로그인이 필요합니다/);
+});

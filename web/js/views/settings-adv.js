@@ -45,6 +45,8 @@ export function updateBox(st) {
             el('div.row', devViews().length
                 ? devViews().map(v => el('button.btn.small', { type: 'button', onclick: () => showView(v.id, true) }, `${v.label} 열기`))
                 : el('span.small.muted', '지금은 없습니다.')))),
+        devOnly(switchLine('agent_use', '여러 일 한 번에 맡기기', 'AI 채팅창 · 시험 중',
+            "'내일 3시 협의회 일정 넣고, 서마루 선생님께 쪽지 보내 줘'처럼 두 가지 넘게 시키면 할 일을 카드로 나누어 보여 줍니다. 고른 것만 넣습니다. 오늘 일정·할 일과 열어 둔 자료가 이름을 가린 채 쓰는 AI 로 갑니다.")),
     ];
 }
 

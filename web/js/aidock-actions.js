@@ -15,6 +15,7 @@ import { rulesPanel } from './views/tidyrules-ui.js';
 import { settingsBtn } from './gosettings.js';
 import { folderOn } from './store.js';
 import { sync } from './views/msgdraft.js';
+import { agentCard } from './aidock-agent.js';
 
 const TYPES = ['질병', '출석인정', '기타', '미인정'];
 const REASON = { 질병: '질병(병결)', 출석인정: '출석인정', 기타: '기타', 미인정: '미인정' };
@@ -30,10 +31,10 @@ const day = iso => {
     return `${d.getMonth() + 1}/${d.getDate()}(${'일월화수목금토'[d.getDay()]})`;
 };
 
-// ctx: { done(text) — 실행 결과를 대화 기록에 남김, scroll() }
+// ctx: { done(text) — 실행 결과를 대화 기록에 남김, scroll(), hold — 누르기 전에는 아무것도 열지 않음(여러 장일 때) }
 export function actionCard(plan, ctx) {
     const make = { event: eventCard, todo: todoCard, cool: coolCard, absence: absenceCard, pass: passCard,
-        fileorg: fileorgCard, doc: docCard, tidyrules: tidyrulesCard }[plan.kind];
+        fileorg: fileorgCard, doc: docCard, tidyrules: tidyrulesCard, agent: (p, c) => agentCard(p, c, actionCard) }[plan.kind];
     return make ? make(plan, ctx) : null;
 }
 
@@ -149,13 +150,16 @@ function todoCard(plan, ctx) {
 
 // ---------------------------------------------------------------- ✉ 쿨메신저 쪽지·답장 (쓰기 칸을 채워 열기만)
 function coolCard(plan, ctx) {
-    const again = el('button.btn.small', { type: 'button' }, '쓰기 칸 보기');
-    const polish = el('button.btn.small', { type: 'button', title: '업무자료 AI 로 정중한 쪽지 글로 다듬기 (학생 이름 가림)' }, 'AI로 다듬기');
-    const c = card(plan.reply_to ? '↩ 쿨메신저 답장' : '✉ 쿨메신저 쪽지', el('div.dock-card-btns', again, polish));
+    const again = el('button.btn.small', { type: 'button' }, ctx.hold ? '쓰기 칸에 채우기' : '쓰기 칸 보기');
+    const polish = el('button.btn.small', { type: 'button', hidden: !!ctx.hold, title: '업무자료 AI 로 정중한 쪽지 글로 다듬기 (학생 이름 가림)' }, 'AI로 다듬기');
+    const c = card(plan.reply_to ? '↩ 쿨메신저 답장' : '✉ 쿨메신저 쪽지', ctx.hold ? [warnList(plan), el('p', `받는 분: ${plan.to || '(비어 있음)'}${plan.group ? ' 선생님 모두' : ''}`), el('div.dock-card-memo', plan.body)] : null,
+        el('div.dock-card-btns', again, polish));
     const run = runner(c.status, ctx);
     let memo = null;
     const fill = async () => {
         memo = await (await import('./views/messenger.js')).fillMemo(plan);
+        again.textContent = '쓰기 칸 보기';
+        polish.hidden = false;
         c.status.textContent = '쓰기 칸에 채워 두었어요. 받는 분과 내용을 보고 [보내기]를 눌러 주세요.';
         ctx.done(`✉ ${plan.reply_to ? '답장을' : '쪽지를'} 쓰기 칸에 채워 두었습니다. 보내기는 선생님이 누릅니다.`);
         return 'enable';
@@ -177,7 +181,7 @@ function coolCard(plan, ctx) {
         c.status.textContent = 'AI 가 쓰기 칸의 글을 다듬었어요. 확인해 주세요.';
         return 'enable';
     });
-    again.click();
+    if (!ctx.hold) again.click();
     return c.node;
 }
 
