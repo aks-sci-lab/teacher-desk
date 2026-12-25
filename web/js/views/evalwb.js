@@ -333,7 +333,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
             st.area ? el('span.chip.wb-area', { title: '계획서의 이 영역 줄' }, st.area) : null,
             el('button.wbm-modechip', { type: 'button', title: '치르는 방식 바꾸기 (태블릿 / 종이 활동지)', dataset: { mode: evalMode() }, onclick: changeMode },
                 `${MODES[evalMode()].ico} 방식: ${MODES[evalMode()].name} ▾`),   // 평가 이름과 헷갈리지 않게 '방식:' (12-08 점검 어-9)
-            d.cloud_eval ? el('span.ecl-st', { dataset: { st: d.cloud_eval.status } }, { draft: '☁ 올림 · 열기 전', open: '☁ 열림', closed: '☁ 닫힘' }[d.cloud_eval.status] || '☁') : null,
+            d.cloud_eval ? el('span.ecl-st', { dataset: { st: d.cloud_eval.status } }, { draft: '☁ 올림 · 열기 전', open: '☁ 열림', closed: '☁ 닫힘', gone: '☁ 클라우드에서 지움' }[d.cloud_eval.status] || '☁') : null,
             el('span.grow'),
             saveState,
             el('button.btn.small', { type: 'button', title: '되돌리기 (Ctrl+Z)', disabled: !wb.undo.length, onclick: undo }, '↩ 되돌리기'),
@@ -418,7 +418,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         const d = wb.cur;
         if (evalMode() === 'paper') return paperStep({ go: id => goStep(id), hasSrc: !!d.src, srcName: d.plan_name });
         if (evalMode() === 'self' && d.cloud_eval) return el('div', openStep(wb), selfView(wb));   // 자기 평가서: 모아 보기
-        return el('div', openStep(wb), d.cloud && d.cloud_eval ? runBoard(wb, side?.take && takeOn() ? takeButton(wb, side) : null) : null);
+        return el('div', openStep(wb), d.cloud_eval && (d.cloud || d.cloud_eval.status === 'gone') ? runBoard(wb, side?.take && takeOn() ? takeButton(wb, side) : null) : null);
     }
 
     // ---------------------------------------------------------------- 채팅창에 '이 화면의 일' 알리기

@@ -9,13 +9,14 @@ import { josa } from '../josa.js';
 import { rowMenu, moreButton } from '../ctxmenu.js';
 import { openWholeRoster } from './roster.js';
 
-const ST = { draft: '준비', open: '열림', closed: '닫힘' };
+const ST = { draft: '준비', open: '열림', closed: '닫힘', gone: '클라우드에서 지움' };   // gone: 받은 답만 이 PC 에 남음(보기만)
+const onCloud = list => list.filter(c => c.status !== 'gone');
 
 // 학생에게 열려 있거나 이미 답을 낸 반이 있나 (선생님 2026-12-16 "진행 중인 설문이나 수행평가는 수정할 때 확인하도록").
 // → null(아무도 안 씀) 또는 { open: 열린 반 이름들, answered: 답을 낸 학생 수 }
 export function liveInfo(d) {
     if (!d?.cloud_eval) return null;
-    const list = d.classes?.length ? d.classes : [{ name: '', status: d.cloud_eval.status, submitted: d.cloud_eval.submitted, entered: d.cloud_eval.entered }];
+    const list = onCloud(d.classes?.length ? d.classes : [{ name: '', status: d.cloud_eval.status, submitted: d.cloud_eval.submitted, entered: d.cloud_eval.entered }]);
     const open = list.filter(c => c.status === 'open').map(c => c.name || '이 반');
     const answered = list.reduce((n, c) => n + (c.submitted || 0), 0);
     const entered = list.reduce((n, c) => n + (c.entered || 0), 0);
@@ -62,7 +63,7 @@ export function classChips(wb) {
     const d = wb.cur;
     if (!d.cloud_eval) return null;
     const list = d.classes || [];
-    if (!tidied.has(d.id) && needTidy(list)) setTimeout(() => tidyOnce(wb), 0);
+    if (!tidied.has(d.id) && needTidy(onCloud(list))) setTimeout(() => tidyOnce(wb), 0);
     const left = tidied.get(d.id) || [];
     const call = guarded(async (body, msg) => {
         await api.post(`/api/evalwb/${d.id}/classes`, body);
@@ -77,7 +78,7 @@ export function classChips(wb) {
     const menu = c => () => [{ label: '이름 바꾸기', onclick: () => rename(c) }, { label: '지우기', danger: true, onclick: () => remove(c) }];
     const chip = c => rowMenu(el('span.wb-class-item',
         el('button.wb-class', { type: 'button', ariaPressed: String(!!c.current), dataset: { st: c.status },
-            title: c.current ? '누르면 이 반 답을 새로 받아 와요' : '이 반으로 바꾸고 답을 새로 받아 와요',
+            title: c.status === 'gone' ? '클라우드에서는 지웠고, 받아 둔 답은 이 PC 에 있어요' : c.current ? '누르면 이 반 답을 새로 받아 와요' : '이 반으로 바꾸고 답을 새로 받아 와요',
             onclick: () => { wantFresh(c.eval_id); return c.current ? wb.reload() : call({ action: 'pick', eval_id: c.eval_id }); },   // 누르면 그 반 답을 새로 받음(2026-12-22)
             ondblclick: () => rename(c) },
         el('b', c.name || '이 반'), el('span', `${c.opens_at && c.status !== 'open' ? '예약' : ST[c.status] || c.status} · ${c.submitted}/${(d.sheet?.mode === 'self' && c.expected) || c.named || c.seats}`)),
@@ -107,7 +108,8 @@ function askRemove(c) {
         const m = modal({ title: `${name} 지우기`, size: 'small', backdropClose: true,
             body: el('div.modal-pad.confirm-body',
                 el('p.wb-warn', `⚠ ${who}`),
-                el('p', '지우면 이 반 학생이 쓴 답이 클라우드와 이 PC에서 모두 지워지고 되돌릴 수 없어요. 필요한 답은 먼저 [📊 이 반 엑셀]로 받아 두세요.'),
+                el('p', c.status === 'gone' ? '클라우드에서는 이미 지워서 이 PC 의 답이 마지막 답이에요. 지우면 되돌릴 수 없어요. 필요한 답은 먼저 [📊 이 반 엑셀]로 받아 두세요.'
+                    : '지우면 이 반 학생이 쓴 답이 클라우드와 이 PC에서 모두 지워지고 되돌릴 수 없어요. 필요한 답은 먼저 [📊 이 반 엑셀]로 받아 두세요.'),
                 el('label.row', tick, el('span', '답이 함께 지워지는 것을 알고 지울게요'))),
             foot: [el('button.btn', { type: 'button', onclick: () => done(false) }, '그만두기'), okBtn],
             onClose: () => { if (!answered) { answered = true; resolve(false); } } });
@@ -172,7 +174,7 @@ export function classPicker(suggest = [], taken = []) {
 
 function addClass(d, list, call) {
     const first = list.length === 1 && !list[0].name;
-    const picker = classPicker(d.stages?.class_names || [], list.map(c => c.key || c.name).filter(Boolean));
+    const picker = classPicker(d.stages?.class_names || [], onCloud(list).map(c => c.key || c.name).filter(Boolean));
     const firstName = first ? el('input', { type: 'text', maxLength: 40, placeholder: '예) 1학년 3반' }) : null;
     const n = el('input', { type: 'number', min: 1, max: 120, value: 30, style: 'width: 6em' });
     const common = d.sheet?.mode === 'self';   // 설문: 인증코드 없이 학번·이름(학생 수 칸 없음)

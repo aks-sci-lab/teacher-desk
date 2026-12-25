@@ -15,7 +15,7 @@ import json
 import re
 from datetime import date, datetime, timedelta
 
-from . import evalexport, evalplan, evalrun, evalselfseat, evalterm
+from . import evalexport, evalgone, evalplan, evalrun, evalselfseat, evalterm
 
 STATUSES = ("", "인정", "미인정", "재응시")
 
@@ -90,25 +90,27 @@ def _tablet(db, draft_id, grade, config=None):
     d = db.one("SELECT sheet FROM eval_draft WHERE id = ?", (draft_id,))
     common = config is not None and d is not None and evalselfseat.is_common(dict(d))
     for c in db.query("SELECT eval_id, name FROM eval_class WHERE draft_id = ?", (draft_id,)):
-        cloud = db.one("SELECT status FROM eval_cloud WHERE eval_id = ?", (c["eval_id"],))
-        if not cloud or cloud["status"] == "deleted":
+        state = evalgone.shown(db, c["eval_id"])
+        if not state:
             continue
+        if state == evalgone.GONE:   # 클라우드에서 지웠지만 답을 받아 둔 반 = 마감한 반과 같게
+            state = "closed"
         board = evalselfseat.class_board(db, config, c["eval_id"], c["name"]) if common else []
         if board:   # 공통 QR 설문: 그 반 명렬 학생이 전체(미리 만든 옛 인증코드 자리는 세지 않음, 2026-12-21 '0/1'·'/36' 고침)
             out[evalrun.norm_class(c["name"], grade) or c["name"]] = {
-                "state": cloud["status"], "done": sum(1 for b in board if b["status"] == "submitted"), "total": len(board),
+                "state": state, "done": sum(1 for b in board if b["status"] == "submitted"), "total": len(board),
                 "known": {f"q:{c['eval_id']}:{b['key']}" for b in board},
-                "absent": [(f"q:{c['eval_id']}:{b['key']}", b["no"], b["name"]) for b in board if b["status"] != "submitted"] if cloud["status"] == "closed" else []}
+                "absent": [(f"q:{c['eval_id']}:{b['key']}", b["no"], b["name"]) for b in board if b["status"] != "submitted"] if state == "closed" else []}
             continue
         seats = db.query("SELECT code, label, serial, status, uid FROM eval_seat WHERE eval_id = ? ORDER BY serial, code", (c["eval_id"],))
         if any(s["label"] for s in seats):   # 명렬을 넣었으면 명렬 학생이 전체(남는 인증코드는 세지 않음, 2026-12-16 '/35' 고침)
             seats = [s for s in seats if s["label"] or s["status"] == "submitted"]
         done = sum(1 for s in seats if s["status"] == "submitted")
         absent = []
-        if cloud["status"] == "closed":   # 결시 후보 = 이름 있는 자리 가운데 입장하지 않은 학생(들어와 안 낸 학생은 미제출, 결시 아님 — 선생님 12-10)
+        if state == "closed":   # 결시 후보 = 이름 있는 자리 가운데 입장하지 않은 학생(들어와 안 낸 학생은 미제출, 결시 아님 — 선생님 12-10)
             absent = [(f"t:{c['eval_id']}:{s['code']}", s["serial"] or i + 1, s["label"] or "") for i, s in enumerate(seats) if s["label"] and not s["uid"] and s["status"] != "submitted"]
         out[evalrun.norm_class(c["name"], grade) or c["name"]] = {
-            "state": cloud["status"], "done": done, "total": len(seats), "absent": absent,
+            "state": state, "done": done, "total": len(seats), "absent": absent,
             "known": {f"t:{c['eval_id']}:{s['code']}" for s in seats}}
     return out
 

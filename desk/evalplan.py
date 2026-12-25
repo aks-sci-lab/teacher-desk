@@ -13,6 +13,8 @@ import json
 import re
 from datetime import date, datetime
 
+from . import evalgone
+
 KINDS = ("written", "perf")
 OWNERS = ("me", "split", "other")
 PLAN_STATUS = ("draft", "done", "changed")   # changed = 결재 뒤 고침(12-10 가상 교사 정-마)
@@ -275,9 +277,9 @@ def _class_states(db, draft):
         ids.insert(0, draft["eval_id"])
     out = []
     for e in ids:
-        c = db.one("SELECT status FROM eval_cloud WHERE eval_id = ?", (e,))
-        if c and c["status"] != "deleted":
-            out.append(c["status"])
+        st = evalgone.shown(db, e)
+        if st:
+            out.append("closed" if st == evalgone.GONE else st)   # 클라우드에서 지웠어도 답을 받아 둔 반은 끝난 반
     return out
 
 

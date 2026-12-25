@@ -287,6 +287,11 @@ class CloudTests(unittest.TestCase):
         old = self.ec.publish("옛 평가", SAMPLE, count=1)["eval_id"]
         new = self.ec.publish("새 평가", SAMPLE, count=1)["eval_id"]
         self.env.db.execute("UPDATE eval_cloud SET created_at = '2020-01-01 00:00:00' WHERE eval_id = ?", (old,))
+        self.assertEqual(self.ec.purge_old(), 0)               # 올린 지 오래돼도 마감 전이면 그대로(3월에 올려 두고 9월에 여는 평가)
+        self.env.db.execute("UPDATE eval_cloud SET closes_at = '2020-01-08 00:00:00' WHERE eval_id = ?", (old,))
+        self.env.db.execute("INSERT INTO eval_sched (eval_id, opens_at, closes_at, created_at) VALUES (?, '2099-01-01 00:00:00', '2099-01-02 00:00:00', '2020-01-01 00:00:00')", (old,))
+        self.assertEqual(self.ec.purge_old(), 0)               # 열기 예약이 있으면 그대로
+        self.env.db.execute("DELETE FROM eval_sched")
         self.env.db.conn.commit()
         self.assertEqual(self.ec.purge_old(), 1)
         self.assertEqual([k for k in self.fake.docs if k.startswith(f"evals/{old}")], [])
@@ -299,7 +304,7 @@ class CloudTests(unittest.TestCase):
         pub = self.ec.publish("옛 평가", SAMPLE, count=1)
         old, code = pub["eval_id"], pub["codes"][0]
         self.student_writes(old, code, {"q1": "받기 전에 낸 답"})   # 선생님이 [받기]를 누르지 않은 채 반년이 지남
-        self.env.db.execute("UPDATE eval_cloud SET created_at = '2020-01-01 00:00:00' WHERE eval_id = ?", (old,))
+        self.env.db.execute("UPDATE eval_cloud SET created_at = '2020-01-01 00:00:00', closes_at = '2020-01-08 00:00:00' WHERE eval_id = ?", (old,))
         self.env.db.conn.commit()
         with mock.patch.object(self.ec, "pull", side_effect=EvalCloudError("끊김", "offline")):
             self.assertEqual(self.ec.purge_old(), 0)           # 받지 못하면 지우지 않음

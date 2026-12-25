@@ -15,7 +15,7 @@ import re
 import time
 from datetime import datetime, timezone
 
-from . import evalseatmatch, evalselfseat, studentai
+from . import evalgone, evalseatmatch, evalselfseat, studentai
 from .evalcloud import EvalCloudError, SERVER, Ts, analyze_sheet, iso, make_write
 
 REFRESH_GAP = 20          # 초: 자리표가 클라우드 자리 목록을 다시 읽는 가장 짧은 간격
@@ -52,11 +52,14 @@ class Seats:
     def __init__(self, db, cloud, answerer=None):
         self.db, self.cloud, self.answerer = db, cloud, answerer
 
-    def _row(self, eval_id):
-        row = self.db.one("SELECT * FROM eval_cloud WHERE eval_id = ? AND status != 'deleted'", (eval_id,))
-        if not row:
+    def _row(self, eval_id, view=False):
+        """view: 보기만 하는 일 — 클라우드에서 지웠어도 받은 답이 있으면 됨(상태 'gone'). 고치는 일은 클라우드에 있는 평가만."""
+        status = evalgone.shown(self.db, eval_id)
+        if not status:
             raise EvalCloudError("아직 올리지 않은 평가예요.", "notfound")
-        return row
+        if status == evalgone.GONE and not view:
+            raise EvalCloudError(evalgone.MSG, "notfound")
+        return {**self.db.one("SELECT * FROM eval_cloud WHERE eval_id = ?", (eval_id,)), "status": status}
 
     # ---- 명렬 → 인증코드 짝 ----
     def set_roster(self, eval_id, rows, publish, picks=None):
@@ -105,6 +108,7 @@ class Seats:
         return out
 
     def clear_roster(self, eval_id):
+        self._row(eval_id)
         with self.db.lock:
             self.db.execute("UPDATE eval_seat SET label = NULL, serial = NULL WHERE eval_id = ?", (eval_id,))
             self.db.conn.commit()
@@ -129,7 +133,7 @@ class Seats:
         return True
 
     def seat_map(self, eval_id, refresh=True):
-        row = self._row(eval_id)
+        row = self._row(eval_id, view=True)
         refreshed = False
         if refresh and row["status"] == "open" and self.cloud.connected():
             refreshed = self.refresh(eval_id)
@@ -231,7 +235,7 @@ class Seats:
     # ---- 한 학생 보기(12-10 가상 교사 정-사: 카드를 누르면 AI 질문·답과 쓴 답) ----
     def seat_log(self, eval_id, code):
         code = self._seat(eval_id, code)
-        sheet = json.loads(self._row(eval_id)["sheet"] or "{}")
+        sheet = json.loads(self._row(eval_id, view=True)["sheet"] or "{}")
         names = {k: v[:40] for k, v in studentai.item_names(sheet).items()}
         qs = [{"n": q["n"], "item": names.get(q["item"], ""), "text": q["text"] or "", "st": q["st"] or "",
                "answer": q["answer"] or "", "at": q["at"] or ""}
@@ -253,7 +257,7 @@ class Seats:
     # ---- 답 모아 보기(엑셀) ----
     def answers_table(self, eval_id):
         """학생마다 한 줄: 일련번호·이름·코드·상태·제출 시각·문항별 답(글로 풀어)·AI 질문 수·확인할 것. 답은 받아 온 것(eval_answer)만."""
-        row = self._row(eval_id)
+        row = self._row(eval_id, view=True)
         sheet = json.loads(row["sheet"] or "{}")
         items = [it for it in studentai._items(sheet) if it.get("kind") in ("lines", "choice", "scale", "table", "sort", "photo", "draw", "ai")
                  and not (it.get("kind") == "ai" and it.get("off"))]

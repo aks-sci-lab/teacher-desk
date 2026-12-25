@@ -17,10 +17,10 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
-from . import studentai
+from . import evalgone, studentai
 
 RULES_FILE = Path(__file__).with_name("evalcloud.rules")
 RULES_MARK_RE = re.compile(r"^// 규칙 판: ([a-z0-9]+)\s*$", re.M)
@@ -424,6 +424,8 @@ class EvalCloud:
         old = self.db.one("SELECT * FROM eval_cloud WHERE eval_id = ?", (eval_id,)) if eval_id else None
         if eval_id and not re.fullmatch(r"[a-z0-9]{20}", eval_id):
             raise EvalCloudError("평가 번호 모양이 맞지 않아요.")
+        if old and old["status"] == "deleted":   # 예전 인증코드 자리는 클라우드에 없음 → 새 번호로 올려야 함
+            raise EvalCloudError(evalgone.MSG, "notfound")
         eid = eval_id or new_eval_id()
         have = [r["code"] for r in self.db.query("SELECT code FROM eval_seat WHERE eval_id = ?", (eid,))]
         if codes is not None:
@@ -460,7 +462,7 @@ class EvalCloud:
 
     def set_status(self, eval_id, status, hours=None):
         """status: open(학생이 들어와 쓸 수 있음, hours 시간 뒤 저절로 마감) · closed · draft."""
-        row = self._local(eval_id)
+        row = self._local(eval_id, live=True)
         if status not in ("open", "closed", "draft"):
             raise EvalCloudError("상태는 열림·닫힘·준비 중 중 하나예요.")
         data = {"status": status}
@@ -480,7 +482,7 @@ class EvalCloud:
 
     def release_seat(self, eval_id, code):
         """다른 기기로 바꿀 때: 자리를 비워 새 기기가 같은 코드로 들어와 쓰던 답을 이어 쓰게 함."""
-        self._local(eval_id)
+        self._local(eval_id, live=True)
         code = (code or "").strip().upper()
         if not self.db.one("SELECT 1 FROM eval_seat WHERE eval_id = ? AND code = ?", (eval_id, code)):
             raise EvalCloudError("그 인증코드는 이 평가에 없어요.")
@@ -489,16 +491,19 @@ class EvalCloud:
             self.db.execute("UPDATE eval_seat SET uid = '' WHERE eval_id = ? AND code = ?", (eval_id, code))
             self.db.conn.commit()
 
-    def _local(self, eval_id):
+    def _local(self, eval_id, live=False):
+        """live: 클라우드에 아직 있는 평가만 — 지운 평가에 쓰면 빈 문서가 새로 생김."""
         row = self.db.one("SELECT * FROM eval_cloud WHERE eval_id = ?", (eval_id,))
         if not row:
             raise EvalCloudError("이 PC 에 올린 기록이 없는 평가예요.", "notfound")
+        if live and row["status"] == "deleted":
+            raise EvalCloudError(evalgone.MSG, "notfound")
         return row
 
     # ---- 답 받아 오기 ----
     def pull(self, eval_id):
         """클라우드의 자리·답·AI 질문을 이 PC(desk.db)로. 바뀐 자리의 답만 읽어 무료 사용량을 아낌."""
-        self._local(eval_id)
+        self._local(eval_id, live=True)
         reads = 0
         seats = self.list(f"evals/{eval_id}/seats")
         reads += len(seats)
@@ -581,15 +586,14 @@ class EvalCloud:
         return {"deleted": len(names)}
 
     def purge_old(self, days=PURGE_DAYS):
-        """올린 지 days 일이 지난 평가를 클라우드에서 지움(무료 요금제는 자동 삭제가 없어서). → 지운 평가 수
+        """마감한 지 days 일이 지난 평가를 클라우드에서 지움(무료 요금제는 자동 삭제가 없어서). → 지운 평가 수
         지우기 전에 답을 이 PC 로 한 번 더 받음(수강신청 쪽과 같게) — 받지 못한 평가는 지우지 않고 다음 날 다시."""
-        cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
         n = 0
-        for r in self.db.query("SELECT eval_id FROM eval_cloud WHERE status != 'deleted' AND created_at < ?", (cutoff,)):
+        for eval_id in evalgone.old_ones(self.db, days):
             try:
-                self.pull(r["eval_id"])     # 마지막으로 받은 뒤 낸 답이 클라우드에만 있을 수 있음
+                self.pull(eval_id)     # 마지막으로 받은 뒤 낸 답이 클라우드에만 있을 수 있음
             except EvalCloudError:
                 continue
-            self.delete_cloud(r["eval_id"])
+            self.delete_cloud(eval_id)
             n += 1
         return n
