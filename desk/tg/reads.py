@@ -217,6 +217,8 @@ class ReadsMixin:
             return self.show(cid, message_id, text if len(text) <= TEXT_LIMIT else head, [])
         if len(text) <= TEXT_LIMIT and message_id is not None:
             return self.show(cid, message_id, text, [])
+        if message_id is not None and len(head) <= TEXT_LIMIT:
+            self.show(cid, message_id, head, [])   # 단추를 거둬 두 번 펼치지 않게
         for part in chunks(sep.lstrip("\n") + rest):
             self.send(part, cid)
         return rest
