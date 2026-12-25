@@ -1,0 +1,294 @@
+"""새 명단·번호 바꾸기·이름 고침 때 학급 자료가 다른 학생에게 붙지 않게(12-25 점검 54)와 작년 진도 ✓ 넘기기(점검 8). 가짜 이름만."""
+import unittest
+from datetime import date
+
+from desk import classhome, classrecords, lessons, lessonyear, mydata, rosterchange
+from tests.test_classroom_api import ApiBase
+
+OLD = [{"number": n, "name": f"헌이름{chr(0xAC00 + n * 28)}"} for n in range(1, 13)]
+NEW = [{"number": n, "name": f"새이름{chr(0xB098 + n * 28)}"} for n in range(1, 13)]
+
+
+def swap(rows, a, b):
+    names = {r["number"]: r["name"] for r in rows}
+    names[a], names[b] = names[b], names[a]
+    return [{"number": n, "name": names[n]} for n in names]
+
+
+class Base(ApiBase):
+    DAY = date(2027, 2, 20)   # 새 명단이 나오는 2월
+
+    def setUp(self):
+        super().setUp()
+        self.db = self.env.db
+        self.keep = [(m, m.today) for m in (rosterchange, lessonyear, classrecords, mydata)]
+        self.day(self.DAY)
+        self.db.replace_students([{**r, "parent_phone": f"010-1111-{r['number']:04d}"} for r in OLD])
+        self.req("PUT", "/api/class/memo", {"number": 10, "text": "방송부 · 앞자리 원함"})
+        cells = [*range(1, 13)] + [None] * 18
+        self.req("PUT", "/api/class/seats", {"seats": {"rows": 5, "cols": 6, "cells": cells, "locked": [9], "front": [10], "apart": [[10, 11]]}})
+        self.req("PUT", "/api/class/rot/role/config", {"items": [{"name": "칠판", "count": 1}], "period": "month"})
+        self.req("PUT", "/api/class/rot/role/assign", {"assign": {"칠판": [10]}})
+        self.task = self.req("POST", "/api/class/tasks", {"title": "동의서"})[1]["id"]
+        self.req("POST", f"/api/class/tasks/{self.task}/marks", {"numbers": [10], "status": "done"})
+        self.counsel = self.req("POST", "/api/class/counsel", {"number": 10, "topic": "진로"})[1]["id"]
+
+    def tearDown(self):
+        for m, f in self.keep:
+            m.today = f
+        super().tearDown()
+
+    def day(self, d):
+        for m in (rosterchange, lessonyear, classrecords, mydata):
+            m.today = lambda: d
+
+    def put(self, rows, how=None):
+        return self.req("PUT", "/api/students", {"rows": rows, "how": how})
+
+    def check(self, rows):
+        st, r = self.req("POST", "/api/students/check", {"rows": rows})
+        self.assertEqual(st, 200, r)
+        return r
+
+    def home(self):
+        return self.req("GET", "/api/class/home")[1]
+
+    def marks(self):
+        return {r["number"] for r in self.db.query("SELECT number FROM class_task_marks")}
+
+    def role(self):
+        return self.req("GET", "/api/class/rot/role")[1]["current"]["assign"]["칠판"]
+
+    def state(self):
+        """되돌린 뒤 견줄 것."""
+        t = {k: self.db.query(f"SELECT * FROM {k}") for k in (*rosterchange.TABLES, "passes", "absences", "attendance_marks", "class_counsel")}
+        t["students"] = [{k: v for k, v in s.items() if k != "id"} for s in t["students"]]
+        return t
+
+    def back(self):
+        aid = self.db.one("SELECT MAX(id) AS n FROM class_archive")["n"]
+        st, r = self.req("POST", f"/api/class/archive/{aid}/restore", {})
+        self.assertEqual(st, 200, r)
+        return r
+
+
+class AskTests(Base):
+    def test_no_question_when_nothing_moves(self):
+        self.assertFalse(self.check(OLD)["ask"])
+        self.assertFalse(self.check([*OLD, {"number": 13, "name": "전학생"}])["ask"])
+        self.assertFalse(self.check(OLD[:-1])["ask"])
+        self.assertEqual(self.put(OLD)[0], 200)
+        self.assertEqual(self.db.query("SELECT id FROM class_archive"), [])
+
+    def test_save_without_answer_is_refused_and_changes_nothing(self):
+        before = self.state()
+        st, r = self.put(NEW)
+        self.assertEqual(st, 409, r)
+        self.assertEqual(self.state(), before)
+
+    def test_suggestions(self):
+        self.assertEqual(self.check(NEW)["suggest"], "new")
+        self.assertEqual(self.check([*OLD[:2], *NEW[2:]])["suggest"], "new")                  # 작년 학생 몇 명이 또 우리 반
+        self.assertEqual(self.check(swap(OLD, 10, 11))["suggest"], "move")
+        two = [*OLD[:10], {"number": 11, "name": "박전학"}, {"number": 12, "name": "최전입"}]   # 한두 명 전입·전출
+        self.assertEqual(self.check(two)["suggest"], "move")
+        pulled = [{"number": i + 1, "name": r["name"]} for i, r in enumerate(OLD[1:])]          # 1번이 전학 가 모두 한 칸씩 당김
+        self.assertEqual(self.check(pulled)["suggest"], "move")
+        typo = [{**r, "name": r["name"][:-1] + "윤"} if r["number"] == 10 else r for r in OLD]
+        self.assertEqual(self.check(typo)["suggest"], "name")
+
+    def test_same_number_twice_is_refused(self):
+        st, r = self.put([*OLD, {"number": 10, "name": "겹침"}])
+        self.assertEqual(st, 400)
+        self.assertIn("번호가 같은 학생", r["error"])
+
+    def test_number_left_empty_then_taken_by_newcomer(self):
+        """10번이 전학 간 뒤 며칠 있다 새 학생이 10번으로 와도 물음."""
+        self.assertEqual(self.put([r for r in OLD if r["number"] != 10])[0], 200)
+        came = [r if r["number"] != 10 else {"number": 10, "name": "박전학"} for r in OLD]
+        self.assertEqual(self.check(came)["suggest"], "move")
+        self.assertEqual(self.put(came, "move")[0], 200)
+        self.assertNotIn("10", self.home()["memo"])
+
+
+class ChangeTests(Base):
+    def test_new_year_keeps_old_and_starts_empty(self):
+        before = self.state()
+        st, saved = self.put(NEW, "new")
+        self.assertEqual(st, 200, saved)
+        self.assertIsNone(saved[0]["parent_phone"])
+        h = self.home()
+        self.assertEqual((h["memo"], h["missing"], h["tasks"]), ({}, {}, []))
+        self.assertFalse(any(h["seats"]["cells"]))
+        self.assertEqual((h["seats"]["rows"], h["seats"]["front"], h["seats"]["apart"]), (5, [], []))
+        self.assertEqual(self.req("GET", "/api/class/rot/role")[1]["config"]["items"], [{"name": "칠판", "count": 1}])   # 역할 이름은 그대로
+        c = self.req("GET", "/api/class/student/10")[1]                                     # 아직 2월: 같은 학년도라도 작년 학생 상담이 안 붙음
+        self.assertEqual(c["records"], [])
+        self.assertEqual(self.req("GET", "/api/class/counsel")[1]["counts"], {})
+        self.assertEqual(self.db.one("SELECT student_name FROM class_counsel")["student_name"], OLD[9]["name"])
+        a = self.req("GET", "/api/class/archive")[1]
+        self.assertEqual((a[0]["kind"], a[0]["year"]), ("new", 2026))
+        v = self.req("GET", f"/api/class/archive/{a[0]['id']}")[1]
+        self.assertEqual(v["students"][9], {"number": 10, "name": OLD[9]["name"], "memo": "방송부 · 앞자리 원함", "roles": ["칠판"], "missing": []})
+        self.assertTrue(any(b["name"].startswith("before-roster-") for b in mydata.saved_backups(self.env.config)))
+        self.assertEqual(self.back()["skipped"], 0)
+        self.assertEqual(self.state(), before)
+
+    def test_undo_can_be_undone(self):
+        self.put(NEW, "new")
+        self.req("PUT", "/api/class/memo", {"number": 3, "text": "새 메모"})
+        after = self.state()
+        self.back()
+        self.assertEqual(self.home()["memo"], {"10": "방송부 · 앞자리 원함"})
+        self.back()
+        self.assertEqual(self.state(), after)
+
+    def test_swap_follows_the_student(self):
+        day = self.DAY.isoformat()
+        self.req("POST", "/api/passes", {"kind": "early", "student_number": 10, "student_name": OLD[9]["name"], "date": day, "time_out": "11:00", "reason": "병원"})
+        before = self.state()
+        rows = swap(OLD, 10, 11)
+        self.assertEqual(self.put(rows, "move")[0], 200)
+        h = self.home()
+        self.assertEqual(h["memo"], {"11": "방송부 · 앞자리 원함"})
+        self.assertEqual((h["seats"]["cells"][9], h["seats"]["cells"][10], h["seats"]["front"]), (11, 10, [11]))
+        self.assertEqual((self.marks(), self.role()), ({11}, [11]))
+        self.assertEqual(self.db.one("SELECT student_number AS n FROM passes")["n"], 11)
+        self.assertEqual(len(self.req("GET", "/api/class/student/11")[1]["records"]), 1)
+        self.assertEqual(self.db.students()[10]["parent_phone"], "010-1111-0010")          # 연락처도 학생을 따라감
+        self.back()
+        self.assertEqual(self.state(), before)
+
+    def test_transfer_in_same_number_starts_empty(self):
+        rows = [r if r["number"] != 10 else {"number": 10, "name": "박전학"} for r in OLD]
+        self.put(rows, "move")
+        h = self.home()
+        self.assertEqual((h["memo"], h["seats"]["cells"][9], h["seats"]["cells"][8]), ({}, None, 9))
+        self.assertEqual((self.marks(), self.role()), (set(), []))
+        self.assertEqual(self.req("GET", "/api/class/student/10")[1]["records"], [])
+
+    def test_phone_left_in_the_row_does_not_go_to_other_parent(self):
+        """[직접 고치기]에서 이름만 바꿔 쓴 줄: 칸에 남은 앞 학생 연락처를 새 학생 것으로 저장하지 않음."""
+        kept = [{**r, "parent_phone": f"010-1111-{r['number']:04d}"} for r in swap(OLD, 10, 11)]
+        self.put(kept, "move")
+        self.assertEqual([s["parent_phone"] for s in self.db.students()[9:11]], ["010-1111-0011", "010-1111-0010"])
+        self.put([{**r, "parent_phone": s["parent_phone"]} for r, s in zip(NEW, self.db.students())], "new")
+        self.assertEqual({s["parent_phone"] for s in self.db.students()}, {None})
+
+    def test_name_fix_keeps_everything(self):
+        rows = [r if r["number"] != 10 else {"number": 10, "name": "헌이름윤"} for r in OLD]
+        before = self.state()
+        self.put(rows, "name")
+        self.assertEqual(self.home()["memo"], {"10": "방송부 · 앞자리 원함"})
+        self.assertEqual(self.db.one("SELECT student_name AS n FROM class_counsel")["n"], "헌이름윤")
+        self.assertEqual(self.db.students()[9]["parent_phone"], "010-1111-0010")
+        self.back()
+        self.assertEqual(self.state(), before)
+
+    def test_undo_leaves_records_changed_since(self):
+        self.put(swap(OLD, 10, 11), "move")
+        self.db.execute("UPDATE class_counsel SET student_name = '손으로고침'")
+        self.assertEqual(self.back()["skipped"], 1)
+        self.assertEqual(self.db.one("SELECT student_name AS n FROM class_counsel")["n"], "손으로고침")
+
+    def test_open_vote_is_closed_so_newcomer_is_not_marked_voted(self):
+        vid = self.req("POST", "/api/class/votes", {"title": "회장", "options": ["가", "나"]})[1]["id"]
+        self.req("POST", f"/api/class/votes/{vid}/ballot", {"number": 10, "choice": 0})
+        self.put(NEW, "new")
+        self.assertEqual(self.db.one("SELECT status FROM class_votes")["status"], "closed")
+
+    def test_editing_old_counsel_does_not_take_new_name(self):
+        self.put(NEW, "new")
+        st, r = self.req("PATCH", f"/api/class/counsel/{self.counsel}", {"number": 10, "topic": "진로 2"})
+        self.assertEqual((st, r["student_name"], r["topic"]), (200, OLD[9]["name"], "진로 2"))
+
+    def test_today_attendance_does_not_move_to_other_student(self):
+        d = date(2027, 2, 20)
+        self.req("POST", "/api/absences", {"student_number": 10, "student_name": OLD[9]["name"], "start_date": d.isoformat(),
+                                           "end_date": d.isoformat(), "absence_type": "질병", "reason": "감기"})
+        self.assertIn("10", classhome.home(self.db, d)["status"])
+        self.put(NEW, "new")
+        self.assertEqual(classhome.home(self.db, d)["status"], {})
+
+    def test_clean_year_removes_archive_too(self):
+        self.put(NEW, "new")
+        self.day(date(2027, 3, 5))
+        self.assertEqual([y["counts"].get("보관한 학급 자료") for y in mydata.past_years(self.db) if y["year"] == 2026], [1])
+        mydata.clean_year(self.db, self.env.config, 2026)
+        self.assertEqual(self.db.query("SELECT id FROM class_archive"), [])
+
+
+class LessonYearTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.timetable(["2-1", "2-3"])
+        lessons.all_courses(self.db)
+        self.cid = self.db.one("SELECT id FROM lesson_courses")["id"]
+        self.steps = lessons.add_steps(self.db, self.cid, [("I", "힘"), ("I", "운동")])
+        lessons.mark(self.db, self.cid, "2-1", self.steps[1], day="2026-11-01")
+        lessons.mark(self.db, self.cid, "2-3", self.steps[0], day="2026-11-01")
+
+    def timetable(self, classes):
+        self.db.set_meta("timetable", {"days": ["월"], "slots": [{"key": f"0-{i}", "d": 0, "p": i} for i in range(1, 8)],
+                                       "teachers": [{"id": 0, "name": "가짜", "lessons": {
+                                           f"0-{i + 1}": {"id": i, "locked": False, "subj": "물리학", "cls": c} for i, c in enumerate(classes)}}]})
+        self.db.set_meta("timetable_me", 0)
+
+    def course(self):
+        return lessons.all_courses(self.db)[0]
+
+    def test_marks_move_away_after_march_and_old_class_drops(self):
+        self.timetable(["2-1", "2-5"])
+        self.assertEqual(self.course()["classes"], ["2-1", "2-3", "2-5"])        # 2월에는 그대로
+        self.day(date(2027, 3, 2))
+        c = self.course()
+        self.assertEqual((c["classes"], c["done"], len(c["steps"])), (["2-1", "2-5"], {"2-1": {}, "2-5": {}}, 2))
+        self.assertEqual(self.db.query("SELECT kind, year FROM class_archive"), [{"kind": "lesson", "year": 2026}])
+        self.assertIsNone(self.req("GET", "/api/lessons")[1]["rolled"])
+        self.assertEqual(self.req("GET", "/api/lessons?screen=1")[1]["rolled"]["year"], 2026)   # [수업] 화면에 한 번만 알림
+        self.assertIsNone(self.req("GET", "/api/lessons?screen=1")[1]["rolled"])
+        self.back()                                                              # 되돌리면 이번 학년도에는 다시 넘기지 않음
+        self.assertEqual(len(self.course()["done"]["2-1"]), 2)
+
+    def test_late_timetable_drops_old_class_when_it_comes(self):
+        self.day(date(2027, 3, 2))
+        self.assertEqual(self.course()["classes"], ["2-1", "2-3"])
+        lessons.mark(self.db, self.cid, "2-1", self.steps[0], day="2027-03-02")
+        self.timetable(["2-5"])
+        self.assertEqual(self.course()["classes"], ["2-1", "2-5"])               # 올해 ✓ 가 있는 반은 안 뺌
+
+    def test_class_typed_by_teacher_stays(self):
+        self.day(date(2027, 3, 2))
+        self.course()
+        lessons.update_course(self.db, self.cid, classes=["2-1", "2-3"])
+        self.timetable(["2-5"])
+        self.assertEqual(self.course()["classes"], ["2-1", "2-3", "2-5"])
+
+    def test_class_hidden_last_year_comes_back(self):
+        lessons.update_course(self.db, self.cid, classes=["2-1"])
+        self.day(date(2027, 3, 2))
+        self.assertEqual(self.course()["classes"], ["2-1", "2-3"])
+
+    def test_new_year_answer_moves_marks_and_undo_brings_back(self):
+        self.assertTrue(any("진도 ✓ 3개" in t for t in self.check(NEW)["lines"]["new"]))
+        self.put(NEW, "new")
+        self.assertEqual(self.course()["done"], {"2-1": {}, "2-3": {}})
+        a = self.req("GET", "/api/class/archive")[1][0]
+        self.assertEqual(self.req("GET", f"/api/class/archive/{a['id']}")[1]["lessons"][0]["classes"][0], {"cls": "2-1", "done": 2})
+        self.back()
+        self.assertEqual(len(self.course()["done"]["2-1"]), 2)
+
+    def test_this_year_marks_stay_when_answered_in_march(self):
+        self.day(date(2027, 3, 4))
+        self.course()
+        lessons.mark(self.db, self.cid, "2-1", self.steps[0], day="2027-03-03")
+        self.put(NEW, "new")
+        self.assertEqual(len(self.course()["done"]["2-1"]), 1)
+
+    def test_other_answers_do_not_touch_lessons(self):
+        self.put(swap(OLD, 10, 11), "move")
+        self.assertEqual(len(self.course()["done"]["2-1"]), 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
