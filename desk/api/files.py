@@ -458,12 +458,11 @@ def post_folderdoc_form_fill(app, q, body):
     except formfill.FormError as e:
         raise ApiError(400, str(e)) from e
     valid_ids = {x["id"] for x in fields}
-    names = [s["name"] for s in app.db.students()]
     values = {}
     for k, v in raw_vals.items():
         if k in valid_ids and isinstance(v, str) and v.strip():
-            # 만든 문서 파일은 텔레그램·외부 전달 가능하므로 학생 이름은 ○○○ 그대로 (AGENTS.md)
-            values[k] = ai.blank_names(v.strip()[:4000], names)
+            # 학생 이름은 한글 양식과 같게 그대로 넣음 (2026-12-25 점검 45). AI 로 보낼 때 가리는 것은 그대로
+            values[k] = v.strip()[:4000]
     need(values, "서식 칸과 맞는 채울 내용이 없습니다.")
     try:
         filled = form.fill(values)
