@@ -1,5 +1,6 @@
 // 📋 브리핑의 AI 요약: 요약 상태를 받아 오고, 저절로 요약을 시작하고, 받은 자료 칸 아래 작은 줄 + [요약 ⋯] 팝업으로 보여 줌
 // (0.6.113 전에는 요약이 큰 카드 하나였음 → 이제 요약 줄은 할 일·오늘·받은 자료 칸에 나눠 들어가고 여기엔 상태와 단추만)
+import { settingsBtn } from '../gosettings.js';
 import { api } from '../api.js';
 import { el, clear, guarded, dayLabel, modal, whenLabel, todayIso } from '../ui.js';
 import { store } from '../store.js';
@@ -103,7 +104,7 @@ export function aiFooter(st, ai, hiddenCount) {
         await poll();
     });
     if (!st?.enabled) {
-        clear(foot, el('span.muted', '설정 → AI 에서 \'AI 쓰기\' 를 켜면 자료마다 AI 한 줄 설명이 붙습니다.'));
+        clear(foot, el('span.muted', '설정 → AI 에서 \'AI 쓰기\' 를 켜면 자료마다 AI 한 줄 설명이 붙습니다.'), el('span.spacer'), settingsBtn('ai'));
         return foot;
     }
     draw(null, st.error);

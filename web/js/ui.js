@@ -42,6 +42,13 @@ export function clear(node, ...children) {
 
 const ACTION_MS = 8000;   // [되돌리기]처럼 단추가 붙은 알림이 떠 있는 시간 (UI 규칙 '업무 흐름' 5)
 
+// '⚙ 설정 → AI 에서 켜세요' 같은 글이 가리키는 설정 묶음 id (settings.js GROUPS). 없으면 '' (12-25: 알림에 [설정 열기]가 저절로 붙음)
+const SET_IDS = { AI: 'ai', '업무 폴더': 'folder', '평가 클라우드': 'evalcloud', '텔레그램': 'telegram', '드라이브': 'cloud', '내 자료': 'mydata' };
+export function settingsIn(text) {
+    const m = /(?<!쿨메신저 )설정\s*[→›]\s*(?:📂\s*)?(AI|업무 폴더|평가 클라우드|텔레그램|드라이브|내 자료)/u.exec(text || '');
+    return m ? SET_IDS[m[1]] : '';
+}
+
 // toast(글, 'info'|'error', 보이는 시간, { action: { label: '되돌리기', onClick } }) — 되돌릴 수 있는 일은 묻지 않고 하고 여기에 [되돌리기](UI 규칙 13)
 // log: 사용 기록에 대신 남길 글 (알림에 이름이 들어 있을 때)
 export function toast(message, type = 'info', ms = 3500, { action = null, log = message } = {}) {
@@ -51,6 +58,8 @@ export function toast(message, type = 'info', ms = 3500, { action = null, log = 
     }
     const t = el('div.toast', message);
     if (!action?.label) t.toastKey = `${type}|${message}`;
+    const set = !action?.label && settingsIn(message);
+    if (set) action = { label: '설정 열기', onClick: () => import('./gosettings.js').then(m => m.goSettings(set)) };
     if (action?.label) {
         t.classList.add('has-action');
         t.append(el('button.toast-act', { type: 'button', onclick: () => { t.remove(); action.onClick?.(); } }, action.label));

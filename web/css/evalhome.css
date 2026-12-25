@@ -150,6 +150,7 @@ span.eh-sub, div.eh-sub { color: var(--muted); }
 .ep-field > span:first-child { font-weight: 600; }
 .ep-field input { width: 100%; }
 .ep-hint { font-size: var(--t-sm); color: var(--muted); }
+.ep-picks { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .ep-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
 .ep-mine { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-3); }
 .ep-mine[hidden], .ep-field[hidden] { display: none; }

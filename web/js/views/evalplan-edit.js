@@ -38,6 +38,33 @@ function segPick(options, value, onPick) {
     return { node: el('div.seg.ep-seg', btns), get value() { return cur; } };
 }
 
+// 시간표(진도표)의 내 과목 칩: 누르면 이름·학년·반을 채움 (12-25, 손으로 다 치던 것). 반 글은 desk/evalplan.py parse_classes 가 읽는 모양
+export function classText(nums) {
+    const out = [];
+    for (const n of [...nums].sort((a, b) => a - b)) {
+        const run = out.at(-1);
+        if (run && n === run[1] + 1) run[1] = n; else out.push([n, n]);
+    }
+    return out.map(([a, b]) => `${a === b ? a : `${a}~${b}`}반`).join(', ');
+}
+export function subjectPicks(courses) {   // 학년마다 하나씩: ['2-1','2-2','3-1'] → 2학년 1~2반, 3학년 1반
+    return courses.flatMap(c => {
+        const by = new Map();
+        for (const m of c.classes.map(k => /^(\d+)-(\d+)$/.exec(k)).filter(Boolean)) by.set(+m[1], [...(by.get(+m[1]) || []), +m[2]]);
+        return [...by].map(([g, nums]) => ({ name: c.subj, grade: `${g}학년`, classes: classText(nums) }));
+    });
+}
+function subjectChips(fill) {
+    const box = el('div.ep-field', { hidden: true });
+    api.get('/api/lessons').then(({ courses }) => {
+        const picks = subjectPicks(courses);
+        box.hidden = !picks.length;
+        box.append(el('span', '내 시간표에서'), el('div.ep-picks', picks.map(x => el('button.chip', { type: 'button', title: '누르면 아래 칸이 채워져요', onclick: () => fill(x) },
+            `${x.name} ${x.grade} ${x.classes}`))));
+    }).catch(() => {});   // 시간표가 없으면 손으로 씀
+    return box;
+}
+
 // 과목 더하기·고치기 팝업. onDeleted 가 있으면 [과목 지우기](30일 보관함 → 알림 [되돌리기]). term = 새 과목을 넣을 학기 {year, term}
 export function editSubject(s, onSaved, onDeleted, term = null) {
     const name = text(s?.name, { maxLength: 40, placeholder: '예) 통합과학1' });
@@ -64,6 +91,7 @@ export function editSubject(s, onSaved, onDeleted, term = null) {
     const m = modal({
         title: s ? '과목 정보' : '과목 더하기', size: 'small',
         body: el('form.modal-pad.ep-form', { onsubmit: e => { e.preventDefault(); save(); } },
+            s ? null : subjectChips(x => { name.value = x.name; grade.value = x.grade; classes.value = x.classes; name.focus(); }),
             field('과목 이름', name), field('학년', grade), field('이 과목을 듣는 반 전체', classes, '공동 교사 반까지 모두'),
             field('공동 교사', teachers, '계획서 영역 줄에서 누가 어느 몫인지 고를 때 써요')),
         foot: [s && onDeleted ? el('span.foot-left', el('button.btn.ghost.danger', { type: 'button', onclick: remove }, '과목 지우기')) : null,

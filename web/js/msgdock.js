@@ -45,18 +45,23 @@ function drawMarks() {
         return el('button.mdock-mark', { type: 'button', title: tip, 'aria-label': `안 읽은 쪽지: ${tip}`, onclick: () => handlers.openMemo(x.m) },
             shortWho(x.who), x.n > 1 ? el('span.mdock-mark-n', String(x.n)) : null);
     });
-    const max = marksMax();
-    drawnMax = max;
-    clear(marks, ...items.slice(0, max));
-    if (items.length > max) {
-        more.textContent = `+${items.length - max}`;
-        marks.append(more);
+    // 메뉴가 굴러가 아래 이름('평가')이 잘리면 다 보일 때까지 동그라미를 하나씩 줄임 (12-25)
+    const menu = document.getElementById('activity');
+    for (let max = marksMax(); max >= 0; max--) {
+        clear(marks, ...items.slice(0, max));
+        if (items.length > max) {
+            more.textContent = `+${items.length - max}`;
+            marks.append(more);
+        }
+        if (!menu || menu.scrollHeight <= menu.clientHeight + 1) break;
     }
 }
 // '김가온 선생님' → '가온', '교무부' → '교무' (동그라미 안 두 글자)
-// 창 크기를 끄는 동안 수십 번 오므로 멈춘 뒤 한 번, 보이는 개수(2·3)가 바뀔 때만 다시 그림
-let drawnMax = 0, resizeTimer = 0;
-const redrawIfNeeded = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (marksMax() !== drawnMax) drawMarks(); }, 150); };
+// 창 크기를 끄는 동안 수십 번 오므로 멈춘 뒤 한 번. 메뉴가 늘거나(#activity-top) 찾기 칸을 여닫아 자리가 바뀌어도(#activity) 다시 맞춤
+let resizeTimer = 0;
+const redrawIfNeeded = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(drawMarks, 150); };
+const menuSize = new ResizeObserver(redrawIfNeeded);
+for (const id of ['activity-top', 'activity']) { const n = document.getElementById(id); if (n) menuSize.observe(n); }
 window.addEventListener('lm-resize', redrawIfNeeded);
 window.addEventListener('resize', redrawIfNeeded);
 export function shortWho(who) {
