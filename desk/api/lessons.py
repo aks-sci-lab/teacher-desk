@@ -61,7 +61,11 @@ def lessons_all(app, q, body):
 @api("GET", "/api/lessons/slots")
 def lessons_slots(app, q, body):
     courses = _run(lessons.all_courses, app.db)
-    return {"slots": lessonevals.attach_slots(app.db, lessons.slot_map(app.db, courses), courses)}
+    slots = lessonevals.attach_slots(app.db, lessons.slot_map(app.db, courses), courses)
+    decks = slidestore.counts(app.db)
+    for s in slots.values():
+        s["slides"] = decks.get(s["step"], 0)   # 다음 차시 슬라이드 장 수 (브리핑 수업 작은 창 [발표])
+    return {"slots": slots}
 
 
 @api("POST", "/api/lessons/courses")

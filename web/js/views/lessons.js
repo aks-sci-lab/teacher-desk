@@ -21,6 +21,8 @@ import { evalRow, evalName, planButton, markSeen } from './lesson-evals.js';
 import { lessonMap, followTable, showRow } from './lessonmap.js';
 import { lessonCard } from './lesson-card.js';
 import { pasteBox } from './lesson-paste.js';
+import { linkForm as linkPop } from './lesson-links.js';
+import { settingsBtn } from '../gosettings.js';
 
 // 시간표 칸의 반 글('2-3'·'2학년 3반'·'203')을 진도표 반 이름으로 (desk/lessons.py class_key 와 같게)
 export function classKey(v) {
@@ -183,8 +185,8 @@ function head(c) {
             icon('plus'), '차시 넣기') : null,
         el('button.btn.small', { type: 'button', title: '전자칠판에서 지금 반 자료를 열고 진도를 체크하는 화면', onclick: e => boardPop(e.currentTarget) },
             icon('lessons'), '전자칠판'),
-        c && el('button.btn.small.dev-only', { type: 'button', title: '구글 드라이브에서 여러 파일을 한 번에 골라 차시에 넣기 (개발 중)', onclick: () => openPick(cur().id) },
-            icon('cloud'), '드라이브에서 고르기'));
+        el('button.btn.small', { type: 'button', title: '이번 주 시간표 보기·수업 바꾸기', onclick: () => showView('timetable') },
+            icon('timetable'), '시간표'));
 }
 
 function noCourse() {
@@ -295,7 +297,7 @@ async function boardPop(anchor) {
     openPopover(anchor, { title: '전자칠판 수업 화면', body, width: 380 });
     const draw = guarded(async (r = null) => {
         r ||= await api.get('/api/lessons/board');
-        if (!r.connected) return clear(body, el('p', '평가 클라우드에 선생님 계정을 먼저 연결해 주세요.'), el('p.muted', '설정 → 평가 클라우드'));
+        if (!r.connected) return clear(body, el('p', '평가 클라우드에 선생님 계정을 먼저 연결해 주세요.'), el('div.row', el('span.spacer'), settingsBtn('evalcloud')));
         if (!r.url) return clear(body, el('p', '전자칠판에서 이 진도표를 열 링크를 만들어요. 칠판에는 학생 정보 없이 과목·반·차시·자료 주소·진도만 올라가요.'),
             el('div.row', el('span.spacer'), el('button.btn.small.primary', { type: 'button', onclick: guarded(async () => draw(await api.post('/api/lessons/board/start'))) }, '링크 만들기')));
         const img = el('img.lp-qr', { alt: '전자칠판에서 찍을 QR' });
@@ -498,21 +500,7 @@ const mark = guarded(async (c, cls, step, mode) => {
     }) } });
 });
 
-function linkForm(anchor, s) {
-    const url = el('input', { type: 'url', placeholder: 'https://… (구글 문서·슬라이드·영상 주소)', required: true });
-    const title = el('input', { placeholder: '이름 (비우면 주소로 짐작)', maxLength: 120 });
-    const form = el('form.lp-form', { onsubmit: guarded(async e => {
-        e.preventDefault();
-        await api.post(`/api/lessons/steps/${s.id}/links`, { url: url.value, title: title.value });
-        closePopover();
-        load();
-    }) }, el('label.field', el('span', '주소'), url), el('label.field', el('span', '이름'), title),
-        el('div.row', el('button.btn.small.dev-only', { type: 'button', title: '개발 중', onclick: () => openPick(cur().id, s.id) }, icon('cloud'), '드라이브에서 고르기'),
-            el('span.spacer'), el('button.btn.small.primary', { type: 'submit' }, '붙이기')),
-        el('p.muted', '한글·PPT 같은 업무 폴더 파일은 업무 폴더 창이나 찾기(Ctrl+K)에서 이 차시 줄로 끌어 놓으세요. 파일은 그 자리에 그대로 있어요.'));
-    openPopover(anchor, { title: `${s.no}차시 자료`, body: form, width: 380 });
-    url.focus();
-}
+const linkForm = (anchor, s) => linkPop(anchor, s, { done: load, drive: () => openPick(cur().id, s.id) });
 
 // 차시 슬라이드 창(web/js/slides/)은 처음 열 때만 받음
 const showSlides = guarded(async s => (await import('../slides/window.js')).openSlides(s, { onClose: load }));
