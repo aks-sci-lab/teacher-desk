@@ -85,7 +85,7 @@ def clean_title(line, ref):
 # 달력에 실제로 보이는 일정만 (queries.events_between 과 같은 조건): 따로 넣었거나 [달력에 넣기]한 자료의 일정, 보관한 자료는 뺌.
 # 12-09 업무 지도: 쪽지를 받을 때 규칙이 찾아 둔 '일정 후보'(자료를 아직 등록 안 함)는 달력에 없는데도 ✓ '이미 넣은 일정'으로 보였음
 _SHOWN = ("FROM events e LEFT JOIN items i ON i.id = e.item_id "
-          "WHERE (i.status IS NULL OR i.status != 'archived') AND (i.id IS NULL OR i.registered = 1) AND ")
+          "WHERE (i.status IS NULL OR i.status != 'archived') AND (i.id IS NULL OR i.registered = 1 OR e.picked = 1) AND ")
 
 
 def _existing(db, item_id, ev):

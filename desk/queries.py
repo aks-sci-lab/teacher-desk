@@ -7,8 +7,9 @@ from .db import decode_item, now_str
 EVENT_COLS = ("e.id, e.item_id, e.date, e.end_date, e.time, e.kind, e.category, e.text, e.done, "
               # 학사일정은 묶음 제목 대신 행사 이름(e.text)이 보이게
               "CASE WHEN i.source = 'school' THEN NULL ELSE i.title END AS item_title, i.source AS item_source")
-# 달력·브리핑·텔레그램에는 수신함에서 체크한(등록한) 항목의 일정과 따로 넣은 일정만
-REGISTERED = "(i.id IS NULL OR i.registered = 1)"
+# 달력·브리핑·텔레그램에는 따로 넣은 일정, 통째로 넣은(등록한) 자료의 일정, 날짜 하나를 골라 넣은 일정(picked, 12-09 A3)만.
+# 받은 자료에서 규칙이 찾아 둔 나머지 날짜는 '후보'로 남아 보이지 않음 (날짜 하나를 넣어도 다른 후보는 그대로 후보)
+REGISTERED = "(i.id IS NULL OR i.registered = 1 OR e.picked = 1)"
 
 
 def events_between(db, start, end, include_done=True):
@@ -41,7 +42,9 @@ def bump_attendance_rev(db):
 
 
 def insert_event(db, f):
-    """따로 넣는 일정 한 건 저장 (화면의 POST /api/events 와 텔레그램 '일정 추가' 가 같이 씀). f 는 검사한 칸들."""
+    """따로 넣는 일정 한 건 저장 (화면의 POST /api/events 와 텔레그램 '일정 추가' 가 같이 씀). f 는 검사한 칸들.
+    선생님이 직접 넣은 것이므로 늘 '골라 넣음'(picked) — 받은 자료에 이어져 있어도 달력에 보임."""
+    f = {**f, "picked": 1}
     eid = db.execute(f"INSERT INTO events({', '.join(f)}) VALUES({', '.join('?' * len(f))})", tuple(f.values()))
     bump_events_rev(db)
     return db.one("SELECT * FROM events WHERE id = ?", (eid,))
