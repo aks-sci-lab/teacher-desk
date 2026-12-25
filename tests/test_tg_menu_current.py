@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from desk.collect import add_text_item
-from desk.telegram import BOT_MENU, HELP, MENU_SIG, SUBMENUS, Bot
+from desk.telegram import ARG_COMMANDS, BOT_MENU, COMMANDS, HELP, KEYBOARD, MENU_SIG, P_AI_SEARCH, P_DOC, P_INDEX, P_LOG, SUBMENUS, Bot
 from tests.fake_telegram import FakeTelegram
 from tests.test_collect import Env
 from tests.test_telegram_more import CHAT, msg, press
@@ -29,9 +29,13 @@ class TelegramMenuCurrentTests(unittest.TestCase):
 
     def test_new_features_are_in_every_menu(self):
         commands = [c["command"] for c in BOT_MENU]
-        for c in ("aisearch", "cool", "memo", "reply", "attach", "free", "tomorrow", "myclass", "stats", "doc", "index", "update"):
-            self.assertIn(c, commands)
+        self.assertEqual(len(commands), 8)   # 텔레그램 개편 T5: '/' 목록은 8개, 나머지는 쳐서 보내면 됨
         self.assertEqual(len(commands), len(set(commands)))
+        for word in ("/aisearch 질문", "/memo", "/reply 2 네", "/attach 2", "/free 김철수", "/tomorrow", "/myclass", "/stats",
+                     "/doc 회의록", "/index", "/week", "/inbox", "/log"):
+            head = word.split()[0]
+            self.assertTrue(head in COMMANDS or head in ARG_COMMANDS or P_DOC.match(word) or P_INDEX.match(word)
+                            or P_AI_SEARCH.match(word) or P_LOG.match(word), word)
         actions = [a for _, rows in SUBMENUS.values() for row in rows for _, a in row]
         for a in ("cool", "memo", "aisearch", "free", "doc", "index", "update"):
             self.assertIn(a, actions)
@@ -82,13 +86,18 @@ class TelegramMenuCurrentTests(unittest.TestCase):
         self.assertEqual(self.bot.dialog["kind"], "aisearch")
 
     def test_changed_menu_resends_keyboard_once(self):
+        """메뉴가 바뀐 버전: '메뉴 바뀜' 알림을 따로 보내지 않고, 단추 없는 다음 메시지에 새 단추 판을 한 번 실음 (T5)."""
         self.assertTrue(self.bot.announce_menu())   # 예전 버전에서 올라옴: 표시가 없음
-        sent = self.fake.sent[-1]
-        self.assertIn("메뉴를", sent["text"])
-        self.assertIn("keyboard", sent["reply_markup"])
+        self.assertEqual(self.fake.sent, [])
         self.assertEqual(self.env.db.get_meta("telegram_menu_sig"), MENU_SIG)
+        self.bot.send("단추 달린 글", CHAT, [[{"text": "1", "callback_data": "mn:brief"}]])
+        self.assertNotIn("keyboard", self.fake.sent[-1]["reply_markup"])
+        self.bot.send("다음 글", CHAT)
+        self.assertEqual(self.fake.sent[-1]["reply_markup"]["keyboard"], KEYBOARD)
+        self.bot.send("그다음 글", CHAT)
+        self.assertNotIn("reply_markup", self.fake.sent[-1])   # 한 번만
         before = len(self.fake.sent)
-        self.assertFalse(self.bot.announce_menu())   # 같은 메뉴로 다시 켜면 보내지 않음
+        self.assertFalse(self.bot.announce_menu())   # 같은 메뉴로 다시 켜면 아무것도 안 함
         self.assertEqual(len(self.fake.sent), before)
         self.env.db.set_meta("telegram_menu_sig", "old")
         self.env.db.set_meta("telegram_chat_id", None)

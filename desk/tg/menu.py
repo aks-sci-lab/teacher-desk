@@ -6,11 +6,12 @@
 
 from .common import *  # noqa: F401,F403  명령 낱말·한도·도우미 함수
 from .askai import AskMixin
+from .hubs import IN_PLACE, HubMixin
 from .itemsend import ItemSendMixin
 from .reads import ReadsMixin
 
 
-class MenuMixin(ReadsMixin, AskMixin, ItemSendMixin):
+class MenuMixin(HubMixin, ReadsMixin, AskMixin, ItemSendMixin):
     @staticmethod
     def plain_command(text, head, words, cmd):
         """인자 없는 명령은 그 낱말 그대로(또는 공손한 꼬리만)일 때만. '/today' 처럼 슬래시는 항상 명령."""
@@ -35,13 +36,13 @@ class MenuMixin(ReadsMixin, AskMixin, ItemSendMixin):
         return True
 
     def send_menu(self, cid, full=False):
+        """도움말은 한 화면 + [📖 자세히]. '메뉴'는 아래 단추 판을 다시 띄우는 한 메시지 (텔레그램 개편 T5: 화면이 쌓이지 않게,
+        예전처럼 단추 판 메시지 + 같은 묶음 인라인 메뉴 두 통을 보내지 않음)."""
         if full:
-            self.send(HELP, cid, keyboard=True)
-            return HELP
-        # 아래 단추 판을 새것으로 바꾸고(예전 2줄 판이 남아 있을 수 있음), 같은 묶음의 인라인 메뉴를 한 번 더
-        self.send("📋 업무 데스크 — 아래 단추를 눌러 고르세요.", cid, keyboard=True)
-        text, buttons = self.main_menu()
-        self.send(text, cid, buttons)
+            return self.send_help(cid)
+        text = ("☰ 아래 단추 6개: 📋 브리핑 · 💬 메신저 · 🗓 시간표·일정 · 👥 학급 · 🔍 찾기 · ☰ 더 보기\n"
+                "글로도 됩니다 (예: '3반 진도', '조퇴 7 13:30'). 쓰는 법은 '도움말'.")
+        self.send(text, cid, keyboard=True)
         return text
 
     # ---- 메뉴 단추 (0.5.78: 웹 화면 메뉴와 같은 묶음, 하위 메뉴는 같은 메시지를 고쳐 보여 줌) ----
@@ -50,19 +51,30 @@ class MenuMixin(ReadsMixin, AskMixin, ItemSendMixin):
         return [[{"text": label, "callback_data": f"mn:{action}"} for label, action in row] for row in rows]
 
     def main_menu(self):
-        return "☰ 메뉴 — 묶음을 누르면 그 안의 단추가 나옵니다.", self.menu_rows(MAIN_MENU)
+        return "☰ 메뉴 — 아래 단추와 같은 6개입니다. 누르면 그 화면이 나옵니다.", self.menu_rows(MAIN_MENU)
 
     def group_menu(self, name):
-        title, rows = SUBMENUS[name]
-        hint = GROUP_HINT.get(name)
-        return title + (f"\n{hint}" if hint else ""), self.menu_rows(rows) + [[{"text": "← 메뉴", "callback_data": "mn:home"}]]
+        return self.hub(name)
 
     def menu_button(self, cid, action, message_id):
         """인라인 메뉴 단추. 정해 둔 이름만 받고, 나머지는 무시."""
         if action == "home":
             return self.show(cid, message_id, *self.main_menu())
-        if action.startswith("g:") and action[2:] in SUBMENUS:
-            return self.show(cid, message_id, *self.group_menu(action[2:]))
+        name = action[2:] if action.startswith("g:") else None
+        if name in SUBMENUS or name in OLD_GROUPS:   # 옛 메뉴 메시지의 묶음 이름(inbox·calendar …)도 새 화면으로
+            if OLD_GROUPS.get(name, name) == "find":
+                return self.send_find(cid)
+            return self.show(cid, message_id, *self.hub(name))
+        if action in IN_PLACE:   # 화면 안 단추: 그 메시지를 결과로 바꿈 (텔레그램 개편 T5)
+            return self.show_in_place(cid, action, message_id)
+        if action == "free":
+            return self.free_menu(cid, message_id)
+        if action.startswith("fg:"):
+            return self.free_group_pick(cid, action[3:])
+        if action in ("helpall", "helpshort"):
+            return self.help_all(cid, message_id) if action == "helpall" else self.send_help(cid, message_id)
+        if action == "brief-ai":
+            return self.brief_ai(cid, message_id)
         if action.startswith("unread:") and action[7:].isdigit():
             return self.send_unread(cid, int(action[7:]))
         if action in ("week:0", "week:1"):
@@ -74,9 +86,7 @@ class MenuMixin(ReadsMixin, AskMixin, ItemSendMixin):
 
     def menu_command(self, cid, cmd):
         if cmd.startswith("g-"):
-            text, buttons = self.group_menu(cmd[2:])
-            self.send(text, cid, buttons)
-            return text
+            return self.send_hub(cid, cmd[2:])
         if cmd == "week":
             return self.send_week(cid)
         if cmd == "unread":

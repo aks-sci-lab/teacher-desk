@@ -21,38 +21,50 @@ from .. import VERSION, absence, ai, register, applog, calllog, assist, coolmsg,
 from ..collect import SOURCE_NAMES, item_file
 from ..config import folder_on, folder_off_text, tidy_on
 
+# 도움말 한 화면 (텔레그램 개편 T5): '이렇게 말해 보세요' 8줄 + [📖 자세히] 를 누르면 아래 HELP 전체
+HELP_SHORT = (
+    "📋 이렇게 말해 보세요\n"
+    "• 아래 단추 6개: 브리핑 · 메신저 · 시간표·일정 · 학급 · 찾기 · 더 보기\n"
+    "• '답장 2 잘 받았습니다' — 2번 쪽지에 답장 (확인 뒤 [보내기])\n"
+    "• '쪽지 김철수 내일 협의회는 3시입니다' — 새 쪽지\n"
+    "• '조퇴 7 13:30' — 7번 학생 조퇴증 (사유는 단추로)\n"
+    "• '3반 진도' · '2-3 시간표' · '내일 수업' · '빈 시간 김철수'\n"
+    "• '연수 신청' 처럼 낱말만 — 받은 자료 찾기 · '일정 추가' — 달력에서 날짜를 눌러 등록\n"
+    "• '예전처럼 받기' — 알림을 모두 바로 소리 나게 ('새 방식으로 받기' 로 되돌림)\n"
+    "• '/' 를 누르면 자주 쓰는 명령 8개"
+)
 HELP = (
-    "📋 업무 데스크 명령\n"
-    "아래 단추 판이나 '☰ 메뉴' 의 단추로 대부분 글 없이 할 수 있습니다.\n"
-    "\n📋 브리핑 — 오늘 + 지난 접속 이후 AI 요약\n"
-    "🗓 주간 — 이번 주 날짜별 일정·마감·할 일 (다음 주 단추)\n"
-    "\n📥 수신함\n"
-    "안 읽은 자료 · 요약(최근 받은 자료) · 새로고침(지금 수집) · 쪽지 — 최근 쿨메신저 쪽지 (번호로 답장·첨부)\n"
+    "📋 업무 데스크 명령 (전체)\n"
+    "아래 단추 판이나 '메뉴' 의 단추로 대부분 글 없이 할 수 있습니다. 예전 명령·단추도 그대로 됩니다.\n"
+    "\n📋 브리핑 — 오늘 마감·할 일·일정 ([🧠 AI 요약 보기] 를 누르면 지난 1주일 AI 요약)\n"
+    "주간 — 이번 주 날짜별 일정·마감·할 일 (다음 주 단추)\n"
+    "\n💬 메신저\n"
+    "쪽지 — 최근 쿨메신저 쪽지 (답장할 쪽지가 맨 위, 번호로 답장·첨부) · 안 읽은 자료 · 요약(최근 받은 자료) · 새로고침(지금 수집)\n"
     "낱말만 보내면 메시지·공문 검색 · 원문 2 · 파일 2 — 2번 자료\n"
     "답장 2 내용 — 2번 쿨메신저 쪽지에 답장 · 쪽지 김철수 내용 — 새 쪽지 (확인 뒤 [보내기])\n"
     "쿨메신저 쪽지 원문·요약 아래 [↩ 답장 보내기] 를 눌러도 답장 (내용을 보내면 확인 뒤 [보내기])\n"
     "쿨메신저가 '접근성 옵션' 없이 켜져 본문을 못 넣으면 업무 데스크가 알아서 옵션으로 다시 켜고 보냄 (1~2분)\n"
     "첨부 2 — 2번 쿨메신저 쪽지의 첨부 파일을 이 PC 의 쿨메신저로 받아 보냄\n"
-    "PDF 2 — 2번 자료(쪽지면 첨부)를 이 PC 의 한글·엑셀로 PDF 로 바꿔 보냄 (자료 아래 [📄 PDF] 단추도 됨)\n"
-    "\n📅 달력\n"
+    "PDF 2 — 2번 자료(쪽지면 첨부)를 이 PC 의 한글·엑셀로 PDF 로 바꿔 보냄 (자료 아래 [📄 PDF 로 보기] 단추도 됨)\n"
+    "\n🗓 시간표·일정\n"
     "오늘 — 오늘 일정·오늘 마감·외출 인원 · 마감 — 7일 안의 마감 · 할 일 — 꼭 할 일 (앱 브리핑 '할 일' 칸과 같음)\n"
     "알림 — 다가오는 일 알림 (시각이 정해진 일정·마감·할 일은 30분 전, 날짜만 있는 일은 그날 아침 7:30 에 한 번) 보기·켜고 끄기\n"
     "일정 추가 (일정 등록·새 일정도 됨) — 달력에서 날짜를 누르고 내용을 보내면 등록 (등록 직후 취소 가능)\n"
-    "\n▦ 시간표\n"
     "내 수업 · 내일 수업 · 금요일 시간표 — 내 수업 · 우리 반 시간표\n"
     "2-3 시간표 · 2-3 내일 · 2학년 3반 목요일 — 그 학급 시간표(과목·선생님)\n"
     "2-3 지금 — 지금(쉬는 시간이면 다음) 그 반 수업\n"
     "진도 · 3반 진도 · 2-3 진도 — 반별 다음 차시와 자료 이름 (앱 [수업] 메뉴와 같음)\n"
     "전자칠판 QR — 칠판에 뜬 QR 을 휴대폰 카메라로 찍고 텔레그램 [시작]을 누르면 칠판이 열림\n"
     "빈 시간 김철수 이영희 [다음주] — 나와 같이 비는 시간 ('빈 시간' 만 보내면 이름을 물음)\n"
-    "빈 시간 과학과 협의회 — 앱 시간표 → 같이 비는 시간에서 저장한 모임 이름으로\n"
-    "\n☑ 출결\n"
+    "빈 시간 과학과 협의회 — 앱 시간표 → 같이 비는 시간에서 저장한 모임 이름으로 (빈 시간 단추에 모임이 나옴)\n"
+    "\n👥 학급 (출결)\n"
     "조퇴 7 [13:30] · 외출 7 [13:30] [14:30] — 사유는 단추로, 발급 뒤 인쇄·웹 링크 선택\n"
     "결석계 이름 번호 종류 기간 — 예: 결석계 김가온 7 병결 10/29~11/3\n"
     "종류: 병결·인정결·기타결·미인정결 (주말·학사일정 공휴일·휴업일 제외, 앱에 저장만)\n"
     "통계 — 이번 달 학급 합계 (건수만)\n"
-    "\n🔍 검색 — 자료 검색 (AI 없이) · AI 검색 질문 — 이 PC 의 자료를 AI 가 읽고 답함 (명령 낱말이 들어 있어도 됨)\n"
-    "🤖 AI 질문 — /ask 질문 (일반 질문 AI, 업무자료는 붙이지 않음)\n"
+    "\n🔍 찾기 — 받은 자료·업무 폴더 파일 찾기 (AI 없이) · AI 검색 질문 — 이 PC 의 자료를 AI 가 읽고 답함 (명령 낱말이 들어 있어도 됨)\n"
+    "AI 질문 — /ask 질문 (일반 질문 AI, 업무자료는 붙이지 않음)\n"
+    "\n☰ 더 보기\n"
     "📝 문서 작성 — /문서 2학기 과학과 협의회 회의록 → 관련 파일 고르기 → 새 docx, 또는 서식(hwp·hwpx·docx)을 보내면 그 칸에 채움\n"
     "   참고자료 — 문서 작성 중에 파일(hwp·hwpx·docx·pdf·xlsx·txt)·사진을 보내거나 '참고 내용' 을 보내면 함께 참고\n"
     "   /색인 — 업무 폴더 색인을 지금 만들기 (보낼 때만 돎, '/색인 AI' 는 AI 요약도)\n"
@@ -62,7 +74,7 @@ HELP = (
     "   쿨메신저 첨부는 받으면 업무 폴더로 옮겨 둡니다. 비슷한 파일·AI 로만 고른 자리는 '정리 기다리는 파일' — 앱 📂 업무 폴더 창 [🧹 정리] 에서 [옮기기]\n"
     "   업무 폴더·자료 정리는 앱 ⚙ 설정에서 켜고 끕니다 (끄면 /정리·/문서 의 폴더 찾기도 쉼)\n"
     "📎 파일 보내기 — 문서 작성 중이면 서식(칸 채우기) 또는 참고자료 · 통화·문자 기록 파일은 업무 데스크에 저장 (설정에서 켠 경우)\n"
-    "\n⚙ 기타: 메뉴 · 도움말 · 취소 · 상태 · 업데이트(새 버전 확인·바꾸기)\n"
+    "메뉴 · 도움말 · 취소 · 상태 · 업데이트(새 버전 확인·바꾸기)\n"
     "로그 — 사용 기록 파일 받기 (최근 3일, '로그 7'·'로그 전체'). 이름·내용 없이 동작만 담겨 점검을 맡길 때 씀\n"
     "알림 소리: 답장할 쪽지·긴급·오늘 마감만 소리 (PC 앞이면 소리 없이, 안 보면 10분 뒤 한 번) · "
     "예전처럼 받기 — 모두 바로 소리 나게 · 새 방식으로 받기 — 되돌리기\n"
@@ -86,11 +98,14 @@ COMMANDS = {
     "자료 검색": "guided-search", "내 수업": "lessons", "/lessons": "lessons",
     # 0.5.78 웹 화면 메뉴와 맞춘 명령 (아래 MENU_COMMANDS 가 처리)
     "주간": "week", "주간 계획": "week", "/week": "week",
-    "수신함": "g-inbox", "/inbox": "g-inbox", "안 읽은 자료": "unread", "안읽은 자료": "unread", "/unread": "unread",
-    "달력": "g-calendar", "/calendar": "g-calendar",
-    "시간표": "g-timetable", "/timetable": "g-timetable", "내일 수업": "tomorrow", "/tomorrow": "tomorrow",
+    "수신함": "g-messenger", "/inbox": "g-messenger", "안 읽은 자료": "unread", "안읽은 자료": "unread", "/unread": "unread",
+    # 텔레그램 개편 T5: 아래 단추 6개 = 데스크 메뉴 이름. 옛 묶음 이름(달력·시간표·출결·검색 메뉴)은 새 화면으로
+    "메신저": "cool-hub", "/messenger": "cool-hub", "시간표·일정": "g-schedule", "시간표 일정": "g-schedule",
+    "학급": "g-class", "/class": "g-class", "찾기 메뉴": "g-find", "더 보기": "g-more", "/more": "g-more",
+    "달력": "g-schedule", "/calendar": "g-schedule",
+    "시간표": "g-schedule", "/timetable": "g-schedule", "내일 수업": "tomorrow", "/tomorrow": "tomorrow",
     "우리 반 시간표": "myclass", "우리반 시간표": "myclass", "/myclass": "myclass",
-    "출결": "g-attendance", "/attendance": "g-attendance",
+    "출결": "g-class", "/attendance": "g-class",
     "통계": "stats", "출결 통계": "stats", "이번 달 통계": "stats", "/stats": "stats",
     "AI 질문": "ai-dialog", "/ai": "ai-dialog",
     # 0.6.10 메뉴 현행화: 쿨메신저 쪽지(0.6.5)·같이 비는 시간을 단추·'/' 메뉴에서 바로 (뒤에 말이 붙으면 예전처럼 쪽지·답장 명령)
@@ -98,10 +113,10 @@ COMMANDS = {
     "답장": "cool-hub", "/reply": "cool-hub", "/답장": "cool-hub",
     "쪽지 보내기": "cool-memo", "새 쪽지": "cool-memo", "/memo": "cool-memo", "/쪽지": "cool-memo",
     "빈 시간": "free-dialog", "같이 비는 시간": "free-dialog", "/free": "free-dialog",
-    "검색 메뉴": "g-search",
+    "검색 메뉴": "g-find",
 }
 MENU_COMMANDS = {"week", "unread", "tomorrow", "myclass", "stats", "ai-dialog", "cool-hub", "cool-memo", "free-dialog",
-                 "g-inbox", "g-calendar", "g-timetable", "g-attendance", "g-search", "g-more"}
+                 "g-messenger", "g-schedule", "g-class", "g-find", "g-more"}
 # 뒤에 낱말이 붙는 명령
 ARG_COMMANDS = {
     "검색": "search", "/search": "search", "찾기": "search",
@@ -118,47 +133,17 @@ ARG_COMMANDS = {
 POLITE_TAILS = {"보여줘", "알려줘", "보내줘", "해줘", "줘", "좀", "주세요", "보여주세요", "알려주세요", "부탁", "부탁해", "부탁해요", "요"}
 COMMAND_TAILS = {"today": {"일정", "업무"}, "deadlines": {"일정"}}
 P_ARG_NUMBER = re.compile(r"^\d")   # 숫자로 시작하면 명령 ('1시' 같은 잘못된 번호는 명령이 안내)
-# '/' 봇 명령 메뉴: 웹 화면 왼쪽 메뉴 순서(main.js orderViews) → 자주 쓰는 바로가기 → 기타
+# '/' 봇 명령 메뉴 (텔레그램 개편 T5): 38개 → 8개. 텔레그램은 이름에 영어 소문자만 받아 설명만 한국어.
+# 목록에서 뺀 옛 명령(/week·/inbox·/memo·/log …)도 쳐서 보내면 그대로 됨 (COMMANDS·ARG_COMMANDS·P_* 가 받음)
 BOT_MENU = [
-    {"command": "brief", "description": "📋 브리핑 (오늘 + AI 요약)"},
-    {"command": "week", "description": "🗓 주간 계획 (이번 주)"},
-    {"command": "inbox", "description": "📥 수신함 (안 읽은 자료·쿨메신저 쪽지·수집)"},
-    {"command": "calendar", "description": "📅 달력 (오늘·마감·일정 추가)"},
-    {"command": "timetable", "description": "▦ 시간표 (내 수업·우리 반·같이 비는 시간)"},
-    {"command": "attendance", "description": "☑ 출결 (조퇴·외출·결석계·통계)"},
-    {"command": "search", "description": "🔍 자료 검색 (AI 없이): /search 낱말"},
-    {"command": "aisearch", "description": "🧠 AI 검색 (이 PC 자료를 이 PC 의 AI 가 읽고 답함)"},
-    {"command": "ask", "description": "🤖 AI 질문 (일반 질문, 업무자료 제외)"},
-    {"command": "doc", "description": "📝 문서 작성: /doc 할 작업 (참고자료 파일·사진도 보내기)"},
-    {"command": "cool", "description": "💬 최근 쿨메신저 쪽지 (답장·첨부 받기)"},
-    {"command": "memo", "description": "✉ 쿨메신저 새 쪽지 보내기"},
-    {"command": "menu", "description": "☰ 메뉴 단추"},
-    {"command": "today", "description": "오늘 일정·마감"},
-    {"command": "deadlines", "description": "7일 안의 마감"},
-    {"command": "todo", "description": "✅ 꼭 할 일 (앱 브리핑 '할 일' 칸과 같음)"},
-    {"command": "remind", "description": "🔔 다가오는 일 알림 (보기·켜고 끄기)"},
-    {"command": "addevent", "description": "일정 추가 (달력에서 날짜)"},
-    {"command": "lessons", "description": "오늘 내 수업"},
-    {"command": "tomorrow", "description": "내일 내 수업"},
-    {"command": "myclass", "description": "우리 반 오늘 시간표"},
+    {"command": "brief", "description": "📋 브리핑 (오늘 마감·할 일·일정, AI 요약은 단추로)"},
+    {"command": "cool", "description": "💬 메신저 (쿨메신저 쪽지 · 답장 · 새 쪽지)"},
+    {"command": "timetable", "description": "🗓 시간표·일정 (내 수업 · 반 시간표 · 빈 시간 · 일정 넣기)"},
     {"command": "progress", "description": "📘 반별 수업 진도: /progress 2-3"},
-    {"command": "free", "description": "같이 비는 시간 (선생님 이름)"},
-    {"command": "early", "description": "조퇴증: /early 번호 [시각]"},
-    {"command": "out", "description": "외출증: /out 번호 [나감] [복귀]"},
-    {"command": "absence", "description": "결석계: /absence 이름 번호 병결 10/29~11/3"},
-    {"command": "stats", "description": "이번 달 출결 통계 (건수만)"},
-    {"command": "unread", "description": "안 읽은 자료"},
-    {"command": "reply", "description": "쪽지 답장: /reply 번호 내용"},
-    {"command": "attach", "description": "쪽지 첨부 받기: /attach 번호"},
-    {"command": "pdf", "description": "📄 자료·쪽지 첨부를 PDF 로 보기: /pdf 번호"},
-    {"command": "refresh", "description": "지금 수집"},
-    {"command": "index", "description": "문서 작성용 폴더 색인 만들기"},
-    {"command": "tidy", "description": "📂 업무 폴더 파일 정리 (미리보기 뒤 옮기기·되돌리기)"},
-    {"command": "status", "description": "준비 상태"},
-    {"command": "log", "description": "🧾 사용 기록 파일 받기 (/log 7 = 최근 7일)"},
-    {"command": "update", "description": "새 버전 확인·업데이트"},
-    {"command": "cancel", "description": "진행 중인 입력 취소"},
-    {"command": "help", "description": "도움말 (전체 명령)"},
+    {"command": "early", "description": "🏃 조퇴증: /early 번호 [시각]"},
+    {"command": "search", "description": "🔍 찾기: /search 낱말 (받은 자료·업무 폴더)"},
+    {"command": "update", "description": "⬆ 새 버전 확인 · 업데이트"},
+    {"command": "help", "description": "❓ 도움말 (이렇게 말해 보세요)"},
 ]
 # 화면(passes.js)의 사유 단추와 같음
 REASONS = {
@@ -172,10 +157,14 @@ TEXT_AS_FILE = 3 * TEXT_LIMIT
 FILE_LIMIT = 45 * 1024 * 1024   # 봇이 보낼 수 있는 파일은 50MB 까지
 WD = "월화수목금토일"
 DIALOG_TTL = 10 * 60
-# 아래 단추 판 (0.5.78): 웹 화면 왼쪽 메뉴와 같은 순서·묶음, 폰 한 화면에 3줄 × 3
-KEYBOARD = [["📋 브리핑", "🗓 주간", "📥 수신함"], ["📅 달력", "▦ 시간표", "☑ 출결"], ["🔍 검색", "🤖 AI 질문", "☰ 메뉴"]]
-KEY_TEXT = {"📋 브리핑": "브리핑", "🗓 주간": "주간", "📥 수신함": "수신함", "📅 달력": "달력", "▦ 시간표": "시간표",
-            "☑ 출결": "출결", "🔍 검색": "검색 메뉴", "🤖 AI 질문": "AI 질문", "☰ 메뉴": "메뉴"}
+# 아래 단추 판 (텔레그램 개편 T5, 선생님 12-09 정할 것 ④): 데스크 메뉴와 같은 이름 6개, 2줄 × 3
+KEYBOARD = [["📋 브리핑", "💬 메신저", "🗓 시간표·일정"], ["👥 학급", "🔍 찾기", "☰ 더 보기"]]
+# 옛 판(0.5.78~0.6.329)의 9개: 휴대폰에 남아 있어도 새 화면으로 이어짐
+OLD_KEYS = {"🗓 주간": "주간", "📥 수신함": "메신저", "📅 달력": "시간표·일정", "▦ 시간표": "시간표·일정", "☑ 출결": "학급",
+            "🔍 검색": "찾기 메뉴", "🤖 AI 질문": "AI 질문", "☰ 메뉴": "메뉴"}
+KEY_TEXT = {"📋 브리핑": "브리핑", "💬 메신저": "메신저", "🗓 시간표·일정": "시간표·일정", "👥 학급": "학급", "🔍 찾기": "찾기 메뉴",
+            "☰ 더 보기": "더 보기", **OLD_KEYS}
+SCREEN_WORDS = {"메신저", "시간표·일정", "학급", "찾기 메뉴", "더 보기", "메뉴"}   # 메뉴 화면 (다음 단추를 누르면 지움)
 # 인라인 메뉴 단추 `mn:<이름>` → 같은 뜻의 글 명령 (여기 있는 이름만 받음)
 MENU_ACTIONS = {
     "brief": "브리핑", "week": "주간", "unread": "안 읽은 자료", "summary": "요약", "refresh": "새로고침",
@@ -185,29 +174,29 @@ MENU_ACTIONS = {
     "search": "자료 검색", "aisearch": "AI 검색", "ai": "AI 질문",
     "cool": "쪽지", "memo": "쪽지 보내기", "free": "빈 시간", "doc": "/문서", "index": "/색인", "tidy": "/정리", "log": "로그", "status": "상태", "update": "업데이트", "help": "도움말", "cancel": "취소",
 }
-MAIN_MENU = [[("📋 브리핑", "brief"), ("🗓 주간", "week"), ("📥 수신함", "g:inbox")],
-             [("📅 달력", "g:calendar"), ("▦ 시간표", "g:timetable"), ("☑ 출결", "g:attendance")],
-             [("🔍 검색", "g:search"), ("🤖 AI 질문", "ai"), ("⚙ 기타", "g:more")]]
+MAIN_MENU = [[("📋 브리핑", "brief"), ("💬 메신저", "cool"), ("🗓 시간표·일정", "g:schedule")],
+             [("👥 학급", "g:class"), ("🔍 찾기", "g:find"), ("☰ 더 보기", "g:more")]]
 SUBMENUS = {
-    "inbox": ("📥 수신함", [[("🆕 안 읽은 자료", "unread"), ("📨 최근 받은 자료", "summary")],
-                         [("💬 쿨메신저 쪽지", "cool"), ("✉ 쪽지 보내기", "memo")], [("🔄 지금 수집", "refresh")]]),
-    "calendar": ("📅 달력", [[("📅 오늘", "today"), ("⏰ 마감 7일", "deadlines")], [("✅ 꼭 할 일", "todos")],
-                         [("➕ 일정 추가", "addevent"), ("🔔 다가오는 일 알림", "remind")]]),
-    "timetable": ("▦ 시간표", [[("📚 오늘 내 수업", "lessons"), ("📚 내일 수업", "tomorrow")], [("🏫 우리 반 시간표", "myclass"), ("👥 같이 비는 시간", "free")],
-                         [("📘 반별 수업 진도", "progress")]]),
-    "attendance": ("☑ 출결", [[("🏃 조퇴증", "early"), ("🚶 외출증", "out")], [("📝 결석계", "absence"), ("📊 이번 달 통계", "stats")]]),
-    "search": ("🔍 검색", [[("🔍 자료 검색 (AI 없이)", "search")], [("🧠 AI 검색 (이 PC 자료로 답)", "aisearch")]]),
-    "more": ("⚙ 기타", [[("📝 문서 작성", "doc"), ("📚 색인 만들기", "index")], [("📂 파일 정리", "tidy")],
-                       [("⚙ 상태", "status"), ("⬆ 업데이트", "update")],
-                       [("🧾 사용 기록 받기", "log")], [("❓ 도움말", "help"), ("✖ 취소", "cancel")]]),
+    "schedule": ("🗓 시간표·일정", [[("📚 내일 수업", "tomorrow"), ("🏫 우리 반 시간표", "myclass")],
+                               [("👥 빈 시간", "free"), ("📘 진도", "progress")],
+                               [("🗓 이번 주", "week"), ("➕ 일정 넣기", "addevent")],
+                               [("📅 오늘 일정·마감", "today"), ("✅ 꼭 할 일", "todos")]]),
+    "class": ("👥 학급", [[("🏃 조퇴증", "early"), ("🚶 외출증", "out")], [("📝 결석계", "absence"), ("📊 이번 달 통계", "stats")]]),
+    "find": ("🔍 찾기", [[("🔍 자료 찾기 (AI 없이)", "search")], [("🧠 AI 로 답 찾기 (이 PC 자료로)", "aisearch")]]),
+    "more": ("☰ 더 보기", [[("📝 문서 작성", "doc"), ("📂 파일 정리", "tidy")], [("📚 색인 만들기", "index"), ("🔔 다가오는 일 알림", "remind")],
+                        [("⬆ 업데이트", "update"), ("🧾 사용 기록 받기", "log")], [("⚙ 상태", "status"), ("❓ 도움말", "help")],
+                        [("✖ 취소", "cancel")]]),
+    # 옛 '📥 수신함' 묶음 (휴대폰에 남은 옛 메뉴·'수신함' 글에서만): 안 읽은 자료·지금 수집도 여기
+    "messenger": ("💬 메신저", [[("💬 최근 쪽지", "cool"), ("✉ 새 쪽지", "memo")], [("🆕 안 읽은 자료", "unread"), ("📨 최근 받은 자료", "summary")],
+                             [("🔄 지금 수집", "refresh")]]),
 }
+OLD_GROUPS = {"inbox": "messenger", "calendar": "schedule", "timetable": "schedule", "attendance": "class", "search": "find"}
 GROUP_HINT = {
-    "inbox": "낱말만 보내면 자료 검색 · '원문 2'·'파일 2'·'PDF 2' · 쿨메신저 쪽지는 '답장 2 내용'·'첨부 2'",
-    "calendar": "🔔 시각이 정해진 일은 30분 전, 날짜만 있는 일은 그날 아침에 저절로 알려 드립니다 ('알림' 으로 켜고 끄기)",
-    "timetable": "학급은 '2-3 시간표'·'2-3 지금', 같이 비는 시간은 '빈 시간 이름', 진도는 '3반 진도'",
-    "attendance": "글로도: 조퇴 7 13:30 · 외출 7 13:30 14:30",
-    "search": "자료 검색은 제목·내용의 낱말로, AI 검색은 이 PC 의 AI 가 자료를 읽고 답합니다 ('AI 검색 질문' 으로 바로도)",
-    "more": "🧾 사용 기록: 무엇을 언제 했는지(내용·이름 없이)를 파일로 받아 점검을 맡길 수 있습니다",
+    "schedule": "글로도: '2-3 시간표' · '2-3 지금' · '3반 진도' · '빈 시간 김철수'",
+    "class": "글로도: 조퇴 7 13:30 · 외출 7 13:30 14:30 · 결석계 김가온 7 병결 10/29~11/3",
+    "find": "낱말만 보내도 찾습니다. AI 로 답 찾기는 이 PC 의 자료를 AI 가 읽고 답합니다 ('AI 검색 질문' 으로 바로도)",
+    "more": "통화·문자 기록 파일은 그냥 보내면 저장 (설정에서 켠 경우) · 알림 소리는 '예전처럼 받기'·'새 방식으로 받기'",
+    "messenger": "낱말만 보내면 자료 찾기 · '원문 2'·'파일 2'·'PDF 2' · 쿨메신저 쪽지는 '답장 2 내용'·'첨부 2'",
 }
 # 0.6.10 단추·'/' 메뉴로 시작하는 입력 대화의 첫 안내
 DIALOG_PROMPTS = {

@@ -5,6 +5,10 @@ menu.py 가 600줄을 넘어 나눔(텔레그램 개편 T5 앞). MenuMixin 이 �
 
 from .common import *  # noqa: F401,F403  명령 낱말·한도·도우미 함수
 from .aitodo import ai_todos
+from .alert import RED, memo_level
+
+BRIEF_AI = "\n━━ 지난 1주일 요약"   # 브리핑에서 이 줄부터는 [🧠 AI 요약 보기] 를 누를 때만 (텔레그램 개편 T5)
+FOLDER_HITS = 5                     # 찾기 결과에 붙이는 업무 폴더 파일 수 (이름만, 파일은 보내지 않음)
 
 
 class ReadsMixin:
@@ -91,16 +95,18 @@ class ReadsMixin:
         """최근 쿨메신저 쪽지 (0.6.10 '쪽지'·/cool): 번호를 매겨 '답장 n 내용'·'첨부 n'·'원문 n' 이 바로 되게. (글, 단추)"""
         rows = self.db.query("SELECT id, received_at, title, body FROM items WHERE source = 'cool' "
                              "ORDER BY received_at DESC, id DESC LIMIT ?", (COOL_LIST,))
+        red = {r["id"] for r in rows if memo_level(self.db, r["id"])[0] == RED and not self.memo_seen(r["id"])}
+        rows.sort(key=lambda r: r["id"] not in red)   # 답장할 쪽지(아직 안 본 것)를 맨 위로 (텔레그램 개편 T5)
         ids = [r["id"] for r in rows]
         self.set_refs(ids)
         on = self.config["telegram_cool_send"]
         new = [[{"text": "✉ 새 쪽지 보내기", "callback_data": "mn:memo"}]] if on else []
         if not rows:
             return "💬 받은 쿨메신저 쪽지가 아직 없습니다.", new or None
-        lines = [f"💬 최근 쿨메신저 쪽지 {len(rows)}건"]
+        lines = [f"💬 최근 쿨메신저 쪽지 {len(rows)}건" + (f" · 🔴 답장할 쪽지 {len(red)}" if red else "")]
         for n, r in enumerate(rows, 1):
             who = sender_of(r["body"])
-            lines.append(f"\n{n}. {r['received_at'][5:10].replace('-', '/')}" + (f" · {self.mask(who)}" if who else ""))
+            lines.append(f"\n{n}. {'🔴 ' if r['id'] in red else ''}{r['received_at'][5:10].replace('-', '/')}" + (f" · {self.mask(who)}" if who else ""))
             lines.append(cut(self.mask(r["title"]), 70))
         lines.append("\n" + ("답장: '답장 2 내용' · 첨부 받기: '첨부 2' · 원문: 단추나 '원문 2'" if on else
                              "원문: 단추나 '원문 2' · 답장·첨부 받기는 업무 데스크 ⚙ 설정 → 텔레그램에서 쿨메신저 보내기를 켜면 됩니다."))
@@ -169,7 +175,7 @@ class ReadsMixin:
             merged[kind].sort(key=lambda r: ai.row_date(r[0], today) or date.max)
         merged["note"].sort(key=lambda r: not r[3])
         n_upd = len(res.get("updates") or [])
-        lines.append(f"\n━━ 지난 1주일 요약 · {res.get('at', '')[5:16]}" + (f" (+새 자료 {n_upd}번)" if n_upd else "") + " ━━")
+        lines.append(f"{BRIEF_AI} · {res.get('at', '')[5:16]}" + (f" (+새 자료 {n_upd}번)" if n_upd else "") + " ━━")
         heads = {"todo": "■ 꼭 할 일", "event": "■ 행사·회의", "note": "■ 알아 둘 내용"}
         all_refs = []
         for kind, rows in merged.items():
@@ -189,10 +195,33 @@ class ReadsMixin:
         return "\n".join(lines)
 
     def send_brief(self, cid):
+        """브리핑: 오늘 것만 먼저, 지난 1주일 AI 요약(긴 글)은 [🧠 AI 요약 보기] 를 누를 때만 (텔레그램 개편 T5)."""
         text = self.brief_text()
-        for part in chunks(text):
+        head, sep, rest = text.partition(BRIEF_AI)
+        if not sep:
+            for part in chunks(text):
+                self.send(part, cid)
+            return text
+        n = sum(1 for ln in rest.splitlines() if ln.startswith("- "))
+        parts = chunks(head)
+        for part in parts[:-1]:
             self.send(part, cid)
-        return text
+        self.send(parts[-1], cid, [[{"text": f"🧠 AI 요약 보기 ({n}줄)", "callback_data": "mn:brief-ai"}]])
+        return head
+
+    def brief_ai(self, cid, message_id):
+        """[🧠 AI 요약 보기]: 그 메시지를 요약까지 펼침 (길면 요약을 새 메시지로). 번호는 지금 다시 매김."""
+        text = self.brief_text()
+        head, sep, rest = text.partition(BRIEF_AI)
+        if not sep:
+            return self.show(cid, message_id, text if len(text) <= TEXT_LIMIT else head, [])
+        if len(text) <= TEXT_LIMIT and message_id is not None:
+            return self.show(cid, message_id, text, [])
+        if message_id is not None and len(head) <= TEXT_LIMIT:
+            self.show(cid, message_id, head, [])   # 단추를 거둬 두 번 펼치지 않게
+        for part in chunks(sep.lstrip("\n") + rest):
+            self.send(part, cid)
+        return rest
 
     # ---- 검색 ----
     def search_text(self, q):
@@ -204,9 +233,23 @@ class ReadsMixin:
         items = r["items"]
         ids = [it["id"] for it in items]
         self.set_refs(ids)
+        files = self.folder_hits(q)
         if not items and not r["events"]:
-            return f"🔍 '{q}' — 찾은 자료가 없습니다.", None
-        return self.items_text(items, r["events"], f"🔍 '{q}'"), self.item_buttons(ids, ids)
+            return f"🔍 '{q}' — 찾은 자료가 없습니다." + files, None
+        return self.items_text(items, r["events"], f"🔍 '{q}'") + files, self.item_buttons(ids, ids)
+
+    def folder_hits(self, q):
+        """찾기 결과 끝에 붙이는 업무 폴더 파일 이름 (데스크 찾기 Ctrl+K 처럼, 텔레그램 개편 T5). 이름만 — 파일은 보내지 않음."""
+        if not folder_on(self.config):
+            return ""
+        try:
+            found = folderdoc.search(self.db, q, limit=FOLDER_HITS, one_copy=True)
+        except Exception:   # 색인이 아직 없거나 읽는 중이어도 찾기는 됨
+            return ""
+        if not found:
+            return ""
+        names = [cut(self.mask(Path(f["path"]).name), 60) for f in found[:FOLDER_HITS]]
+        return f"\n\n📂 업무 폴더 파일 {len(names)}개 (PC 에서 열기)\n" + "\n".join(f"• {n}" for n in names)
 
     def items_text(self, items, events, title):
         """자료 목록 글: 번호 · 출처 · 받은 날 · 분류 · 가까운 마감, 제목, 요약 두 줄 + 일정."""

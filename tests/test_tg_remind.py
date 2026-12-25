@@ -3,7 +3,7 @@
 import unittest
 from datetime import datetime
 
-from desk.telegram import BOT_MENU, COMMANDS, HELP, MENU_ACTIONS, SUBMENUS, Bot
+from desk.telegram import COMMANDS, HELP, MENU_ACTIONS, SUBMENUS, Bot
 from desk.tg import remind
 from tests.fake_telegram import FakeTelegram
 from tests.test_collect import Env
@@ -124,7 +124,7 @@ class RemindTests(unittest.TestCase):
 
     def test_remind_command_shows_and_toggles(self):
         self.assertEqual(COMMANDS["알림"], "remind")
-        self.assertIn("remind", [c["command"] for c in BOT_MENU])
+        self.assertEqual(COMMANDS["/remind"], "remind")   # '/' 목록 8개에서는 빠졌지만 (T5) 쳐서 보내면 됨
         self.assertIn("remind", [a for _, rows in SUBMENUS.values() for row in rows for _, a in row])
         self.assertEqual(MENU_ACTIONS["remind"], "알림")
         self.assertIn("알림 —", HELP)

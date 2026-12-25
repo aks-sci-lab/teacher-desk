@@ -37,11 +37,15 @@ class TelegramMenuTests(unittest.TestCase):
         return {b["text"]: b["callback_data"] for row in message["reply_markup"]["inline_keyboard"] for b in row}
 
     def test_menu_matches_web_order_and_every_button_is_known(self):
-        self.assertEqual([k for row in KEYBOARD for k in row], [label for row in MAIN_MENU for label, _ in row][:8] + ["☰ 메뉴"])
-        for label in (k for row in KEYBOARD for k in row):
+        # 텔레그램 개편 T5: 아래 단추 6개 = ☰ 메뉴 6개 = 데스크 메뉴 이름, 옛 판 9개 글도 명령으로 이어짐
+        self.assertEqual([k for row in KEYBOARD for k in row], [label for row in MAIN_MENU for label, _ in row])
+        self.assertEqual([k for row in KEYBOARD for k in row], ["📋 브리핑", "💬 메신저", "🗓 시간표·일정", "👥 학급", "🔍 찾기", "☰ 더 보기"])
+        for label in KEY_TEXT:
             self.assertIn(KEY_TEXT[label], COMMANDS, label)   # 단추 글은 모두 명령
-        self.assertEqual([c["command"] for c in BOT_MENU][:9],
-                         ["brief", "week", "inbox", "calendar", "timetable", "attendance", "search", "aisearch", "ask"])
+        for old in ("🗓 주간", "📥 수신함", "📅 달력", "▦ 시간표", "☑ 출결", "🔍 검색", "🤖 AI 질문", "☰ 메뉴"):
+            self.assertIn(old, KEY_TEXT)
+        self.assertEqual([c["command"] for c in BOT_MENU],
+                         ["brief", "cool", "timetable", "progress", "early", "search", "update", "help"])
         for c in BOT_MENU:   # '/' 메뉴의 명령은 모두 알아들음
             slash = "/" + c["command"]
             self.assertTrue(slash in COMMANDS or slash in ARG_COMMANDS or c["command"] == "addevent"
@@ -62,29 +66,54 @@ class TelegramMenuTests(unittest.TestCase):
         self.assertIsNone(self.bot.handle_update(press("mn:early", chat=6)))   # 연결 안 된 사람
 
     def test_keyboard_buttons_and_groups_navigate_without_typing(self):
-        self.assertIn("업무", self.bot.handle_update(msg("📋 브리핑")))
+        self.assertIn("브리핑", self.bot.handle_update(msg("📋 브리핑")))
         before = len(self.fake.sent)
-        self.bot.handle_update(msg("☑ 출결"))   # 단추 판의 묶음 → 새 메시지로 하위 메뉴
+        self.bot.handle_update(msg("👥 학급"))   # 아래 단추 → 새 메시지로 학급 화면 (오늘 조퇴·외출 인원이 첫 줄)
         self.assertEqual(len(self.fake.sent), before + 1)
+        self.assertIn("🎫 오늘 조퇴 0명 · 외출 0명", self.fake.sent[-1]["text"])
         sub = self.labels(self.fake.sent[-1])
         self.assertEqual(list(sub), ["🏃 조퇴증", "🚶 외출증", "📝 결석계", "📊 이번 달 통계", "← 메뉴"])
+        self.bot.handle_update(press(sub["📊 이번 달 통계"], message_id=before + 1))   # 화면 안 단추: 그 자리에서 바뀜
+        self.assertEqual(len(self.fake.sent), before + 1)
+        self.assertIn("출결 (학급 합계", self.fake.edited[-1]["text"])
+        self.assertEqual(list(self.labels(self.fake.edited[-1])), ["← 👥 학급"])
         self.bot.handle_update(press(sub["🏃 조퇴증"], message_id=before + 1))   # 단추로 조퇴증 시작
         self.assertEqual(self.bot.dialog["kind"], "early")
         self.bot.handle_update(press(sub["← 메뉴"], message_id=before + 1))      # 같은 메시지를 메인 메뉴로
         self.assertEqual(self.fake.edited[-1]["message_id"], before + 1)
-        self.assertIn("☑ 출결", self.labels(self.fake.edited[-1]))
-        self.bot.handle_update(press("mn:g:timetable"))
+        self.assertIn("👥 학급", self.labels(self.fake.edited[-1]))
+        self.bot.handle_update(press("mn:g:timetable"))   # 옛 메뉴 메시지의 묶음 이름도 새 화면으로
         self.assertIn("📚 내일 수업", self.labels(self.fake.edited[-1]))
-        for word in ("📥 수신함", "📅 달력", "▦ 시간표", "/inbox", "/calendar", "/timetable", "/attendance"):
+        for word in ("🗓 시간표·일정", "📅 달력", "▦ 시간표", "☑ 출결", "수신함", "/calendar", "/timetable", "/attendance", "학급", "더 보기"):
             self.bot.handle_update(msg(word))
             self.assertEqual(list(self.labels(self.fake.sent[-1]))[-1], "← 메뉴", word)
-        self.bot.handle_update(msg("🔍 검색"))   # 0.6.10: 자료 검색 / AI 검색 고르기
-        self.assertEqual(list(self.labels(self.fake.sent[-1]))[:2], ["🔍 자료 검색 (AI 없이)", "🧠 AI 검색 (이 PC 자료로 답)"])
-        self.bot.handle_update(press("mn:search"))
+        self.bot.handle_update(msg("📥 수신함"))   # 옛 판의 수신함 → 메신저(최근 쪽지)
+        self.assertIn("쿨메신저 쪽지", self.fake.sent[-1]["text"])
+        self.bot.handle_update(msg("🔍 찾기"))     # 찾기: 바로 찾을 말을 받음 + [AI 로 답 찾기]
+        self.assertEqual(self.bot.dialog["kind"], "search")
+        self.assertEqual(list(self.labels(self.fake.sent[-1])), ["🧠 AI 로 답 찾기 (이 PC 자료로)"])
+        self.bot.handle_update(msg("🔍 검색"))     # 옛 판 단추도 같음
         self.assertEqual(self.bot.dialog["kind"], "search")
         self.bot.handle_update(msg("☰ 메뉴"))
         self.assertIsNone(self.bot.dialog)
-        self.assertIn("🗓 주간", self.labels(self.fake.sent[-1]))
+        self.assertEqual(self.fake.sent[-1]["reply_markup"]["keyboard"], KEYBOARD)   # 아래 단추 판을 다시 띄움
+
+    def test_key_press_keeps_one_menu_on_screen(self):
+        """아래 단추를 누르면 누른 단추 글과 바로 앞 메뉴 화면을 지움 (알림·브리핑 같은 내용은 지우지 않음)."""
+        key = lambda text, mid: {"message": {"text": text, "message_id": mid, "chat": {"id": CHAT, "type": "private"}}}
+        self.bot.handle_update(key("👥 학급", 500))
+        first = self.env.db.get_meta("telegram_screen")["mid"]
+        self.assertEqual([d["message_id"] for d in self.fake.deleted], [500])
+        self.bot.send("🔴 급한 쪽지", CHAT)                     # 그사이 온 알림
+        self.bot.handle_update(key("🗓 시간표·일정", 501))
+        self.assertEqual([d["message_id"] for d in self.fake.deleted], [500, 501, first])
+        second = self.env.db.get_meta("telegram_screen")["mid"]
+        self.bot.handle_update(key("📋 브리핑", 502))            # 브리핑은 내용이라 다음에 지우지 않음
+        self.assertEqual([d["message_id"] for d in self.fake.deleted][-2:], [502, second])
+        self.assertIsNone(self.env.db.get_meta("telegram_screen"))
+        self.env.db.set_meta("telegram_screen", {"mid": 9, "at": 0})   # 48시간 넘은 화면은 지우지 못하니 그대로
+        self.bot.handle_update(key("👥 학급", 503))
+        self.assertNotIn(9, [d["message_id"] for d in self.fake.deleted])
 
     def test_old_commands_still_work(self):
         for word, part in (("오늘", "업무"), ("마감", "마감"), ("요약", "자료"), ("상태", "상태"), ("내 수업", "시간표")):

@@ -108,7 +108,7 @@ class Bot(NetMixin, AlertMixin, DigestMixin, MenuMixin, DialogMixin, TimetableMi
             return self.handle_calllog_file(msg)   # 통화·문자 기록 파일 (0.5.84)
         chat = msg.get("chat") or {}
         text = (msg.get("text") or "").strip()
-        text = KEY_TEXT.get(text, text)   # 아래 단추 판의 '📋 브리핑' 같은 단추 글 → 명령 글
+        raw, text = text, KEY_TEXT.get(text, text)   # 아래 단추 판의 '📋 브리핑' 같은 단추 글 → 명령 글
         if not text or chat.get("type") != "private":
             return None
         cid = chat.get("id")
@@ -132,9 +132,10 @@ class Bot(NetMixin, AlertMixin, DigestMixin, MenuMixin, DialogMixin, TimetableMi
                 self.dialog = None
                 self.choice_requests.clear()
                 self.db.set_meta("telegram_pending", {})
-                text = "✅ 업무 데스크와 연결되었습니다.\n\n" + HELP
+                text = "✅ 업무 데스크와 연결되었습니다.\n\n" + HELP_SHORT + "\n전체 명령은 '도움말' → [📖 자세히]"
                 self.send(text, cid, keyboard=True)
                 self.db.set_meta("telegram_menu_sig", MENU_SIG)   # 방금 새 단추 판을 보냄
+                self.db.set_meta("telegram_menu_pending", None)
                 return text
             # 코드를 마구 넣어 보는 것을 막으려고 5번 틀리면 코드를 바꿈
             fails = (self.db.get_meta("telegram_pair_fails") or 0) + 1
@@ -147,6 +148,8 @@ class Bot(NetMixin, AlertMixin, DigestMixin, MenuMixin, DialogMixin, TimetableMi
             return self.reply(cid, "연결 코드가 맞지 않습니다. 업무 데스크 ⚙ 설정의 코드를 확인하세요.")
         if cid != self.chat_id:
             return None  # 연결되지 않은 사람에게는 답하지 않음
+        if raw != text:   # 아래 단추: 그 화면을 보내고 앞 화면·누른 단추 글은 지움 (텔레그램 개편 T5, hubs.py)
+            return self.key_press(msg, raw, text)
         mode = self.alert_mode_command(cid, text)   # '예전처럼 받기'·'새 방식으로 받기' (텔레그램 개편 T1 안전장치)
         if mode:
             return mode

@@ -8,16 +8,17 @@ from .common import *  # noqa: F401,F403  명령 낱말·한도·도우미 함�
 
 class ItemSendMixin:
     def item_buttons(self, show_ids, ids):
-        """자료마다 [n 원문] [n 파일] 단추 (번호는 ids 안의 순서). 첨부가 있는 쿨메신저 쪽지는 [📎 n 첨부 받기] (0.6.109)."""
+        """자료마다 [n 원문] [📎 n 첨부] 단추 (번호는 ids 안의 순서). 첨부가 있는 쿨메신저 쪽지는 [📎 n 첨부 받기] (0.6.109).
+        단추 이름은 하는 일 그대로 (텔레그램 개편 T5: '원본 파일 받기' → '첨부', 'PDF' → 'PDF 로 보기')."""
         rows = []
         for iid in show_ids[:8]:
             n = ids.index(iid) + 1
             row = [{"text": f"{n} 원문", "callback_data": f"o:{iid}"}]
             fp = self.db.one("SELECT file_path FROM items WHERE id = ?", (iid,))
             if fp and item_file(self.config, fp["file_path"], self.db):
-                row.append({"text": f"{n} 원본 파일 받기", "callback_data": f"f:{iid}"})
+                row.append({"text": f"📎 {n} 첨부", "callback_data": f"f:{iid}"})
             if self.pdf_ready(iid):
-                row.append({"text": f"📄 {n} PDF", "callback_data": f"pdf:{iid}"})
+                row.append({"text": f"📄 {n} PDF 로 보기", "callback_data": f"pdf:{iid}"})
             elif self.cool_has_files(iid):   # 0.6.109 그림 자동 받기가 기본 꺼짐 → 첨부는 이 단추로 (누르면 쿨메신저에서 읽음)
                 row.append({"text": f"📎 {n} 첨부 받기", "callback_data": f"ca:{iid}"})
             if self.has_candidates(iid):
