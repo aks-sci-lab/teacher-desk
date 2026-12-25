@@ -40,6 +40,8 @@ export function clear(node, ...children) {
     return node;
 }
 
+const ACTION_MS = 8000;   // [되돌리기]처럼 단추가 붙은 알림이 떠 있는 시간 (UI 규칙 '업무 흐름' 5)
+
 // toast(글, 'info'|'error', 보이는 시간, { action: { label: '되돌리기', onClick } }) — 되돌릴 수 있는 일은 묻지 않고 하고 여기에 [되돌리기](UI 규칙 13)
 // log: 사용 기록에 대신 남길 글 (알림에 이름이 들어 있을 때)
 export function toast(message, type = 'info', ms = 3500, { action = null, log = message } = {}) {
@@ -52,7 +54,7 @@ export function toast(message, type = 'info', ms = 3500, { action = null, log = 
     if (action?.label) {
         t.classList.add('has-action');
         t.append(el('button.toast-act', { type: 'button', onclick: () => { t.remove(); action.onClick?.(); } }, action.label));
-        ms = Math.max(ms, 6000);   // 단추를 누를 시간
+        ms = ACTION_MS;   // 단추를 누를 시간은 어디서나 같게
     }
     if (type === 'error') {
         t.classList.add('error');

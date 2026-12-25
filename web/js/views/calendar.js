@@ -7,6 +7,7 @@ import { openItem } from './inbox.js';
 import { openSchoolCal } from './schoolcal.js';
 import { renderWeek, openSchoolEdits } from './week.js';
 import { rowMenu, copyItem } from '../ctxmenu.js';
+import { openEventPop } from '../eventpop.js';
 
 const MODE_KEY = 'desk.cal.mode';
 let calMode = (() => { try { return localStorage.getItem(MODE_KEY) === 'week' ? 'week' : 'month'; } catch { return 'month'; } })();
@@ -94,11 +95,16 @@ export function openEventForm(e = {}) {
                         const body = { date: f.date.value, end_date: f.end.value || null, time: f.time.value || null,
                             kind: f.kind.value, category: f.cat.value, text: f.text.value };
                         if (e.school) body.note = f.note.value;
-                        if (e.id) await api.patch(`/api/events/${e.id}`, body);
-                        else await api.post('/api/events', body);
-                        toast('저장했습니다');
+                        const saved = e.id ? await api.patch(`/api/events/${e.id}`, body) : await api.post('/api/events', body);
                         tab.close();
                         emit('data-changed');
+                        // 학사일정은 고친 기록이 따로 남으므로(지금처럼) 되돌리기 없이
+                        if (e.school) return toast('저장했습니다');
+                        const old = { date: e.date, end_date: e.end_date || null, time: e.time || null, kind: e.kind, category: e.category || '참고', text: e.text };
+                        toast('저장했습니다', 'ok', 8000, { action: { label: '되돌리기', onClick: guarded(async () => {
+                            await (e.id ? api.patch(`/api/events/${e.id}`, old) : api.del(`/api/events/${saved.id}`));
+                            emit('data-changed');
+                        }) } });
                     }) }, '저장'));
             setTimeout(() => (e.copied ? f.date : f.text).focus(), 0);   // 복사는 날짜부터 바꾸게
         },
@@ -116,8 +122,9 @@ function renderMonth(pane, tab) {
         const cell = el('div', {
             className: ['day', d.slice(0, 7) !== month && 'other', d === todayIso() && 'today',
                 dt.getDay() === 0 && 'sun', dt.getDay() === 6 && 'sat'].filter(Boolean).join(' '),
-            ondblclick: () => openEventForm({ date: d }),
-            title: '두 번 누르면 일정 추가',
+            // 새 일정은 어디서나 같은 일정 창 (그 칸 옆에 작게). 넣은 일정 고치기는 원래 창
+            ondblclick: ev => { if (!ev.target.closest('.ev, button')) openEventPop(cell, { date: d }); },
+            title: '두 번 누르면 일정·할 일 넣기',
         }, el('div.num', dt.getDate()));
         cells.set(d, cell);
         grid.append(cell);
@@ -137,13 +144,13 @@ function renderMonth(pane, tab) {
             el('button.btn.small', { onclick: () => { month = todayIso().slice(0, 7); tab.rerender(); } }, '오늘'),
             el('button.btn.small', { onclick: move(1) }, '▶'),
             el('span.spacer'),
-            el('button.btn.small', { onclick: () => openEventForm() }, icon('plus'), '일정'),
+            el('button.btn.small', { onclick: e => openEventPop(e.currentTarget, { date: todayIso() }) }, '📅 일정·할 일'),
             el('button.btn.small', { onclick: openSchoolCal, title: '학교 학사일정을 한꺼번에 넣기' }, '학사일정 가져오기'),
             el('button.btn.small', { onclick: openSchoolEdits, title: '학사일정을 언제·어떻게 고쳤는지 보기' }, '고친 기록'),
             el('button.btn.small', { onclick: exportIcs, title: '구글 캘린더 가져오기용' }, '.ics 내보내기')),
         grid,
         el('p.small.muted', '공휴일 표: 2026~2028년. 2028년은 한국천문연구원의 공식 발표 전 자료입니다. 그 밖의 연도와 임시공휴일은 직접 확인해 주세요.'),
-        el('p.small.muted', '날짜 칸을 두 번 누르면 일정을 추가합니다. 일정을 누르면 고치기, 오른쪽 클릭하면 복사(같은 일정을 다른 날에).'));
+        el('p.small.muted', '날짜 칸을 두 번 누르면 일정·할 일을 넣습니다. 일정을 누르면 고치기, 오른쪽 클릭하면 복사(같은 일정을 다른 날에).'));
     guarded(async () => {
         const [evs, holidayNames, gevs] = await Promise.all([
             api.get(`/api/events?from=${days[0]}&to=${days[41]}`),

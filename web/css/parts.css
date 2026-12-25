@@ -176,3 +176,15 @@
 }
 /* 12-21 P6 점검: 찾기 칸 초점이 보이게(안쪽 입력은 테두리 없음) */
 .sr-box:focus-within { box-shadow: var(--focus-ring); }
+
+/* 일정 창 하나 (web/js/eventpop.js): 쪽지 날짜·공문 후보·달력 빈 날짜에서 같은 작은 창 */
+.evp-body { gap: var(--sp-2); }
+.evp-kinds { align-self: flex-start; }
+.evp-kinds button { padding: 4px 14px; }
+.evp-body .evp-text { width: 100%; box-sizing: border-box; }
+.evp-row { display: flex; gap: var(--sp-2); }
+.evp-row label { flex: 1 1 0; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.evp-row label[hidden] { display: none; }
+.evp-row input { width: 100%; box-sizing: border-box; }
+.evp-foot { display: flex; justify-content: flex-end; gap: var(--sp-2); }
+.evp-added { margin: 0; color: var(--ok); font-weight: 600; }

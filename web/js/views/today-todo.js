@@ -2,12 +2,12 @@
 // (0.6.132 날짜는 줄 오른쪽 작은 표시로 — 날짜 없는 줄에 빈 칸이 생기지 않게. AI·새 표시는 줄마다 대신 작은 제목·점으로)
 import { askText } from '../appdialog.js';
 import { api } from '../api.js';
-import { el, guarded, toast, dayLabel, todayIso, whenLabel, movedText } from '../ui.js';
+import { el, guarded, toast, dayLabel, todayIso, whenLabel } from '../ui.js';
 import { findTab } from '../shell.js';
 import { openItem } from './inbox.js';
 import { openCalendar } from './calendar.js';
 import { ddayOf, evDue } from './today-merge.js';
-import { undoToast } from '../undo.js';
+import { undoToast, movedToast } from '../undo.js';
 import { rowMenu, copyItem } from '../ctxmenu.js';
 import { dueButton, openDue } from './tododue.js';
 
@@ -34,13 +34,13 @@ export const patchTodo = guarded(async (t, change) => {
 });
 
 export const addTodo = guarded(async payload => {
-    toast(movedText(await api.post('/api/todos', payload)));
+    movedToast(await api.post('/api/todos', payload), rerender);
     rerender();
 });
 
 // 일정·AI 줄을 끝냄으로: 일정은 달력에도 '끝냄', AI 줄은 요약에서 숨김 (숨긴 줄은 [요약 ⋯] 에서 되돌림)
 // 12-08 사용성 점검 ②: 폰처럼 묻지 않고 바로 한 뒤 알림의 [되돌리기] 로 그 자리에서 되살림
-const undoable = (msg, undo) => toast(msg, 'info', 6000, { action: { label: '되돌리기', onClick: guarded(async () => { await undo(); rerender(); }) } });
+const undoable = (msg, undo) => toast(msg, 'info', 8000, { action: { label: '되돌리기', onClick: guarded(async () => { await undo(); rerender(); }) } });
 export const finishEvent = guarded(async e => {
     await api.patch(`/api/events/${e.id}`, { done: true });
     undoable('끝냄으로 표시했습니다', () => api.patch(`/api/events/${e.id}`, { done: false }));
@@ -182,7 +182,7 @@ export function todoBox(r) {
             ids.splice(at + 1, 0, made.id);
             await api.put('/api/todos/order', { ids });
         }
-        toast('할 일을 바로 아래에 복사했어요', 'info', 3500, { action: { label: '되돌리기', onClick: guarded(async () => { await api.del(`/api/todos/${made.id}`); rerender(); }) } });
+        toast('할 일을 바로 아래에 복사했어요', 'info', 8000, { action: { label: '되돌리기', onClick: guarded(async () => { await api.del(`/api/todos/${made.id}`); rerender(); }) } });
         rerender();
     });
     const step = (t, d) => {   // ▲▼ (끌기 어려운 화면): 보이는 바로 옆 줄과 자리 바꿈
@@ -317,9 +317,10 @@ function sortable(list, open) {
         guarded(async () => {
             let id = Number(moving);
             if (!moving) {   // 다가오는 마감·AI 줄·다른 칸의 줄: 할 일로 만든 뒤 그 자리에
-                id = (await api.post('/api/todos', JSON.parse(raw))).id;
+                const t = await api.post('/api/todos', JSON.parse(raw));
+                id = t.id;
                 if (ids.includes(id)) ids.splice(ids.indexOf(id), 1);   // 이미 있던 같은 일정·자료
-                toast('할 일로 옮겼습니다');
+                movedToast(t, rerender);
             }
             ids.splice(Math.min(at, ids.length), 0, id);
             await saveOrder(ids);

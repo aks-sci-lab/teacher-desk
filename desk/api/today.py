@@ -83,7 +83,7 @@ def todo_add(app, q, body):
         if f[k] is not None:
             same = app.db.one(f"SELECT * FROM todos WHERE {k} = ? AND done = 0", (f[k],))
             if same:
-                return same
+                return {**same, "existed": True}   # 새로 만든 것이 아니라 화면이 [되돌리기](지우기)를 붙이지 않게
     if origin == "item" and f["item_id"] is not None and not f.get("date"):   # 12-24 검증 B2: 그 자료의 마감이 할 일로 따라오게
         f.update(itemdone.next_deadline(app.db, f["item_id"]))
     f["created_at"] = now_str()
