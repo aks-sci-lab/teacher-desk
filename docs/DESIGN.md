@@ -1165,7 +1165,7 @@
 - 답장 뒤 끝냄은 `POST /api/items/<id>/finish {only_if_free}` — 남은 할 일이 있으면 끝내지 않고 `left` 만(화면 '할 일 1개 남아 있어요'). 화면 연결은 A2.
 - 숨기기(예전 보관, status archived)도 되돌리기 표. 숨긴 자료는 찾기 결과의 '받은 자료'에서 빠지고 '숨긴 것' 칩(`queries.search` 의 hidden)에만, 낱말 없이 칩을 누르면 최근 숨긴 것 목록. 자동 보관(collect)도 같은 '숨긴 것'.
 - 되돌리기 기록 `undo_log(token, kind, data JSON, created_at)` 이 PC DB 에만, 30일 지나면 쓸 때마다 지움, 표는 한 번만. 화면은 표만 보내므로 아무 칸이나 써 넣을 수 없음(예전 메모리 방식과 같은 안전). 옛 DB 는 SCHEMA 의 CREATE TABLE IF NOT EXISTS 로 생김.
-- 숫자(`queries.inbox_counts`): 내가 보낸 쪽지·학사일정을 뺀 자료 중 안 읽은 것 + 읽었지만 이어진 할 일이 남은 것. 쪽지 수는 .udb 쪽지만. `/api/state.counts.new_items`(상태 줄 '받은 자료', 개발자용)와 `counts.inbox`, 메신저 띠·상태 줄 '받은 쪽지 N' 은 목록의 `todo_left` 로 같은 셈(`memo-new.js inboxMemoCount`). 책갈피는 안 읽은 쪽지만 그대로. 브리핑도 같은 함수(`today_summary.new_total`·`new_memos`·`inbox`), 텔레그램(`tg/menu.py` 의 안 읽은 수)은 T 줄기가 같은 함수로.
+- 숫자(`queries.inbox_counts`): 내가 보낸 쪽지·학사일정을 뺀 자료 중 안 읽은 것 + 읽었지만 이어진 할 일이 남은 것. 쪽지 수는 .udb 쪽지만. `/api/state.counts.new_items`(상태 줄 '받은 자료', 개발자용)와 `counts.inbox`, 메신저 띠·상태 줄 '받은 쪽지 N' 은 목록의 `todo_left` 로 같은 셈(`memo-new.js inboxMemoCount`). 책갈피는 안 읽은 쪽지만 그대로. 브리핑도 같은 함수(`today_summary.new_total`·`new_memos`·`inbox`), 텔레그램(`tg/reads.py` 의 안 읽은 수)은 T 줄기가 같은 함수로.
 - 브리핑 '받은 자료' 칸(공문 카 답): 줄은 14일 안 안 읽은 것 10개(할 일 남은 자료는 '할 일' 칸 칩으로), 칸 숫자 아래 '안 읽은 N · 할 일 남은 M', 접힘 둘 — '오래된 것 N'(14일 넘게 안 읽음, 20줄) · '오늘 본 것 N'(오늘 연 자료, ✓ 끝냄 표시). '오늘 본 것'을 알려고 `items.read_at`(처음 읽음이 된 때) 칸을 더함 — 자료를 열 때·[모두 읽음]·안 읽은 채 끝냄에 적고, 예전 자료는 NULL. 접힘 상태는 화면을 연 동안만 기억(브라우저 저장값 안 늘림).
 
 ## 학급 첫 화면 '우리 반 오늘' (디자인, 2026-12-09)
