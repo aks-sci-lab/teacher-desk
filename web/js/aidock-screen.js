@@ -31,7 +31,7 @@ function typedText(root) {
 // 12-24 검증 A17: 쪽지를 열어 두고 '이 쪽지에서 내가 할 일은?' 이라고 물어도 뒤의 화면만 AI 에게 갔음
 export function frontMemo() {
     const pop = $('mpop'), dock = $('mdock');
-    const box = (pop && !pop.hidden && !pop.classList.contains('behind') && pop.querySelector('.mcol-detail'))
+    const box = (pop && !pop.hidden && !pop.classList.contains('behind') && !pop.classList.contains('under') && pop.querySelector('.mcol-detail'))
         || (dock?.classList.contains('slid') && dock.querySelector('.mcol-detail'));
     if (!box || document.querySelector('.popup-pane')) return null;
     const id = Number(box.dataset.item) || null;
@@ -41,11 +41,12 @@ export function frontMemo() {
 // 지금 보고 있는 화면: 열린 팝업 > 앞에 있는 떠 있는 문서 창(0.6.136) > 작업 영역의 탭 > 목록 패널
 // docText: 화면에 한글 문서가 열려 있으면 그 글(문단 그대로)을 쪽 그림 대신 한 번만 넣음
 export function screenText(docText = null) {
-    const popup = [...document.querySelectorAll('.popup-pane')].pop();
+    // 앞에 떠 있는 공문 창도 팝업처럼 그 글을 (12-25 itemwin.js, 쪽지 창·문서 창 뒤로 가 있으면 빼고)
+    const popup = [...document.querySelectorAll('.popup-pane')].pop() || document.querySelector('#ipop:not([hidden], .behind, .under) .ip-pane');
     const win = !popup ? document.querySelector('#dw-layer .dw.focus:not([hidden])') : null;
     const tab = document.querySelector('#tab-list .tab.on');
     const pane = popup || win?.querySelector('.dw-body > *') || document.querySelector('#editor .pane.on');
-    let title = popup ? (popup.closest('.modal')?.querySelector('.modal-head h2')?.textContent || '')
+    let title = popup ? (popup.closest('.modal')?.querySelector('.modal-head h2')?.textContent || popup.closest('#ipop')?.getAttribute('aria-label') || '')
         : win ? (win.querySelector('.dw-title')?.textContent || '') : (tab?.title || '');
     let text = visibleText(pane);
     const doc = pane?.querySelector('.hwp-page') && docText ? String(docText() || '').trim() : '';

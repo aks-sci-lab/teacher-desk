@@ -120,11 +120,25 @@ class DatesApiTests(ApiBase):
         self.assertTrue(d["added"])
         self.assertEqual(d["event_id"], ev["id"])
 
-    def test_only_cool(self):
-        iid = self.env.db.execute(
-            "INSERT INTO items(source, title, body, received_at, created_at) VALUES('manual', 't', 'b', 'x', 'x')")
-        self.assertEqual(self.req("POST", "/api/messenger/dates", {"item_id": iid})[0], 400)
+    def test_missing_item(self):
         self.assertEqual(self.req("POST", "/api/messenger/dates", {"item_id": 99999})[0], 404)
+
+    def test_official_doc(self):
+        # 공문 창도 글 속 날짜를 누름: AI 요약에 다른 모양으로 적힌 같은 날짜도, 일정 내용·후보는 원문 것
+        db = self.env.db
+        iid = db.execute(
+            "INSERT INTO items(source, title, body, received_at, created_at, ai_summary, summary) "
+            "VALUES('edufine', '연수 신청 안내', '1. 신청 기한: 2026. 12. 18.(금)까지 신청서 제출', '2026-12-08 08:00', 'x', "
+            "'마감: 12월 18일(금)까지 제출', '[]')")
+        cid = db.execute("INSERT INTO events(date, kind, category, text, item_id) "
+                         "VALUES('2026-12-18', 'deadline', '제출·마감', '신청서 제출', ?)", (iid,))
+        st, r = self.req("POST", "/api/messenger/dates", {"item_id": iid})
+        self.assertEqual(st, 200)
+        self.assertEqual({d["date"] for d in r["dates"]}, {"2026-12-18"})
+        self.assertEqual(len(r["dates"]), 2)
+        self.assertTrue(any(d["match"].startswith("12월 18일") for d in r["dates"]))
+        self.assertEqual({d["candidate"]["id"] for d in r["dates"]}, {cid})
+        self.assertEqual(len({d["text"] for d in r["dates"]}), 1)
 
 
 if __name__ == "__main__":

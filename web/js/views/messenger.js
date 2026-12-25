@@ -17,6 +17,7 @@ import { bindDropZone } from '../filedrag.js';
 import { setPicked } from '../picks.js';
 import { msgDock } from '../msgdock.js';
 import { floatNote } from '../floatnote.js';
+import { joinStack } from '../floatstack.js';
 import { memoTabs } from './msgrelated.js';
 import { memoView, viewToggle } from './msgchat.js';
 import { memoImages } from './msgimages.js';
@@ -395,11 +396,6 @@ function renderWrite(box) {
 // 선생님 "진짜 쪽지처럼 플로팅 되고 크지 않게 화면 덜 가리게": 작은 쪽지 창, 머리를 끌어 옮김(자리 기억, 두 번 누르면 칸 옆)
 const pop = el('aside#mpop.msgr.pop', { role: 'dialog', 'aria-label': '쪽지 — 위 머리를 끌어 옮김', hidden: true,
     onpointerdown: () => { msgDock.engage(); toFront(); } });
-// 쪽지 창을 맨 앞으로: 문서 창 위로, 찾기 결과 창은 뒤로 (12-25 찾기 창이 덮어 받는 사람이 안 보였음. 찾기 창을 누르면 다시 앞, search.js)
-function toFront() {
-    pop.classList.remove('behind');
-    document.querySelector('.sr-pop')?.classList.add('behind');
-}
 document.body.append(pop);
 // 처음 자리: 💬 칸이 펼쳐져 있으면 칸 옆, 접혀 있으면(책갈피로 연 쪽지) 띠 옆
 // (칸은 밀려나오는 중일 수 있어 화면 위 자리 대신 칸 너비로 셈 — 칸은 늘 왼쪽 끝에 붙음)
@@ -421,17 +417,18 @@ function memoSize() {
 function syncBigBtn(big, b = pop.querySelector('.mpop-big')) {
     if (b) { b.textContent = big ? '⤡' : '⤢'; b.title = big ? '원래 크기로 (머리 두 번 누르기)' : '크게 펼치기 (머리 두 번 누르기) — 가장자리를 끌어 넓혀도 됩니다'; }
 }
-// 떠 있는 문서 창(첨부 열기 등)과 겹치면 마지막에 누른 쪽이 앞으로 (팝업은 문서 창 층 바로 아래·위를 오감)
-document.addEventListener('pointerdown', e => { if (!pop.hidden && e.target.closest?.('#dw-layer .dw')) pop.classList.add('behind'); }, true);
+// 앞뒤·Esc 는 공문 창과 같이 (floatstack.js). 답장 칸이 있는 이 창도 문서 창을 누르면 그 아래로
+const stack = joinStack(pop, closePop);
+const toFront = stack.front;
 
 function showPop(section) {
     if (!section) {
-        if (!pop.hidden) { pop.hidden = true; clear(pop); }
+        if (!pop.hidden) { pop.hidden = true; clear(pop); stack.closed(); }
         return;
     }
     clear(pop, section);
-    toFront();
     pop.hidden = false;
+    toFront();
     note.place();
 }
 function closePop() {
@@ -458,15 +455,6 @@ function detailHost() {
     if (root.isConnected && root.dataset.mode === 'one' && pop.hidden) showPop(el('section.mcol.mcol-detail'));
     return detailEl();
 }
-// Esc: 팝업 먼저 닫고 (💬 칸은 그대로), 한 번 더 누르면 칸
-// 12-09 쪽지 창 위에 뜬 작은 창(날짜 → 일정, [▾] 저장 폴더, 오른쪽 클릭 메뉴)이 있으면 그것부터 — 예전엔 쪽지 창만 닫히고 작은 창이 남았음
-window.addEventListener('keydown', e => {
-    if (e.key !== 'Escape' || pop.hidden || e.isComposing || document.querySelector('.modal-back, .pop-card, .ctx-menu')) return;
-    e.preventDefault();
-    e.stopPropagation();
-    closePop();
-}, true);
-
 // 쪽지 두 번 누르기 = 쿨메신저 메시지관리함에서 그 쪽지 (선생님 결정 ①, 0.6.134)
 const showInCool = guarded(async id => {
     toast('쿨메신저에서 그 쪽지를 찾는 중…');

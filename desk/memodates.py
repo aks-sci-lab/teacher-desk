@@ -9,6 +9,7 @@
 - 날짜가 없으면 빈 목록 → 화면에 아무것도 안 보임. AI 는 쓰지 않음(빠르고 밖으로 안 나감).
 """
 
+import json
 import re
 from datetime import date
 
@@ -18,6 +19,7 @@ GREET = re.compile(r"^(?:[가-힣]{2,4}\s*)?(?:선생님|쌤|부장님|샘)\s*[,
 TAIL = re.compile(r"\s*(?:이|가|은|는|에|에는|까지는?|부터)?\s*(?:있습니다|있어요|입니다|이에요|예요|합니다|해요|할게요|있을\s*예정입니다|예정입니다|예정이에요|부탁드립니다|바랍니다)[.!~ ]*$")
 
 MAX_DATES = 12
+MAX_DATES_DOC = 40   # 공문은 글이 길고 요약에 같은 날짜가 다른 모양으로 또 나옴
 
 
 def _norm(s):
@@ -42,7 +44,13 @@ def memo_dates(db, item):
         by_date.setdefault(e["date"], e)
     title = _norm(item["title"])[:80] or extract.make_title(text)
     out, seen = [], set()
-    for line in text.splitlines():
+    lines = text.splitlines()
+    limit = MAX_DATES
+    if item.get("source") not in (None, "cool", "cool_sent"):
+        # 공문 창에는 AI 요약·규칙 요약이 먼저 보이므로 거기 적힌 날짜 글자('12. 15.'·'12/15')도 같이 (일정 내용은 원문에서)
+        lines += (item.get("ai_summary") or "").splitlines() + json.loads(item.get("summary") or "[]")
+        limit = MAX_DATES_DOC
+    for line in lines:
         for start, end, d, end_d in extract.find_dates(line, ref):
             match = line[start:end].strip()
             iso = d.isoformat()
@@ -60,7 +68,7 @@ def memo_dates(db, item):
             ev["event_id"] = got["id"] if got else None
             ev["candidate"] = None if got else _candidate(db, item["id"], iso)
             out.append(ev)
-            if len(out) >= MAX_DATES:
+            if len(out) >= limit:
                 return out
     return out
 

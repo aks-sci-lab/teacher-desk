@@ -9,6 +9,9 @@ import { openEventPop, shortDay } from '../eventpop.js';
 
 const cache = new Map();   // 쪽지마다 한 번만 물어봄
 
+// 자료를 다시 그릴 때(달력에 넣거나 뺀 뒤) 새로 묻게
+export const forgetDates = id => cache.delete(id);
+
 function ask(id) {
     if (!cache.has(id)) cache.set(id, api.post('/api/messenger/dates', { item_id: id }).catch(() => ({ dates: [] }))
         .then(r => {
@@ -79,8 +82,9 @@ export function withLinks(text) {
 
 // 원문 모양(HTML) 본문에도 같은 밑줄 (12-09 "원문처럼 보이게"): 글 조각(text node) 안에서 날짜 글자를 찾아 바꿈.
 // 날짜 글자가 굵게·밑줄 경계로 쪼개져 있으면 그 날짜는 밑줄 없이 둠(글 보기와 같은 날짜 목록·같은 작은 창)
-export function markDatesIn(it, root) {
-    if (!it?.id || !['cool', 'cool_sent'].includes(it.source)) return;
+// 공문 창은 바로 아래 '일정 후보' 칸도 바뀌므로 onChange 로 다시 그림
+export function markDatesIn(it, root, { onChange = null } = {}) {
+    if (!it?.id) return;
     ask(it.id).then(r => {
         const dates = r?.dates || [];
         if (!dates.length) return;
@@ -92,18 +96,26 @@ export function markDatesIn(it, root) {
         };
         for (const d of dates) {
             const flat = n => n.data.replace(/\u00a0/g, ' ');   // 원문 빈칸(&nbsp;)도 같은 글자로 (자리 수는 같음)
-            const node = texts().find(n => flat(n).includes(d.match));
+            const find = () => texts().find(n => flat(n).includes(d.match));
+            let node = find();
+            if (!node) {   // 굵게 칠한 날짜(ui.js markDates)와 경계가 어긋나면 그 줄의 굵게를 풀고 다시
+                const line = [...root.querySelectorAll('.dt')].map(x => x.parentElement).find(p => flat({ data: p.textContent }).includes(d.match));
+                if (!line) continue;
+                for (const b of line.querySelectorAll('.dt')) b.replaceWith(b.textContent);
+                line.normalize();
+                node = find();
+            }
             if (!node) continue;
             const at = flat(node).indexOf(d.match);
             const rest = node.splitText(at);
             rest.splitText(d.match.length);
-            rest.replaceWith(dateChip(it, d, d.match));
+            rest.replaceWith(dateChip(it, d, d.match, onChange));
         }
     });
 }
 
-function dateChip(it, d, label) {
-    const chip = el('button.md-date', { type: 'button', dataset: { memo: it.id, day: d.date } }, label);
+function dateChip(it, d, label, onChange = null) {
+    const chip = el('button.md-date', { type: 'button', dataset: { memo: it.id, day: d.date, aiKeep: '' } }, label);
     const day = d.date;   // 글에 적힌 날짜 (창에서 날짜를 바꿔 넣어도 이 글자는 그대로)
     const mark = r => {
         for (const x of d.twins) x.put = r;
@@ -121,8 +133,8 @@ function dateChip(it, d, label) {
         // 어디서나 같은 일정 창 (일정 | 마감 | 할 일). 할 일로 넣으면 달력 ✓ 는 붙지 않음
         const on = d.put ?? (d.added ? d : null);
         openEventPop(chip, { ...d, ...(on || {}), added: !!on, item_id: it.id,
-            onDone: r => { if (r.kind !== 'todo') mark(r); },
-            onUndo: () => mark(undefined) });
+            onDone: r => { if (r.kind !== 'todo') mark(r); onChange?.(); },
+            onUndo: () => { mark(undefined); onChange?.(); } });
     });
     return chip;
 }

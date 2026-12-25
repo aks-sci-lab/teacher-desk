@@ -1,16 +1,15 @@
 // 📥 업무 수신함: 쿨메신저·에듀파인·직접 입력 → 날짜·마감 추출 → 분류 → 일정
-import { dueText } from '../memodue.js';
 import { api } from '../api.js';
 import { el, clear, toast, guarded, dayLabel, debounce, catBadge, srcBadge, todayIso, parseIso, ddayInfo, markDates, modal, WD, CATEGORIES, SOURCE_NAMES, askConfirm, whenLabel } from '../ui.js';
 import { icon } from '../icons.js';
-import { registerView, openTab, pinTab, refreshSide, findTab, setBadge, emit, on, openPopup, showTabWhere } from '../shell.js';
+import { registerView, openTab, refreshSide, findTab, setBadge, emit, on, openPopup, showTabWhere } from '../shell.js';
 import { loadState, store } from '../store.js';
-import { makeDocFromItem } from '../docmake.js';
-import { memoSource } from '../memoctx.js';
+import { itemActs, madeLine } from './itemacts.js';
+import { openItemWin } from './itemwin.js';
+import { markDatesIn, forgetDates } from './msgdates.js';
 import { itemReader, aiSummary, openItemFile } from '../readable.js';
 import { openOriginal, openFile, imageGrid } from './inbox-original.js';
-import { openPopover, closePopover } from '../popover.js';
-import { undoToast, finishedText } from '../undo.js';
+import { undoToast } from '../undo.js';
 import { josa } from '../josa.js';
 import { openEventPop } from '../eventpop.js';
 
@@ -197,11 +196,11 @@ export function openPaste() {
                 el('label.field', el('span', '내용'), area),
                 el('div.row', el('button.btn.primary', { onclick: guarded(async () => {
                     const it = await api.post('/api/items', { text: area.value, source: src.value, title: title.value });
-                    toast(`수신함에 저장했습니다 (일정 ${it.events.length}건)`);
+                    toast(`받은 자료에 저장했습니다 (일정 ${it.events.length}건)`);
                     tab.close();
                     emit('data-changed');
                     openItem(it.id);
-                }) }, '수신함에 저장')),
+                }) }, '받은 자료에 저장')),
                 preview);
             setTimeout(() => area.focus(), 0);
         },
@@ -225,15 +224,16 @@ export function openItem(id) {
     })();
 }
 
-// 공문·직접 넣은 자료는 떠 있는 팝업으로 (수신함 화면으로 안 넘어감, 12-08 선생님 "찾기로 충분" → 수신함 화면 길 끊음)
+// 공문·직접 넣은 자료는 쪽지처럼 옆에 떠 있는 창으로 (12-25, itemwin.js). 가운데 팝업 안에서 눌렀으면 그 위에 팝업으로(창은 막 뒤에 가려짐)
 function openItemPage(id, first) {
     const spec = {
         id: `item-${id}`, itemId: id, title: '…', refresh: true,
-        render(pane, tab) {
-            pane.append(el('p.muted', '불러오는 중…'));
-            guarded(async () => {
+        async render(pane, tab) {
+            if (!pane.firstChild) pane.append(el('p.muted', '불러오는 중…'));
+            await guarded(async () => {
                 const it = first || await api.get(`/api/items/${id}`);
                 first = null;
+                tab.setKind?.(it.source === 'edufine' ? '공문' : '받은 자료');
                 tab.setTitle(it.title);
                 clear(pane);
                 renderItem(pane, tab, it);
@@ -241,7 +241,7 @@ function openItemPage(id, first) {
             })();
         },
     };
-    return openPopup(spec);
+    return document.querySelector('.modal-back') ? openPopup(spec) : openItemWin(spec);
 }
 
 // 쓰지 않음(12-08): 예전 수신함 화면의 탭으로 열기. 살릴 때 openItem 이 이 함수를 부르게 되돌리고, 수신함 화면(registerView)에 메뉴 단추(noMenu)를 다시 달 것
@@ -251,7 +251,7 @@ function openItemTab(id, first) {
     const tabId = pinned?.id === pinnedId ? pinnedId : 'item-preview';
     const spec = {
         id: tabId, itemId: id, title: '…', view: 'inbox', preview: tabId === 'item-preview', refresh: true,
-        doc: { key: `item:${id}`, path: '', title: '수신함 문서' },
+        doc: { key: `item:${id}`, path: '', title: '받은 자료' },
         render(pane, tab) {
             pane.append(el('p.muted', '불러오는 중…'));
             guarded(async () => {
@@ -278,28 +278,23 @@ function closeItemTabs(id) {
 }
 
 // ⋯ 안 (규칙 3): 숨기기(예전 '보관', 되돌리기 붙음) · 지우기는 맨 끝 (되돌릴 수 없어 확인 창)
-function moreMenu(e, it, tab) {
-    const row = (label, fn, cls = '') => el(`button.pop-row${cls}`, { type: 'button', onclick: () => { closePopover(); fn(); } }, label);
-    const hide = guarded(async () => {
+function moreRows(it, tab) {
+    const hide = async () => {
         const r = await api.post(`/api/items/${it.id}/hide`, {});
         emit('data-changed');
-        tab.rerender();
+        await tab.rerender();
         undoToast('숨겼어요', r.undo, () => tab.rerender());
-    });
-    const unhide = () => api.patch(`/api/items/${it.id}`, { status: 'read' }).then(() => { emit('data-changed'); tab.rerender(); });
-    const remove = guarded(async () => {
+    };
+    const unhide = async () => { await api.patch(`/api/items/${it.id}`, { status: 'read' }); emit('data-changed'); await tab.rerender(); };
+    const remove = async () => {
         if (!(await askConfirm('이 항목과 일정을 지울까요? 지우면 되돌릴 수 없어요.', { title: '항목 지우기', ok: '지우기', danger: true }))) return;
         await api.del(`/api/items/${it.id}`);
         closeItemTabs(it.id);
         if (tab.popup) tab.close();
         emit('data-changed');
-    });
-    openPopover(e.currentTarget, {
-        title: '더 보기', width: 240,
-        body: el('div.pop-list',
-            it.status === 'archived' ? row('다시 보이기', guarded(unhide)) : row('숨기기', hide),
-            row('지우기…', remove, '.danger')),
-    });
+    };
+    return [it.status === 'archived' ? { label: '다시 보이기', onclick: unhide } : { label: '숨기기', onclick: hide },
+        '-', { label: '지우기…', danger: true, onclick: remove }];
 }
 
 function renderItem(pane, tab, it) {
@@ -318,7 +313,7 @@ function renderItem(pane, tab, it) {
         el('button.icon-btn', { title: '제목 고치기', onclick: editTitle }, icon('edit')));
     const editTitle = () => {
         const input = el('input', { type: 'text', value: it.title,
-            onkeydown: e => { if (e.key === 'Enter') input.blur(); if (e.key === 'Escape') { input.value = it.title; input.blur(); } },
+            dataset: { ownEsc: '' }, onkeydown: e => { if (e.key === 'Enter') input.blur(); if (e.key === 'Escape') { input.value = it.title; input.blur(); } },
             onblur: () => (input.value.trim() && input.value !== it.title ? patch({ title: input.value.trim() }) : showTitle()) });
         clear(titleBox, input);
         input.focus();
@@ -326,34 +321,29 @@ function renderItem(pane, tab, it) {
     };
     showTitle();
 
-    const pinned = tab.id === `item-${it.id}`;
     const nPicked = it.events.filter(e => e.picked).length;   // 날짜 하나씩 골라 넣은 것 (나머지는 그대로 후보)
     const inCal = allIn(it, it.events.length, nPicked);
-    const actions = el('div.item-actions',
-        !pinned && el('button.btn', { title: '이 항목을 고정된 탭으로 남겨 둡니다', onclick: () => {
-            if (pinTab(tab.id, `item-${it.id}`) === tab) tab.rerender();
-        } }, icon('pin'), '고정'),
-        inCal
-            ? el('button.btn.ok', { onclick: () => patch({ registered: false }), title: '누르면 이 메시지의 일정을 달력·브리핑에서 모두 뺍니다' }, icon('check'), '모두 넣음')
-            // 0.6.134 일정 후보가 없으면 단추를 숨김 (선생님 2026-12-04: 답장 속 원글 날짜 때문에 넣으라는 것처럼 보임). 날짜 하나는 아래 후보 줄의 [넣기]
-            : it.events.length > 0 && el('button.btn', { onclick: () => patch({ registered: true }), title: '이 메시지의 일정 후보를 모두 달력·브리핑에 넣습니다' }, icon('calendar'), '모두 넣기'),
-        it.status !== 'done'
-            ? el('button.btn.ok', { title: '이 자료에서 만든 할 일·마감도 같이 끝내요 (알림의 [되돌리기]로 살림)', onclick: guarded(async () => {
-                const r = await api.patch(`/api/items/${it.id}`, { status: 'done' });
-                emit('data-changed');
-                tab.rerender();
-                undoToast(finishedText(it.source === 'edufine' ? '공문을' : '자료를', r), r.undo, () => tab.rerender());
-            }) }, '✓ 끝냄')
-            : el('button.btn', { onclick: () => patch({ status: 'read' }) }, '↺ 다시 할 일로'),
-        // 12-22 고1: 채팅 칸에 글만 넣던 '보고서 초안' → 누르면 바로 씀. 팝업이면 닫아(채팅창을 가림) 문서 창 위 [↩ 공문으로]로 돌아옴
-        ['edufine', 'cool', 'paste'].includes(it.source) && el('button.btn', { title: 'AI 가 이 글(과 붙임)을 읽고 보고서·계획서·회신 등을 한글 문서로 써서 열어요',
-            onclick: guarded(() => makeDocFromItem(it.source === 'cool' ? memoSource(it) : { ...memoSource(it), kind: '공문' },
-                { due: dueText(it), before: () => { if (tab.popup) tab.close(); } })) }, '📝 문서 만들기'),
-        el('button.icon-btn', { type: 'button', title: '숨기기·지우기', 'aria-label': '더 보기', onclick: e => moreMenu(e, it, tab) }, '⋯'));
+    const again = () => tab.rerender();
+    // 한글 문서 창이 이 창에 가려지지 않게: 떠 있는 창은 그 아래로, 가운데 팝업이면 닫음 (문서 창 위 [↩ 공문으로]로 돌아옴)
+    const toWin = () => { if (tab.behind) tab.behind(); else if (tab.popup) tab.close(); };
+    const actions = el('div.item-actions', itemActs(it, { reload: again, beforeDoc: toWin, more: () => moreRows(it, tab) }));
+    // 한꺼번에 넣기·빼기는 일정 후보 칸 안에 (날짜 하나는 후보 줄의 [넣기])
+    const putAll = guarded(async () => {
+        const before = it.events.filter(e => e.picked);
+        await api.patch(`/api/items/${it.id}`, { registered: true });
+        emit('data-changed');
+        await again();
+        toast(`📅 일정 ${it.events.length}개를 모두 넣었어요`, 'ok', 8000, { action: { label: '되돌리기', onClick: guarded(async () => {
+            await api.patch(`/api/items/${it.id}`, { registered: false });
+            for (const e of before) await api.patch(`/api/events/${e.id}`, { picked: true });   // 먼저 골라 넣은 날짜는 그대로
+            emit('data-changed');
+            await again();
+        }) } });
+    });
 
     const head = el('header.item-head',
         el('div.item-kicker', srcBadge(it.source), catSel, el('span', `받은 때 ${whenLabel(it.received_at)}`)),
-        titleBox, whoBlock(it), actions);
+        titleBox, whoBlock(it), actions, madeLine(it, { events: false }));
 
     // ---- 일정 후보 (내용 아래)
     const open = it.events.filter(e => !e.done && !e.picked).length;
@@ -368,6 +358,8 @@ function renderItem(pane, tab, it) {
                 : nPicked ? el('span.pill.ok', `${nPicked}개 달력에 넣음`)
                     : el('span.pill.warn', '아직 달력에 넣지 않음')),
             el('span.spacer'),
+            inCal ? el('button.btn.small', { type: 'button', title: '이 자료의 일정을 달력·브리핑에서 모두 뺍니다 (후보로 남아요)', onclick: () => patch({ registered: false }) }, '모두 빼기')
+                : it.events.length > 1 && el('button.btn.small', { type: 'button', title: '아래 날짜를 모두 달력·브리핑에 넣습니다', onclick: putAll }, '모두 넣기'),
             addBtn),
         it.events.length
             ? el('div.evcs', it.events.map(e => eventCard(e, it, tab)))
@@ -385,14 +377,18 @@ function renderItem(pane, tab, it) {
     // 끝의 '(보낸 사람: …)' 줄은 위 보낸 사람 줄에 크게 나오므로 본문에서는 뺌 (원문 보기에는 그대로)
     const bodyText = (it.who ? stripWhoLine(it.body) : it.body || '').trim();
     // 12-08 표·제목·글머리를 살려 읽기 좋게 (한글·ODT 원본은 표 모양 그대로, readable.js)
-    const toWin = () => { if (tab.popup) tab.close(); };   // 한글 창이 자료 팝업 뒤에 가려지지 않게
     const bodyBox = itemReader(it, bodyText, { openOriginal, beforeWin: toWin });
+    const aiBox = aiSummaryBox(it, tab);
     const sumSec = el('section.item-sec.content-sec',
         el('div.sec-head', el('h2', '내용'), el('span.spacer'),
             el('button.btn.small', { onclick: () => openItemFile(it, openOriginal, toWin).catch(() => openOriginal(it)) }, icon('doc'), '원문 보기')),
-        aiSummaryBox(it, tab),
+        aiBox,
         bodyText || it.file ? bodyBox : el('p.muted', '글자가 없습니다. 원문 보기로 확인하세요.'),
         a.short && bodyText ? null : aiFirst || bodyText ? el('details.rule-sum', el('summary.small.muted', '기본 요약 (날짜·마감을 규칙으로 뽑은 줄) 보기'), rules) : rules);
+
+    // 글 속 날짜를 누르면 같은 일정 창 (쪽지와 같음, msgdates.js)
+    forgetDates(it.id);
+    for (const part of [aiBox, bodyBox, rules]) if (part) markDatesIn(it, part, { onChange: again });
 
     // ---- 오른쪽: 원문·파일·문서번호·관련 항목·사진
     const f = it.file;
@@ -418,7 +414,7 @@ function renderItem(pane, tab, it) {
                 el('span.meta', f.how === 'AI' ? 'AI 분류' : f.how === '낱말' ? '낱말로 분류' : f.how,
                     ' ', f.exists ? el('button.btn.small', { onclick: guarded(async () => {
                         await api.post(`/api/attach-files/${f.id}/open`);
-                    }) }, '폴더 열기') : el('span.muted', '(그 자리에 없음)')))))));
+                    }) }, '폴더에서 보기') : el('span.muted', '(그 자리에 없음)')))))));
 
     pane.append(el('div.item-view', head, el('div.item-grid', el('div.item-main', sumSec, evSec), side)));
 }
@@ -501,8 +497,8 @@ function eventCard(e, it, tab) {
             // 후보 한 줄마다 [넣기] → 같은 일정 창(내용 고쳐서 넣기), 넣은 줄은 ✓
             it.registered || e.picked ? el('span.evc-in', { title: '달력·브리핑에 들어가 있어요' }, '✓ 달력')
                 : e.done ? null : putBtn,
-            el('label.evc-done', { title: '끝난 일정으로 표시' },
-                el('input', { type: 'checkbox', checked: !!e.done, onchange: ev => save({ done: ev.target.checked }) }), '끝냄'),
+            el('label.evc-done', { title: '이 일정 하나만 끝난 것으로 (공문 전체는 위 [✓ 끝냄])' },
+                el('input', { type: 'checkbox', checked: !!e.done, onchange: ev => save({ done: ev.target.checked }) }), '이 날짜만 끝냄'),
             el('button.icon-btn', { title: '고치기', onclick: edit }, icon('edit')),
             el('button.icon-btn', { title: '이 일정 지우기', onclick: guarded(async () => {
                 await api.del(`/api/events/${e.id}`);
@@ -520,7 +516,7 @@ function eventCard(e, it, tab) {
             text: el('input', { type: 'text', value: e.text }),
         };
         clear(card,
-            el('div.evc-edit',
+            el('div.evc-edit', { dataset: { ownEsc: '' }, onkeydown: ev => { if (ev.key === 'Escape') { ev.stopPropagation(); view(); } } },
                 el('label.field', el('span', '날짜'), f.date),
                 el('label.field', { title: '기간이면 끝나는 날 (마감은 이 날이 기준)' }, el('span', '끝 날짜 (기간)'), f.end),
                 el('label.field', el('span', '시각'), f.time),
@@ -540,9 +536,9 @@ function eventCard(e, it, tab) {
 // 수신함 메뉴를 누르면 오른쪽에도 수신함 것을: 열어 둔 자료가 있으면 그것, 없으면 안내 (예전 화면이 남아 헷갈리지 않게, 0.6.20)
 function openInboxHome() {
     if (showTabWhere(t => String(t.id).startsWith('item-'))) return;
-    openTab({ id: 'inbox-home', menu: true, title: '수신함', render(pane) {
+    openTab({ id: 'inbox-home', menu: true, title: '받은 자료', render(pane) {
         const n = store.state?.counts?.new_items || 0;
-        pane.append(el('h1', '수신함'),
+        pane.append(el('h1', '받은 자료'),
             el('p.sub', n ? `새로 받은 자료 ${n}건이 있습니다. 왼쪽 목록에서 자료를 누르면 여기에 열립니다.` : '왼쪽 목록에서 자료를 누르면 여기에 열립니다.'),
             el('div.row',
                 el('button.btn', { onclick: () => openPaste() }, icon('plus'), '메시지·공문 붙여넣기'),
@@ -555,7 +551,7 @@ function openInboxHome() {
 // 쓰지 않음(12-08, 선생님 "찾기로 충분"): 이 화면으로 부르는 길(브리핑 [전체 보기]·상태줄·쪽지·공문 열기)을 모두 끊어 둠. 지우지 않고 남김.
 // 살릴 때: today-inbox.js [전체 보기]·main.js 상태줄을 showView('inbox') 로, openItem 이 쪽지는 showMemo·공문은 openItemTab 을 부르게
 registerView({
-    id: 'inbox', icon: '📥', label: '수신함', noMenu: true,
+    id: 'inbox', icon: '📥', label: '받은 자료', noMenu: true,
     renderSide,
     open: openInboxHome,
 });

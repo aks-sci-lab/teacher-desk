@@ -1,7 +1,7 @@
 """서버 API: 쪽지 글 속 날짜 → 일정 (선생님 2026-12-08 "쪽지에서 날짜를 추출하고 일정에 바로 넣을 수 있게").
 
 - POST /api/messenger/quick {item_id} : 답장 칸 위 빠른 답 칩 (desk/quickreply.py, 규칙만).
-- POST /api/messenger/dates {item_id} : 쪽지 글의 날짜마다 미리 채운 일정과 이미 넣었는지 (desk/memodates.py, 규칙만).
+- POST /api/messenger/dates {item_id} : 쪽지·공문 글의 날짜마다 미리 채운 일정과 이미 넣었는지 (desk/memodates.py, 규칙만).
   넣기는 원래 POST /api/events (item_id 를 같이 주면 그 쪽지와 이어짐).
 """
 
@@ -13,9 +13,8 @@ def messenger_dates(app, q, body):
     from .. import memodates
     item_id = body.get("item_id")
     need(isinstance(item_id, int) and not isinstance(item_id, bool), "쪽지가 잘못되었습니다")
-    it = app.db.one("SELECT id, source, title, body, received_at FROM items WHERE id = ?", (item_id,))
-    need(it, "없는 쪽지입니다", 404)
-    need(it["source"] in ("cool", "cool_sent"), "쿨메신저 쪽지만 날짜를 찾습니다")
+    it = app.db.one("SELECT id, source, title, body, received_at, file_path, ai_summary, summary FROM items WHERE id = ?", (item_id,))
+    need(it, "없는 자료입니다", 404)
     return {"dates": memodates.memo_dates(app.db, it)}
 
 

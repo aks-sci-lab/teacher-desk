@@ -42,7 +42,7 @@ function overviewBox() {
                 el('button.btn.small', { type: 'button', onclick: guarded(async () => {
                     await api.post('/api/mydata/open-folder', {});
                     toast('탐색기로 열었어요. 작업 표시줄에서 창을 확인하세요.');
-                }) }, '폴더 열기')));
+                }) }, '폴더에서 보기')));
     });
     return item('내 자료 무엇 어디 위치 폴더 용량 크기 개수 얼마나', el('div.field', el('span', '내 자료 한눈에'),
         el('span.hint', '모두 이 PC 에만 있어요(드라이브 동기화를 켠 경우 제외).')), box);
@@ -183,7 +183,7 @@ function booksBox() {
 async function cleanYear(y) {
     if (!await askConfirm({
         title: `${y.year}학년도 학생 자료를 지울까요?`,
-        message: `${countText(y.counts)} — 모두 ${y.total}건을 지워요. 학생 명단·수신함·일정은 그대로예요.\n지우기 전에 이 PC 에 백업을 남겨서 바로 되돌릴 수 있어요. 오래 보관하려면 먼저 [백업 파일 내려받기]를 해 두세요.`,
+        message: `${countText(y.counts)} — 모두 ${y.total}건을 지워요. 학생 명단·받은 자료·일정은 그대로예요.\n지우기 전에 이 PC 에 백업을 남겨서 바로 되돌릴 수 있어요. 오래 보관하려면 먼저 [백업 파일 내려받기]를 해 두세요.`,
         ok: `${y.year}학년도 자료 지우기`, danger: true,
     })) return;
     const r = await api.post('/api/mydata/clean-year', { year: y.year });
