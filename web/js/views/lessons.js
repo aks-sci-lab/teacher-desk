@@ -22,6 +22,7 @@ import { lessonMap, followTable, showRow } from './lessonmap.js';
 import { lessonCard } from './lesson-card.js';
 import { pasteBox } from './lesson-paste.js';
 import { linkForm as linkPop } from './lesson-links.js';
+import { lessonRolled } from './rosterask.js';
 import { settingsBtn } from '../gosettings.js';
 
 // 시간표 칸의 반 글('2-3'·'2학년 3반'·'203')을 진도표 반 이름으로 (desk/lessons.py class_key 와 같게)
@@ -72,13 +73,14 @@ const load = guarded(async () => {
     const st = state;
     if (!st) return;
     let r;
-    try { r = await api.get('/api/lessons'); } catch (e) {
+    try { r = await api.get('/api/lessons?screen=1'); } catch (e) {
         if (st !== state) return;
         if (st.ready) throw e;   // 이미 보이는 표는 그대로 두고 알림만
         return clear(st.body, head(null), errorState(e.message, load));
     }
     if (st !== state) return;
     state.courses = r.courses;
+    if (r.rolled) lessonRolled(r.rolled, load);
     state.need = r.need;
     state.plans = r.plans;
     state.drive = r.drive;

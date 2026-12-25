@@ -229,7 +229,9 @@ class LessonYearTests(Base):
         lessons.mark(self.db, self.cid, "2-3", self.steps[0], day="2026-11-01")
 
     def timetable(self, classes):
-        self.db.set_meta("timetable", {"teachers": [{"name": "가짜", "lessons": {f"월{i}": {"subj": "물리학", "cls": c} for i, c in enumerate(classes)}}]})
+        self.db.set_meta("timetable", {"days": ["월"], "slots": [{"key": f"0-{i}", "d": 0, "p": i} for i in range(1, 8)],
+                                       "teachers": [{"id": 0, "name": "가짜", "lessons": {
+                                           f"0-{i + 1}": {"id": i, "locked": False, "subj": "물리학", "cls": c} for i, c in enumerate(classes)}}]})
         self.db.set_meta("timetable_me", 0)
 
     def course(self):
@@ -242,6 +244,9 @@ class LessonYearTests(Base):
         c = self.course()
         self.assertEqual((c["classes"], c["done"], len(c["steps"])), (["2-1", "2-5"], {"2-1": {}, "2-5": {}}, 2))
         self.assertEqual(self.db.query("SELECT kind, year FROM class_archive"), [{"kind": "lesson", "year": 2026}])
+        self.assertIsNone(self.req("GET", "/api/lessons")[1]["rolled"])
+        self.assertEqual(self.req("GET", "/api/lessons?screen=1")[1]["rolled"]["year"], 2026)   # [수업] 화면에 한 번만 알림
+        self.assertIsNone(self.req("GET", "/api/lessons?screen=1")[1]["rolled"])
         self.back()                                                              # 되돌리면 이번 학년도에는 다시 넘기지 않음
         self.assertEqual(len(self.course()["done"]["2-1"]), 2)
 

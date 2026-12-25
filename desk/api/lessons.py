@@ -28,7 +28,7 @@
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 등)
-from .. import lessons, lessonboard, lessonpaste, lessondrive, lessoncard, lessonevals, evalcloud, slidestore
+from .. import lessons, lessonboard, lessonpaste, lessondrive, lessoncard, lessonevals, lessonyear, evalcloud, slidestore
 
 
 def _int(v, name):
@@ -55,7 +55,7 @@ def lessons_all(app, q, body):
             s["slides"] = slides.get(s["id"], 0)   # 차시 슬라이드 장 수
     plans = lessonevals.attach(app.db, courses)
     need_tt = "file" if not app.db.get_meta("timetable") else "me" if app.db.get_meta("timetable_me") is None else ""
-    return {"courses": courses, "need": need_tt, "plans": plans, "week": lessonboard.week_slots(app.db), "drive": lessondrive.ready(app.config)}
+    return {"courses": courses, "rolled": lessonyear.take_notice(app.db) if q.get("screen") else None, "need": need_tt, "plans": plans, "week": lessonboard.week_slots(app.db), "drive": lessondrive.ready(app.config)}
 
 
 @api("GET", "/api/lessons/slots")

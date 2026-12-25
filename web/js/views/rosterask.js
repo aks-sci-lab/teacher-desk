@@ -52,6 +52,10 @@ export async function savedToast(message, after) {
     toast(message, 'info', 8000, last ? { key: 'roster', action: { label: '되돌리기', onClick: guarded(() => goBack(last.id, after)) } } : {});
 }
 
+// [수업]을 3월에 처음 열어 작년 ✓ 를 저절로 넘겼을 때 한 번 알림 (desk/lessonyear.py)
+export const lessonRolled = (r, after) => toast(`${r.year}학년도 진도 ✓ 는 보관하고 새로 시작했어요. 차시와 자료는 그대로예요`, 'info', 8000,
+    { key: 'roster', action: { label: '되돌리기', onClick: guarded(() => goBack(r.id, after)) } });
+
 async function openArchive(a) {
     const v = await api.get(`/api/class/archive/${a.id}`);
     const table = (heads, rows) => el('table.tbl', el('thead', el('tr', heads.map(h => el('th', h)))), el('tbody', rows.map(r => el('tr', r.map(c => el('td', c))))));
@@ -74,7 +78,7 @@ export function archiveBox(after) {
     guarded(async () => {
         const list = await api.get('/api/class/archive');
         if (!list.length) return;
-        clear(box, el('h2', '보관한 자료'), el('div.ra-arch', list.map(a => el('div.row',
+        const row = a => el('div.row',
             el('span', el('b', a.label), el('span.small.muted', ` ${whenLabel(a.created_at)}`)),
             el('button.btn.small', { type: 'button', onclick: guarded(() => openArchive(a)) }, '보기'),
             el('button.btn.small', { type: 'button', onclick: guarded(async () => {
@@ -82,7 +86,9 @@ export function archiveBox(after) {
                     message: a.kind === 'lesson' ? '진도표의 반과 ✓ 를 보관한 그대로 돌려놓아요. 지금 것도 먼저 보관해서 다시 되돌릴 수 있어요.'
                         : '학생 명단·메모·자리·역할·제출물을 보관한 그대로 돌려놓아요. 지금 것도 먼저 보관해서 다시 되돌릴 수 있어요.' })) return;
                 await goBack(a.id, after);
-            }) }, '되돌리기')))));
+            }) }, '되돌리기'));
+        clear(box, el('h2', '보관한 자료'), el('div.ra-arch', list.slice(0, 5).map(row),
+            list.length > 5 ? el('details', el('summary', `더 보기 (${list.length - 5}개)`), list.slice(5).map(row)) : null));
     })();
     return box;
 }

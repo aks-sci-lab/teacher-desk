@@ -93,11 +93,20 @@ def auto(db):
             return False
         saved = json.dumps({"lessons": snapshot(db)}, ensure_ascii=False)
         with db.conn:
-            db.conn.execute("INSERT INTO class_archive(kind, year, data, created_at) VALUES('lesson', ?, ?, ?)",
-                            (year - 1, saved, now_str()))
+            aid = db.conn.execute("INSERT INTO class_archive(kind, year, data, created_at) VALUES('lesson', ?, ?, ?)",
+                                  (year - 1, saved, now_str())).lastrowid
+            put_meta(db.conn, "lesson_rolled", {"id": aid, "year": year - 1})   # [수업] 화면이 한 번 알림
             roll(db, year)
     db.log(f"진도표: {year - 1}학년도 ✓ 를 보관하고 {year}학년도를 비워서 시작")
     return True
+
+
+def take_notice(db):
+    """저절로 넘긴 것을 아직 안 알렸으면 {id, year} 를 한 번만."""
+    r = db.get_meta("lesson_rolled")
+    if r:
+        db.set_meta("lesson_rolled", None)
+    return r
 
 
 def drop_old_classes(db, subs):
