@@ -2215,12 +2215,12 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .dragging .drag-handle { cursor: grabbing; }
 .sr-pop.dragging, .hwp-pop.dragging { box-shadow: 0 24px 64px rgba(17, 24, 39, .34); }
 .sr-pop[hidden] { display: none; }
-.sr-pop.starting { left: var(--sp-2); right: auto; top: calc(var(--sp-2) + var(--btn-h) + var(--sp-2)); width: 340px; }   /* 막 열어 아직 안 쳤을 때: 찾기 칸 바로 아래 '할 수 있는 일' 만 */
+.sr-pop.starting { width: 340px; }   /* 막 열어 아직 안 쳤을 때: '할 수 있는 일' 만 */
 .sr-pop.starting .sr-pop-head, .sr-pop.starting .sr-pop-bar { display: none; }
 .sr-pop.behind { z-index: 36; }   /* 쪽지 창(41)을 열면 그 뒤로 (messenger.js toFront) */
 .sr-pop {
-    position: fixed; top: calc(var(--top-h, 52px) + 8px); right: 18px; z-index: 55;
-    width: min(820px, calc(100vw - 36px)); max-height: calc(100vh - var(--top-h, 52px) - 28px);
+    position: fixed; left: var(--find-x, var(--sp-2)); top: calc(var(--find-y, 52px) + var(--sp-2)); z-index: 55;   /* 찾기 칸 바로 아래 (search.js placeUnderFind) */
+    width: min(820px, calc(100vw - var(--find-x, var(--sp-2)) - 18px)); max-height: calc(100vh - var(--find-y, 52px) - var(--sp-5));
     display: flex; flex-direction: column;
     background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-lg);
     box-shadow: 0 20px 56px rgba(17, 24, 39, .22); overflow: hidden;
@@ -2239,7 +2239,7 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .sr-pop-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
 .sr-pop-body .sr-results { margin: 0; }
 @media (max-width: 760px) {
-    .sr-pop { left: 8px; right: 8px; width: auto; max-height: calc(100vh - 76px); }
+    .sr-pop { left: 8px; right: 8px; width: auto; }
 }
 
 
