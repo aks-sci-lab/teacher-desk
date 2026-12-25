@@ -57,6 +57,46 @@ class ClassHomeApiTests(ApiBase):
         self.assertNotIn("감기", str(h))
 
 
+class TypePickTests(ApiBase):
+    """학생 작은 창에서 결석·지각 종류 바로 고르기 (12-25): 종류만 바뀌고, 미정으로 되돌릴 수 있고, 적어 둔 글은 남음."""
+
+    def setUp(self):
+        super().setUp()
+        self.day = date(2026, 11, 10)   # 화요일 (오늘로 두면 주말·공휴일에 결석 체크가 안 됨)
+
+    def reg(self, kind, **more):
+        return self.req("POST", "/api/attendance/register",
+                        {"student_number": 3, "student_name": "가짜3", "date": self.day.isoformat(), "kind": kind, **more})
+
+    def status(self):
+        h = classhome.home(self.app.db, self.day)
+        return h["status"].get("3"), [x["title"] for x in h["todo"] if x.get("number") == 3]
+
+    def test_absent_type_and_back(self):
+        self.reg("absent")
+        st, todo = self.status()
+        self.assertEqual((st["mark"], st["type"], todo), ("absent", "미정", ["결석 종류 정하기"]))
+        self.assertEqual(self.reg("absent", type="질병", type_only=True)[0], 200)
+        st, todo = self.status()
+        self.assertEqual((st["type"], todo), ("질병", []))
+        self.reg("absent")                                              # 그냥 [결석] 을 또 눌러도 고른 종류는 그대로
+        self.assertEqual(self.status()[0]["type"], "질병")
+        self.reg("absent", type="미정", type_only=True, force=True)     # [되돌리기]
+        self.assertEqual(self.status()[0]["type"], "미정")
+
+    def test_mark_type_keeps_note_and_never_shows_it(self):
+        self.reg("late", note="버스 고장")
+        self.assertEqual(self.reg("late", type="기타", type_only=True)[0], 200)
+        st, todo = self.status()
+        self.assertEqual((st["mark"], st["type"], todo), ("late", "기타", []))
+        self.assertNotIn("버스", str(st))
+        self.assertEqual(self.app.db.one("SELECT note FROM attendance_marks")["note"], "버스 고장")
+
+    def test_type_needs_a_checked_day(self):
+        for kind in ("absent", "late", "clear"):
+            self.assertEqual(self.reg(kind, type="질병", type_only=True)[0], 400)
+
+
 class ClassHomeScreenTests(unittest.TestCase):
     def read(self, name):
         return (WEB / name).read_text(encoding="utf-8")

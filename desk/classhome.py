@@ -19,7 +19,8 @@ def _today_status(db, today, now=None):
     out = {}
     for r in db.query("SELECT student_number, absence_type FROM absences WHERE start_date <= ? AND end_date >= ?", (d, d)):
         if r["student_number"] is not None:
-            out[r["student_number"]] = {"kind": "absent", "label": f"결석 {r['absence_type']}".strip()}
+            out[r["student_number"]] = {"kind": "absent", "label": f"결석 {r['absence_type']}".strip(),
+                                        "mark": "absent", "type": r["absence_type"], "undecided": r["absence_type"] == "미정"}
     for r in db.query("SELECT student_number, kind, time_out, status FROM passes WHERE date = ? AND status != 'cancelled'", (d,)):
         n = r["student_number"]
         if n is None or n in out:
@@ -37,7 +38,8 @@ def _today_status(db, today, now=None):
         if n is None or n in out:
             continue
         label = {"late": "지각", "early": "조퇴", "result": "결과"}.get(r["kind"], r["kind"])
-        out[n] = {"kind": "early" if r["kind"] == "early" else "late", "label": label, "undecided": r["mark_type"] == "미정"}
+        out[n] = {"kind": "early" if r["kind"] == "early" else "late", "label": label, "undecided": r["mark_type"] == "미정",
+                  "mark": r["kind"], "type": r["mark_type"]}
     return out
 
 
@@ -96,8 +98,9 @@ def home(db, today=None, now=None):
     for n, s in sorted(status.items()):
         if s["kind"] == "out" and not s.get("back") and not s.get("planned"):
             todo.append({"kind": "out", "number": n, "title": "외출 복귀 확인", "sub": "외출 중"})
-        elif s.get("undecided"):   # 12-10 점검 어-7: 사유 '미정' 인 지각·결과도 챙길 것으로
-            todo.append({"kind": "mark", "number": n, "title": f"{s['label']} 사유 정하기", "sub": "미정"})
+        elif s.get("undecided"):   # 12-10 점검 어-7: 종류가 '미정' 인 지각·결과도 챙길 것으로, 12-25 결석도
+            word = s["label"].replace("미정", "").strip()
+            todo.append({"kind": "mark", "number": n, "title": f"{word} 종류 정하기", "sub": "미정"})
     for t in tasks:
         if t["missing"] and t["due"] and t["due"] <= soon:
             todo.append({"kind": "task", "task_id": t["id"], "title": f"{t['title']} 안 낸 {len(t['missing'])}명",

@@ -187,7 +187,7 @@ const O = (k, label, def = true) => ({ k, label, def });
 // '지금' 위젯: 좁으면(가로 1~2칸) 시각·지금/다음 수업, 넓히면(3칸 이상) '오늘 수업' 교시 카드 한 줄 (12-09 학사, today-lessons.js)
 defineWidget('now', { title: '오늘 수업', hint: '오늘 내 수업·다음 차시 (좁히면 시각·지금/다음)', min: [1, 1], max: [6, 2], opts: [O('lesson', '지금·다음 수업'), O('date', '날짜')],
     render: ({ r, s }, o, x) => {
-        if (x?.w >= 3 && o.lesson !== false) return card('오늘 수업', null, lessonSide(r), lessonStrip(r, s), 'now-card now-wide');
+        if (x?.w >= 3 && o.lesson !== false) return card('오늘 수업', null, lessonSide(r), lessonStrip(r, s, redraw), 'now-card now-wide');
         const d = parseIso(todayIso());
         const L = x => `${x.p}교시 ${x.cls || ''} ${x.subj || ''}`.replace(/\s+/g, ' ').trim();
         const lines = o.lesson === false ? [] : [
