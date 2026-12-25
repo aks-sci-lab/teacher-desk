@@ -257,7 +257,7 @@ def archive_tool_items(db):
             n += 1
     db.set_meta("tool_files", 1)
     if n:
-        db.log(f"수신함: 파일 정리 도구의 이동 기록 {n}건을 보관으로 옮겼습니다")
+        db.log(f"받은 자료: 파일 정리 도구의 이동 기록 {n}건을 보관으로 옮겼습니다")
     return n
 
 

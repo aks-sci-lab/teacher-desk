@@ -476,7 +476,7 @@ function eventCard(e, it, tab) {
         ? { label: '진행 중', cls: 'soon' } : ddayInfo(e.kind === 'deadline' && e.end_date ? e.end_date : e.date);
     const time = e.time ? (e.kind === 'deadline' ? `${e.time}까지` : e.time) : (e.kind === 'deadline' ? '까지' : '');
     const ctx = e.context;
-    const putBtn = el('button.btn.small', { type: 'button', title: '이 날짜를 달력에 넣기 (내용을 고쳐서 넣을 수 있어요)',
+    const putBtn = el('button.btn.small', { type: 'button', title: '이 날짜 넣기 (내용을 고쳐서 넣을 수 있어요)',
         onclick: () => openEventPop(putBtn, { item_id: it.id, candidate: e, date: e.date, end_date: e.end_date, time: e.time,
             kind: e.kind, category: e.category, text: e.text, onDone: () => tab.rerender(),
             onUndo: () => tab.rerender() }) }, '넣기');

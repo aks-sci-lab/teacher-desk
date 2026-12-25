@@ -2,7 +2,7 @@
 import unittest
 from datetime import date
 
-from desk import chatact, coolsend, coolto, extract, memothread, passtext
+from desk import chatact, extract, memothread, passtext
 from desk.collect import add_text_item
 from tests.test_collect import Env
 
@@ -77,17 +77,6 @@ class ReceiverTests(unittest.TestCase):
             self.assertEqual(self.to(one), "박노을", one)
         p = chatact.plan_cool("서마루 선생님께 내일 교장선생님께 보고한다고 쪽지 보내 줘")
         self.assertEqual(p["to"], "서마루")                          # 내용 속 '께' 는 받는 사람이 아님
-
-    def test_find_each(self):
-        book = {"서마루": ["국어과"], "박노을": ["과학과", "행정실"]}
-        finder = lambda n: [{"label": f"{n} 1", "dept": d, "name": n} for d in book.get(n, [])]   # noqa: E731
-        got = coolto.find("서마루, 박노을", finder)
-        self.assertEqual([[p["dept"] for p in g] for g in got], [["국어과", "과학과"], ["국어과", "행정실"]])
-        self.assertEqual(coolto.show(got[0]), {"name": "2명 한 통", "dept": "서마루(국어과), 박노을(과학과)"})
-        self.assertEqual(len(coolto.find("박노을", finder)), 2)
-        with self.assertRaises(coolsend.SendError) as e:              # 한 분이라도 못 찾으면 빼지 않고 알림
-            coolto.find("서마루, 최없음", finder)
-        self.assertIn("최없음", str(e.exception))
 
 
 class ThreadTests(unittest.TestCase):

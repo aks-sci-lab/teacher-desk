@@ -75,7 +75,7 @@ export function openSchoolCal() {
                         const res = await api.post('/api/schoolcal/save', { school_year: year, events, origin, replace: replace.checked });
                         toast(`학사일정 ${res.count}건을 달력에 넣었습니다${res.replaced ? ' (이전 것은 바꿈)' : ''}`);
                         emit('data-changed');
-                    }) }, '', count, '건 달력에 넣기')));
+                    }) }, '', count, '건 넣기')));
             };
 
             const renderSource = () => {

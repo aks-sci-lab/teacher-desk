@@ -82,6 +82,8 @@
 .msgr .mc-wait-txt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .msgr .mc-wait-why { display: block; color: var(--muted); white-space: normal; }
 .msgr .mc-wait-row .btn { flex: none; }
+.msgr .mc-ask { flex-wrap: wrap; background: var(--warn-soft); }
+.msgr .mc-ask .mc-wait-txt { flex: 1 1 60%; white-space: normal; }
 .msgr .mc-row { display: flex; align-items: center; gap: var(--sp-2); min-height: 32px; border-bottom: 1px solid var(--line); }
 .msgr .mc-row.mc-to { align-items: flex-start; }
 .msgr .mc-label { flex: none; min-width: 4.5em; font-size: var(--t-sm); color: var(--muted); }

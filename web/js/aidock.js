@@ -110,8 +110,8 @@ function build() {
     const empty = el('div.dock-empty',
         el('p', '무엇이든 물어보세요.'),
         el('p.small.muted', '대화는 메뉴마다 따로 남아요. 다른 메뉴에서 나눈 대화는 질문과 관계있을 때만 AI 가 골라 참고해요.'),
-        el('p.small.muted', "'지금 화면 같이 보내기' 를 켜 두면 보고 있는 화면(브리핑·수신함 자료·시간표 등)을 함께 읽고 답합니다."),
-        el('p.small.muted', '일정·할 일 넣기, 쿨메신저 쪽지·답장, 결석계·조퇴증, 파일 정리, 문서 초안도 시킬 수 있어요. 실행 전에 꼭 확인 단추가 나옵니다.'),
+        el('p.small.muted', "'지금 화면 같이 보내기' 를 켜 두면 보고 있는 화면(브리핑·받은 자료·시간표 등)을 함께 읽고 답합니다."),
+        el('p.small.muted', '일정·할 일 넣기, 쿨메신저 쪽지·답장, 결석계·조퇴증, 파일 정리, 문서 초안도 시킬 수 있어요. 날짜와 내용이 분명한 일정·할 일은 바로 넣고 [되돌리기]를 드려요. 쪽지는 쓰기 칸만 채우고, 보내기는 직접 누르세요.'),
         el('div.dock-examples', EXAMPLES.map(({ text: t }) => el('button.btn.small', { type: 'button', 'data-hr': /결석계/.test(t) ? '' : null, onclick: () => { question.value = t; question.focus(); } }, t))));
     const withScreen = el('input', { type: 'checkbox' });
     const screenLabel = el('label.check.dock-opt', withScreen, el('span', '지금 화면 같이 보내기'));
@@ -232,7 +232,7 @@ function build() {
             saveTurn(text, r.answer, { kind: 'answer' });
             return true;
         }
-        const plan = { ...r.plan, cool_ready: r.cool_ready };
+        const { plan } = r;
         if (plan.kind === 'open') {
             // F4: 업무 폴더 쓰기·자료 정리를 끈 PC 는 그 화면 대신 ⚙ 설정 › 📂 업무 폴더를 엶
             const off = (plan.view === 'files' && !folderUse()) || (plan.view === 'tidy' && !tidyOn());

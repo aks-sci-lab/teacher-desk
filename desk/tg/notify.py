@@ -71,7 +71,7 @@ class NotifyMixin:
         shown = [r for r in rows if r["id"] in soon][:3] if big else rows[:5]
         lines = [head]
         if big:
-            lines.append("한꺼번에 많이 들어와 목록은 줄였습니다. 전부는 업무 데스크 수신함에서 보세요.")
+            lines.append("한꺼번에 많이 들어와 목록은 줄였습니다. 전부는 업무 데스크 받은 자료에서 보세요.")
             if shown:
                 lines.append("\n⏰ 가까운 마감")
         for n, r in enumerate(shown, 1):
@@ -150,7 +150,7 @@ class NotifyMixin:
         if failed:
             notes.append(f"사진 {failed}장은 읽지 못해 보내지 못했습니다")
         if notes:
-            self.send("📷 " + ", ".join(notes) + ". 업무 데스크 수신함에서 보세요.")
+            self.send("📷 " + ", ".join(notes) + ". 업무 데스크 받은 자료에서 보세요.")
         return sent
 
     def cool_photo_targets(self, stats):
@@ -278,7 +278,7 @@ class NotifyMixin:
                 self.send((head + "\n\n" if k == 0 else "") + chunk, buttons=buttons if k + 3500 >= len(body) else None)
             sent += 1
         if len(rows) > 5:
-            self.send(f"📨 쪽지 {len(rows) - 5}건의 원문은 업무 데스크 수신함에서 보세요.")
+            self.send(f"📨 쪽지 {len(rows) - 5}건의 원문은 업무 데스크 받은 자료에서 보세요.")
         return sent
 
     def cool_text_head(self, title, body):
@@ -350,7 +350,7 @@ class NotifyMixin:
         for iid in waiting:   # 너무 늦음: 요약은 뒤에서 마저 만들어 수신함에 남음
             sent += self._send_cool_summary(iid, "요약이 늦어 기다리지 않았습니다 (PC 의 AI 가 바쁨)", late=True)
         if more > 0:
-            self.send(f"🤖 쪽지 {more}건은 한 번에 {COOL_SUMMARY_LIMIT}건까지라 요약해 보내지 않았습니다. 업무 데스크 수신함에서 보세요.")
+            self.send(f"🤖 쪽지 {more}건은 한 번에 {COOL_SUMMARY_LIMIT}건까지라 요약해 보내지 않았습니다. 업무 데스크 받은 자료에서 보세요.")
         return sent
 
     @staticmethod

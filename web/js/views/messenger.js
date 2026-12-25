@@ -10,7 +10,8 @@
 import { api } from '../api.js';
 import { el, clear, toast, guarded, dayLabel, ddayInfo, debounce, whenLabel } from '../ui.js';
 import { composer, fileMark, PERSON_TYPE, personKey } from './msgcompose.js';
-import { newDraft, isBlank, holding, waitingOf, idle, dropIdle } from './msgdraft.js';
+import { newDraft, isBlank, holding, waitingOf, idle, dropIdle, fillDraft } from './msgdraft.js';
+import { pickPeople } from './msgwho.js';
 import { on } from '../shell.js';
 import { itemActs, madeLine, finishItem } from './itemacts.js';
 import { bindDropZone } from '../filedrag.js';
@@ -96,6 +97,22 @@ export async function writeWithFiles(files, people = []) {
     startWrite(people, people.length > 0);   // 고른 분께만
     showHere();
     await attachWorkFiles(draftFor('new'), files);
+}
+
+// AI 채팅에서 부탁한 쪽지·답장: 같은 쓰기 칸을 채워 엶 (UI 규칙 '업무 흐름' 8, 보내기는 선생님이). 쓰던 쪽지는 '쓰던 쪽지'로 남음.
+// plan: desk/chatact.py plan_cool. 돌려줌 { draft, open() } — open 은 그 칸을 다시 앞으로
+export async function fillMemo({ to, group, reply_to: id, title, body }) {
+    if (root.parentElement !== msgDock.body) mount(msgDock.body);
+    await ensureLoaded();
+    if (id) await openMemoNote({ id, source: 'cool' });
+    const reply = id && state.memos.find(x => x.id === id)?.who?.name;   // 답장 칸이 없는 쪽지면 새 쪽지로
+    const draft = draftFor(reply ? `reply:${id}` : 'new');
+    const open = async () => (reply ? openReply({ id }) : writeWithFiles([]));
+    await open();
+    const who = reply ? {} : { ...pickPeople(to, state.people, { group, me: store.settings?.teacher_name }), title };
+    if (!fillDraft(draft, { ...who, body })) throw new Error('쓰던 쪽지에 파일을 붙이는 중이에요. 다 붙은 뒤 다시 눌러 주세요.');
+    setTimeout(() => detailEl()?.querySelector('.mc-body')?.focus(), 80);
+    return { draft, open };
 }
 
 // 쓰는 칸을 그만둠: 내용·제목·파일은 남기고, 받는 사람만 골라 둔 것은 버림

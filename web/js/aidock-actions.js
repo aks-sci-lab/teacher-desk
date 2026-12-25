@@ -1,6 +1,7 @@
 // AI 채팅창에서 앱 기능 실행하기 (0.6.38): 서버가 알아듣고 미리 채운 카드(plan)를 고칠 수 있게 보여 주고,
-// 선생님이 단추를 눌러야 원래 화면과 같은 API 로 실행. 실행한 것은 [되돌리기]로 바로 취소할 수 있게.
-// - 쿨메신저 쪽지·답장: 받는 사람(조직도에서 찾음)·제목·내용을 보고 [📨 보내기]를 눌러야 나감 (한 카드로 한 번만)
+// 원래 화면과 같은 API 로 실행. 실행한 것은 [되돌리기]로 바로 취소할 수 있게.
+// - 일정·할 일: 날짜와 내용이 분명하면 바로 넣고 [되돌리기]·[고치기], 하나라도 애매하면 카드로 먼저 (2026-12-25 업무 흐름 규칙 9)
+// - 쿨메신저 쪽지·답장: 💬 메신저의 쓰기 칸을 채워 열기만. 받는 분을 보고 [보내기]는 선생님이 거기서 (규칙 8)
 // - 파일 정리: [미리보기] → 옮길 목록 → [옮기기] → [되돌리기]
 // - 결석계·조퇴·외출증: 공식 기록이라 채운 '증 쓰기' 칸을 열고 선생님이 [저장] (12-09 흐름 검토 공통 규칙 9)
 import { api } from './api.js';
@@ -11,7 +12,8 @@ import { openForm as openPassForm } from './views/passes.js';
 import { openAbsenceForm } from './views/absence.js';
 import { openFiles } from './lazyviews.js';   // 업무 폴더 화면은 처음 열 때 받음 (12-11)
 import { rulesPanel } from './views/tidyrules-ui.js';
-import { josa } from './josa.js';
+import { settingsBtn } from './gosettings.js';
+import { sync } from './views/msgdraft.js';
 
 const TYPES = ['질병', '출석인정', '기타', '미인정'];
 const REASON = { 질병: '질병(병결)', 출석인정: '출석인정', 기타: '기타', 미인정: '미인정' };
@@ -79,7 +81,34 @@ function undoButton(label, fn, status, ctx) {
     return b;
 }
 
-// ---------------------------------------------------------------- 📅 일정·마감
+// ---------------------------------------------------------------- 📅 일정·마감 · ✔ 할 일
+// clear: 분명한 말이면 묻지 않고 바로 넣고 결과만 보여 줌([고치기]를 누르면 칸이 나옴). 못 넣으면 칸이 그대로 보임
+function saveCard(title, plan, ctx, { fields, values, path, said, view, viewLabel, more = null, clear: sure }) {
+    const go = el('button.btn.primary.small', { type: 'button' }, '넣기');
+    const form = el('div.dock-card-form', warnList(plan), ...fields, el('div.dock-card-btns', go, more));
+    const c = card(title, form);
+    let row = null;
+    const showForm = label => { form.hidden = false; go.disabled = false; go.textContent = label; if (more) more.hidden = !!row; };
+    const save = runner(c.status, ctx)(go, async () => {
+        const body = values();
+        const fixed = !!row;
+        row = row ? await api.patch(`${path}/${row.id}`, body) : await api.post(path, body);
+        emit('data-changed');   // 열린 브리핑·달력도 바로
+        form.hidden = true;
+        const fix = el('button.btn.small', { type: 'button', onclick: () => { clear(c.status); showForm('고친 대로 저장'); ctx.scroll(); } }, '고치기');
+        done(c.status, ctx, `✅ ${said(row)}${fixed ? '을 고쳤습니다.' : '에 넣었습니다.'}`,
+            undoButton('되돌리기', async () => { await api.del(`${path}/${row.id}`); row = null; emit('data-changed'); showForm('넣기'); }, c.status, ctx), fix,
+            el('button.btn.small', { type: 'button', onclick: () => showView(view) }, viewLabel));
+    });
+    go.onclick = save;
+    if (sure) {
+        form.hidden = true;
+        save().then(() => { if (!row) showForm('넣기'); });
+    }
+    return c.node;
+}
+const isSure = plan => !plan.warn?.length && !!plan.date && !!plan.text?.trim();
+
 function eventCard(plan, ctx) {
     const date = el('input', { type: 'date', value: plan.date || '' });
     const end = el('input', { type: 'date', value: plan.end_date || '' });   // 리뷰 반영: '12/7~12/9' 같은 기간 일정
@@ -87,124 +116,67 @@ function eventCard(plan, ctx) {
     const kind = el('select', el('option', { value: 'event', selected: plan.event_kind !== 'deadline' }, '일정'),
         el('option', { value: 'deadline', selected: plan.event_kind === 'deadline' }, '마감'));
     const text = input(plan.text, { maxLength: 300, placeholder: '예: 학년 협의회' });
-    const go = el('button.btn.primary.small', { type: 'button' }, '달력에 등록');
-    const more = el('button.btn.small', { type: 'button', onclick: () => openEventForm({ date: date.value, end_date: end.value, time: time.value,
-        kind: kind.value, category: plan.category, text: text.value }) }, '일정 양식으로');
-    const c = card('📅 달력에 일정 넣기', warnList(plan),
-        el('div.dock-card-row', field('날짜', date), field('끝 날짜 (없어도 됨)', end), field('시각', time), field('종류', kind)),
-        field('내용', text),
-        el('div.dock-card-btns', go, more));
-    go.onclick = runner(c.status, ctx)(go, async () => {
-        if (!date.value) throw new Error('날짜를 골라 주세요.');
-        if (!text.value.trim()) throw new Error('내용을 적어 주세요.');
-        const body = { date: date.value, kind: kind.value, text: text.value.trim(),
-            category: kind.value === 'deadline' ? '제출·마감' : (plan.category === '제출·마감' ? '참고' : plan.category || '참고') };
-        if (time.value) body.time = time.value;
-        if (end.value && end.value > date.value) body.end_date = end.value;
-        const ev = await api.post('/api/events', body);
-        emit('data-changed');
-        go.remove();
-        done(c.status, ctx, `✅ ${day(ev.date)}${ev.end_date ? `~${day(ev.end_date)}` : ''}${ev.time ? ' ' + ev.time : ''} ${ev.text} — ${ev.kind === 'deadline' ? '마감' : '일정'}으로 등록했습니다.`,
-            undoButton('되돌리기', async () => { await api.del(`/api/events/${ev.id}`); emit('data-changed'); }, c.status, ctx),
-            el('button.btn.small', { type: 'button', onclick: () => showView('calendar') }, '달력 열기'));
+    return saveCard('📅 일정 넣기', plan, ctx, {
+        clear: isSure(plan), path: '/api/events', view: 'calendar', viewLabel: '달력 열기',
+        fields: [el('div.dock-card-row', field('날짜', date), field('끝 날짜 (없어도 됨)', end), field('시각', time), field('종류', kind)), field('내용', text)],
+        more: el('button.btn.small', { type: 'button', onclick: () => openEventForm({ date: date.value, end_date: end.value, time: time.value,
+            kind: kind.value, category: plan.category, text: text.value }) }, '일정 양식으로'),
+        values() {
+            if (!date.value) throw new Error('날짜를 골라 주세요.');
+            if (!text.value.trim()) throw new Error('내용을 적어 주세요.');
+            return { date: date.value, end_date: end.value > date.value ? end.value : null, time: time.value || null, kind: kind.value, text: text.value.trim(),
+                category: kind.value === 'deadline' ? '제출·마감' : (plan.category === '제출·마감' ? '참고' : plan.category || '참고') };
+        },
+        said: ev => `${day(ev.date)}${ev.end_date ? `~${day(ev.end_date)}` : ''}${ev.time ? ' ' + ev.time : ''} ${ev.text} — ${ev.kind === 'deadline' ? '마감' : '일정'}`,
     });
-    return c.node;
 }
 
-// ---------------------------------------------------------------- ✔ 할 일
 function todoCard(plan, ctx) {
     const text = input(plan.text, { maxLength: 300 });
     const date = el('input', { type: 'date', value: plan.date || '' });
-    const go = el('button.btn.primary.small', { type: 'button' }, '할 일에 추가');
-    const c = card('✔ 할 일 넣기', warnList(plan), field('할 일', text), field('날짜 (없어도 됨)', date), el('div.dock-card-btns', go));
-    go.onclick = runner(c.status, ctx)(go, async () => {
-        if (!text.value.trim()) throw new Error('할 일 내용을 적어 주세요.');
-        const t = await api.post('/api/todos', { text: text.value.trim(), date: date.value || null });
-        emit('data-changed');   // 리뷰 반영: 열린 브리핑의 할 일 목록도 바로
-        go.remove();
-        done(c.status, ctx, `✅ 할 일에 넣었습니다: ${t.text}${t.date ? ` (${day(t.date)})` : ''}`,
-            undoButton('되돌리기', async () => { await api.del(`/api/todos/${t.id}`); emit('data-changed'); }, c.status, ctx),
-            el('button.btn.small', { type: 'button', onclick: () => showView('today') }, '브리핑 열기'));
+    const time = el('input', { type: 'time', value: plan.time || '' });
+    return saveCard('✔ 할 일 넣기', plan, ctx, {
+        clear: isSure(plan), path: '/api/todos', view: 'today', viewLabel: '브리핑 열기',
+        fields: [field('할 일', text), el('div.dock-card-row', field('날짜 (없어도 됨)', date), field('시각', time))],
+        values() {
+            if (!text.value.trim()) throw new Error('할 일 내용을 적어 주세요.');
+            return { text: text.value.trim(), date: date.value || null, time: time.value || null };
+        },
+        said: t => `${t.date ? `${day(t.date)}${t.time ? ' ' + t.time : ''} ` : ''}${t.text} — 할 일`,
     });
-    return c.node;
 }
 
-// ---------------------------------------------------------------- 📨 쿨메신저 쪽지·답장
+// ---------------------------------------------------------------- ✉ 쿨메신저 쪽지·답장 (쓰기 칸을 채워 열기만)
 function coolCard(plan, ctx) {
-    const to = input(plan.to, { maxLength: 200, placeholder: '조직도에 보이는 이름 (여러 분은 쉼표로)' });
-    const title = input(plan.title, { maxLength: 100 });
-    const body = el('textarea', { rows: 4, maxLength: 4000 }, plan.body || '');
-    const people = el('div.dock-card-people');
-    const find = el('button.btn.small', { type: 'button' }, '받는 사람 찾기');
+    const again = el('button.btn.small', { type: 'button' }, '쓰기 칸 보기');
     const polish = el('button.btn.small', { type: 'button', title: '업무자료 AI 로 정중한 쪽지 글로 다듬기 (학생 이름 가림)' }, 'AI로 다듬기');
-    const send = el('button.btn.primary.small', { type: 'button', disabled: true }, '📨 보내기');
-    const fix = el('div.dock-card-btns');   // 0.6.125 쿨메신저가 접근성 옵션 없이 켜졌을 때 [🔄 쿨메신저 다시 켜기]
-    let token = null;
-    const warns = warnList(plan);
-    const c = card(plan.reply_to ? '↩ 쿨메신저 답장' : '📨 쿨메신저 쪽지', warns,
-        el('div.dock-card-row', field('받는 사람', to), find), people, field('제목', title), field('내용', body),
-        el('p.dock-card-hint', '[보내기]를 누르면 이 PC 의 쿨메신저 창이 잠깐 앞으로 나오며 보냅니다. 열려 있던 쪽지 창은 닫습니다.'),
-        el('div.dock-card-btns', send, polish), fix);
+    const c = card(plan.reply_to ? '↩ 쿨메신저 답장' : '✉ 쿨메신저 쪽지', el('div.dock-card-btns', again, polish));
     const run = runner(c.status, ctx);
-    const offerRestart = () => {
-        const again = el('button.btn.primary.small', { type: 'button', title: '쿨메신저를 끄고 접근성 옵션을 붙여 다시 켭니다 (1~2분, 쪽지 쓰기 창이 열려 있으면 하지 않음)' }, '🔄 쿨메신저 다시 켜기');
-        again.onclick = run(again, async () => {
-            c.status.textContent = '쿨메신저를 다시 켜는 중… (1~2분, 로그인까지 기다립니다)';
-            const r = await api.post('/api/cool/restart', {});
-            clear(fix);
-            c.status.textContent = `${r.text} [📨 보내기]를 다시 눌러 주세요.`;
-            return 'enable';
-        });
-        clear(fix, again);
+    let memo = null;
+    const fill = async () => {
+        memo = await (await import('./views/messenger.js')).fillMemo(plan);
+        c.status.textContent = '쓰기 칸에 채워 두었어요. 받는 분과 내용을 보고 [보내기]를 눌러 주세요.';
+        ctx.done(`✉ ${plan.reply_to ? '답장을' : '쪽지를'} 쓰기 칸에 채워 두었습니다. 보내기는 선생님이 누릅니다.`);
+        return 'enable';
     };
-    const picked = () => people.querySelector('input:checked');
-    const ready = () => { send.disabled = !(token && picked() && body.value.trim()); };
-    body.addEventListener('input', ready);
-    to.addEventListener('input', () => { token = null; clear(people); ready(); });
-    find.onclick = run(find, async () => {
-        if (!plan.cool_ready) throw new Error('쿨메신저 쪽지 보내기는 학교 PC(윈도우)에서만 됩니다.');
-        if (!to.value.trim()) throw new Error('받는 사람 이름을 적어 주세요.');
-        const r = await api.post('/api/cool/people', { name: to.value.trim(), group: !!plan.group && to.value.trim() === plan.to });   // 12-10 '○○부 선생님들께' = 부서 전체(나 빼고) 한 통
-        token = r.token;
-        clear(people, r.people.length
-            ? r.people.map((p, i) => el('label.check', el('input', { type: 'radio', name: `cool-${r.token}`, value: i, checked: r.people.length === 1, onchange: ready }),
-                el('span', `${p.name} · ${p.dept || '부서 없음'}`, p.names ? el('small.muted', ` (${p.names.join(', ')})`) : null)))
-            : el('p.small', `조직도에서 ${josa(`'${to.value.trim()}'`, '을')} 찾지 못했습니다. 조직도에 보이는 이름 그대로 적어 주세요.`));
-        c.status.textContent = r.people.length > 1 ? `이름이 같은 분이 있어 ${r.people.length}가지입니다. 부서를 골라 주세요.` : '';
-        // 2026-12-09 진짜 PC 점검: 이름을 찾은 뒤에도 '받는 사람을 알아듣지 못했습니다' 가 남아 있었음
-        if (r.people.length) for (const li of warns?.querySelectorAll('li') || []) if (/받는 사람|내 이름/.test(li.textContent)) li.remove();
-        if (warns && !warns.children.length) warns.remove();
-        ready();
+    again.onclick = run(again, async () => {
+        if (!memo) return fill();
+        await memo.open();
+        c.status.textContent = '';
         return 'enable';
     });
     polish.onclick = run(polish, async () => {
-        if (!body.value.trim()) throw new Error('다듬을 내용을 먼저 적어 주세요.');
+        const before = memo?.draft.body;
+        if (!before?.trim()) throw new Error('다듬을 내용이 없어요. 쓰기 칸에 먼저 적어 주세요.');
         const r = await api.post('/api/ai/chat', { question: '아래 내용을 동료 교사에게 보내는 짧고 정중한 쿨메신저 쪽지 본문으로 다듬어 줘. '
-            + '인사 한 줄과 본문만, 3~5줄, 사실(날짜·시각·숫자)은 바꾸지 말 것. 다듬은 본문만 답해.\n\n' + body.value.trim(), screen: '', view: '', history: [] });
-        body.value = r.text.trim();
-        c.status.textContent = 'AI 가 다듬었습니다. 내용을 확인해 주세요.';
-        ready();
+            + '인사 한 줄과 본문만, 3~5줄, 사실(날짜·시각·숫자)은 바꾸지 말 것. 다듬은 본문만 답해.\n\n' + before.trim(), screen: '', view: '', history: [] });
+        if (memo.draft.body !== before) throw new Error('다듬는 사이 쓰기 칸이 바뀌어 넣지 않았어요. 다시 눌러 주세요.');
+        memo.draft.body = r.text.trim();
+        sync(memo.draft);
+        c.status.textContent = 'AI 가 쓰기 칸의 글을 다듬었어요. 확인해 주세요.';
         return 'enable';
     });
-    send.onclick = run(send, async () => {
-        const p = picked();
-        if (!token || !p) throw new Error('[받는 사람 찾기]를 눌러 받는 사람을 골라 주세요.');
-        const who = p.parentElement.textContent;
-        let r;
-        try {
-            r = await api.post('/api/cool/send', { token, person: Number(p.value), title: title.value, body: body.value });
-        } catch (e) {
-            if (e.status === 423) offerRestart();   // 보낸 것 없음, 같은 카드로 다시 보낼 수 있음
-            throw e;
-        }
-        clear(fix);
-        token = null;
-        for (const x of [find, polish]) x.disabled = true;
-        for (const x of [to, title, body]) x.disabled = true;
-        done(c.status, ctx, `${r.text} (${who})`);
-    });
-    if (plan.cool_ready && plan.to) setTimeout(() => find.click(), 0);   // 이름을 알아들었으면 바로 찾아 둠 (읽기만)
-    else if (!plan.cool_ready) c.status.textContent = '이 PC 에서는 쿨메신저 쪽지를 보낼 수 없습니다 (학교 PC 윈도우에서만).';
+    again.click();
     return c.node;
 }
 
@@ -261,8 +233,7 @@ function fileorgCard(plan, ctx) {
     const list = el('div');
     if (plan.off) {   // F4: ⚙ 설정 › 📂 업무 폴더에서 자료 정리(또는 업무 폴더 쓰기)를 끈 PC
         const off = card('🗂 업무 폴더 파일 정리', warnList(plan),
-            el('div.dock-card-btns', el('button.btn.primary.small', { type: 'button',
-                onclick: async () => (await import('./views/settings.js')).openSettings('folder') }, '⚙ 설정 › 📂 업무 폴더 열기')));
+            el('div.dock-card-btns', settingsBtn('folder')));
         return off.node;
     }
     const c = card('🗂 업무 폴더 파일 정리', el('p.dock-card-hint', '🤖 AI 가 분류 폴더 목록 안에서 나눠 봅니다.'),
