@@ -72,7 +72,6 @@ th.lp-no { text-align: center; }
 .lp-table.many .lp-unit { width: 140px; min-width: 110px; }
 .lp-table.many .lp-res { width: 200px; }
 .lp-table.many th.lp-c { width: 48px; }
-.lp-table.many th.lp-c button { padding-inline: 2px; }
 .lp-table.many td.lp-c { padding-inline: 1px; }
 .lp-table.many .lp-d { width: 46px; }
 .lp-in { width: 100%; border: 1px solid transparent; border-radius: var(--r-sm); background: none; padding: var(--sp-1) var(--sp-2); font: inherit; color: var(--ink); }
@@ -83,8 +82,7 @@ th.lp-no { text-align: center; }
 
 /* 반 칸 */
 th.lp-c { text-align: center; width: 64px; }
-th.lp-c button { border: 0; background: none; font: inherit; font-weight: 700; color: var(--ink); cursor: pointer; padding: var(--sp-1) var(--sp-2); border-radius: var(--r-sm); }
-th.lp-c.on button { background: var(--accent); color: var(--accent-ink); }
+th.lp-c.on { color: var(--accent); }
 td.lp-c { text-align: center; }
 td.lp-c.on { background: var(--accent-soft); }
 .lp-d { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 52px; min-height: 34px; padding: 0; white-space: nowrap;
@@ -114,7 +112,7 @@ td.lp-c.on { background: var(--accent-soft); }
 .lp-map .lp-map-n.lp-drop-before { box-shadow: -2px 0 0 var(--accent); }
 .lp-map .lp-map-n.lp-drop-after { box-shadow: 2px 0 0 var(--accent); }
 .lp-map .lp-map-k { height: 16px; text-align: left; font-size: var(--t-sm); line-height: 16px; color: var(--muted); }
-.lp-map button.lp-map-k.on { color: var(--accent); font-weight: 700; }
+.lp-map .lp-map-k.on { color: var(--accent); font-weight: 700; }
 .lp-map i { box-sizing: border-box; height: 12px; border-radius: 3px; background: var(--surface-2); cursor: pointer; font-style: normal; }
 .lp-map i.done { background: color-mix(in srgb, var(--ok) 45%, var(--surface)); }
 .lp-map i.next { background: var(--surface); border: 2px solid var(--accent); }
@@ -140,14 +138,6 @@ td.lp-c.on { background: var(--accent-soft); }
 .lp-card header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-2); }
 .lp-card h2 { margin: 0; font-size: var(--t-lg); }
 .lc-in { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: var(--sp-3); padding: 2px; }
-.lc-cls { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
-.lc-c { min-height: var(--btn-h-sm); padding: 0 var(--sp-2); border: 1px solid transparent; border-radius: var(--r-pill); background: var(--surface-2); color: var(--muted); font: inherit; font-size: var(--t-sm); cursor: pointer; }
-.lc-c b { color: var(--ink); }
-.lc-c.now { background: var(--accent-soft); color: var(--accent); }
-.lc-c.done { background: var(--ok-soft); color: var(--ok); }
-.lc-c.on { border-color: var(--accent); }
-.lc-c:focus-visible { outline: none; box-shadow: var(--focus-ring); }
-.lp-card footer { display: flex; justify-content: flex-end; }
 .lc-f { display: flex; flex-direction: column; gap: var(--sp-1); }
 .lc-f > span { color: var(--muted); font-size: var(--t-sm); font-weight: 600; }
 .lp-nob { min-width: 32px; min-height: var(--hit-min); border: 0; border-radius: var(--r-sm); background: none; font: inherit; color: inherit; cursor: pointer; }

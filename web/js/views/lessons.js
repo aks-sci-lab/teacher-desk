@@ -1,6 +1,6 @@
 // 수업 진도표 (R1, 선생님 12-07 '전자칠판 화면·진도까지', 12-09 "수업별 진도표") — desk/lessons.py
 // 왼쪽 메뉴 [수업] 의 화면 하나에 다 담음(12-24 선생님 "학사에서 수업 메뉴 따로 빼서"): 머리 줄(과목 칩·차시 넣기·전자칠판)
-// → 반 칩과 그 반 다음 차시·자료·[했어요] 한 줄 → 학기 지도 띠(lessonmap.js) → 진도표(줄 = 차시, 칸 = 반, 표만 굴러감) + 오른쪽 수업 카드(lesson-card.js).
+// → 반 칩(반 고르기는 이 줄 하나에서만, 12-25)과 그 반 다음 차시·자료·[했어요] 한 줄 → 학기 지도 띠(lessonmap.js) → 진도표(줄 = 차시, 칸 = 반, 표만 굴러감) + 오른쪽 수업 카드(lesson-card.js).
 // 시간표 [진도표]·'다음 N차시' 칩·브리핑 수업 카드·찾기·AI 채팅도 모두 이 화면으로(openLessons).
 // - 칸 누르기 = 그 반이 '여기까지' 함(앞 차시도 ✓), 마지막 ✓ 를 다시 누르면 한 칸 되돌림. 오른쪽 클릭 = 그 칸만 켜고 끄기
 // - 차시는 여러 줄 붙여 넣기(엑셀 표도), 줄 ⠿ 를 끌어 순서 바꾸기, 자료는 주소·업무 폴더 파일(R5, 자리만)을 끌어 놓거나 [+ 자료]
@@ -125,7 +125,7 @@ function drawCard() {
     if (!c || !main) return;
     const s = cardStep(c);
     const card = lessonCard(c, s, { cls: state.cls, week: state.week, linkChip, close: closeCard,
-        mark: k => mark(c, k, s.id, 'done'), pick: k => { Object.assign(state, { cls: state.cls === k ? '' : k, step: s.id }); render(); }, addLink: a => linkForm(a, s), slides: () => showSlides(s) });
+        addLink: a => linkForm(a, s), slides: () => showSlides(s) });
     card.classList.toggle('open', !!state.open);
     main.querySelector('.lp-card')?.remove();
     main.append(card);
@@ -167,7 +167,7 @@ const pickClass = k => {
 };
 function map(c) {
     const order = rowsOf(c);
-    return lessonMap(c, order, { cls: state.cls, pick: pickClass, redraw: render, drag: (n, me) => dragRow(n, c, order, me, null, true) });
+    return lessonMap(c, order, { cls: state.cls, redraw: render, drag: (n, me) => dragRow(n, c, order, me, null, true) });
 }
 
 // ---------------------------------------------------------------- 머리 줄: 제목·과목 칩·단추
@@ -362,8 +362,7 @@ const dropInbox = guarded(async f => {
 function table(c) {
     if (!c.steps.length) return null;
     const head = el('tr', el('th.lp-h'), el('th.lp-no', '차시'), el('th.lp-unit', '단원'), el('th.lp-title', '내용'), el('th.lp-res', '자료'),
-        c.classes.map(k => el('th', { className: `lp-c${state.cls === k ? ' on' : ''}` },
-            el('button', { type: 'button', title: `${k} 고르기`, onclick: () => pickClass(k) }, k))),
+        c.classes.map(k => el('th', { className: `lp-c${state.cls === k ? ' on' : ''}` }, k)),
         el('th.lp-x'));
     let prevUnit = null;
     const order = rowsOf(c);
