@@ -163,15 +163,20 @@ class AlertMixin:
         idle, locked = self.presence()
         return ("desk" if idle < DESK_IDLE and not locked else "away"), None
 
-    def alert(self, level, kind, text, buttons=None, item_id=None, chat_id=None, keyboard=False, why=None, now=None):
+    def alert(self, level, kind, text, buttons=None, item_id=None, chat_id=None, keyboard=False, why=None, now=None,
+              hold=True):
         """알리기 한 곳: 단계(RED·QUIET·BUNDLE)와 지금 때를 보고 소리를 정해 보냄. 보낸 메시지 번호를 돌려줌.
-        kind: 사용 기록에 남길 종류 낱말 (내용은 남기지 않음). item_id: 🔴 쪽지면 '아직 안 보셨어요' 다시 알림에 씀."""
+        kind: 사용 기록에 남길 종류 낱말 (내용은 남기지 않음). item_id: 🔴 쪽지면 '아직 안 보셨어요' 다시 알림에 씀.
+        수업 중·밤·주말이면 모아 두었다가 한 통으로 (digest.py, 모았으면 True). hold=False 는 그 자체가 한 통인 것(수업 알림 등)."""
         now = now or datetime.now()
         if self.alert_legacy():
             where, end, sound = "예전처럼", None, True
         else:
             where, end = self.alert_place(now)
             sound = level == RED and where == "away"
+            wait = self.digest_wait(level, where, now) if hold and not keyboard and chat_id in (None, self.chat_id) else None
+            if wait:
+                return self.digest_add(level, kind, text, buttons, item_id, why, wait, now)
         mid = self.send(text, chat_id, buttons, keyboard=keyboard, silent=not sound)
         applog.event("tg.alert", kind, step=LEVEL_NAMES.get(level, level), where=where, sound="소리" if sound else "조용히",
                      why=why)
@@ -263,7 +268,7 @@ class AlertMixin:
         return [n["item"] for n in fire]
 
     def alert_loop(self):
-        """'아직 안 보셨어요' 를 30초마다 살피고, 하루 한 번 낱말 규칙이 잘못 울린 비율을 사용 기록에 남김."""
+        """'아직 안 보셨어요'·모아 둔 한 통을 30초마다 살피고, 하루 한 번 낱말 규칙이 잘못 울린 비율을 사용 기록에 남김."""
         from ..cloudsync import paused
         checked = None
         while not self.stop_event.wait(ALERT_EVERY):
@@ -271,6 +276,7 @@ class AlertMixin:
                 if paused() or not self.token:
                     continue   # 다른 PC 가 쓰는 중이면 그 PC 가 알림
                 self.nudge_tick()
+                self.digest_tick()   # 수업 끝·아침·퇴근 한 통 (텔레그램 개편 T3a)
                 if checked != date.today():
                     checked = date.today()
                     applog.event("tg.alert", "낱말 규칙 재기", **rule_check(self.db))

@@ -153,6 +153,7 @@ def run(args, config, db):
     bot.folderdoc = app.folderdoc   # 텔레그램 '/문서'·'/색인' 도 화면과 같은 작업(한 번에 하나)으로
     bot.fileorg = app.fileorg       # 0.6.32 텔레그램 '/정리' 도 화면과 같은 미리보기·되돌리기 기록
     bot.lessonboard, bot.evalcloud = app.lessonboard, app.evalcloud   # 12-15 전자칠판 휴대폰 QR 로 열기
+    bot.digest_on = True   # 텔레그램 개편 T3a: 수업 중·밤·주말에 온 알림을 모아 한 통으로 (시험은 모으는 시험만 켬)
     try:
         httpd = serve(app, open_browser=not args.no_browser)
     except OSError:

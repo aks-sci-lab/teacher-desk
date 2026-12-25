@@ -84,9 +84,10 @@ class LessonBell:
         if not (self.bot and self.bot.token and self.bot.chat_id):
             return []
         sent = []
+        send = getattr(self.bot, "bell_send", None) or self.bot.send   # 텔레그램 봇은 모아 둔 것과 한 통으로 (개편 T3a)
         for key, text in due(self.db, now):
             try:
-                self.bot.send(text)
+                send(text)
             except Exception as e:  # 인터넷이 끊겼으면 한 번만 기록하고 그 알림은 넘김 (20초마다 쌓이지 않게)
                 self.db.log(f"수업 알림을 보내지 못했습니다 ({key}교시): {type(e).__name__}", "warn")
             sent.append(key)

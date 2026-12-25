@@ -535,6 +535,7 @@ class NotifyMixin:
                                {"text": "취소", "callback_data": "uc:0"}]])
         self.show(cid, message_id, f"⬆ {st['current']} → {version} 업데이트를 시작합니다. 다시 켜지면 알려 드립니다.", [])
         self.db.set_meta("telegram_update_pending", version)
+        self.db.set_meta("telegram_update_msg", message_id)   # 다시 켜지면 이 메시지를 '다시 켜짐'으로 고침 (개편 T3a)
         try:
             self.updates.apply(kind == "uf")
         except Exception as e:
@@ -553,8 +554,16 @@ class NotifyMixin:
         if not target or not self.chat_id:
             return False
         self.db.set_meta("telegram_update_pending", None)
+        mid, done = self.db.get_meta("telegram_update_msg"), f"✅ 업무 데스크가 {VERSION} 으로 업데이트되어 다시 켜졌습니다."
+        self.db.set_meta("telegram_update_msg", None)
+        if VERSION == target and mid:   # 누른 메시지를 고침: 새 메시지가 따로 가지 않음 (개편 T3a)
+            try:
+                self.api("editMessageText", {"chat_id": self.chat_id, "message_id": mid, "text": done}, timeout=15)
+                return done
+            except (urllib.error.URLError, OSError, RuntimeError):
+                pass
         if VERSION == target:
-            return self.alert(QUIET, "업데이트 끝남", f"✅ 업무 데스크가 {VERSION} 으로 업데이트되어 다시 켜졌습니다.")
+            return self.alert(QUIET, "업데이트 끝남", done)
         return self.alert(RED, "업데이트 실패", f"⚠ 업데이트가 끝나지 않은 것 같습니다 (목표 {target}, 지금 {VERSION}). PC 의 업데이트 창을 확인하세요.")
 
     def announce_menu(self):

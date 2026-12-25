@@ -16,6 +16,7 @@ import re
 from datetime import date, datetime, timedelta
 
 from .common import *  # noqa: F401,F403
+from .alert import RED, QUIET, school_off   # 알리기 한 곳 (텔레그램 개편 T1·T3a)
 
 REMIND_BEFORE = 30        # 시각이 있는 일: 몇 분 전에 알림
 MORNING_AT = "07:30"      # 날짜만 있는 일: 아침 묶음 알림 시각
@@ -95,6 +96,13 @@ class RemindMixin:
             uniq.append(it)
         return uniq
 
+    def remind_morning(self, day, items=None, sent=None):
+        """아침 묶음에 넣을 날짜만 있는 일과, 보낸 뒤 '보냄'으로 적을 열쇠 (아침 한 통 digest.py 도 씀)."""
+        items = self.remind_items(day) if items is None else items
+        sent = self.reminded() if sent is None else sent
+        plain = [it for it in items if it["when"] is None and f"d:{it['key']}:{day}" not in sent]
+        return plain, [f"am:{day.isoformat()}"] + [f"d:{it['key']}:{day}" for it in plain]
+
     def remind_ai_todos(self, day):
         """브리핑 AI 요약의 '꼭 할 일' 중 그날 날짜인 줄 (지운 줄은 뺌). 같은 날·같은 글은 한 줄만 (새 요약이 같은 일을 다시 써도)."""
         res = self.db.get_meta("ai_weekly") or {}
@@ -135,10 +143,10 @@ class RemindMixin:
         sent = self.reminded()
         out = []   # (보낼 글, 보낸 뒤 '보냄'으로 적을 열쇠) — 보내기에 성공한 것만 적는다
         morning_key = f"am:{day.isoformat()}"
-        if MORNING_AT <= cur < MORNING_UNTIL and morning_key not in sent:
-            plain = [it for it in items if it["when"] is None and f"d:{it['key']}:{day}" not in sent]
+        by_digest = self.digest_on and not school_off(self.db, day)   # 학교 날 아침 묶음은 '아침 한 통'(digest.py)에 (개편 T3a)
+        if not by_digest and MORNING_AT <= cur < MORNING_UNTIL and morning_key not in sent:
+            plain, keys = self.remind_morning(day, items, sent)
             timed = [it for it in items if it["when"] is not None]
-            keys = [morning_key] + [f"d:{it['key']}:{day}" for it in plain]
             if plain:
                 lines = [f"🔔 오늘({fmt_day(day.isoformat(), day)}) 해야 할 일 {len(plain)}건"]
                 lines += [f"{it['mark']} · {cut(self.mask(it['text']), 60)}" for it in plain[:15]]
@@ -164,7 +172,9 @@ class RemindMixin:
         texts = []
         try:
             for text, keys in out:
-                self.send(text)   # 실패하면(인터넷 끊김 등) 여기서 멈추고, 못 보낸 것은 적지 않아 다음 차례에 다시 보냄
+                # 실패하면(인터넷 끊김 등) 여기서 멈추고, 못 보낸 것은 적지 않아 다음 차례에 다시 보냄
+                # 시각 알림은 🔴(자리에 없으면 소리, 수업 중이면 수업 끝 한 통), 쉬는 날 아침 묶음은 소리 없이 (텔레그램 개편 T3a)
+                self.alert(QUIET if keys[0] == morning_key else RED, "다가오는 일", text, hold=keys[0] != morning_key)
                 self.mark_reminded(keys, day)   # 전에는 보내기 전에 적어, 실패한 알림이 영영 안 갔음 (코드 분석 리포트 2026-12-14)
                 texts.append(text)
         finally:

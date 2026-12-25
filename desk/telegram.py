@@ -20,6 +20,7 @@ from .tg.notify import NotifyMixin
 from .tg.remind import RemindMixin
 from .tg.net import NetMixin
 from .tg.alert import AlertMixin
+from .tg.digest import DigestMixin
 
 
 def retry_after_seconds(err, default=15, low=1, high=120):
@@ -32,7 +33,7 @@ def retry_after_seconds(err, default=15, low=1, high=120):
     return max(low, min(high, sec))
 
 
-class Bot(NetMixin, AlertMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, CoolKeepMixin, NotifyMixin, RemindMixin):
+class Bot(NetMixin, AlertMixin, DigestMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, CoolKeepMixin, NotifyMixin, RemindMixin):
     def __init__(self, db, config, collector=None):
         self.db, self.config, self.collector = db, config, collector
         self.stop_event = threading.Event()
@@ -413,6 +414,8 @@ class Bot(NetMixin, AlertMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixi
                              "사유를 고르면 발급합니다.", buttons)
         if kind == "rm":
             return self.remind_button(cid, rest, msg.get("message_id"))
+        if kind == "dg":   # 모아 보낸 한 통의 줄 번호 (텔레그램 개편 T3a)
+            return self.digest_button(cid, rest, msg.get("message_id"))
         if kind == "fo":
             return self.tidy_button(cid, rest, msg.get("message_id"))
         if kind == "evu":
