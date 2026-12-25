@@ -13,6 +13,7 @@
 import importlib
 
 MODULES = (
+    "agent",
     "ai",
     "aichat",
     "aiprivacy",
