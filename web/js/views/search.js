@@ -261,7 +261,18 @@ let quickTitle = null;
 export function closeQuickSearch() {
     if (!quickPop) return;
     quickPop.hidden = true;
+    document.documentElement.classList.remove('finding');
 }
+
+// 결과는 글 쓰는 칸 바로 아래에 (전에는 칸은 왼쪽 위, 결과는 오른쪽 위라 눈이 화면을 가로질렀음, 12-25)
+// html.finding: 접힌 메뉴에서도 결과가 떠 있는 동안 찾기 칸이 펼친 채 남음 (leftmenu.css)
+function placeUnderFind(pop) {
+    document.documentElement.classList.add('finding');
+    const r = document.getElementById('find').getBoundingClientRect();
+    pop.style.setProperty('--find-x', `${Math.round(r.left)}px`);
+    pop.style.setProperty('--find-y', `${Math.round(r.bottom)}px`);
+}
+const quickMoved = () => !!quickPop?.style.transform;   // 끌어 옮긴 창은 옆에 두고 보려는 것 → 다른 곳을 눌러도 남김
 
 function ensureQuickPopup() {
     if (quickPop) return quickPop;
@@ -312,6 +323,7 @@ export function initQuickSearch() {
         if (pop.hidden) {
             pop.hidden = false;
             quickDrag?.reset();
+            placeUnderFind(pop);
         }
         if (quickTitle) quickTitle.textContent = q ? `“${q}”` : '';
         pop.classList.toggle('starting', !q);   // 아직 안 쳤으면 '할 수 있는 일' 만 (걸러 보기·AI 단추는 숨김)
@@ -321,9 +333,13 @@ export function initQuickSearch() {
     };
     inp.addEventListener('input', () => showAndSearch(!inp.value.trim()));
     inp.addEventListener('focus', () => { if (!quickPop || quickPop.hidden) showAndSearch(true); });   // 열자마자 '할 수 있는 일' (쓰던 낱말이 있으면 그 결과)
-    document.addEventListener('pointerdown', e => {   // 아무것도 안 친 채 다른 곳을 누르면 접음
-        if (quickPop && !quickPop.hidden && !inp.value.trim() && !quickPop.contains(e.target) && !e.target.closest?.('#find')) closeQuickSearch();
+    document.addEventListener('pointerdown', e => {   // 다른 곳을 누르면 접음. 친 낱말은 남아서 다시 누르면 이어 봄
+        if (!quickPop || quickPop.hidden || quickPop.contains(e.target)
+            || e.target.closest?.('#find, #toasts, .ctx-menu, .pop-card, .modal-back')) return;
+        if (quickMoved()) document.documentElement.classList.remove('finding');
+        else closeQuickSearch();
     }, true);
+    window.addEventListener('resize', () => { if (quickPop && !quickPop.hidden && !quickMoved()) placeUnderFind(quickPop); });
     inp.addEventListener('keydown', e => {
         if (e.key === 'Enter' && !e.isComposing) {
             e.preventDefault();

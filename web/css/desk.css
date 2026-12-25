@@ -2206,6 +2206,18 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .ctx-item.danger { color: var(--danger); }
 .ctx-keys { flex: none; font-size: var(--t-sm); color: var(--muted); background: none; border: 0; padding: 0; }
 .ctx-sep { height: 1px; margin: 3px 4px; background: var(--line); flex: none; }
+/* 줄 옆 ⋯ (js/ctxmenu.js moreButton): 오른쪽 클릭과 같은 메뉴를 누르기로. 달력처럼 좁은 칸에서는 마우스를 올리거나 초점이 갔을 때만 */
+.row-more { flex: none; min-width: var(--hit-min); min-height: var(--hit-min); padding: 0 var(--sp-1); border: 0; border-radius: var(--r-pill); background: none; color: var(--muted); font: inherit; font-weight: 700; line-height: 1; cursor: pointer; }
+.row-more:hover, .row-more:focus-visible { background: var(--surface-2); color: var(--ink); }
+.ev-row { position: relative; margin-top: 2px; }
+.ev-row > button:first-child { margin-top: 0; }
+.ev-row > .row-more { position: absolute; right: 0; top: 0; bottom: 0; min-height: 0; border-radius: var(--r-sm); background: var(--surface); color: var(--ink); opacity: 0; }
+.ev-row:hover > .row-more, .ev-row > .row-more:focus-visible, .day:hover > .cell-add, .cell-add:focus-visible, .wk-col:hover .cell-add { opacity: 1; }
+.cell-add { opacity: 0; }
+.cal .day { position: relative; }
+.cal .cell-add { position: absolute; top: 2px; right: 2px; }
+.wk-col h3 .cell-add { margin-left: auto; }
+@media (hover: none) { .ev-row > .row-more, .cell-add { opacity: 1; } }
 .rn-line { display: flex; align-items: center; gap: var(--sp-1); }
 .rn-input { flex: 1; min-width: 0; width: 100%; box-sizing: border-box; }
 .rn-ext { color: var(--muted); }
@@ -2215,12 +2227,12 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .dragging .drag-handle { cursor: grabbing; }
 .sr-pop.dragging, .hwp-pop.dragging { box-shadow: 0 24px 64px rgba(17, 24, 39, .34); }
 .sr-pop[hidden] { display: none; }
-.sr-pop.starting { left: var(--sp-2); right: auto; top: calc(var(--sp-2) + var(--btn-h) + var(--sp-2)); width: 340px; }   /* 막 열어 아직 안 쳤을 때: 찾기 칸 바로 아래 '할 수 있는 일' 만 */
+.sr-pop.starting { width: 340px; }   /* 막 열어 아직 안 쳤을 때: '할 수 있는 일' 만 */
 .sr-pop.starting .sr-pop-head, .sr-pop.starting .sr-pop-bar { display: none; }
 .sr-pop.behind { z-index: 36; }   /* 쪽지 창(41)을 열면 그 뒤로 (messenger.js toFront) */
 .sr-pop {
-    position: fixed; top: calc(var(--top-h, 52px) + 8px); right: 18px; z-index: 55;
-    width: min(820px, calc(100vw - 36px)); max-height: calc(100vh - var(--top-h, 52px) - 28px);
+    position: fixed; left: var(--find-x, var(--sp-2)); top: calc(var(--find-y, 52px) + var(--sp-2)); z-index: 55;   /* 찾기 칸 바로 아래 (search.js placeUnderFind) */
+    width: min(820px, calc(100vw - var(--find-x, var(--sp-2)) - 18px)); max-height: calc(100vh - var(--find-y, 52px) - var(--sp-5));
     display: flex; flex-direction: column;
     background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-lg);
     box-shadow: 0 20px 56px rgba(17, 24, 39, .22); overflow: hidden;
@@ -2239,7 +2251,7 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .sr-pop-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; }
 .sr-pop-body .sr-results { margin: 0; }
 @media (max-width: 760px) {
-    .sr-pop { left: 8px; right: 8px; width: auto; max-height: calc(100vh - 76px); }
+    .sr-pop { left: 8px; right: 8px; width: auto; }
 }
 
 

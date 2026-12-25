@@ -4,6 +4,7 @@ import { api } from '../api.js';
 import { el, clear, guarded, toast, todayIso, dayLabel, askConfirm, addDays, isoDate, monthKey } from '../ui.js';
 import { icon } from '../icons.js';
 import { josa } from '../josa.js';
+import { undoToast } from '../undo.js';
 import { emit } from '../shell.js';
 import { store } from '../store.js';
 import { openForm, openPass, openRoster, passesMonth } from './passes.js';
@@ -25,7 +26,8 @@ let expanding = false;   // 방금 '한 달로 펼치기' 를 눌렀으면 새�
 let folding = false;     // 방금 접었으면 표가 살짝 나타남
 const mondayOf = iso => { const d = new Date(`${iso}T00:00:00`); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoDate(d); };
 let detail = null;      // 열린 옆 칸: { key, day } — 표를 다시 그려도 같은 칸을 새 내용으로 다시 엶
-let lastData = null;
+let lastData = null;    // 마지막으로 받은 달(.month) — 체크할 때마다 표가 깜박이지 않게 먼저 이것으로 그림
+let refocus = '';       // 체크한 뒤 다시 그려도 초점이 남을 단추 (data-f)
 
 const keyOf = s => `${s.student_number ?? ''}|${s.student_name}`;
 const whoOf = s => `${s.student_number != null ? s.student_number + '번 ' : ''}${s.student_name}`;
@@ -52,20 +54,28 @@ function cellNode(entries) {
     }, KIND_CHAR[e.kind], e.type ? el('sup', TYPE_CHAR[e.type]) : null, e.no_pass ? el('sup', '!') : null));
 }
 
-async function sendRegister(change) {
+// 저장한 뒤 표를 다시 그리면, 그 사이 누르고 있던 단추가 사라져 눌림이 없어짐(메모를 쓰다 바로 [질병]을 누를 때) → 손을 뗀 뒤 그림
+let pressing = false;
+addEventListener('pointerdown', () => { pressing = true; }, true);
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { pressing = false; }, true);
+const released = () => (pressing ? new Promise(ok => addEventListener('pointerup', () => setTimeout(ok, 0), { once: true })) : null);
+const redraw = () => { emit('absences-changed'); emit('passes-changed'); };
+
+// 누르면 바로 바꾸고 알림에 [되돌리기] (12-25, 자리 화면의 학생 작은 창과 같게). 차례대로 하나씩 보냄
+let sending = Promise.resolve();
+const sendRegister = (change, message) => (sending = sending.catch(() => {}).then(async () => {
     let r;
     try {
         r = await api.post('/api/attendance/register', change);
     } catch (e) {
         if (e.status !== 409) throw e;
-        if (!(await askConfirm(`${e.message}\n계속할까요?`, { title: '확인해 주세요', ok: '계속' }))) return false;
+        if (!(await askConfirm(`${e.message}\n계속할까요?`, { title: '확인해 주세요', ok: '계속' }))) return;
         r = await api.post('/api/attendance/register', { ...change, force: true });
     }
-    if (r.message) toast(r.message, 'info', 6000);     // 이어진 결석에서 누른 날만 떼었을 때
-    emit('absences-changed');
-    emit('passes-changed');
-    return true;
-}
+    await released();
+    redraw();
+    undoToast(r.message || message, r.undo, redraw, 'attendance');     // r.message: 이어진 결석에서 누른 날만 떼었을 때
+}));
 
 // 증·결석계 새로 쓰기: 그 학생·그날을 채워서
 const passFor = (student, day, kind) => openForm({ kind, student_name: student.student_name, student_number: student.student_number, date: day });
@@ -109,48 +119,54 @@ const cancelBtn = pass => el('button.btn.small', { type: 'button', title: `조�
     toast(`조퇴증 ${pass.serial} 발급을 취소했어요`, 'info', 6000, { action: { label: '되돌리기', onClick: guarded(() => setStatus('issued')) } });
 }) }, '발급 취소');   // 이달 증 목록과 같은 이름 (12-08 점검 어-13)
 
+// 출결 고르기: 누르면 바로 적용, 켜진 것을 다시 누르면 지움. 종류·교시·메모는 체크한 뒤에 그 아래 나옴
+function checkForm(student, day, marks, base, hasPass) {
+    const at = `${student.student_name} ${dayText(day)}`;
+    const send = (focus, change, message) => guarded(async () => {
+        refocus = focus;
+        await sendRegister({ ...base, ...change }, message);
+    })();
+    const btn = (focus, label, on, title, onclick) => el('button', { type: 'button', className: on ? 'on' : '', 'aria-pressed': String(on), title, dataset: { f: focus }, onclick }, label);
+    const kinds = ['absent', 'late', 'early', 'result'].map(kind => {
+        const name = KIND_NAME[kind], on = marks.some(m => m.kind === kind);
+        return btn(kind, name, on, on ? `다시 누르면 ${name} 체크를 지움` : `${josa(name, '로')} 바로 체크`, () => (on
+            ? send(kind, { kind: 'clear', only: kind }, `${at} ${name} 체크를 지웠어요`)
+            : send(kind, { kind }, `${at} ${josa(name, '로')} 체크했어요`)));
+    });
+    const typeRow = m => el('div.field', el('span', `${KIND_NAME[m.kind]} 종류`), el('div.seg', { role: 'group', 'aria-label': `${KIND_NAME[m.kind]} 종류` },
+        Object.entries(TYPE_NAME).map(([type, label]) => btn(`${m.kind}-${type}`, label, m.type === type, '', () => m.type !== type
+            && send(`${m.kind}-${type}`, { kind: m.kind, type, type_only: true }, `${at} ${KIND_NAME[m.kind]} 종류를 ${josa(label, '로')} 바꿨어요`)))));
+    const text = (m, field, label, maxLength) => el('label.field', el('span', label), el('input', {
+        type: 'text', value: m[field] || '', maxLength,
+        onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) e.target.blur(); },     // 칸을 벗어나면 저장
+        onchange: e => {
+            m[field] = e.target.value.trim();
+            send('', { kind: m.kind, type: m.type, periods: m.periods || '', note: m.note || '' }, `${at} ${josa(label.split(' ')[0], '를')} 저장했어요`);
+        },
+    }));
+    return [
+        el('div.field', el('span', '출결 (누르면 바로 적용)'), el('div.seg', { role: 'group', 'aria-label': '출결' }, kinds)),
+        ...marks.flatMap(m => [typeRow(m),
+            m.kind === 'result' && text(m, 'periods', '교시 (예: 3,4)', 20),
+            m.kind !== 'absent' && text(m, 'note', '메모 (선택)', 200)]),
+        marks.some(m => m.kind === 'absent') ? el('p.small.muted', '결석은 결석계와 이어져 있어요. 이어진 날은 한 장으로 묶여요.')
+            : hasPass && !marks.some(m => m.kind === 'early') && el('p.small.muted', '조퇴증이 있어 이미 조퇴로 세요. 종류를 남기려면 [조퇴]를 누르세요.'),
+    ];
+}
+
 function drawDetail(box, student, day, entries, row) {
     const base = { student_number: student.student_number, student_name: student.student_name, date: day };
-    const current = entries.find(e => e.src !== 'pass') || null;
     const passes = entries.filter(e => e.src === 'pass');
     const earlyPass = passes.find(e => e.kind === 'early');
     const absence = entries.find(e => e.src === 'absence');
-    const state = {
-        kind: current ? current.kind : (earlyPass ? 'early' : 'absent'),
-        type: current?.type || '미정',
-        periods: current?.periods || '', note: current?.note || '',
-    };
-    const form = el('div.att-detail-form');
-    const drawForm = () => {
-        const seg = (items, key) => el('div.seg', items.map(([value, label]) => el('button', {
-            type: 'button', className: state[key] === value ? 'on' : '',
-            onclick: () => { state[key] = value; drawForm(); },
-        }, label)));
-        clear(form,
-            el('div.field', el('span', '출결'), seg([['absent', '결석'], ['late', '지각'], ['early', '조퇴'], ['result', '결과']], 'kind')),
-            el('div.field', el('span', '종류 (나중에 정해도 됨)'), seg(Object.entries(TYPE_NAME), 'type')),
-            state.kind === 'result' && el('label.field', el('span', '교시 (예: 3,4)'),
-                el('input', { type: 'text', value: state.periods, maxLength: 20, oninput: e => { state.periods = e.target.value; } })),
-            state.kind !== 'absent' && el('label.field', el('span', '메모 (선택)'),
-                el('input', { type: 'text', value: state.note, maxLength: 200, oninput: e => { state.note = e.target.value; } })),
-            el('p.small.muted', state.kind === 'absent'
-                ? '저장하면 결석계 초안이 생겨요. 이어진 날은 한 장으로 묶여요.'
-                : (state.kind === 'early' && !earlyPass ? '조퇴증 없이 기록만 남깁니다.' : '')),
-            el('div.row',
-                el('button.btn.primary', { onclick: guarded(async () => {
-                    if (await sendRegister({ ...base, kind: state.kind, type: state.type, periods: state.periods, note: state.note }))
-                        toast(`${student.student_name} ${dayText(day)} ${state.type === '미정' ? '' : `${TYPE_NAME[state.type]} `}${josa(KIND_NAME[state.kind], '로')} 저장했어요`);
-                }) }, '체크 저장'),
-                current && el('button.btn', { onclick: guarded(async () => { if (await sendRegister({ ...base, kind: 'clear' })) toast(`${student.student_name} ${dayText(day)} 체크를 지웠어요`); }) }, '체크 지우기')));
-    };
-    drawForm();
+    const form = el('div.att-detail-form', checkForm(student, day, entries.filter(e => e.src !== 'pass'), base, !!earlyPass));
 
     // 증: 눌러서 열기, 외출은 복귀 확인 (증의 상태·사유는 따로 불러옴)
     const passBox = el('ul.att-detail-list');
     for (const e of passes) {
         const li = el('li', el('button.linkish', { onclick: guarded(async () => openPass(await api.get(`/api/passes/${e.id}`))) }, entryText(e)));
         passBox.append(li);
-        // 출석부에서도 조퇴증을 취소할 수 있게 그 증 옆에 ([체크 지우기]는 체크만 풀고 증은 남김, 0.6.30)
+        // 출석부에서도 조퇴증을 취소할 수 있게 그 증 옆에 (출결 단추는 체크만 풀고 증은 남김, 0.6.30)
         if (e === earlyPass) li.append(cancelBtn(e));
         guarded(async () => {
             const p = await api.get(`/api/passes/${e.id}`);
@@ -190,6 +206,7 @@ function drawDetail(box, student, day, entries, row) {
         el('dl.att-detail-month',
             el('dt', '이번 달'), el('dd', `결석 ${n.absent} · 지각 ${n.late} · 조퇴 ${n.early} · 결과 ${n.result} · 외출 ${n.out}`),
             phone && el('dt', '보호자'), phone && el('dd', phone)));
+    if (refocus) box.querySelector(`[data-f="${refocus}"]`)?.focus({ preventScroll: true });
 }
 
 function openDetail(student, day) {
@@ -222,7 +239,8 @@ function openMenu(x, y, student, day, entries) {
     const absence = entries.find(e => e.src === 'absence');
     const hasMark = entries.some(e => e.src !== 'pass');
     const item = (label, fn, cls = '') => el(`button.att-menu-item${cls}`, { type: 'button', role: 'menuitem', onclick: () => { closeMenu(); fn(); } }, label);
-    const mark = kind => guarded(async () => { if (await sendRegister({ ...base, kind, type: '미정' })) toast(`${student.student_name} ${dayText(day)} ${KIND_NAME[kind]}으로 체크했습니다`); });
+    const at = `${student.student_name} ${dayText(day)}`;
+    const mark = kind => guarded(() => sendRegister({ ...base, kind }, `${at} ${josa(KIND_NAME[kind], '로')} 체크했어요`));
     menuEl = el('div.att-menu', { role: 'menu' },
         el('div.att-menu-title', `${whoOf(student)} · ${dayText(day)}`),
         item('조퇴증 쓰기', () => passFor(student, day, 'early')),
@@ -232,7 +250,7 @@ function openMenu(x, y, student, day, entries) {
         item('결석으로 체크', mark('absent')),
         item('지각으로 체크', mark('late')),
         item('결과로 체크', mark('result')),
-        hasMark && item('체크 지우기', guarded(async () => { await sendRegister({ ...base, kind: 'clear' }); })),
+        hasMark && item('체크 지우기', guarded(() => sendRegister({ ...base, kind: 'clear' }, `${at} 체크를 지웠어요`))),
         el('hr'),
         item('자세히 (옆 칸)', () => openDetail(student, day)));
     document.body.append(menuEl);
@@ -263,7 +281,7 @@ function arrowMove(e) {
 // ---------------------------------------------------------------- 표
 // onMonth(key): 주를 넘기다 다른 달로 가면 attendance.js 가 그 달을 불러옴
 export function renderRegister(pane, { onMonth } = {}) {
-    const box = el('div.att-table-box', el('p.muted', '출석부를 불러오는 중…'));
+    const box = el('div.att-table-box');
     // 표 바로 위에 표기 설명을 실제 칸과 같은 모양으로 (0.6.20)
     const chip = (kind, ch, label) => el('span.reg-key', el('span', { className: `reg-mark k-${kind}` }, ch), label);
     const legend = el('div.reg-legend-bar',
@@ -271,18 +289,14 @@ export function renderRegister(pane, { onMonth } = {}) {
         el('span.reg-key', el('span.reg-mark.k-absent.draft', '결'), '점선 = 결석계 작성 필요'),
         el('span.reg-key.muted', '작은 글자: 질 질병 · 인 인정 · 기 기타 · 미 미인정 · ? 미정'),
         el('span.spacer'),
-        el('span.reg-key.muted', '칸 누르기 = 옆에 자세히 · 오른쪽 클릭 = 증·결석계 쓰기'));
+        el('span.reg-key.muted', '칸을 누르면 옆에서 체크하고 증·결석계도 써요'));
     const checkBox = el('div');   // 자동 자료 점검: 어긋나거나 살펴볼 것이 있을 때만 한 줄 (0.6.30)
     const side = el('aside.att-detail', { 'aria-label': '고른 칸 자세히' });
     const wrap = el('div.att-reg', box, side);
     pane.append(legend, checkBox, wrap);
     const selectedMonth = passesMonth();
     const request = ++registerRequest;
-    guarded(async () => {
-        const data = await api.get(`/api/attendance/register?month=${encodeURIComponent(selectedMonth)}`);
-        if (request !== registerRequest) return;
-        lastData = data;
-        autoCheck(checkBox, selectedMonth, true);
+    const paint = data => {
         // 0.6.177: 위 👥 아이콘을 찾게 하지 않고 빈 화면 가운데에 주 단추 하나 (UI-RULES 빈 화면)
         if (!data.students.length) return clear(box, el('div.empty',
             el('p', '아직 학생 명단이 없어요. 명단을 넣으면 출석부가 만들어져요.'),
@@ -374,6 +388,16 @@ export function renderRegister(pane, { onMonth } = {}) {
             }
         };
         draw();
+    };
+    if (lastData?.month === selectedMonth) paint(lastData);
+    else box.append(el('p.muted', '출석부를 불러오는 중…'));
+    guarded(async () => {
+        const data = await api.get(`/api/attendance/register?month=${encodeURIComponent(selectedMonth)}`);
+        if (request !== registerRequest) return;
+        lastData = { ...data, month: selectedMonth };
+        autoCheck(checkBox, selectedMonth, true);
+        paint(lastData);
+        refocus = '';
     })();
 }
 

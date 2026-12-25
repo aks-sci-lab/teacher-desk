@@ -4,9 +4,9 @@ import { api } from './api.js';
 import { toast, guarded, movedText } from './ui.js';
 import { emit } from './shell.js';
 
-export function undoToast(message, token, after = null) {
+export function undoToast(message, token, after = null, key = '') {
     if (!token) return toast(message, 'ok');
-    toast(message, 'info', 8000, { action: { label: '되돌리기', onClick: guarded(async () => {
+    toast(message, 'info', 8000, { key, action: { label: '되돌리기', onClick: guarded(async () => {
         await api.post('/api/undo', { undo: token });
         emit('data-changed');
         await after?.();

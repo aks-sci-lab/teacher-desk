@@ -10,7 +10,7 @@
 
 from datetime import date, timedelta
 
-from . import absence
+from . import absence, undo
 from .db import now_str
 from .queries import bump_attendance_rev
 
@@ -250,6 +250,47 @@ def clear_day(db, number, name, day, kind=None, grade="", force=False):
         changed = bool(_clear_marks(db, number, name, day, None if kind is None else kind)) or changed
     bump_attendance_rev(db)
     return changed
+
+
+UNDO_KIND = "attendance"
+UNDO_TABLES = ("absences", "attendance_marks")
+
+
+def _saved_rows(db, number, name):
+    """그 학생의 결석계·출석부 체크를 통째로: {표: {번호: 줄}}."""
+    where, args = _same_student(number, name)
+    return {t: {str(r["id"]): dict(r) for r in db.query(f"SELECT * FROM {t} WHERE {where}", args)} for t in UNDO_TABLES}
+
+
+def with_undo(db, number, name, change):
+    """change() 로 출결을 바꾸고 [되돌리기] 표도 함께 돌려줌: (change 의 답, 표 또는 None).
+    결석은 옆 날 결석계와 합쳐지거나 나뉘므로, 거꾸로 누르는 대신 바뀐 줄만 바꾸기 전 모습 그대로 적어 둠 (12-25)."""
+    with db.lock:
+        old = _saved_rows(db, number, name)
+        said = change()
+        new = _saved_rows(db, number, name)
+        before, after = {}, {}
+        for t in UNDO_TABLES:
+            moved = [i for i in {**old[t], **new[t]} if old[t].get(i) != new[t].get(i)]
+            before[t] = {i: old[t].get(i) for i in moved}
+            after[t] = {i: new[t].get(i) for i in moved}
+        if not any(before.values()):
+            return said, None
+        return said, undo.stash(db, UNDO_KIND, {"before": before, "after": after})
+
+
+def restore(db, data):
+    """with_undo 가 적어 둔 대로 되살림. 그 사이 같은 줄이 또 바뀌었으면 덮어쓰지 않고 RegisterError."""
+    with db.lock:
+        now = {t: {i: db.one(f"SELECT * FROM {t} WHERE id = ?", (i,)) for i in data["after"][t]} for t in UNDO_TABLES}
+        if any((dict(row) if row else None) != data["after"][t][i] for t in UNDO_TABLES for i, row in now[t].items()):
+            raise RegisterError("그 사이 출결을 또 바꿔서 되돌리지 않았습니다. 출석부에서 고쳐 주세요")
+        for t in UNDO_TABLES:
+            for i, row in data["before"][t].items():
+                db.execute(f"DELETE FROM {t} WHERE id = ?", (i,))
+                if row:
+                    db.execute(f"INSERT INTO {t}({', '.join(row)}) VALUES({', '.join('?' * len(row))})", tuple(row.values()))
+        bump_attendance_rev(db)
 
 
 def _student_rows(db, number, name, exclude_id, start, end):

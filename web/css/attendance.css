@@ -95,5 +95,3 @@
 /* 12-11 보기 범위 고르기(이번 주만 | 한 달 전체): 늘 보이게 글자 크게 */
 .reg-expand button { padding: 5px 14px; font-weight: 700; }
 .reg-expand button.on { background: var(--accent-soft); color: var(--accent); }
-/* 옆 칸이 열려 있으면 주 단추는 [체크 저장] 하나: 머리 줄 [+ 조퇴증] 은 보통 단추로 (12-25) */
-*:has(.att-reg.with-detail) > .att-head .btn.primary { background: var(--surface-2); color: var(--ink); font-weight: 600; box-shadow: none; }

@@ -79,4 +79,13 @@ export function rowMenu(node, items, { skip = null } = {}) {
     return node;
 }
 // [복사] 줄의 같은 이름·풍선 — 모든 곳에서 '바로 아래에 같은 것 하나 더'
+// 줄에 보이는 ⋯ 단추: 오른쪽 클릭과 같은 메뉴를 누르기로도 (UI 규칙 '숨은 동작만으로 되는 일은 없게', 12-25)
+export function moreButton(items, label = '더 보기', cls = '') {
+    return el(`button.row-more${cls}`, {
+        type: 'button', title: label, 'aria-label': label, 'aria-haspopup': 'menu',
+        onclick: e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); showMenu(r.left, r.bottom + 4, items()); },
+        ondblclick: e => e.stopPropagation(),
+    }, '⋯');
+}
+
 export const copyItem = (fn, tip = '바로 아래에 같은 것을 하나 더 만들어요') => ({ label: '복사', tip, onclick: fn });

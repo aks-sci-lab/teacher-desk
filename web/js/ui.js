@@ -51,12 +51,15 @@ export function settingsIn(text) {
 
 // toast(글, 'info'|'error', 보이는 시간, { action: { label: '되돌리기', onClick } }) — 되돌릴 수 있는 일은 묻지 않고 하고 여기에 [되돌리기](UI 규칙 13)
 // log: 사용 기록에 대신 남길 글 (알림에 이름이 들어 있을 때)
-export function toast(message, type = 'info', ms = 3500, { action = null, log = message } = {}) {
+// key: 같은 일을 이어서 누르는 곳은 앞 알림을 새것으로 바꿈 (이미 지난 [되돌리기]가 쌓이지 않게)
+export function toast(message, type = 'info', ms = 3500, { action = null, log = message, key = '' } = {}) {
     const box = document.getElementById('toasts');
+    if (key) [...box.children].filter(x => x.dataset.key === key).forEach(x => x.remove());
     if (!action?.label) {   // 같은 알림이 떠 있으면 쌓지 않고 새것 하나만 (12-22 같은 오류 다섯 개가 쌓임)
         [...box.children].filter(x => x.toastKey === `${type}|${message}`).forEach(x => x.remove());
     }
     const t = el('div.toast', message);
+    if (key) t.dataset.key = key;
     if (!action?.label) t.toastKey = `${type}|${message}`;
     const set = !action?.label && settingsIn(message);
     if (set) action = { label: '설정 열기', onClick: () => import('./gosettings.js').then(m => m.goSettings(set)) };

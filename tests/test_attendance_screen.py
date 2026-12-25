@@ -47,6 +47,8 @@ class AttendanceScreenTests(unittest.TestCase):
             self.assertIn(text, js)
         self.assertIn("ArrowDown", js)                                    # 화살표로 칸 옮기기
         css = (WEB / "css" / "attendance.css").read_text(encoding="utf-8")
+        self.assertNotIn("체크 저장", js)                                # 누르면 바로 적용하고 [되돌리기] (12-25)
+        self.assertIn("undoToast(", js)
         self.assertRegex(css, r"\.att-reg\.with-detail \{[^}]*grid-template-columns")   # 표를 덮지 않고 옆에
 
     def test_pass_popup_buttons_stay_visible(self):
