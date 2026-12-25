@@ -15,6 +15,7 @@ import { openDocument, openOriginal } from './fileview.js';
 import { workFolderLine } from './workfolder.js';
 import { ARCHIVE_KEY, groupFolders, isArchivedFolder, createNameTip, createPreviewPane } from './files-preview.js';
 import { fileActions, indexStatus } from './files-actions.js';
+import { otherFileRow } from './files-other.js';   // 이름만 보이는 종류 (.xls·그림·.zip …)
 import { SORT_COLS, RECENT_COLS, sizeText, dateText, openedText, collator, sortList } from './files-util.js';
 import { attachDeskFile } from '../aidock.js';
 import { fileIcon } from '../fileicon.js';
@@ -278,6 +279,7 @@ function filesSpec(opts = {}) {
             // ---------- 파일 줄 (이름 + 아래 1줄 요약 + 날짜, 오래 대면 전체 이름 말풍선) ----------
             // optsRow.recent: 열어본 때 표시 · optsRow.inPopup: 누르면 팝업을 닫고 오른쪽 카드에
             const fileRow = (f, past, optsRow = {}) => {
+                if (f.other) return otherFileRow(f, { tile: iconView, canOpen: () => state?.can_open, folder, hideTip, copyText });
                 const isRecent = !!optsRow.recent;
                 const here = optsRow.inPopup && (!!folder || !f.dir);   // 폴더 칩은 '전체'에서만 (왼쪽에서 폴더를 골랐으면 자리 아낌, 어-1)
                 const when = isRecent ? openedText(f.opened_at) : dateText(f.mtime);
@@ -419,7 +421,7 @@ function filesSpec(opts = {}) {
 
             const loadFiles = async () => {
                 if (!exp || !state?.index?.files) return;
-                const qs = lastQs = new URLSearchParams({ folder, tags: '', q: search.value.trim(), include: selectedPath || '', sort: sortBy.key, desc: sortBy.desc ? '1' : '0' }).toString();
+                const qs = lastQs = new URLSearchParams({ folder, tags: '', q: search.value.trim(), include: selectedPath || '', sort: sortBy.key, desc: sortBy.desc ? '1' : '0', others: '1' }).toString();
                 const old = memo.files.get(qs);
                 if (old) draw(old.r);
                 // 0.6.99 조건이 바뀌면 앞 요청은 취소 (늦게 온 옛 답이 새 목록을 덮지 않게, 서버 일도 덜게)
@@ -453,7 +455,7 @@ function filesSpec(opts = {}) {
 
             const draw = r => {
                 renderCrumb(r);
-                shown = [...(r.files || []), ...((r.past && r.past.files) || [])];
+                shown = [...(r.files || []).filter(f => !f.other), ...((r.past && r.past.files) || [])];
                 const inPopup = { inPopup: true };
                 clear(listBox,
                     el('div.card.fx-card', r.files.length > 0 && sortHead(), r.files.length ? rowsOf(r.files, false, inPopup) : el('div.empty', search.value.trim() ? '찾는 말이 든 파일이 없습니다' : '이 폴더에 파일이 없습니다'),
@@ -509,7 +511,7 @@ function filesSpec(opts = {}) {
                 if (tree && isArchivedFolder(tree.folders, folder)) expanded.add(ARCHIVE_KEY);
                 renderTree();
                 guarded(async () => {
-                    if (!tree) { tree = await api.get('/api/filetags/folders'); setTree(tree); }
+                    if (!tree) { tree = await api.get('/api/filetags/folders?others=1'); setTree(tree); }
                     await loadFiles();
                     setTimeout(() => search.focus(), 0);
                 })();
@@ -557,7 +559,7 @@ function filesSpec(opts = {}) {
             };
             const reload = async () => {
                 if (memo.folders && !tree) setTree(memo.folders.t);
-                const [t] = await Promise.all([api.get('/api/filetags/folders'), loadHome(), loadFiles()]);
+                const [t] = await Promise.all([api.get('/api/filetags/folders?others=1'), loadHome(), loadFiles()]);
                 if (!alive()) return;
                 const sig = JSON.stringify(t);
                 if (memo.folders?.sig === sig && tree) return;

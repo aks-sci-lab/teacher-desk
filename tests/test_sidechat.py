@@ -350,14 +350,14 @@ class ChatAttachApiTests(unittest.TestCase):
         self.assertEqual(len(r_c["form_fill"]["items"]), 2)
         self.assertEqual(r_c["form_fill"]["values"][fids[1]], "과학실 2")
 
-        # 3) /api/folderdoc/form/fill 로 원본 서식 파일 생성 (학생 이름은 ○○○ 보호)
+        # 3) /api/folderdoc/form/fill 로 원본 서식 파일 생성 (학생 이름은 한글 양식과 같게 그대로, 점검 45)
         self.app.db.replace_students([{"number": 1, "name": "김가온"}])
         st_f, r_f = self.req("POST", "/api/folderdoc/form/fill", {
             "values": {fids[0]: "2026년 10월 15일 15:00", fids[1]: "과학실 2 (담당 김가온)"},
         })
         self.assertEqual(st_f, 200)
         self.assertTrue(r_f["file"].endswith(".docx"))
-        self.assertTrue(any("○○○" in x["text"] and "김가온" not in x["text"] for x in r_f["filled"]))
+        self.assertTrue(any("김가온" in x["text"] and "○○○" not in x["text"] for x in r_f["filled"]))
         # 정리
         self.req("DELETE", "/api/folderdoc/form")
 

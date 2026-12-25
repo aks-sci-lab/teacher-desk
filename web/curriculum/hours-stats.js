@@ -128,6 +128,11 @@ function hoursFormLabel(definition, items = []) {
   return definition.form ?? definition.label;
 }
 
+// 저절로 고른 교과가 학교마다 다를 수 있는 과목: 넣어 두되 '확인할 것'으로 알린다 (점검 90: 연극은 음악에 두고 확인).
+function hoursDepartmentUnsure(subject) {
+  return /연극/.test(String(subject ?? "").replace(/\s+/g, ""));
+}
+
 function hoursDefaultDepartment(subject, area = "") {
   const name = String(subject ?? "").replace(/\s+/g, "");
   const field = String(area ?? "").replace(/\s+/g, "");
@@ -138,7 +143,8 @@ function hoursDefaultDepartment(subject, area = "") {
   if (/생명|생물|세포와물질대사/.test(name)) return "과학-생명";
   if (/지구|행성우주/.test(name)) return "과학-지구";
   if (/^통합사회|사회문제탐구|기후변화와지속가능/.test(name)) return "사회-공통";
-  if (/한국사|세계사|동아시아|역사|국제관계/.test(name)) return "사회-한국사";
+  if (/국제관계/.test(name)) return "사회-일사"; // 국제 관계의 이해는 정치·경제 내용이라 일반사회 (2026-12-25 점검 90)
+  if (/한국사|세계사|동아시아|역사/.test(name)) return "사회-한국사";
   if (/지리|도시의미래/.test(name)) return "사회-지리";
   if (/윤리|인문학/.test(name)) return "사회-윤리";
   if (/음악/.test(name)) return "음악";
@@ -146,6 +152,7 @@ function hoursDefaultDepartment(subject, area = "") {
   if (/일본어|중국어|프랑스어|독일어|스페인어|러시아어|아랍어|베트남어|한문/.test(name)) return "제2외국어";
   // 교과(군) '기술·가정/정보'는 두 교과를 묶은 이름이라 과목명으로 먼저 나눈다(기술⋅가정이 정보 행에 들어가지 않게).
   if (/기술.?가정|가정과학|생활과학|로봇|공학|창의.?공학|지식재산/.test(name)) return "기술가정";
+  if (/인공지능수학/.test(name)) return "수학"; // '인공지능' 때문에 정보로 가지 않게 (점검 90)
   if (/정보|인공지능|데이터|소프트웨어|프로그래밍|컴퓨터/.test(name)) return "정보";
   if (/국어/.test(field)) return "국어";
   if (/수학/.test(field)) return "수학";
@@ -1073,6 +1080,7 @@ function computeHoursStats(year = hoursTargetYear()) {
       item.defaultDepartment = hoursDefaultDepartment(item.subject, item.area);
       item.department = HOURS_DEPARTMENTS.some((department) => department.id === departmentOverride) || hoursNonTeachingId(departmentOverride)
         ? departmentOverride : item.defaultDepartment;
+      item.departmentUnsure = item.department === item.defaultDepartment && hoursDepartmentUnsure(item.subject);
       if (item.linked) {
         // 2·3학년 선택과목(사용자 결정): 개설반 = 4단계 개설 학급 수, 학교 지정 과목: 편제표 × 학급 수. 5단계에서 고치지 않는다.
         // 예전 직접 입력은 지우지 않고 쓰지 않는다.
@@ -1142,6 +1150,11 @@ function computeHoursStats(year = hoursTargetYear()) {
   for (const info of grades) info.label = hoursGradeLabel(info);
   for (const item of items) {
     if (item.department === "기타") issues.push({ level: "warning", text: `${item.grade}학년 ${item.semester}학기 ${item.subject}의 담당 교과를 정하지 못했습니다. 상세 표에서 교과를 고르세요.` });
+  }
+  // 같은 과목이 학년·학기마다 있어도 한 줄로만
+  const unsure = new Map(items.filter((item) => item.departmentUnsure).map((item) => [item.subject, item.department]));
+  for (const [subject, department] of unsure) {
+    issues.push({ level: "info", text: `${subject}: ${hoursDepartmentName(department)} 교과로 넣었습니다. 다른 교과 선생님이 맡으면 과목별 상세의 담당 교과에서 바꾸세요.` });
   }
 
   const departments = HOURS_DEPARTMENTS.map((definition) => {
@@ -1682,7 +1695,7 @@ function renderHoursStatsView() {
     a.subject.localeCompare(b.subject, "ko")).map((item) => `<tr class="${item.classes === 0 ? "is-zero" : ""}${item.manual ? " is-manual" : ""}${item.missingStage4 && item.manual ? " is-differ" : ""}">
       <td>${item.grade}</td><td>${item.cohortYear}</td><td>${item.currentGrade ? `현 ${item.currentGrade}` : "신입"}</td><td>${item.semester}</td><th scope="row" class="closure-subject">${escapeHtml(item.subject)}</th>
       <td>${item.kind}</td>
-      <td><select data-hours-department="${escapeHtml(normalizeResultCourseName(item.subject))}" data-default-department="${item.defaultDepartment}" data-focus-key="dept-${escapeHtml(item.key)}" aria-label="${escapeHtml(item.subject)} 담당 교과">${departmentOptions(item.department)}</select></td>
+      <td><select data-hours-department="${escapeHtml(normalizeResultCourseName(item.subject))}" data-default-department="${item.defaultDepartment}" data-focus-key="dept-${escapeHtml(item.key)}" aria-label="${escapeHtml(item.subject)} 담당 교과">${departmentOptions(item.department)}</select>${item.departmentUnsure ? ' <span class="hours-note">확인할 것</span>' : ""}</td>
       <td>${hoursFormat(item.credit)}</td>
       <td>${item.enrollment ?? ""}</td>
       <td>${item.linked
