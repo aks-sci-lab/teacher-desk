@@ -10,7 +10,7 @@ import json
 import re
 import threading
 
-from . import ai, evalroster
+from . import ai, evalgone, evalroster
 
 ANSWER_KINDS = ("lines", "choice", "scale", "table", "sort", "photo", "draw", "ai")
 SUM_CHARS = 30000          # AI 에 보내는 답 글 한도
@@ -23,22 +23,29 @@ class SelfEvalError(Exception):
 
 # ---------------------------------------------------------------- 반 칩
 def classes(db, draft_id, cur_eval_id=None):
-    """[{eval_id, name, status, seats, entered, submitted, current}] — 만든 순서. 반 이름 없이 올린 옛 평가도 한 칸으로."""
+    """[{eval_id, name, status, seats, entered, submitted, current}] — 만든 순서. 반 이름 없이 올린 옛 평가도 한 칸으로.
+    status 'gone' = 클라우드에서 지웠지만 받은 답이 있는 반(보기만, evalgone.py). 클라우드에 쓰는 일에는 live() 만."""
     rows = [dict(r) for r in db.query("SELECT eval_id, name FROM eval_class WHERE draft_id = ? ORDER BY rowid", (draft_id,))]
     if cur_eval_id and not any(r["eval_id"] == cur_eval_id for r in rows):
         rows.insert(0, {"eval_id": cur_eval_id, "name": ""})
     out = []
     for r in rows:
         c = db.one("SELECT status, closes_at FROM eval_cloud WHERE eval_id = ?", (r["eval_id"],))
-        if not c or c["status"] == "deleted":
+        status = evalgone.shown(db, r["eval_id"])
+        if not status:
             continue
         n = db.one("SELECT COUNT(*) AS n, SUM(uid IS NOT NULL AND uid != '') AS e, SUM(status = 'submitted') AS s, COUNT(label) AS l "
                    "FROM eval_seat WHERE eval_id = ?", (r["eval_id"],))
         sched = db.one("SELECT opens_at, closes_at FROM eval_sched WHERE eval_id = ?", (r["eval_id"],))   # 응답 기간 예약(evalsched)
-        out.append({"eval_id": r["eval_id"], "name": r["name"], "key": evalroster.norm(r["name"]), "status": c["status"], "seats": n["n"] or 0,
+        out.append({"eval_id": r["eval_id"], "name": r["name"], "key": evalroster.norm(r["name"]), "status": status, "seats": n["n"] or 0,
                     "closes_at": c["closes_at"], "opens_at": sched["opens_at"] if sched else "", "sched_closes_at": sched["closes_at"] if sched else "",
                     "entered": n["e"] or 0, "submitted": n["s"] or 0, "named": n["l"] or 0, "current": r["eval_id"] == cur_eval_id})
     return out
+
+
+def live(db, draft_id, cur_eval_id=None):
+    """클라우드에 있는 반만(지운 반 빼고) — 다시 올리기·명렬 채우기·학번 길처럼 클라우드에 쓰는 일에."""
+    return [c for c in classes(db, draft_id, cur_eval_id) if c["status"] != evalgone.GONE]
 
 
 def add_class(db, draft_id, eval_id, name):

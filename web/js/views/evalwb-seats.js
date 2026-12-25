@@ -14,6 +14,7 @@ import { until as untilText, utcMs } from './evalwb-period.js';
 
 const REFRESH_MS = 30000;   // 열려 있는 동안 자리표를 저절로 새로 고치는 간격(서버는 20초보다 자주 클라우드를 읽지 않음)
 const LABEL = { new: '입장 전', in: '입장', writing: '쓰는 중', submitted: '제출' };
+const ST = { open: '열림', closed: '닫힘', gone: '클라우드에서 지움' };
 const qrUrl = (url, code) => `${url}&c=${encodeURIComponent(code)}`;
 
 // ---------------------------------------------------------------- ③ 명렬·쪽지
@@ -193,7 +194,8 @@ export function seatBoard(wb, take = null) {   // take: [📥 채점으로 넘�
         paint();
     });
     // 답 새로 받기: 자리표를 그리면 뒤에서 받고, 반 칩을 누르면 다시 (evalwb-pull.js). 칸은 한 번 만들어 paint 마다 다시 붙임
-    const pullNode = pullLine(wb.cur.eval_id, wb.cur.cloud_eval?.pulled_at, async () => {
+    const gone = wb.cur.cloud_eval?.status === 'gone';   // 클라우드에서 지운 평가: 받은 답 보기만(고치는 단추·새로 받기 없음)
+    const pullNode = gone ? null : pullLine(wb.cur.eval_id, wb.cur.cloud_eval?.pulled_at, async () => {
         const r = await api.post(`/api/evalwb/${id}/class`, { action: 'pull' });
         data = r;
         paint();
@@ -216,26 +218,26 @@ export function seatBoard(wb, take = null) {   // take: [📥 채점으로 넘�
         const n = k => s.filter(x => x.status === k).length;
         // 12-10 점검 고-4: 위쪽 반 칩의 '열림 · 제출 수'도 자리표를 새로 고칠 때 같이
         const chip = document.querySelector('.wb-class[aria-pressed="true"] span');
-        if (chip) chip.textContent = `${data.status === 'open' ? '열림' : data.status === 'closed' ? '닫힘' : '준비'} · ${n('submitted')}/${s.length}`;
+        if (chip) chip.textContent = `${ST[data.status] || '준비'} · ${n('submitted')}/${s.length}`;
         const until = data.status === 'open' && data.closes_at ? ` · ${untilText(utcMs(data.closes_at))} 마감` : '';
         const ai = data.ai || {};
         clear(root,
             el('div.wb-card-box.ev-top',
                 el('div.wb-st',
-                    el('span.ecl-st', { dataset: { st: data.status } }, data.status === 'open' ? '열림' : data.status === 'closed' ? '닫힘' : '준비 중'),
+                    el('span.ecl-st', { dataset: { st: data.status } }, ST[data.status] || '준비 중'),
                     el('span.ev-count', `입장 ${s.filter(x => x.entered).length}/${s.length} · 쓰는 중 ${n('writing')} · 제출 ${n('submitted')}${until}`),
-                    data.has_ai ? el('span.ev-aiq', { title: '학생 AI 질문 중 데스크 AI 가 아직 답하지 않은 수' },
+                    data.has_ai && !gone ? el('span.ev-aiq', { title: '학생 AI 질문 중 데스크 AI 가 아직 답하지 않은 수' },
                         `🤖 AI 대기 ${ai.waiting || 0}${ai.busy ? ` · 답하는 중 ${ai.busy}` : ''}`) : null),
                 el('div.row',
-                    el('button.btn', { type: 'button', onclick: () => askExtend(min => call('class', { action: 'extend', minutes: min }, `${min}분 늘렸어요.`)) }, '⏱ 시간 늘리기'),
+                    gone ? null : el('button.btn', { type: 'button', onclick: () => askExtend(min => call('class', { action: 'extend', minutes: min }, `${min}분 늘렸어요.`)) }, '⏱ 시간 늘리기'),
                     data.status === 'open' ? el('button.btn', { type: 'button', onclick: async () => { if (await askConfirm({ title: '지금 마감', message: '학생은 더 쓸 수 없어요. 필요하면 학생마다 [제출 다시 열기]로 열 수 있어요.', ok: '마감하기' })) call('class', { action: 'close' }, '마감했어요.'); } }, '■ 마감') : null,
-                    data.has_ai ? el('button.btn', { type: 'button', onclick: () => askMore('모두에게 AI 질문 더 주기', k => call('class', { action: 'more', k }, `모두에게 질문을 ${k}번 더 줬어요. 학생이 [🔄 질문 더 받았으면] 단추를 누르면 늘어나요.`)) }, '🤖 질문 더 주기(모두)') : null,
+                    data.has_ai && !gone ? el('button.btn', { type: 'button', onclick: () => askMore('모두에게 AI 질문 더 주기', k => call('class', { action: 'more', k }, `모두에게 질문을 ${k}번 더 줬어요. 학생이 [🔄 질문 더 받았으면] 단추를 누르면 늘어나요.`)) }, '🤖 질문 더 주기(모두)') : null,
                     el('span.grow'),
-                    el('button.btn', { type: 'button', title: '자리표를 지금 새로 고침', onclick: guarded(() => load()) }, '⟳'),
+                    gone ? null : el('button.btn', { type: 'button', title: '자리표를 지금 새로 고침', onclick: guarded(() => load()) }, '⟳'),
                     pullNode,
                     ...csvButtons(id, wb.cur, wb.cur.title), take)),
             el('div.ev-seats', s.map(x => seatCard(x, data))),
-            el('p.hint', '카드를 누르면 기기 바꾸기·제출 다시 열기·질문 더 주기. ⚑ 확인할 것은 참고 표시일 뿐 감점 근거가 아니에요.' +
+            el('p.hint', (gone ? '카드를 누르면 그 학생이 쓴 답을 볼 수 있어요.' : '카드를 누르면 기기 바꾸기·제출 다시 열기·질문 더 주기.') + ' ⚑ 확인할 것은 참고 표시일 뿐 감점 근거가 아니에요.' +
                 (data.status === 'open' ? ' 열려 있는 동안 30초마다 저절로 새로 고쳐요.' : '')));
         tick();
     }
@@ -255,7 +257,7 @@ export function seatBoard(wb, take = null) {   // take: [📥 채점으로 넘�
             el('p', `인증코드 ${x.code} · ${LABEL[x.status] || x.status}${x.total ? ` · ${x.done}/${x.total}칸` : ''}${x.submitted_at ? ` · 제출 ${x.submitted_at.slice(11, 16)}` : ''}`),
             data.has_ai ? el('p', `🤖 AI 질문 ${x.asked}/${x.limit}번${x.extra ? ` (더 준 것 ${x.extra}번)` : ''}`) : null,
             x.checks.length ? el('p.ev-checks', el('b', '⚑ 확인할 것 '), x.checks.join(' · '), el('small', ' — 참고 표시예요. 감점 근거가 아니에요.')) : null,
-            el('div.ev-pop-acts',
+            gone ? null : el('div.ev-pop-acts',
                 el('button.btn', { type: 'button', disabled: !x.entered, onclick: () => act('release', {}, '자리를 비웠어요. 새 기기에서 같은 코드로 들어오면 이어 써요.') },
                     '📱 기기 바꾸기', el('small', '태블릿이 꺼졌거나 바꿀 때')),
                 el('button.btn', { type: 'button', disabled: x.status !== 'submitted', onclick: () => act('reopen', {}, '제출을 다시 열었어요. 학생에게 화면을 새로 고치라고 말해 주세요.') },
@@ -275,7 +277,7 @@ export function seatBoard(wb, take = null) {   // take: [📥 채점으로 넘�
                         el('p.ev-log-a', q.answer || (q.st === 'failed' ? '(답 못 함)' : '(답 기다리는 중)'))))
                         : el('p.small.muted', '아직 물은 것이 없어요.')) : null,
                 el('div.ev-log', el('b', '쓴 답'), r.answers.length ? r.answers.map(a => el('p', el('small', a.item), ` ${a.text}`, figRow(id, code, a)))
-                    : el('p.small.muted', '받아 온 답이 없어요. 반 칩을 누르면 새로 받아 와요.')));
+                    : el('p.small.muted', gone ? '받아 둔 답이 없어요.' : '받아 온 답이 없어요. 반 칩을 누르면 새로 받아 와요.')));
         } catch (e) { clear(box, el('p.small.muted', e.message || String(e))); }
     }
     load(true).catch(e => clear(root, el('div.wb-card-box', el('h3', '자리표를 불러오지 못했어요'), el('p.small', e.message || String(e)))));

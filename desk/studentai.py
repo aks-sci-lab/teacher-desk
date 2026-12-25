@@ -266,14 +266,14 @@ class Answerer:
                 "last_error": self.stats["last_error"], "running": bool(self.thread and self.thread.is_alive())}
 
     def purge_daily(self, now=None):
-        """하루 한 번 올린 지 183일 지난 평가를 클라우드에서 지움(무료 요금제는 자동 삭제가 없음). → 지운 수 또는 None(아직 때 아님)"""
+        """하루 한 번 마감 183일 지난 평가를 클라우드에서 지움(무료 요금제는 자동 삭제가 없음). → 지운 수 또는 None(아직 때 아님)"""
         now = time.time() if now is None else now
         if now - self._purged < 86400 or not self.cloud.connected():
             return None
         self._purged = now
         n = self.cloud.purge_old()
         if n:
-            self.db.log(f"평가 클라우드: 183일 지난 평가 {n}개 지움")
+            self.db.log(f"평가 클라우드: 마감 183일 지난 평가 {n}개 지움(받은 답은 이 PC 에 남김)")
         course = getattr(self, "course", None)
         if course is not None:
             try:

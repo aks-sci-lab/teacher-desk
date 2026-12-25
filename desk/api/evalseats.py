@@ -43,7 +43,7 @@ def evalseats_roster(app, q, body, did):
     d = _eval_of(app, did)
     s = _seats(app)
     if body.get("clear"):
-        s.clear_roster(d["eval_id"])
+        _run(s.clear_roster, d["eval_id"])
         app.db.log("평가 자리표: 명렬 지움")
         return _run(s.seat_map, d["eval_id"], refresh=False)
     if body.get("desk"):   # 데스크 명렬에서 이 반(2026-12-16 선생님 "명렬이 있는데 왜 명렬은 참고 안해?")

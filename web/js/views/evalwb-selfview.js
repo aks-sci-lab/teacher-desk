@@ -54,7 +54,8 @@ export function selfView(wb) {
     const body = el('div.sv-body', el('p.small.muted', '받은 답을 불러오는 중…'));
     const cls = (d.classes || []).find(c => c.current) || {};
     // 답 새로 받기: 화면을 그리면 뒤에서 받고(먼저 받은 답은 그대로 보임), 반 칩을 누르면 다시 (evalwb-pull.js)
-    const pullNode = pullLine(d.eval_id, d.cloud_eval.pulled_at, async () => {
+    const gone = d.cloud_eval.status === 'gone';   // 클라우드에서 지운 평가: 받아 둔 답만 보여 줌
+    const pullNode = gone ? null : pullLine(d.eval_id, d.cloud_eval.pulled_at, async () => {
         const r = await api.post(`/api/evalwb/${d.id}/class`, { action: 'pull' });
         await load();
         return r.pulled;
