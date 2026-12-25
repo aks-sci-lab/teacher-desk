@@ -1,6 +1,6 @@
 // 차시 슬라이드 창 (PR 1, 2026-12-24): 진도표 차시의 [슬라이드] 를 누르면 뜨는 큰 팝업 하나.
 // 왼쪽 장 목록 · 가운데 큰 장 · 아래 볼 곳과 발표자 메모 · 위 ↶ ↷ [발표] [교실용 파일] [메모 인쇄] / 원고 열기·저장·지난 판은 [⋯ 더 보기].
-// 원고가 없으면 놓는 칸 하나. 교과서 쪽 고르기는 book.js. AI 로 원고 쓰기는 make.js·draft.js, 교과서 밖 추천은 beyond.js, 교과서 그림 잘라 넣기는 crop.js, 눌러서·끌어서 고치기는 edit.js, 의견 달아 고치기는 notes.js. 원고 검사와 보관은 desk/lessonslides.py·slidestore.py.
+// 원고가 없으면 ① 교과서 쪽 고르기 ② AI 로 원고 쓰기 두 줄(12-25). 교과서 쪽 고르기는 book.js. AI 로 원고 쓰기는 make.js·draft.js, 교과서 밖 추천은 beyond.js, 교과서 그림 잘라 넣기는 crop.js, 눌러서·끌어서 고치기는 edit.js, 의견 달아 고치기는 notes.js. 원고 검사와 보관은 desk/lessonslides.py·slidestore.py.
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, toast, guarded, oneAtATime, askConfirm, loadingState, errorState, download, whenLabel } from '../ui.js';
@@ -28,11 +28,12 @@ const fileName = (s, ext) => `${String(s || '수업 슬라이드').replace(/[\\/
 const bytesOf = async f => new Uint8Array(await f.arrayBuffer());
 
 // step: 진도표의 차시 { id, no, title }. onClose: 닫을 때(진도표의 장 수 새로 고치기)
-export function openSlides(step, { onClose = null } = {}) {
+// play: 열자마자 발표하고, 끝나면 창도 닫음(브리핑 수업 작은 창 [발표])
+export function openSlides(step, { onClose = null, play = false } = {}) {
     let w = null;
     openPopup({
         id: `lesson-slides-${step.id}`, size: 'big', title: `${step.no}차시 슬라이드${step.title ? ` · ${step.title}` : ''}`,
-        render(pane) { w = new SlideWin(pane, step); w.load(); },
+        render(pane, tab) { w = new SlideWin(pane, step); w.load().then(() => { if (play) w.playNow(() => tab.close()); }); },
         onClose() { w?.close(); onClose?.(); },
     });
 }
@@ -128,10 +129,10 @@ class SlideWin {
         this.sizer.disconnect();
         this.shell = false;
         clear(this.pane, this.fileIn, this.draft.line, el('div.sl-empty',
-            el('button.btn.primary', { type: 'button', onclick: this.draft.open }, icon('ai'), 'AI 로 원고 쓰기'),
-            el('div.sl-drop', { role: 'button', tabIndex: 0, onclick: () => this.fileIn.click(), onkeydown: e => { if (e.key === 'Enter') this.fileIn.click(); } },
-                icon('slides'), el('b', '원고 묶음(ZIP)이나 원고.json 을 여기 놓으세요'), el('span', '눌러서 파일을 골라도 돼요. 교과서 PDF 를 놓으면 이 차시에 쓸 쪽을 골라요')),
-            el('button.btn', { type: 'button', onclick: () => this.book() }, icon('book'), this.bookText = el('span', '교과서 쪽 고르기')),
+            el('ol.sl-steps',
+                el('li', el('span', el('b', '교과서 쪽 고르기'), this.pickSay = el('span.muted', '교과서 PDF 를 이 창에 끌어 놓아도 돼요')), this.pickBtn = el('button.btn', { type: 'button', onclick: () => this.book() }, icon('book'), '고르기')),
+                el('li', el('span', el('b', 'AI 로 원고 쓰기'), el('span.muted', '고른 쪽의 글과 그림으로 슬라이드를 만들어요')), this.makeBtn = el('button.btn', { type: 'button', onclick: this.draft.open }, icon('ai'), '쓰기'))),
+            el('button.btn.ghost', { type: 'button', title: '[⋯ 더 보기 → 원고 저장] 으로 만든 파일(ZIP). 이 창에 끌어 놓아도 돼요', onclick: () => this.fileIn.click() }, icon('folder'), '저장해 둔 슬라이드 파일 열기'),
             this.orphans.length ? el('button.btn', { type: 'button', onclick: e => this.orphanPop(e.currentTarget) }, `차시 없는 슬라이드 ${this.orphans.length}`) : null));
         this.showPick();
     }
@@ -144,7 +145,14 @@ class SlideWin {
 
     showPick = async () => {
         const line = await pickLine(this.step.id).catch(() => '');   // 못 읽어도 슬라이드는 그대로 씀
-        if (this.bookText) this.bookText.textContent = line ? `교과서 ${line}` : this.data ? '교과서' : '교과서 쪽 고르기';
+        if (this.data) { if (this.bookText) this.bookText.textContent = line ? `교과서 ${line}` : '교과서'; return; }
+        if (!this.pickBtn) return;   // 첫 창: 쪽을 고르기 전에는 ①이, 고른 뒤에는 ②가 주 단추
+        const ready = !!line && !line.includes('책 없음');
+        if (line) this.pickSay.textContent = ready ? `${line} 골랐어요` : `전에 고른 ${line}`;
+        this.pickBtn.lastChild.textContent = ready ? '다시 고르기' : '고르기';
+        this.pickBtn.classList.toggle('primary', !ready);
+        this.makeBtn.classList.toggle('primary', ready);
+        this.makeBtn.disabled = !ready;
     };
 
     render(sheets, warn) {
@@ -216,7 +224,7 @@ class SlideWin {
     more(anchor) {
         const row = (name, label, title, run) => el('button.btn', { type: 'button', title, onclick: () => { closePopover(); run(anchor); } }, icon(name), label);
         openPopover(anchor, { title: '더 보기', width: 260, body: el('div.sl-pick',
-            row('folder', '원고 열기', '원고 묶음(ZIP)·원고.json 을 새 판으로 (이 창에 끌어 놓아도 돼요)', () => this.fileIn.click()),
+            row('folder', '원고 열기', '저장해 둔 슬라이드 파일(ZIP)을 새 판으로 (이 창에 끌어 놓아도 돼요)', () => this.fileIn.click()),
             row('save', '원고 저장', '원고와 그림을 ZIP 하나로', guarded(a => this.saveBundle(a))),
             row('history', '지난 판', '전에 열었던 판으로 되돌리기', guarded(a => this.revPop(a))),
             this.orphans.length ? row('slides', `차시 없는 슬라이드 ${this.orphans.length}`, '차시가 지워져 남은 슬라이드', a => this.orphanPop(a)) : null,
@@ -302,7 +310,7 @@ class SlideWin {
         const pic = /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp|svg)$/i.test(f.name);
         if (isPdf(f)) return this.book(f);
         if (!pic) return this.openFile(f);
-        if (!hole) return toast(this.data ? '그림은 가운데 큰 장의 그림 자리에 놓아 주세요' : '원고 묶음(ZIP)이나 원고.json 을 먼저 놓아 주세요', 'error');
+        if (!hole) return toast(this.data ? '그림은 가운데 큰 장의 그림 자리에 놓아 주세요' : '슬라이드를 먼저 만든 뒤 그림을 넣어 주세요', 'error');
         this.putImage(f, hole.dataset.id);
     }
 
@@ -364,12 +372,14 @@ class SlideWin {
         openPopover(anchor, { title: '차시 없는 슬라이드', body: el('div.sl-revs', rows), width: 460 });
     }
 
+    playNow = guarded(async onEnd => { if (this.data && !this.closed) await this.present(onEnd); });
+
     // ---------------------------------------------------------------- 발표·파일
-    async present() {
+    async present(onEnd = null) {
         if (this.data.doc.ai && !this.told && !await askConfirm({ title: '확인이 필요한 원고예요', message: AI_WARN, ok: '확인하고 발표' })) return;
         this.told = true;   // 이 창을 열어 둔 동안 한 번만
         const sheets = this.data.doc.slides.map(s => drawSlide(s, { img: this.pic, ids: false }));
-        this.show = present(sheets, { at: this.at, onEnd: last => { this.show = null; this.draft.look(); if (!this.closed) this.go(last, true); } });
+        this.show = present(sheets, { at: this.at, onEnd: last => { this.show = null; if (this.closed) return; if (onEnd) return onEnd(); this.draft.look(); this.go(last, true); } });
     }
 
     async export() {

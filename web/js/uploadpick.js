@@ -51,6 +51,7 @@ function hookUploads() {
 const anchorOf = (pointer, inp) => [pointer, inp].find(n => n?.isConnected && n.getBoundingClientRect().width > 0) || null;
 
 // 올리기 칸 하나(slot). 이 화면의 칸이면 아래 inputSlot, 다른 창(iframe)의 칸이면 uploadframe.js 가 같은 모양으로 만듦.
+// act 단추 이름(없으면 올리기·첨부). pc·give 가 없으면 업무 폴더 파일만 고르는 자리(진도표 [+ 자료])
 // give(파일들) 고른 파일 넣기 · pc() 내 PC 에서 고르기 · cancel() 고르지 않고 닫음 · source() 업무 폴더 대신 보여 줄 목록 · choose(줄) 그 목록에서 고름
 function inputSlot(input) {
     return {
@@ -78,7 +79,7 @@ export function openUploadPick(anchor, input, kind) {
     const title = slot.title || '어떤 파일을 올릴까요?';
     const chosen = new Map();   // 여러 개 올리는 칸에서 고른 것 (path → 파일)
     let sent = false;           // 골라 넣었거나 내 PC 로 넘어감 (아니면 닫힐 때 cancel)
-    const verb = ['msg', 'ai'].includes(kind) ? '첨부' : '올리기';   // 쪽지·AI 첨부는 '관련 자료'처럼 [📎 첨부]
+    const verb = slot.act || (['msg', 'ai'].includes(kind) ? '첨부' : '올리기');   // 쪽지·AI 첨부는 '관련 자료'처럼 [📎 첨부]
     const list = el('div.upk-list', el('p.small.muted.fp-none', '업무 폴더에서 찾는 중…'));
     const search = el('input.fp-find', { type: 'search', placeholder: '업무 폴더에서 찾기 (파일 이름)', 'aria-label': '업무 폴더에서 파일 이름으로 찾기' });
     // 오른쪽 원본 미리 보기 (한 번에 하나)
@@ -109,8 +110,8 @@ export function openUploadPick(anchor, input, kind) {
             document.getElementById('dw-layer')?.classList.add('dw-front');
             if (tab) {
                 tab.winAction = () => el('div.dw-act-in', { style: 'display: contents' },
-                    el('span.dw-act-text', `👀 ${verb === '첨부' ? '첨부할' : '올릴'} 파일 미리 보기`),
-                    el('button.btn.small.primary', { type: 'button', title: '이 파일을 원래 올리기 칸에 넣습니다', onclick: () => pick(f) }, icon('clip'), `이 파일 ${slot.multiple ? '고르기' : verb}`));
+                    el('span.dw-act-text', `👀 ${slot.act ? '고를' : verb === '첨부' ? '첨부할' : '올릴'} 파일 미리 보기`),
+                    el('button.btn.small.primary', { type: 'button', title: slot.act ? '' : '이 파일을 원래 올리기 칸에 넣습니다', onclick: () => pick(f) }, icon('clip'), `이 파일 ${slot.multiple ? '고르기' : verb}`));
                 tab.win?.setAction(tab.winAction());
                 sideStep(tab.win?.box);
             }
@@ -170,7 +171,7 @@ export function openUploadPick(anchor, input, kind) {
             const on = chosen.has(f.path);
             b.classList.toggle('primary', on);
             if (slot.multiple) b.setAttribute('aria-pressed', String(on));
-            b.title = slot.multiple ? '여러 개를 고른 뒤 아래 단추로 한꺼번에 올립니다' : `이 파일을 ${verb === '첨부' ? '첨부합' : '올립'}니다`;
+            b.title = slot.multiple ? '여러 개를 고른 뒤 아래 단추로 한꺼번에 올립니다' : `이 파일을 ${slot.act ? '붙입니다' : verb === '첨부' ? '첨부합니다' : '올립니다'}`;
             clear(b, icon('clip'), slot.act || (slot.multiple ? (on ? '골랐음' : '고르기') : verb));
         };
         b.paintPick();
@@ -233,14 +234,14 @@ export function openUploadPick(anchor, input, kind) {
             : data.words ? '이름이 맞는 파일이 없어 최근·올해 파일을 보여 드려요' : '최근 연 파일 · 올해 파일');
         if (!data.indexed) {
             noIndexUntil = Date.now() + 60_000;
-            clear(list, el('p.small.muted.fp-none', '업무 폴더를 아직 정하지 않아 추천할 파일이 없어요. 내 PC 에서 골라 주세요.'));
+            clear(list, el('p.small.muted.fp-none', `업무 폴더를 아직 정하지 않아 추천할 파일이 없어요.${slot.pc ? ' 내 PC 에서 골라 주세요.' : ''}`));
             return;
         }
         shown = data.files;
         chips.hidden = shown.length < 2;
         clear(list, shown.length
             ? tabs.sort(shown).map(row)
-            : el('p.small.muted.fp-none', q ? `'${q}' 가 든 파일이 없어요.` : data.none || '이 자리에 맞는 파일을 못 찾았어요. 아래 칸에 이름으로 찾거나, 내 PC 에서 고르거나 여기에 끌어 놓으세요.'));
+            : el('p.small.muted.fp-none', q ? `'${q}' 가 든 파일이 없어요.` : data.none || '이 자리에 맞는 파일을 못 찾았어요. 아래 칸에 이름으로 찾아 보세요.' + (slot.pc ? ' 내 PC 에서 고르거나 여기에 끌어 놓아도 돼요.' : '')));
         if (!q) replacePopover();
     };
     let timer = 0;
@@ -253,15 +254,15 @@ export function openUploadPick(anchor, input, kind) {
         list,
         slot.source ? null : search,
         el('div.upk-foot',
-            el('span.small.muted.upk-drop-note', '여기에 끌어 놓아도 돼요'),
-            el('button.btn.small', { type: 'button', onclick: fromPc }, icon('pc'), '내 PC 에서 고르기'), many));
+            slot.pc ? el('span.small.muted.upk-drop-note', '여기에 끌어 놓아도 돼요') : el('span.small.muted.upk-drop-note', '파일은 그 자리에 그대로 있어요'),
+            slot.pc ? el('button.btn.small', { type: 'button', onclick: fromPc }, icon('pc'), '내 PC 에서 고르기') : null, many));
     const onClose = () => { endPreview(); if (!sent) slot.cancel?.(); };
     const { box } = openPopover(anchor, { title, body, width: 440, keepIn: ['#dw-layer'], onClose });
     // 이 창에 끌어 놓기: 윈도우 탐색기 파일, 앱 안 업무 폴더 창의 파일
-    box.addEventListener('dragover', e => { if (hasFileDrag(e)) { e.preventDefault(); box.classList.add('upk-over'); } });
+    box.addEventListener('dragover', e => { if (slot.pc && hasFileDrag(e)) { e.preventDefault(); box.classList.add('upk-over'); } });
     box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) box.classList.remove('upk-over'); });
     box.addEventListener('drop', e => {
-        if (!hasFileDrag(e)) return;
+        if (!slot.pc || !hasFileDrag(e)) return;
         e.preventDefault();
         e.stopPropagation();
         box.classList.remove('upk-over');

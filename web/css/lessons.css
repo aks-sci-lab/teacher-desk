@@ -205,6 +205,8 @@ button.lp-now-t:hover { color: var(--accent); text-decoration: underline; }
 
 .lp-form { display: flex; flex-direction: column; gap: var(--sp-2); }
 .lp-form input { width: 100%; }
+.lp-from { display: flex; flex-wrap: wrap; gap: var(--sp-2); padding-bottom: var(--sp-3); margin-bottom: var(--sp-1); border-bottom: 1px solid var(--line); }
+.lp-from .btn { flex: 1 1 150px; justify-content: center; }
 
 /* 시간표 칸 안 '다음 N차시' 칩 (timetable.js) */
 .tt .lp-next { display: block; margin-top: 2px; padding: 0 var(--sp-1); border: 0; border-radius: var(--r-pill); background: var(--accent-soft);

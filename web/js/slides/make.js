@@ -5,6 +5,7 @@ import { icon } from '../icons.js';
 import { el, clear, toast, guarded, loadingState, errorState, modal } from '../ui.js';
 import { openPopup, findPopup } from '../shell.js';
 import { openPdf, pageCanvas, pageItems } from '../pdfscan.js';
+import { settingsBtn } from '../gosettings.js';
 import { openBook } from './book.js';
 import { linkRow, linkOf } from './link.js';
 import { textOutside } from './fit.js';
@@ -73,7 +74,7 @@ class MakeWin {
         clear(this.pane,
             el('div.sl-bar', el('span.muted', '쪽 그림을 누르면 크게 보여요. 수행평가에 낼 문제는 거기서 끌어 가리면 AI 에 보내지 않아요'), el('span.spacer'),
                 el('button.btn.small', { type: 'button', onclick: this.pickPages }, icon('book'), '쪽 다시 고르기')),
-            d.ai.why ? el('div.sl-warn', d.ai.why) : null,
+            d.ai.why ? el('div.sl-warn.mk-why', el('span', d.ai.why), settingsBtn('ai')) : null,
             linkRow(d.link, () => this.save()),
             el('div.mk-list', { dataset: { log: '원고 소단원' } }, this.rows.map(r => r.box)),
             el('div.mk-foot', this.foot, this.go));

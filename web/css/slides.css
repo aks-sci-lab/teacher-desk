@@ -38,8 +38,17 @@
 .sl-note p { margin: 0; white-space: pre-line; }
 .sl-note .nb, .sl-pnote .nb { white-space: nowrap; }
 
-/* 원고가 없을 때: 놓는 칸 하나 */
+/* 원고가 없을 때: ① 교과서 쪽 고르기 ② AI 로 원고 쓰기 (놓는 칸은 교과서 창) */
 .sl-empty { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: var(--sp-3); }
+.sl-steps { align-self: stretch; max-width: 620px; width: 100%; margin: auto auto 0; padding: 0; list-style: none; counter-reset: sl; border: 1px solid var(--line); border-radius: var(--r-md); }
+.sl-steps + .btn { margin-bottom: auto; }
+.sl-steps li { counter-increment: sl; display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4); }
+.sl-steps li + li { border-top: 1px solid var(--line); }
+.sl-steps li::before { content: counter(sl); flex: none; width: 28px; height: 28px; border-radius: var(--r-pill); display: grid; place-items: center; background: var(--surface-2); font-weight: 700; }
+.sl-steps li > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.sl-steps b { font-size: var(--t-lg); }
+.sl-over .sl-steps { border-color: var(--accent); background: var(--accent-soft); }
+.mk-why { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-3); }
 .sl-drop { flex: 1; align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--sp-2);
     border: 2px dashed var(--line-strong); border-radius: var(--r-md); color: var(--muted); cursor: pointer; }
 .sl-drop svg { width: 40px; height: 40px; }

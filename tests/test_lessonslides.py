@@ -339,6 +339,8 @@ class Api(ApiBase):
         self.assertEqual(self.req("GET", f"/api/lesson-slides?step={step}"), (200, {"slides": None, "orphans": []}))
         code, got = self.raw("/api/lesson-slides/open", {"step": step, "rev": None}, fake_bundle())
         self.assertEqual((code, len(got["slides"]["doc"]["slides"])), (200, 9))
+        slot = self.req("GET", "/api/lessons/slots")[1]["slots"]["가짜물리|2-1"]   # 브리핑 수업 작은 창 [발표]
+        self.assertEqual((slot["step"], slot["slides"]), (step, 9))
         self.assertEqual(self.raw("/api/lesson-slides/open", {"step": step, "rev": 99}, fake_bundle())[0], 409)
         self.assertEqual(self.raw("/api/lesson-slides/open", {"step": step, "rev": 1}, b"{}")[0], 400)
         sid = got["slides"]["id"]

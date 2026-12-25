@@ -5,6 +5,7 @@
 // - 진도 체크는 묻지 않고 하고 알림의 [되돌리기] (흐름 검토 공통 규칙). 학생 정보 없음
 import { api } from '../api.js';
 import { el, guarded, toast, nowHm } from '../ui.js';
+import { icon } from '../icons.js';
 import { showView, on } from '../shell.js';
 import { openPopover, closePopover } from '../popover.js';
 import { openLessons, classKey, linkChip } from './lessons.js';
@@ -48,6 +49,10 @@ const markSlot = (slot, cls, redraw) => guarded(async () => {
     }) } });
 });
 
+// 다음 차시 슬라이드 창(web/js/slides/)은 처음 열 때만 받음. play: 열자마자 발표
+const showDeck = guarded(async (slot, play = false) =>
+    (await import('../slides/window.js')).openSlides({ id: slot.step, no: slot.no, title: slot.title }, { play }));
+
 // 수업 작은 창
 function lessonPop(anchor, l, x, redraw) {
     const slot = slotOf(l);
@@ -60,7 +65,10 @@ function lessonPop(anchor, l, x, redraw) {
             l.note && [el('dt', '확인'), el('dd', l.note.text)],
             el('dt', '진도'), el('dd', !slot || !slot.total ? el('span.muted', '진도표가 아직 없어요')
                 : slot.eval ? [el('b', '평가'), ` ${evalName(slot.eval)}`] : slot.no == null ? '진도 끝' : [el('b', `${slot.no}차시`), ` ${slot.title || ''}`]),
-            slot?.links?.length && !slot.eval ? [el('dt', '자료'), el('dd', slot.links.map(k => linkChip({ ...k, title: k.title || k.url })))] : null),
+            slot?.links?.length && !slot.eval ? [el('dt', '자료'), el('dd', slot.links.map(k => linkChip({ ...k, title: k.title || k.url })))] : null,
+            slot?.slides && !slot.eval ? [el('dt.dev-only', '슬라이드'), el('dd.dev-only', `${slot.slides}장`,   // 개발 중 기능이라 개발자 모드에서만
+                el('button.btn.small', { type: 'button', title: '전체 화면으로 (Esc 로 끝)', onclick: () => { closePopover(); showDeck(slot, true); } }, icon('play'), '발표'),
+                el('button.btn.small', { type: 'button', onclick: () => { closePopover(); showDeck(slot); } }, '열기'))] : null),
         el('div.tl-pop-btns',
             slot?.step || slot?.eval ? el('button.btn.small.primary', { type: 'button', onclick: mark }, `✓ ${doneWord(slot)}`) : null,
             el('button.btn.small', { type: 'button', onclick: () => { closePopover(); openLessons({ subj: l.subj, cls }); } }, '진도표'),
