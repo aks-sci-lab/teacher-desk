@@ -307,8 +307,8 @@ class MenuMixin:
         return rows or None
 
     def has_candidates(self, iid):
-        """일정 후보가 있고 아직 달력에 안 넣은 자료인지."""
-        st = self.db.one("SELECT registered, (SELECT COUNT(*) FROM events e WHERE e.item_id = items.id AND e.done = 0) AS n "
+        """아직 달력에 안 넣은 일정 후보가 남은 자료인지 (날짜 하나를 골라 넣은 것은 뺌)."""
+        st = self.db.one("SELECT registered, (SELECT COUNT(*) FROM events e WHERE e.item_id = items.id AND e.done = 0 AND e.picked = 0) AS n "
                          "FROM items WHERE id = ?", (iid,))
         return bool(st and not st["registered"] and st["n"])
 

@@ -482,6 +482,7 @@ SELECT i.id, i.source, i.title, i.received_at, i.category, i.status, i.registere
        (SELECT MIN(e.date) FROM events e WHERE e.item_id = i.id AND e.kind = 'deadline' AND e.done = 0
           AND e.date >= ?) AS next_deadline,
        (SELECT COUNT(*) FROM events e WHERE e.item_id = i.id) AS event_count,
+       (SELECT COUNT(*) FROM events e WHERE e.item_id = i.id AND e.picked = 1) AS picked_count,
        (SELECT COUNT(*) FROM todos t WHERE t.item_id = i.id AND t.done = 0) AS todo_left
 FROM items i WHERE 1 = 1
 """
@@ -802,6 +803,9 @@ def update_item(app, q, body, item_id):
         done = itemdone.finish if f.pop("status") == "done" else itemdone.hide
     if f:
         app.db.execute(f"UPDATE items SET {', '.join(k + ' = ?' for k in f)} WHERE id = ?", (*f.values(), item_id))
+    if body.get("registered") is False:
+        # 자료를 달력에서 빼면 날짜 하나씩 골라 넣은 것도 같이 뺌 (일정 자체는 후보로 남음)
+        app.db.execute("UPDATE events SET picked = 0 WHERE item_id = ?", (item_id,))
     r = done(app.db, int(item_id)) if done else None
     it = app.db.item(int(item_id))
     if r:   # 'todos' 는 자료 안 칸 이름과 겹칠 수 있어 done_ 을 붙여 돌려줌

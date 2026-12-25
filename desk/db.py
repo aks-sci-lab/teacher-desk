@@ -6,6 +6,7 @@ import threading
 from datetime import datetime
 
 from . import applog, dbread
+from .db_events import migrate_events, replace_events
 from .db_exam import EXAM_SCHEMA
 from .db_moved import MOVED_SCHEMA
 from .db_pumui import PUMUI_SCHEMA, migrate_pumui
@@ -94,7 +95,8 @@ CREATE TABLE IF NOT EXISTS events (
     category TEXT,
     text TEXT,
     done INTEGER DEFAULT 0,
-    source TEXT                      -- NULL: 규칙으로 찾음 / ai: 브리핑 AI 요약에서 찾음
+    source TEXT,                     -- NULL: 규칙으로 찾음 / ai: 브리핑 AI 요약에서 찾음
+    picked INTEGER DEFAULT 0         -- 1: 선생님이 이 날짜 하나를 골라 넣음 (자료 전체를 넣지 않아도 달력에 보임, 2026-12-25)
 );
 CREATE INDEX IF NOT EXISTS events_date ON events(date);
 CREATE INDEX IF NOT EXISTS events_item ON events(item_id);   -- 항목별 일정 찾기 (수신함 목록이 1초 → 0.05초)
@@ -406,8 +408,7 @@ class DB:
             self.conn.execute("UPDATE items SET registered = 1 WHERE source IN ('paste', 'school')")
         if "error" not in {r[1] for r in self.conn.execute("PRAGMA table_info(files_seen)")}:
             self.conn.execute("ALTER TABLE files_seen ADD COLUMN error TEXT")  # 0.5.5
-        if "source" not in {r[1] for r in self.conn.execute("PRAGMA table_info(events)")}:
-            self.conn.execute("ALTER TABLE events ADD COLUMN source TEXT")  # 0.5.11
+        migrate_events(self.conn)   # source·picked 칸
         if "images" not in cols:
             self.conn.execute("ALTER TABLE items ADD COLUMN images TEXT")  # 0.5.2: 쿨메신저 사진
         if "read_at" not in cols:   # 12-09 흐름 검토 A1: 브리핑 '오늘 본 것' (예전 자료는 모름 → NULL)
@@ -558,19 +559,8 @@ class DB:
                 raise
 
     def replace_events(self, item_id, events):
-        """한 항목의 일정을 새로 찾은 것으로 바꿈."""
-        with self.lock:
-            self.conn.execute("BEGIN IMMEDIATE")
-            try:
-                self.conn.execute("DELETE FROM events WHERE item_id = ?", (item_id,))
-                self.conn.executemany(
-                    "INSERT INTO events(item_id, date, end_date, time, kind, category, text) VALUES(?,?,?,?,?,?,?)",
-                    [(item_id, e["date"], e.get("end_date"), e.get("time"), e["kind"], e["category"], e["text"])
-                     for e in events])
-                self.conn.commit()
-            except Exception:
-                self.conn.rollback()
-                raise
+        """한 항목의 일정 후보를 새로 찾은 것으로 바꿈 (골라 넣은 날짜는 그대로, db_events.py)."""
+        replace_events(self, item_id, events)
 
     def item(self, item_id):
         it = self.one("SELECT * FROM items WHERE id = ?", (item_id,))
