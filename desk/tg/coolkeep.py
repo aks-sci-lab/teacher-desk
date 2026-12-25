@@ -8,6 +8,7 @@ Bot 이 이 클래스를 물려받아 씁니다 (desk/telegram.py).
 """
 
 from .common import *  # noqa: F401,F403
+from .alert import RED   # 알리기 한 곳 (텔레그램 개편 T1)
 
 META = "telegram_cool_waiting"
 FIELDS = ("id", "cid", "person", "title", "body", "day", "at", "sending", "told")
@@ -45,8 +46,9 @@ class CoolKeepMixin:
                     f"받는 사람: {self.mask(q['person']['name'])} ({self.mask(q['person']['dept'])})\n"
                     f"제목: {self.mask(q['title']) or '(없음)'}\n\n{self.mask(body)}\n\n[보내기]를 누르셔야 보냅니다.")
             try:
-                self.send(text, q["cid"], [[{"text": "📨 보내기", "callback_data": f"cq:{q['id']}:s"},
-                                            {"text": "🗑 버리기", "callback_data": f"cq:{q['id']}"}]])
+                self.alert(RED, "못 보낸 쪽지", text, chat_id=q["cid"],   # 맡긴 일이 안 됨: 급한 것 (텔레그램 개편 T1)
+                           buttons=[[{"text": "📨 보내기", "callback_data": f"cq:{q['id']}:s"},
+                                     {"text": "🗑 버리기", "callback_data": f"cq:{q['id']}"}]])
             except Exception as e:
                 self.note_error(e, "못 보낸 쪽지 알림")
                 return

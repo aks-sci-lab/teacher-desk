@@ -64,6 +64,8 @@ HELP = (
     "📎 파일 보내기 — 문서 작성 중이면 서식(칸 채우기) 또는 참고자료 · 통화·문자 기록 파일은 업무 데스크에 저장 (설정에서 켠 경우)\n"
     "\n⚙ 기타: 메뉴 · 도움말 · 취소 · 상태 · 업데이트(새 버전 확인·바꾸기)\n"
     "로그 — 사용 기록 파일 받기 (최근 3일, '로그 7'·'로그 전체'). 이름·내용 없이 동작만 담겨 점검을 맡길 때 씀\n"
+    "알림 소리: 답장할 쪽지·긴급·오늘 마감만 소리 (수업 중·PC 앞이면 소리 없이, 안 보면 수업 끝·10분 뒤 한 번) · "
+    "예전처럼 받기 — 모두 소리 나게 · 새 방식으로 받기 — 되돌리기\n"
     "조퇴증·외출증·결석계·자료 검색만 보내면 단계별로 안내합니다. 목록에 없는 말은 AI 검색 여부를 먼저 묻습니다."
 )
 COMMANDS = {
@@ -273,7 +275,8 @@ SAFE_ERRORS = (OSError, http.client.IncompleteRead, http.client.RemoteDisconnect
 PAIR_LOCK_MIN = 10   # 연결 코드를 5번 틀리면 이만큼(분) 연결을 받지 않음 (0.6.29)
 P_BOT_TOKEN = re.compile(r"/bot[^/\s]*")          # URL 속 '/bot<번호>:<토큰>'
 P_TOKEN_LIKE = re.compile(r"\d{5,}:[A-Za-z0-9_-]{10,}")   # 토큰 모양 (번호:글자)
-SEND_WRAPPERS = {"api", "_api", "send", "reply", "show", "send_file", "<lambda>", "<genexpr>", "<listcomp>"}   # 0.6.15 기록의 from=
+SEND_WRAPPERS = {"api", "_api", "send", "reply", "show", "send_file", "alert", "alert_file",
+                 "<lambda>", "<genexpr>", "<listcomp>"}   # 0.6.15 기록의 from= (알리기 한 곳 alert 은 건너뛰고 부른 곳을 적음)
 POLL_BACKOFF = 5     # 오류 뒤 다시 시도하기까지 처음 기다리는 초 (실패가 이어지면 두 배씩, 최대 300초)
 PHOTO_LIMIT = 10     # 한 번 수집에서 텔레그램으로 보내는 쿨메신저 사진 최대
 PHOTO_DAYS = 3       # 받은 지 이보다 오래된 쪽지 사진은 저절로 보내지 않음 (오래 꺼 두었다 켜거나 새 PC 에서 옛 쪽지를 한꺼번에 읽을 때)
