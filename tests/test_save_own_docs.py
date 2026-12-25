@@ -1,0 +1,125 @@
+"""2026-12-25 점검 16·35·44번: 앱이 만든 문서('만든 문서')는 사본 없이 그 파일에 이어 저장, 고치기 전 내용은 판 기록에."""
+
+import base64
+import unittest
+from pathlib import Path
+from urllib.parse import quote
+
+from desk import docwrite, xlsxedit
+from desk.api.hwpedit import _sha
+from tests.test_hwpedit_api import HWP, HwpEditBase, put
+
+b64 = lambda d: base64.b64encode(d).decode()
+
+
+def doc(text):
+    return docwrite.hwpx_bytes(text, title="가짜 문서")
+
+
+class OwnHwpTests(HwpEditBase):
+    def setUp(self):
+        super().setUp()
+        self.out = Path(self.env.config.data_dir) / "documents"
+        self.out.mkdir(parents=True, exist_ok=True)
+        self.draft = doc("AI 가 쓴 초안")
+        (self.out / "초안.hwpx").write_bytes(self.draft)
+
+    def save(self, data, **kw):
+        return self.req("POST", "/api/hwpedit/save", {"name": "초안.hwpx", "output": "초안.hwpx", "data": b64(data), **kw})
+
+    def names(self):
+        return sorted(p.name for p in self.out.iterdir() if p.is_file())
+
+    def test_ai_draft_saves_into_same_file_and_keeps_first_version(self):
+        new = doc("고친 글")
+        st, r = self.save(new, base_sha=_sha(self.draft))
+        self.assertEqual((st, r["name"], r["where"], r["own"]), (200, "초안.hwpx", "outputs", True))
+        self.assertEqual(self.names(), ["초안.hwpx"])
+        self.assertEqual((self.out / "초안.hwpx").read_bytes(), new)
+        st, v = self.req("GET", "/api/hwpedit/versions?output=" + quote("초안.hwpx"))
+        self.assertEqual((v["doc"], [x["note"] for x in v["versions"]]), (r["doc"], ["", "고치기 전"]))
+        st, old = self.raw(f"/api/hwpedit/version?doc={r['doc']}&n=1")
+        self.assertEqual(old, self.draft)
+
+    def test_changed_elsewhere_is_not_overwritten(self):
+        other = doc("한컴에서 고침")
+        (self.out / "초안.hwpx").write_bytes(other)
+        st, r = self.save(doc("앱에서 고침"), base_sha=_sha(self.draft))
+        self.assertEqual((st, r["changed"]), (409, True))
+        self.assertEqual((self.out / "초안.hwpx").read_bytes(), other)
+
+    def test_not_sure_makes_a_copy(self):
+        """연 때의 지문이 없으면(옛 화면·[사본으로 저장]) 그대로 두고 새 파일. 지워진 문서·형식이 다른 것도."""
+        self.assertEqual(self.save(doc("하나"))[1]["name"], "초안_고침.hwpx")
+        self.assertEqual((self.out / "초안.hwpx").read_bytes(), self.draft)
+        st, r = self.req("POST", "/api/hwpedit/save", {"name": "초안.hwp", "output": "초안.hwpx", "data": b64(HWP), "base_sha": _sha(self.draft)})
+        self.assertEqual(r["name"], "초안_고침.hwp")
+        (self.out / "초안.hwpx").unlink()
+        self.assertEqual(self.save(doc("둘"), base_sha=_sha(self.draft))[1]["name"], "초안_고침2.hwpx")
+
+    def test_work_folder_original_still_kept(self):
+        rel = "2026학년도/과학과·협의회/2학기 협의회 회의록.hwpx"
+        st, r = self.req("POST", "/api/hwpedit/save", {"name": "2학기 협의회 회의록.hwpx", "path": rel, "output": "초안.hwpx",
+                                                       "data": b64(doc("고침")), "base_sha": _sha(self.form)})
+        self.assertEqual(r["name"], "2학기 협의회 회의록_고침.hwpx")
+        self.assertEqual((self.root / rel).read_bytes(), self.form)
+        self.assertEqual((self.out / "초안.hwpx").read_bytes(), self.draft)
+
+    def test_outside_edit_kept_as_version(self):
+        """앱이 저장한 _고침 파일을 한컴에서 고친 뒤 앱에서 다시 저장해도 한컴에서 고친 것이 판 기록에 남음."""
+        rel = "2026학년도/과학과·협의회/2학기 협의회 회의록.hwpx"
+        _, r = self.req("POST", "/api/hwpedit/save", {"name": "2학기 협의회 회의록.hwpx", "path": rel, "data": b64(doc("앱"))})
+        hancom = doc("한컴에서 고침")
+        put(self.root, r["path"], hancom)
+        st, r2 = self.req("POST", "/api/hwpedit/save", {"name": r["name"], "path": r["path"], "doc": r["doc"], "data": b64(doc("다시 앱")), "base_sha": _sha(hancom)})
+        self.assertEqual((st, r2["name"]), (200, r["name"]))
+        st, v = self.req("GET", f"/api/hwpedit/versions?doc={r['doc']}")
+        self.assertEqual([x["note"] for x in v["versions"]], ["", "고치기 전", ""])
+        self.assertEqual(self.raw(f"/api/hwpedit/version?doc={r['doc']}&n=2")[1], hancom)
+
+    def test_reopened_new_doc_keeps_its_name(self):
+        """'제목 (2).hwpx' 를 다시 열어 저장해도 이름이 '제목 (2) (2)' 로 바뀌지 않음."""
+        for _ in range(2):
+            _, r = self.req("POST", "/api/hwpedit/save", {"name": "안내.hwpx", "new": True, "data": b64(doc("안내"))})
+        self.assertEqual(r["name"], "안내 (2).hwpx")
+        _, r2 = self.req("POST", "/api/hwpedit/save", {"name": "안내 (2).hwpx", "output": "안내 (2).hwpx", "doc": r["doc"], "base_sha": r["sha"], "data": b64(doc("고침"))})
+        self.assertEqual(r2["name"], "안내 (2).hwpx")
+
+
+class OwnXlsxTests(HwpEditBase):
+    def setUp(self):
+        super().setUp()
+        self.out = Path(self.env.config.data_dir) / "documents"
+        self.out.mkdir(parents=True, exist_ok=True)
+        self.p = self.out / "예산.xlsx"
+        self.p.write_bytes(xlsxedit.write_blank([{"name": "표", "rows": [["항목", "10"]]}]))
+
+    def cell(self, p=None):
+        return xlsxedit.read_editable((p or self.p).read_bytes())[0]["rows"][0][1]
+
+    def save(self, v, sha, **kw):
+        return self.req("POST", "/api/xlsxedit/save", {"source": "output", "output": "예산.xlsx", "name": "예산.xlsx", "base_sha": sha,
+                                                       "diffs": [{"part": "xl/worksheets/sheet1.xml", "r": 0, "c": 1, "v": v}], **kw})
+
+    def test_made_xlsx_in_place_versions_and_restore(self):
+        q = "?output=" + quote("예산.xlsx")
+        _, f = self.req("GET", "/api/xlsxedit/file" + q)
+        st, r = self.save("20", f["sha"])
+        self.assertEqual((st, r["saved_as"], r["in_place"], self.cell()), (200, "예산.xlsx", True, "20"))
+        self.assertEqual([p.name for p in self.out.glob("*.xlsx")], ["예산.xlsx"])
+        _, v = self.req("GET", "/api/xlsxedit/versions" + q)
+        self.assertEqual(len(v["versions"]), 1)
+        self.assertEqual(self.req("POST", "/api/xlsxedit/restore", {"output": "예산.xlsx", "id": v["versions"][0]["id"]})[0], 200)
+        self.assertEqual(self.cell(), "10")
+        self.assertEqual(self.save("30", r["sha"])[0], 409)   # 그 사이 바뀐 파일은 덮지 않음
+        self.assertEqual(self.req("POST", "/api/xlsxedit/restore", {"output": "../x.xlsx", "id": v["versions"][0]["id"]})[0], 404)
+
+    def test_copy_and_unknown_make_new_file(self):
+        _, f = self.req("GET", "/api/xlsxedit/file?output=" + quote("예산.xlsx"))
+        self.assertEqual(self.save("20", f["sha"], as_copy=True)[1]["saved_as"], "예산_고침.xlsx")
+        self.assertEqual(self.save("20", "")[1]["saved_as"], "예산_고침2.xlsx")
+        self.assertEqual(self.cell(), "10")
+
+
+if __name__ == "__main__":
+    unittest.main()
