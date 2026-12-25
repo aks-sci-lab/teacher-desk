@@ -56,7 +56,9 @@ DEFAULTS = {
     # AI 쓰기(요약·AI 검색·문서 작성·채팅·파일 정리 AI 모두): 꺼 두면 아무 AI 도 부르지 않음
     "ai_enabled": False,
     "ai_auto_item": True,         # AI 가 켜져 있으면 새 수신 항목을 뒤에서 자동 요약 (업무자료 AI 로)
-    "ai_auto_class_only": True,   # 0.5.98 자동 요약(누르지 않은 것)은 내 시간표의 수업 시간에만 (시간표가 없으면 언제든)
+    # 0.5.98 자동 요약(누르지 않은 것)은 내 시간표의 수업 시간에만 (시간표가 없으면 언제든). 2026-12-25 설정 네 칸: 새 설치는 "auto" =
+    # 이 PC 의 AI(LM Studio)를 쓸 때만 수업 시간에, 밖의 AI 는 받는 대로. 예전부터 저장된 True·False 는 그대로 따름(aiclass.class_only)
+    "ai_auto_class_only": "auto",
     "ai_base": "http://127.0.0.1:1234/v1",
     "ai_model": "",                # LM Studio 모델 (비우면 불러온 첫 모델). 업무자료 AI 가 CLI 여도 사진 읽기·일반 질문 '로컬' 은 이것
     "ai_input_size": "normal",     # normal: 14000자 / short: 6000자 (짧으면 빠름)
@@ -279,7 +281,7 @@ class Config:
             if k not in EDITABLE_KEYS:
                 continue
             if k in BOOL_KEYS:
-                if not isinstance(v, bool):
+                if not isinstance(v, bool) and not (k == "ai_auto_class_only" and v == "auto"):
                     raise ValueError(f"{k} 는 켬/끔이어야 합니다")
                 clean[k] = v
             elif k == "collect_times":
@@ -374,6 +376,10 @@ class Config:
                     raise ValueError(f"{k} 는 글자여야 합니다")
                 clean[k] = v.strip()
         with self._lock:
+            # 2026-12-25 구글 캘린더: 비어 있던 주소를 넣으면 그때 켬(스위치를 또 누르지 않게). 이미 주소가 있는데 꺼 둔 것은 그대로
+            for url, on in (("gcal_ical_url", "gcal_import"), ("gcal_push_url", "gcal_push")):
+                if clean.get(url) and not self.values.get(url):
+                    clean.setdefault(on, True)
             self.values.update(clean)
             self._write()
 

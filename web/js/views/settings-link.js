@@ -1,15 +1,14 @@
 // ⚙ 설정 › 연결 칸의 작은 창들 (2026-12-25 네 칸): 쿨메신저 · 에듀파인 공문 · 크롬 확장 · 텔레그램 · 구글 캘린더 (학생 태블릿 평가는 evalcloud.js)
 import { api } from '../api.js';
 import { el, clear, toast, guarded, askConfirm } from '../ui.js';
-import { store, saveSettings } from '../store.js';
+import { store, loadState, folderOn } from '../store.js';
 import {
-    item, line, textLine, switchLine, pick, actLine, moreBox, pathField, secretField, coolConnect, folderCheck, telegramStatus, TELEGRAM_STEPS,
+    item, line, switchLine, pick, actLine, moreBox, pathField, secretField, coolConnect, folderCheck, telegramStatus, TELEGRAM_STEPS,
+    autoFields, keptLine, textAuto,
 } from './setfields.js';
-
-const GCAL_TYPES = ['manual', 'deadline', 'school'];   // 올릴 일정 종류의 처음 값 (desk/config.py gcal_push_types)
+import { kept } from '../setauto.js';
 
 // 0.6.108 쿨메신저 자동 켜기·끄기 (선생님 요청 2026-12-03, desk/coolpower.py). 기본 끔
-// main: 늘 보이는 칸, more: [더 보기] 안에 접어 두는 칸
 function coolPowerBox() {
     const state = el('p.small.muted', '');
     const today = el('div');
@@ -53,32 +52,45 @@ function coolPowerBox() {
         '켜는 때에 쿨메신저가 꺼져 있으면 켜고, 끄는 때에 켜져 있으면 끕니다(하루에 한 번씩). 끌 때는 쿨메신저 [종료]와 같은 방법으로 스스로 닫히게 하고, 쪽지 쓰기 창이 열려 있으면 3분씩 미루다 30분 안에 못 끄면 켜 둔 채 알려 드립니다. '
         + '끄는 때에서 30분이 지나면 끄지 않습니다(밤에 일부러 켠 것은 그대로). 업무 데스크가 켜져 있어야 합니다.');
     const sw = main.querySelector('input');
-    times.hidden = !sw.checked;
-    sw.addEventListener('change', () => { times.hidden = !sw.checked; });
-    return { main: [main, times], more: [
-        switchLine('cool_power_skip_off_days', '학교 쉬는 날은 안 함', '', '토·일요일과 학사일정에 전교가 쉬는 날(휴업일·공휴일·방학)에는 켜지도 끄지도 않습니다. 학사일정을 가져오지 않았으면 주말만 쉽니다. 한 학년만 쉬는 행사나 체육대회·고사 날은 학교 가는 날로 보고 그대로 합니다.'),
-        item('쿨메신저 켜고 끄기 시험 위치', el('div.row',
-            el('button.btn.small', { type: 'button', onclick: tryNow('start') }, '지금 켜 보기'),
-            el('button.btn.small', { type: 'button', onclick: tryNow('stop') }, '지금 꺼 보기')), state)] };
+    const test = moreBox('켜고 끄기 시험', el('div.row',
+        el('button.btn.small', { type: 'button', onclick: tryNow('start') }, '지금 켜 보기'),
+        el('button.btn.small', { type: 'button', onclick: tryNow('stop') }, '지금 꺼 보기')), state);
+    const follow = () => { times.hidden = test.hidden = !sw.checked; };   // 켜고 끄기를 쓸 때만
+    follow();
+    sw.addEventListener('change', follow);
+    return { main: [main, times], test };
 }
 
-// 쿨메신저: 이름(쪽지 파일을 저절로 찾음)·켜고 끄기, 거의 안 바꾸는 칸은 [더 보기]
-export function coolBox(st) {
+// 쿨메신저: 이름·켜고 끄기. 새 쪽지는 저절로 읽으므로 읽는 때·쉬는 날 칸은 다르게 정해 둔 선생님에게만 (setauto.js)
+export function coolBox() {
     const power = coolPowerBox();
     return [
         coolConnect(),
         power.main,
-        moreBox('더 보기', power.more,
-            switchLine('watch_enabled', '새 쪽지·공문 바로 읽기', '', '쿨메신저 쪽지 파일과 공문 폴더가 바뀌면 바로 읽습니다. PC 에 부담이 거의 없습니다.'),
-            textLine('collect_times', '하루 수집 시각', '쉼표로 나눕니다', { value: (store.settings.collect_times || []).join(', '), placeholder: '09:00, 12:00, 15:00' }),
-            pathField('coolmessenger_path', '쪽지 파일 직접 고르기', '이름으로 쪽지 파일을 못 찾을 때만 .udb 파일을 고르세요.', 'cool', '예: D:\\CoolMessenger\\Memo\\홍길동.udb'),
-            pathField('coolmessenger_folder', '받은 파일 폴더', '비워 두면 쪽지만 읽습니다.', 'coolfolder', '', folderCheck('cool')),
-            !st.pdf_ready && el('p.small.muted', 'PDF 읽기가 꺼져 있습니다. 명령 프롬프트에서 pip install pypdf 를 실행하고 다시 켜세요.')),
+        autoFields(
+            ['cool_power_skip_off_days', () => switchLine('cool_power_skip_off_days', '학교 쉬는 날은 켜고 끄지 않기', '', '토·일요일과 학사일정에 전교가 쉬는 날(휴업일·공휴일·방학)에는 켜지도 끄지도 않습니다. 학사일정을 가져오지 않았으면 주말만 쉽니다. 한 학년만 쉬는 행사나 체육대회·고사 날은 학교 가는 날로 보고 그대로 합니다.')],
+            ['watch_enabled', () => switchLine('watch_enabled', '새 쪽지·공문 바로 읽기', '끄면 정해 둔 시각에만 읽어요', '쿨메신저 쪽지 파일과 공문 폴더가 바뀌면 바로 읽습니다. PC 에 부담이 거의 없습니다.')],
+            ['collect_times', () => textAuto('collect_times', '하루 수집 시각', '쉼표로 나눕니다', v => `직접 정하신 시각: ${v.join(', ') || '없음'}`,
+                { value: (store.settings.collect_times || []).join(', '), placeholder: '09:00, 12:00, 15:00' })],
+            ['coolmessenger_folder', () => pathField('coolmessenger_folder', '받은 파일 폴더', '이 폴더의 파일도 받은 자료로 읽습니다. 비우면 쪽지만 읽습니다.', 'coolfolder', '', folderCheck('cool'))]),
+        power.test,
     ];
 }
 
-export const eduBox = () => [pathField('edufine_folder', '공문 받는 폴더', '에듀파인에서 공문(한글·PDF)을 저장하는 폴더입니다. 새 공문이 생기면 날짜·마감을 저절로 찾습니다.',
-    'edufine', '예: C:\\Users\\선생님\\Documents\\공문', folderCheck('edufine'))];
+// 에듀파인 공문: 폴더가 비어 있고 업무 폴더를 쓰면 그 안의 폴더를 권함 (업무 폴더를 처음 고를 때는 저절로 정해짐, desk/edufolder.py)
+export function eduBox(st) {
+    const box = el('div');
+    const draw = () => clear(box,
+        !store.settings.edufine_folder && folderOn() && actLine("업무 폴더 안 '에듀파인 받은 공문'", '여기에 저장한 공문을 저절로 읽어요', '이 폴더 쓰기', async () => {
+            store.settings = (await api.post('/api/edufine/folder', {})).settings;
+            toast('공문 받는 폴더를 정했어요. 에듀파인에서 PC 저장할 때 이 폴더를 고르세요.', 'info', 6000);
+            draw();
+        }),
+        pathField('edufine_folder', '공문 받는 폴더', '에듀파인에서 공문(한글·PDF)을 저장하는 폴더입니다. 새 공문이 생기면 날짜·마감을 저절로 찾습니다.',
+            'edufine', '예: C:\\Users\\선생님\\Documents\\공문', folderCheck('edufine')));
+    draw();
+    return [box, !st.pdf_ready && el('p.small.muted', 'PDF 읽기가 꺼져 있습니다. 명령 프롬프트에서 pip install pypdf 를 실행하고 다시 켜세요.')];
+}
 
 // 텔레그램: 칸 수를 줄이는 것은 텔레그램 개편 T7 과 함께 (그때까지 예전 칸을 그대로 두고 자주 안 쓰는 것만 접음)
 export function telegramBox() {
@@ -122,7 +134,7 @@ export function captureBox() {
                 el('li', '"압축해제된 확장 프로그램을 로드합니다"(엣지: "압축 풀린 항목 로드")를 누르고 이 폴더를 고릅니다: ', el('code', c.folder)),
                 el('li', '처음 한 번만 하면 됩니다. 업데이트 뒤에도 확장이 스스로 다시 읽습니다. 나이스 자동입력 확장(neis-work-auto 폴더)도 같은 방법입니다.'),
                 el('li', '에듀파인·나이스 화면에서 Alt+Shift+S 를 누르면 지금 보이는 글이 받은 자료로 들어옵니다. 글을 드래그로 고른 뒤 누르면 고른 글만 보냅니다. 읽은 글은 이 PC 밖으로 나가지 않습니다.')))),
-            c.enabled && item('연결 키 복사 새로 만들기', el('details.set-adv', el('summary', '연결 키'),
+            c.enabled && store.settings.dev_mode && item('연결 키 복사 새로 만들기', el('details.set-adv', el('summary', '연결 키'),
                 el('p.small', '앱 폴더의 확장은 키를 저절로 읽습니다. 다른 폴더에 둔 확장만 옵션에 붙여 넣으세요. 이 키를 아는 프로그램은 화면을 보낼 수 있으니 다른 사람에게 알려 주지 마세요.'),
                 el('input', { type: 'text', readonly: true, value: c.key, 'aria-label': '연결 키', onclick: ev => ev.target.select() }),
                 el('p.small.muted', `업무 데스크 주소: ${c.url}`),
@@ -152,7 +164,7 @@ function gcalStatusLine(g) {
                 : s.ok === false ? `올리기 실패: ${s.error} — 보낼 것 ${g.pending ?? '?'}건은 ${s.retry || '잠시 뒤'} 다시 보냅니다`
                     : `올리기: ${s.at ? `${s.at} 에 마지막으로 보냄` : '아직 보내지 않음'} · 보낼 것 ${g.pending ?? 0}건`));
     }
-    if (!lines.length) lines.push(el('p.small.muted', '선생님 본인 구글 계정하고만 주고받습니다. 아래에서 켜면 시작합니다.'));
+    if (!lines.length) lines.push(el('p.small.muted', g.ical_set || g.push_set ? '꺼 두셨어요. 아래에서 켜면 다시 시작합니다.' : '선생님 본인 구글 계정하고만 주고받습니다. 아래 주소를 넣으면 시작합니다.'));
     return lines;
 }
 
@@ -160,16 +172,19 @@ export function gcalBox() {
     const status = el('div');
     const scriptArea = el('div');
     const types = el('div');
+    const onOff = { import: el('div'), push: el('div') };   // 켜고 끄기는 주소를 넣은 뒤에만 (주소를 넣으면 저절로 켜짐, 지우면 꺼짐)
     let g = null;
     const draw = data => {
         g = data;
         clear(status, gcalStatusLine(g));
-        // 올릴 종류를 고르는 칸은 없앰(12-25 네 칸). 예전에 다르게 골라 둔 선생님은 그대로 두고, 처음 값으로 돌리는 단추만
-        const mine = g.types.length !== GCAL_TYPES.length || GCAL_TYPES.some(k => !g.types.includes(k));
-        clear(types, mine && actLine('올릴 일정 종류', `직접 고르셨던 대로: ${g.type_labels.filter(([k]) => g.types.includes(k)).map(x => x[1]).join(', ') || '없음'}`, '처음 값으로', async () => {
-            await saveSettings({ gcal_push_types: [...GCAL_TYPES] });
-            draw(await api.get('/api/gcal'));
-        }));
+        buttons.hidden = erase.hidden = !(g.ical_set || g.push_set);
+        clear(onOff.import, (g.ical_set || g.import_on) && switchLine('gcal_import', '구글 일정을 달력에 보이기', '30분마다 읽기만 합니다'));
+        clear(onOff.push, (g.push_set || g.push_on) && switchLine('gcal_push', '내 일정을 구글에 올리기', '고치고 지운 것도 1분 안에'));
+        // 올릴 종류를 고르는 칸은 없앰(12-25 네 칸). 예전에 다르게 골라 둔 선생님은 그대로 두고, 저절로 값으로 돌리는 단추만
+        if (!types.childElementCount && kept(store.settings, 'gcal_push_types')) {
+            types.append(keptLine('gcal_push_types', '올릴 일정 종류', v => `직접 고르셨던 대로: ${g.type_labels.filter(([k]) => v.includes(k)).map(x => x[1]).join(', ') || '없음'}`,
+                { auto: '이제 직접 넣은 일정·마감·학사일정을 올려요' }));
+        }
     };
     const refresh = guarded(async () => draw(await api.get('/api/gcal')));
     const act = (action, done) => guarded(async () => {
@@ -198,22 +213,25 @@ export function gcalBox() {
                 toast('스크립트를 복사했습니다');
             }) }, '스크립트 복사')));
     });
+    const buttons = el('div.row', { hidden: true }, checkBtn,
+        el('button.btn.small', { type: 'button', onclick: act('import', () => toast('구글 캘린더 일정을 가져왔습니다')) }, '지금 가져오기'),
+        el('button.btn.small', { type: 'button', onclick: act('push', r => toast(`${r.result.sent}건 보냈습니다${r.result.pending ? ` (남은 것 ${r.result.pending}건)` : ''}`)) }, '지금 보내기'));
+    const erase = moreBox('주소 지우기', el('div.row',
+        el('button.btn.small', { type: 'button', onclick: act('clear_ical', () => { loadState(); toast('가져오는 주소를 지웠습니다'); }) }, '가져오는 주소 지우기'),
+        el('button.btn.small', { type: 'button', onclick: act('clear_push', () => { loadState(); toast('올리는 주소를 지웠습니다'); }) }, '올리는 주소 지우기')));
+    erase.hidden = true;
     refresh();
     return el('div.gcal-box',
-        item('구글 캘린더 상태 연결 확인 동기화', status,
-            el('div.row', checkBtn,
-                el('button.btn.small', { type: 'button', onclick: act('import', () => toast('구글 캘린더 일정을 가져왔습니다')) }, '지금 가져오기'),
-                el('button.btn.small', { type: 'button', onclick: act('push', r => toast(`${r.result.sent}건 보냈습니다${r.result.pending ? ` (남은 것 ${r.result.pending}건)` : ''}`)) }, '지금 보내기'))),
-        switchLine('gcal_import', '구글 일정을 달력에 보이기', '30분마다 읽기만 합니다'),
-        secretField('gcal_ical_url', '가져오는 주소', '', 'https://calendar.google.com/calendar/ical/…/basic.ics', refresh),
+        item('구글 캘린더 상태 연결 확인 동기화', status, buttons),
+        secretField('gcal_ical_url', '가져오는 주소', '넣으면 구글 일정이 달력에 보입니다.', 'https://calendar.google.com/calendar/ical/…/basic.ics', refresh),
         item('비공개 주소 iCal 구글 캘린더 설정', el('details.set-why', el('summary', '이 주소는 어디서 복사하나요'),
             el('ol.small',
                 el('li', '컴퓨터에서 구글 캘린더(calendar.google.com)를 엽니다.'),
                 el('li', '왼쪽 "내 캘린더"에서 내 이름 캘린더 옆 ⋮ → "설정 및 공유"를 누릅니다.'),
                 el('li', '아래쪽 "캘린더 통합"의 "비공개 주소(iCal 형식)" 옆 복사 단추를 누릅니다. ("공개 주소"가 아닙니다.)'),
                 el('li', '위 칸에 붙여 넣고 [저장]을 누릅니다. 이 주소를 아는 사람은 일정을 볼 수 있으니 다른 곳에 붙여 넣지 마세요.')))),
-        switchLine('gcal_push', '내 일정을 구글에 올리기', '고치고 지운 것도 1분 안에'),
-        secretField('gcal_push_url', '올리는 주소', '', 'https://script.google.com/macros/s/…/exec', refresh),
+        onOff.import,
+        secretField('gcal_push_url', '올리는 주소', '넣으면 내 일정을 구글 캘린더에 올립니다.', 'https://script.google.com/macros/s/…/exec', refresh),
         item('Apps Script 웹 앱 배포 스크립트 비밀 키', el('details.set-why', el('summary', '이 주소는 어떻게 만드나요'),
             el('ol.small',
                 el('li', '아래 [스크립트 만들기]를 누르고 [스크립트 복사]를 누릅니다.'),
@@ -225,8 +243,7 @@ export function gcalBox() {
                 el('li', '나온 "웹 앱 URL"(…/exec)을 복사해 위 칸에 붙여 넣고 [저장] → 맨 위 [연결 확인]을 누릅니다.')),
             el('div.row', el('button.btn.small', { type: 'button', onclick: makeScript }, '스크립트 만들기 (새 비밀 키)')),
             scriptArea)),
+        onOff.push,
         types,
-        moreBox('주소 지우기', el('div.row',
-            el('button.btn.small', { type: 'button', onclick: act('clear_ical', () => toast('가져오는 주소를 지웠습니다')) }, '가져오는 주소 지우기'),
-            el('button.btn.small', { type: 'button', onclick: act('clear_push', () => toast('올리는 주소를 지웠습니다')) }, '올리는 주소 지우기'))));
+        erase);
 }

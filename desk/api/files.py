@@ -140,6 +140,15 @@ def _plan_view(plan):
             "recent": plan.get("recent", 0), "unsure": plan.get("unsure", 0), "ai_calls": plan.get("ai_calls", 0)}
 
 
+@api("POST", "/api/edufine/folder")
+def edufine_folder_pick(app, q, body):
+    """공문 받는 폴더를 업무 폴더 안 '에듀파인 받은 공문'으로 정함 (비어 있을 때만, 설정 › 에듀파인 공문 [이 폴더 쓰기])."""
+    from .. import edufolder
+    need(app.config["folderdoc_folder"], "업무 폴더를 먼저 골라 주세요")
+    need(edufolder.first_pick(app.config) or app.config["edufine_folder"], "업무 폴더 안에 폴더를 만들지 못했습니다. 업무 폴더가 있는지 확인해 주세요")
+    return {"ok": True, "settings": app.config.public()}
+
+
 @api("GET", "/api/fileorg")
 def get_fileorg(app, q, body):
     return {"folder": app.config["folderdoc_folder"], "rules": app.fileorg.rules() or "",

@@ -4,7 +4,7 @@ import { el, clear, toast } from '../ui.js';
 import { icon } from '../icons.js';
 import { menuList, setMenuOn, moveView, resetMenus, getLayout } from '../shell.js';
 import { store } from '../store.js';
-import { item, line, textLine, pick, actLine, moreBox, secretField, switchBox } from './setfields.js';
+import { item, line, textLine, pick, actLine, switchBox, autoFields, textAuto } from './setfields.js';
 import { openTimetable, openPeriods } from './timetable.js';
 import { openSchoolCal } from './schoolcal.js';
 import { openRoster } from './passes.js';
@@ -28,7 +28,7 @@ export function schoolBox() {
         line('우리 반', '', el('span.set-two', pick('grade', '학년', [['', '학년 없음'], ...num(6, '학년')]), pick('class_no', '반', [['', '반 없음'], ...num(20, '반')]))),
         actLine('우리 반 명단', students ? `${students}명` : '아직 없음', students ? '보기' : '넣기', openRoster),
         whole,
-        moreBox('더 보기', textLine('pass_page_url', '학생 공유 페이지 주소', '조퇴증·외출증 QR 이 가리키는 곳. 보통 그대로 둬요')),
+        autoFields(['pass_page_url', () => textAuto('pass_page_url', '학생 공유 페이지 주소', '조퇴증·외출증 QR 이 가리키는 곳', v => `직접 정하신 주소: ${v}`)]),
     ];
 }
 
@@ -43,12 +43,7 @@ export function timeBox() {
     };
     draw(null);
     api.get('/api/share').then(draw).catch(() => {});
-    const school = store.settings.neis_school?.name;
-    return [
-        box,
-        moreBox('더 보기', secretField('neis_key', '나이스 인증키',
-            `나이스에서 학사일정을 가져올 때만 필요해요. open.neis.go.kr 에 가입하면 무료로 받아요.${school ? ` 고른 학교: ${school}` : ''}`, '받은 인증키')),
-    ];
+    return [box];   // 나이스 인증키는 학사일정 [가져오기] › 나이스에서 물음 (12-25)
 }
 
 // 왼쪽 메뉴: 끌어서(또는 ▲▼) 차례를 바꾸고 스위치로 숨김. 이름 바꾸기는 없앰(12-25) — 이미 바꾼 이름은 그대로 보이고 [처음대로]로 되돌림

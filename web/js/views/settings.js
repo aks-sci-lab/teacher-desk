@@ -8,6 +8,7 @@ import { el, clear, toast } from '../ui.js';
 import { openTab, findTab, openPopup, findPopup, showView, on, menuList } from '../shell.js';
 import { store, folderUse, folderOn, tidyOn } from '../store.js';
 import { CARDS, ROWS, rowOf, findRows } from '../setrows.js';
+import { classOnly } from '../setauto.js';
 import { autoSave, switchBox } from './setfields.js';
 import { schoolBox, timeBox, menusBox } from './settings-basic.js';
 import { workBox, tidyBox } from './settings-folder.js';
@@ -44,7 +45,7 @@ const STATUS = {
     backup: () => '날마다 저절로 백업',
     aiuse: s => (s.ai_enabled ? '요약·찾기·문서·채팅' : '꺼짐'),
     which: s => whichLine(s, more.tools),
-    auto: s => (!s.ai_enabled ? 'AI 쓰기를 켜면 쓸 수 있어요' : !s.ai_auto_item ? '누를 때만' : s.ai_auto_class_only ? '내 수업 시간에' : '받는 대로'),
+    auto: s => (!s.ai_enabled ? 'AI 쓰기를 켜면 쓸 수 있어요' : !s.ai_auto_item ? '누를 때만' : classOnly(s) ? '내 수업 시간에' : '받는 대로'),
     chat: s => (s.ai_chat_save ? '이 PC 에만 60일' : '보관 안 함'),
     out: s => { const n = [s.ai_external_ok, s.exam_ai_ok].filter(Boolean).length; return n ? `허락한 것 ${n}가지` : '아직 허락한 것 없음'; },
     cool: s => (s.coolmessenger_name || s.coolmessenger_path ? [s.coolmessenger_name || leaf(s.coolmessenger_path), s.cool_power && '저절로 켜고 끔'].filter(Boolean).join(' · ') : '연결 전'),

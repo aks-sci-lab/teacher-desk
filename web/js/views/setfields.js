@@ -6,6 +6,8 @@ import { api } from '../api.js';
 import { el, clear, toast, guarded } from '../ui.js';
 import { store, loadState, saveSettings } from '../store.js';
 import { checkValue } from '../setup-rules.js';
+import { AUTO, kept } from '../setauto.js';
+import { on } from '../bus.js';
 
 // 검색·설명이 붙는 한 칸 묶음. search 에는 이름·설명 글자를 넣어 검색 칸으로 찾게 함
 export function item(search, ...children) {
@@ -100,8 +102,33 @@ export function offLine(key, text, isOn = !!store.settings[key]) {
     return box;
 }
 
-// 거의 안 바꾸는 칸은 접어 둠
-export const moreBox = (title, ...children) => el('details.set-adv', el('summary', title), el('div', children));
+// 글 한 칸: 직접 정해 둔 값은 keptLine 으로만 보이고, 개발자 모드에서는 고치는 칸
+export const textAuto = (key, label, sub, show, attrs = {}) => (store.settings.dev_mode ? textLine(key, label, sub, attrs) : keptLine(key, label, show));
+
+// 거의 안 바꾸는 칸은 접어 둠 (담을 것이 없으면 아무것도 안 그림)
+export const moreBox = (title, ...children) => {
+    const list = children.flat(Infinity).filter(Boolean);
+    return list.length ? el('details.set-adv', el('summary', title), el('div', list)) : null;
+};
+
+// 저절로 정하는 칸 (setauto.js): [설정 키, 칸을 만드는 함수] 여럿. 저절로 값과 다르게 쓰던 칸만 보이고, 나머지는 개발자 모드에서만
+export function autoFields(...list) {
+    const mine = list.filter(([key]) => kept(store.settings, key));
+    return [mine.map(([, make]) => make()),
+        store.settings.dev_mode && moreBox('저절로 정하는 칸 (개발자 모드)', list.filter(x => !mine.includes(x)).map(([, make]) => make()))];
+}
+
+// 직접 정해 둔 값을 그대로 보여 주고 [저절로]로 돌리는 줄. 누른 뒤에는 그 자리에서 되돌릴 수 있음
+export function keptLine(key, label, show, { auto = '이제 저절로 정해요', button = '저절로' } = {}) {
+    const mine = store.settings[key];
+    const box = el('div');
+    const put = value => async () => { await saveSettings({ [key]: value }); draw(); };
+    const draw = () => clear(box, kept(store.settings, key)
+        ? actLine(label, show(mine), button, put(AUTO[key]))
+        : actLine(label, auto, '되돌리기', put(mine)));
+    draw();
+    return box;
+}
 
 // 같은 창(또는 화면) 안의 다른 칸 값. 창이 여럿 떠 있어도 자기 창 것만 봄
 const near = (node, key) => node.closest('.pane')?.querySelector(`[data-key="${key}"]`)?.value;
@@ -208,28 +235,56 @@ export function autoSave(pane) {
 
 // ---- 연결 확인 부품 (예전 설정 화면의 확인 기능 그대로) ----
 
-// 쿨메신저 이름 칸 + [연결 확인] + 결과
+// 쿨메신저 이름 (2026-12-25 저절로): 이 PC 에서 찾은 이름이 하나면 바로 넣고, 여럿이면 눌러 고름. 못 찾을 때만 직접 쓰는 칸이 나옴.
+// 이미 정한 이름·쪽지 파일은 건드리지 않음. [연결 확인]은 최근 쪽지까지 보여 줌
+let leaveEmpty = false;   // [되돌리기]를 눌러 비워 두기로 했으면 이번에 켠 동안은 다시 넣지 않음
 export function coolConnect() {
-    const s = store.settings;
+    const who = el('div');
     const box = el('div');
-    const list = el('datalist#cool-names');
-    const name = el('input', { type: 'text', value: s.coolmessenger_name || '', placeholder: '쿨메신저에 로그인하는 이름 (예: 홍길동)',
-        list: 'cool-names', dataset: { key: 'coolmessenger_name' } });
+    let found = null;       // { names, dir }. 아직이면 null
+    let changing = false;   // [바꾸기]를 누름
+    const saved = key => store.settings[key] || '';
+    const use = guarded(async name => {
+        await saveSettings({ coolmessenger_name: name });
+        changing = false;
+        loadState();
+        draw();
+    });
+    const byHand = () => {
+        const name = el('input', { type: 'text', value: saved('coolmessenger_name'), placeholder: '예: 홍길동', 'aria-label': '쿨메신저 이름', style: 'flex: 1' });
+        const save = el('button.btn.small', { type: 'button', onclick: () => use(name.value.trim()) }, '저장');
+        name.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) save.click(); });
+        return [el('div.field', el('span', '이름 직접 쓰기'), el('div.row', name, save), el('span.hint', '쿨메신저에 로그인하는 이름')),
+            pathField('coolmessenger_path', '쪽지 파일 직접 고르기', '이름으로 못 찾을 때만 .udb 파일을 고르세요.', 'cool', '예: D:\\CoolMessenger\\Memo\\홍길동.udb')];
+    };
+    const draw = () => {
+        const name = saved('coolmessenger_name'), path = saved('coolmessenger_path');
+        const buttons = (name || path) && !changing && [
+            el('button.btn.small', { type: 'button', onclick: () => { changing = true; draw(); } }, '바꾸기'),
+            el('button.btn.small', { type: 'button', onclick: check }, '연결 확인')];
+        if (buttons) return clear(who, line('쿨메신저 이름', path ? `직접 고른 쪽지 파일: ${path}` : '', el('b', name || '(파일로 연결)'), buttons));
+        const stop = changing && el('button.btn.small', { type: 'button', onclick: () => { changing = false; draw(); } }, '그대로 두기');
+        if (!found) return clear(who, line('쿨메신저 이름', '이 PC 에서 찾는 중…'));
+        if (!found.names.length) return clear(who, line('쿨메신저 이름', '이 PC 에서 쪽지 폴더를 찾지 못했어요', stop), byHand());
+        return clear(who, line('쿨메신저 이름', '이 PC 에서 찾았어요. 로그인하는 이름을 누르세요', stop),
+            el('div.set-names', found.names.map(n => el('button.chip', { type: 'button', className: `chip${n === name ? ' on' : ''}`, onclick: () => use(n) }, n))),
+            el('details.set-why', { open: !!path }, el('summary', '찾는 이름이 없나요'), byHand()));
+    };
+    const drop = on('settings', () => { if (!who.isConnected) return drop(); if (saved('coolmessenger_path') && !changing) draw(); });   // 쪽지 파일을 고르면 그 자리에 보임
     guarded(async () => {
-        const r = await api.get('/api/cool');
-        clear(list, r.names.map(n => el('option', { value: n })));
-        if (!box.childElementCount) {
-            clear(box, el('p.small.muted', r.names.length
-                ? `이 PC 에서 찾은 이름: ${r.names.join(', ')}`
-                : `쿨메신저 쪽지 폴더를 찾지 못했습니다: ${r.dir}`));
-        }
+        found = await api.get('/api/cool');
+        const [only, more] = found.names;
+        if (only && !more && !saved('coolmessenger_name') && !saved('coolmessenger_path') && !leaveEmpty) {
+            await use(only);
+            if (saved('coolmessenger_name') === only) toast(`이 PC 에서 찾은 쿨메신저 이름을 넣었어요: ${only}`, 'info', 8000, { log: '쿨메신저 이름을 저절로 넣음',
+                action: { label: '되돌리기', onClick: () => { leaveEmpty = true; use(''); } } });
+        } else draw();
     })();
     const check = guarded(async () => {
         clear(box, el('p.small.muted', '확인 중…'));
-        const path = near(box, 'coolmessenger_path') ?? (s.coolmessenger_path || '');
         let r;
         try {
-            r = await api.post('/api/cool/check', { name: name.value, path });
+            r = await api.post('/api/cool/check', { name: saved('coolmessenger_name'), path: saved('coolmessenger_path') });
         } catch (e) {
             clear(box, el('p.set-bad', e.message));
             return;
@@ -252,17 +307,14 @@ export function coolConnect() {
                     : el('p.small.muted', '최근 쪽지 200개에서 사진을 찾지 못했습니다.'),
                 el('p.small', '최근 쪽지:'),
                 el('ul.small', r.recent.map(m => el('li', `${m.when || ''} ${m.sender ? '[' + m.sender + '] ' : ''}${m.title}`))),
-                el('p.small.muted', '이름 칸은 이미 저장되었습니다. 처음 수집 때 최근 30일 쪽지를 가져옵니다.'))
+                el('p.small.muted', '처음 읽을 때 최근 30일 쪽지를 가져옵니다.'))
               : el('p.set-bad', '쪽지 표를 찾지 못했습니다. 아래 구조를 복사해 개발 담당에게 보내 주세요.'),
             el('details', el('summary.small', '파일 구조 (내용 없음)'),
                 el('button.btn.small', { onclick: guarded(async () => { await navigator.clipboard.writeText(JSON.stringify(r.tables, null, 2)); toast('구조를 복사했습니다'); }) }, '복사'),
                 el('pre.text', JSON.stringify(r.tables, null, 2))));
     });
-    return item('쿨메신저 이름 쪽지 연결 확인 로그인',
-        el('label.field', el('span', '쿨메신저 이름'), name, list,
-            el('span.hint', '쿨메신저에 로그인하는 이름. 쪽지 기록 파일은 자동으로 찾습니다.')),
-        el('div.row', el('button.btn.small', { type: 'button', onclick: check }, '연결 확인')),
-        box);
+    draw();
+    return el('div', who, box);
 }
 
 // 공문·받은 파일 폴더 [폴더 확인] (source: edufine | cool)
@@ -401,23 +453,30 @@ export function localModelField() {
             el('p.small.muted', '업무자료 AI 가 \'이 PC 만\' 일 때의 요약·검색·문서 작성, 로컬 거치기, 일반 질문 \'LM Studio\' 가 모두 이 모델을 씁니다.')));
 }
 
-// LM Studio [연결 확인]
-export function aiCheck() {
+// LM Studio [찾기]: 지금 주소부터 보고, 안 되면 저절로 찾음 (2026-12-25). 어디에도 없을 때만 주소 칸이 나옴. auto: 창을 열 때 바로 찾음
+export function aiCheck({ auto = false } = {}) {
     const box = el('div');
+    const typed = el('div');
+    const address = () => clear(typed, textLine('ai_base', 'LM Studio 주소', '이 PC 주소만 됩니다', { placeholder: AUTO.ai_base }));
     const run = guarded(async () => {
-        clear(box, el('p.small.muted', '확인 중…'));
+        clear(box, el('p.small.muted', 'LM Studio 를 찾는 중…'));
         try {
-            const base = near(box, 'ai_base') || store.settings.ai_base;
-            const r = await api.post('/api/ai/check', { base });
-            clear(box, el('p.set-good', 'LM Studio 연결됨'),
-                el('p.small', `불러온 모델: ${r.models.join(', ')}`),
-                el('p.small.muted', '아래 \'AI 모델\' 에서 고를 수 있습니다. 비워 두면 첫 모델을 씁니다.'),
+            const r = await api.post('/api/ai/check', {});
+            store.settings = r.settings;
+            const move = guarded(async () => { await saveSettings({ ai_base: r.base }); run(); });
+            clear(box, el('p.set-good', `LM Studio 연결됨 · 불러온 모델 ${r.models.length}개`),
+                !r.saved && actLine('다른 주소에서 찾았어요', r.base, '이 주소로 바꾸기', move),
                 r.ttl_unsupported && el('p.small.set-bad', '이 서버는 자동 해제(ttl)를 지원하지 않아 모델이 메모리에 계속 남습니다. LM Studio를 최신 버전으로 올리면 해결될 수 있습니다.'));
+            if (!kept(store.settings, 'ai_base')) clear(typed);
         } catch (e) {
-            clear(box, el('p.set-bad', e.message));
+            clear(box, el('p.small.set-bad', e.message));
+            address();
         }
     });
-    return el('div', el('div.row', el('button.btn.small', { type: 'button', onclick: run }, 'LM Studio 연결 확인')), box);
+    if (kept(store.settings, 'ai_base') || store.settings.dev_mode) address();   // 주소를 직접 정해 쓰던 PC
+    if (auto) run();
+    return item('LM Studio 연결 확인 찾기 주소', el('div.set-line', el('span.set-lt', 'LM Studio 연결'),
+        el('span.set-lc', el('button.btn.small', { type: 'button', onclick: run }, '찾기'))), box, typed);
 }
 
 // 0.5.98 자동 AI 요약을 돌리는 때 (내 수업 시간) — '다음 자동 요약: 오늘 3교시 (10:50)'

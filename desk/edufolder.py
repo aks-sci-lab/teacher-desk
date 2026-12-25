@@ -5,6 +5,9 @@
 1. 업무 폴더 안에서 같은 이름의 폴더가 하나뿐이면 그곳으로 (폴더를 업무 폴더 안으로 옮긴 경우).
 2. 아니면 업무 폴더의 '에듀파인 받은 공문'(0.6.114 자동 분류 폴더)으로.
 3. 업무 폴더가 없으면 그대로 둠(오류 안내도 그대로).
+4. 2026-12-25 설정 네 칸: 비어 있으면 '에듀파인 받은 공문'으로 정함 — 업무 폴더를 처음 고를 때(first_pick),
+   그리고 자료 정리가 이미 그 폴더를 읽고 있을 때(heal, 하는 일은 그대로이고 설정에 이름만 보임).
+   업무 폴더는 쓰는데 자료 정리는 끄고 공문 폴더를 비워 둔 PC 는 저절로 바꾸지 않음(안 읽던 폴더를 말없이 읽기 시작하지 않게).
 '오래된 문서' 폴더 안과 숨은 폴더는 찾지 않습니다.
 """
 
@@ -12,6 +15,7 @@ import os
 from pathlib import Path
 
 from .attachfile import EDU_DIR
+from .config import tidy_on
 from .foldersearch import OLD_DIR
 
 MAX_DEPTH = 3   # 업무 폴더 아래 세 단계까지만 찾음(폴더가 많아도 빠르게)
@@ -45,10 +49,27 @@ def is_edu_dir(config, folder):
         return False
 
 
+def first_pick(config):
+    """공문 폴더가 비어 있으면 업무 폴더 안 '에듀파인 받은 공문'을 만들어 정함. 정했으면 그 경로, 아니면 None."""
+    root = config["folderdoc_folder"]
+    if config["edufine_folder"] or not root or not Path(root).is_dir():
+        return None
+    new = edu_dir(config)
+    try:
+        new.mkdir(exist_ok=True)   # 에듀파인 [PC 저장] 에서 고를 수 있게
+    except OSError:
+        return None
+    config.set_value("edufine_folder", str(new))
+    return str(new)
+
+
 def heal(config):
     """설정된 공문 폴더가 없으면 업무 폴더 안 알맞은 폴더로 바꿈. 바꿨으면 (예전, 새) 경로, 아니면 None."""
     old = config["edufine_folder"]
-    if not old or Path(old).is_dir():
+    if not old:
+        new = first_pick(config) if tidy_on(config) else None
+        return ("", new) if new else None
+    if Path(old).is_dir():
         return None
     root = config["folderdoc_folder"]
     if not root or not Path(root).is_dir():

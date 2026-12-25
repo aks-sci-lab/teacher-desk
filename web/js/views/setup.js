@@ -12,7 +12,7 @@ import { openRoster } from './passes.js';
 import { openSettings } from '../lazyviews.js';   // 설정 화면은 처음 열 때 받음 (12-11)
 import {
     item, textField, pathField, checkField, selectField, secretField, autoSave, saveStateBox,
-    coolConnect, folderCheck, telegramStatus, aiCheck, TELEGRAM_STEPS,
+    coolConnect, folderCheck, telegramStatus, TELEGRAM_STEPS,
 } from './setfields.js';
 import { setupAction } from '../setup-rules.js';
 import { cloudBox, cloudLine } from './cloud.js';
@@ -55,7 +55,6 @@ export const STEPS = [
             pathField('edufine_folder', '에듀파인 공문 저장 폴더',
                 '에듀파인에서 공문(한글·PDF)을 저장하는 폴더를 고르세요. [찾아보기]로 고르면 바로 저장됩니다.',
                 'edufine', '예: C:\\Users\\선생님\\Documents\\공문', folderCheck('edufine')),
-            el('p.small.muted', '쿨메신저 파일 위치를 직접 고르거나 수집 시각을 바꾸는 것은 나중에 ⚙ 설정 › 쿨메신저 › 더 보기에서 할 수 있습니다.'),
         ],
     },
     {
@@ -71,8 +70,6 @@ export const STEPS = [
                     el('button.btn.small', { type: 'button', onclick: openSchoolCal }, '학사일정 가져오기')),
                 el('div.card', el('b', icon('attendance'), ' 학생 명단'), el('p.small', `지금 ${store.state?.counts?.students ?? 0}명. 엑셀에서 번호·이름을 복사해 붙여 넣습니다.`),
                     el('button.btn.small', { type: 'button', onclick: openRoster }, '명단 붙여넣기')))),
-            secretField('neis_key', '(선택) 나이스 인증키',
-                '나이스에서 학사일정을 가져올 때만 필요합니다. open.neis.go.kr 에 가입하면 무료로 받습니다.', 'open.neis.go.kr 에서 받은 인증키'),
         ],
     },
     {
