@@ -96,7 +96,7 @@ function saveCard(title, plan, ctx, { fields, values, path, said, view, viewLabe
         emit('data-changed');   // 열린 브리핑·달력도 바로
         form.hidden = true;
         const fix = el('button.btn.small', { type: 'button', onclick: () => { clear(c.status); showForm('고친 대로 저장'); ctx.scroll(); } }, '고치기');
-        done(c.status, ctx, `✅ ${said(row)}${fixed ? ' 고쳤습니다.' : ' 넣었습니다.'}`,
+        done(c.status, ctx, `✅ ${said(row)}${fixed ? '을 고쳤습니다.' : '에 넣었습니다.'}`,
             undoButton('되돌리기', async () => { await api.del(`${path}/${row.id}`); row = null; emit('data-changed'); showForm('넣기'); }, c.status, ctx), fix,
             el('button.btn.small', { type: 'button', onclick: () => showView(view) }, viewLabel));
     });

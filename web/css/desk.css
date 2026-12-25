@@ -1741,14 +1741,15 @@ mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; 
 .dock-file-old { margin-left: 6px; font-weight: 400; font-size: var(--t-sm); color: var(--muted); }
 /* 0.6.38 AI 채팅창: 일 시키기 카드·저장한 대화 */
 .dock-msg-card { width: 100%; max-width: 100%; }
-.dock-card { display: flex; flex-direction: column; gap: 6px; }
+.dock-card, .dock-card-form { display: flex; flex-direction: column; gap: 6px; }
+.dock-card-form[hidden] { display: none; }
 .dock-card-title { font-weight: 700; }
 .dock-card-warn { list-style: none; margin: 0; padding: 4px 8px; border-radius: 6px; background: var(--warn-soft); color: var(--warn); font-size: var(--t-xs); }
 .dock-card-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; }
 .dock-field { display: flex; flex-direction: column; gap: 2px; margin: 0; font-size: var(--t-xs); color: var(--muted); min-width: 0; }
 .dock-field > span { font-weight: 600; }
 .dock-field input, .dock-field select, .dock-field textarea { font-size: var(--t-sm); color: var(--ink); min-width: 0; max-width: 100%; }
-.dock-card > .dock-field input[type=text], .dock-card > .dock-field textarea { width: 100%; }
+:is(.dock-card, .dock-card-form) > .dock-field input[type=text], .dock-card > .dock-field textarea { width: 100%; }
 .dock-card-hint { margin: 0; font-size: var(--t-xs); color: var(--muted); }
 .dock-card-btns { display: flex; flex-wrap: wrap; gap: 4px; }
 .dock-card-people, .dock-card-files { display: flex; flex-direction: column; gap: 2px; font-size: var(--t-sm); }
