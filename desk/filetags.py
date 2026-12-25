@@ -411,13 +411,14 @@ def _file_info(r, tags, snippet=""):
     return out
 
 
-def folder_tree(db):
+def folder_tree(db, extra=()):
     """업무 폴더 나무 (0.6.41 안 2 '폴더와 태그'): [{'path', 'name', 'n', 'children': [...]}]. 'n' 은 안의 모든 파일 수.
-    학년도 폴더는 최근 것부터, 나머지는 이름 순. 색인에 있는 파일 경로로만 만듦 (폴더를 새로 열지 않음)."""
+    학년도 폴더는 최근 것부터, 나머지는 이름 순. 색인에 있는 파일 경로로 만들고,
+    extra 는 폴더 창에서 이름만 보이는 파일의 경로 (otherfiles.py)."""
     ensure_schema(db)
     root = {"path": "", "name": "", "n": 0, "children": {}}
-    for r in db.query("SELECT path FROM folder_files"):
-        parts = Path(r["path"]).parts[:-1]
+    for path in [*(r["path"] for r in db.query("SELECT path FROM folder_files")), *extra]:
+        parts = Path(path).parts[:-1]
         node = root
         root["n"] += 1
         acc = []
