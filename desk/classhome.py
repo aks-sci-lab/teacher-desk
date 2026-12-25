@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta
 
 from .classroom import brief, get, need, put, roster, rot_state, seats_state
 from .classrecords import tasks_state
+from .register import student_keys
 
 MEMO_MAX = 60
 
@@ -16,13 +17,24 @@ MEMO_MAX = 60
 def _today_status(db, today, now=None):
     """번호 → 오늘 출결 한 가지 (결석 > 조퇴 > 외출 > 지각·결과). now 'HH:MM' 보다 늦은 외출은 '외출 예정'."""
     d = today.isoformat()
+    forms = db.query("SELECT student_number, student_name, absence_type FROM absences WHERE start_date <= ? AND end_date >= ?", (d, d))
+    passes = db.query("SELECT student_number, student_name, kind, time_out, status FROM passes WHERE date = ? AND status != 'cancelled'", (d,))
+    marks = db.query("SELECT student_number, student_name, kind, mark_type FROM attendance_marks WHERE date = ?", (d,))
+    who = student_keys(db, [*forms, *passes, *marks])
+    names = {r["number"]: r["name"] for r in roster(db)}
+
+    def number(r):   # 출석부처럼 번호와 이름을 함께 봄: 번호만 보면 명단이 바뀐 날 다른 학생에게 붙음 (12-25 점검 54)
+        n, name = who(r["student_number"], r["student_name"])
+        return n if n is not None and names.get(n) == name else None
+
     out = {}
-    for r in db.query("SELECT student_number, absence_type FROM absences WHERE start_date <= ? AND end_date >= ?", (d, d)):
-        if r["student_number"] is not None:
-            out[r["student_number"]] = {"kind": "absent", "label": f"결석 {r['absence_type']}".strip(),
-                                        "mark": "absent", "type": r["absence_type"], "undecided": r["absence_type"] == "미정"}
-    for r in db.query("SELECT student_number, kind, time_out, status FROM passes WHERE date = ? AND status != 'cancelled'", (d,)):
-        n = r["student_number"]
+    for r in forms:
+        n = number(r)
+        if n is not None:
+            out[n] = {"kind": "absent", "label": f"결석 {r['absence_type']}".strip(),
+                      "mark": "absent", "type": r["absence_type"], "undecided": r["absence_type"] == "미정"}
+    for r in passes:
+        n = number(r)
         if n is None or n in out:
             continue
         if r["kind"] == "early":
@@ -33,8 +45,8 @@ def _today_status(db, today, now=None):
                 out[n] = {"kind": "out", "label": f"외출 예정 {r['time_out']}", "back": False, "planned": True}
                 continue
             out[n] = {"kind": "out", "label": "외출 복귀" if back else "외출 중", "back": back}
-    for r in db.query("SELECT student_number, kind, mark_type FROM attendance_marks WHERE date = ?", (d,)):
-        n = r["student_number"]
+    for r in marks:
+        n = number(r)
         if n is None or n in out:
             continue
         label = {"late": "지각", "early": "조퇴", "result": "결과"}.get(r["kind"], r["kind"])

@@ -194,20 +194,28 @@ def counsel_years(db):
     return sorted(years, reverse=True)
 
 
+def _not_gone(db, readonly):
+    """이번 학년도에 '지금 그 번호가 아닌 학생'의 기록을 빼는 조건 (desk/rosterchange.py 가 적은 지난 학생).
+    2월에 새 명단을 넣으면 아직 같은 학년도라, 번호만 보면 작년 학생의 상담이 새 학생에게 붙음 (12-25 점검 54)."""
+    gone = [] if readonly else (db.get_meta("roster_gone") or [])
+    return " AND NOT (number = ? AND student_name = ?)" * len(gone), tuple(v for pair in gone for v in pair)
+
+
 def counsel_list(db, q):
     """한 학년도(기본: 이번 학년도)의 상담. number 가 있으면 그 학생의 기록 전부, 없으면 최근 100개.
     지난 학년도는 읽기 전용(보관함): 후속 조치 알림 없음, 학생 목록은 그때 기록에 적힌 번호·이름 (새 명단과 잇지 않음)."""
     sy = _year_of(q)
     lo, hi = year_range(sy)
     span = "date >= ? AND date < ?"
+    mine, pairs = _not_gone(db, sy != current_year())
     if q.get("number"):
         need(q["number"].isdigit(), "학생 번호가 잘못되었습니다")
-        rows = db.query(f"SELECT * FROM class_counsel WHERE number = ? AND {span} ORDER BY date DESC, time DESC, id DESC",
-                        (int(q["number"]), lo, hi))
+        rows = db.query(f"SELECT * FROM class_counsel WHERE number = ? AND {span}{mine} ORDER BY date DESC, time DESC, id DESC",
+                        (int(q["number"]), lo, hi, *pairs))
     else:
         rows = db.query(f"SELECT * FROM class_counsel WHERE {span} ORDER BY date DESC, time DESC, id DESC LIMIT 100", (lo, hi))
-    counts = {r["number"]: r["n"] for r in db.query(f"SELECT number, COUNT(*) AS n FROM class_counsel WHERE {span} GROUP BY number", (lo, hi))}
-    last = {r["number"]: r["d"] for r in db.query(f"SELECT number, MAX(date) AS d FROM class_counsel WHERE {span} GROUP BY number", (lo, hi))}
+    counts = {r["number"]: r["n"] for r in db.query(f"SELECT number, COUNT(*) AS n FROM class_counsel WHERE {span}{mine} GROUP BY number", (lo, hi, *pairs))}
+    last = {r["number"]: r["d"] for r in db.query(f"SELECT number, MAX(date) AS d FROM class_counsel WHERE {span}{mine} GROUP BY number", (lo, hi, *pairs))}
     cur = current_year()
     readonly = sy != cur
     pending = [] if readonly else db.query(
@@ -238,6 +246,8 @@ def counsel_create(db, body):
 def counsel_update(db, cid, body):
     c = _counsel(db, cid)
     _readonly_check(c["date"])   # 지난 학년도 기록은 고칠 수 없음
+    if body.get("number") == c["number"]:   # 학생을 바꾸지 않았으면 이름을 지금 명단으로 고쳐 쓰지 않음(번호가 같은 다른 학생일 수 있음)
+        body = {k: v for k, v in body.items() if k != "number"}
     f = counsel_fields(db, body, partial=True)
     if f:
         f["updated_at"] = now_str()

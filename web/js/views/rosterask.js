@@ -1,0 +1,88 @@
+// 학생 명단을 저장할 때 같은 번호의 이름이 달라졌으면 한 번 묻고, 바꾸기 전 것을 보관·되돌리기 (2026-12-25 점검 54). 서버는 desk/rosterchange.py
+import { api } from '../api.js';
+import { el, clear, guarded, toast, modal, askConfirm, whenLabel } from '../ui.js';
+import { emit } from '../shell.js';
+import { loadStudents } from '../store.js';
+
+const CHOICES = [
+    ['new', '새 학년도예요', '작년 것은 보관하고 빈칸으로 시작'],
+    ['move', '번호만 바뀌었어요', '전학 온 학생·전학 간 학생이 있을 때도 이것'],
+    ['name', '이름만 고쳤어요', '같은 학생인데 글자가 틀렸거나 이름이 바뀜'],
+];
+
+// → 'new'·'move'·'name', 물을 것이 없으면 undefined, 그만두면 null
+export async function askRoster(rows) {
+    const q = await api.post('/api/students/check', { rows });
+    if (!q.ask) return undefined;
+    return new Promise(resolve => {
+        let how = q.suggest;
+        let answer = null;
+        const shown = q.changed.slice(0, 5);
+        const cards = el('div.ra-list', { role: 'radiogroup', 'aria-label': '무엇이 달라졌나요' }, CHOICES.map(([id, name, hint]) =>
+            el('label.ra-card',
+                el('input', { type: 'radio', name: 'roster-how', value: id, checked: id === how, onchange: () => { how = id; } }),
+                el('span', el('b', id === 'new' ? `새 학년도예요 (${q.year}학년도)` : name), id === q.suggest ? el('span.ra-tip', '권함') : null,
+                    el('span.ra-hint', hint),
+                    el('ul', q.lines[id].map(t => el('li', t)))))));
+        const m = modal({
+            title: `같은 번호의 이름이 ${q.changed.length}명 달라졌어요`, guard: false, backdropClose: false,
+            body: el('div.modal-pad.ra',
+                el('p.ra-names', shown.map(c => el('span', `${c.number}번 ${c.old} → ${c.new}`)), q.changed.length > shown.length ? el('span', `등 ${q.changed.length}명`) : null),
+                cards,
+                el('p.small.muted', '무엇을 골라도 바꾸기 전 것을 보관해 두고, 나중에 [학생 명단] 맨 아래에서 되돌릴 수 있어요.')),
+            foot: [el('button.btn', { type: 'button', onclick: () => m.close() }, '취소'),
+                el('button.btn.primary', { type: 'button', onclick: () => { answer = how; m.close(); } }, '이대로 저장')],
+            onClose: () => resolve(answer),
+        });
+        cards.querySelector('input:checked')?.focus();
+    });
+}
+
+async function goBack(id, after) {
+    const r = await api.post(`/api/class/archive/${id}/restore`, {});
+    await loadStudents();
+    emit('data-changed');
+    toast(r.skipped ? `되돌렸어요. 그 사이 고친 출결·상담 기록 ${r.skipped}건은 그대로 두었어요` : '되돌렸어요. 되돌리기 전 것도 보관했어요', 'info', 8000, { key: 'roster' });
+    after?.();
+}
+
+// 저장 뒤 알림의 [되돌리기]: 방금 보관한 것(목록 맨 위)
+export async function savedToast(message, after) {
+    const [last] = await api.get('/api/class/archive');
+    toast(message, 'info', 8000, last ? { key: 'roster', action: { label: '되돌리기', onClick: guarded(() => goBack(last.id, after)) } } : {});
+}
+
+async function openArchive(a) {
+    const v = await api.get(`/api/class/archive/${a.id}`);
+    const table = (heads, rows) => el('table.tbl', el('thead', el('tr', heads.map(h => el('th', h)))), el('tbody', rows.map(r => el('tr', r.map(c => el('td', c))))));
+    modal({
+        title: a.label, wide: true,
+        body: el('div.modal-pad.ra',
+            el('p.small.muted', `${whenLabel(v.created_at)}에 보관했어요. 여기서는 보기만 해요.`),
+            v.seats && [el('h3', '자리 (위가 칠판)'), el('div.ra-seats', { style: `--cols: ${v.seats.cols}` }, v.seats.cells.map(c => el('span', c)))],
+            v.students.length ? [el('h3', '학생'), table(['번호', '이름', '특징 메모', '역할', '안 낸 제출물'],
+                v.students.map(s => [`${s.number}번`, s.name, s.memo, s.roles.join(', '), s.missing.join(', ')]))] : null,
+            v.tasks.length ? [el('h3', '제출물'), table(['항목', '마감', '냄'], v.tasks.map(t => [t.title, t.due || '', `${t.done} / ${t.total}명`]))] : null,
+            v.lessons.length ? [el('h3', '진도'), table(['과목', '반마다 끝낸 차시'],
+                v.lessons.map(l => [l.title, l.classes.map(c => `${c.cls} ${c.done}/${l.total}`).join(' · ')]))] : null),
+    });
+}
+
+// 학생 명단 창 맨 아래 '보관한 자료'
+export function archiveBox(after) {
+    const box = el('div');
+    guarded(async () => {
+        const list = await api.get('/api/class/archive');
+        if (!list.length) return;
+        clear(box, el('h2', '보관한 자료'), el('div.ra-arch', list.map(a => el('div.row',
+            el('span', el('b', a.label), el('span.small.muted', ` ${whenLabel(a.created_at)}`)),
+            el('button.btn.small', { type: 'button', onclick: guarded(() => openArchive(a)) }, '보기'),
+            el('button.btn.small', { type: 'button', onclick: guarded(async () => {
+                if (!await askConfirm({ title: '이때로 되돌릴까요?', ok: '되돌리기',
+                    message: a.kind === 'lesson' ? '진도표의 반과 ✓ 를 보관한 그대로 돌려놓아요. 지금 것도 먼저 보관해서 다시 되돌릴 수 있어요.'
+                        : '학생 명단·메모·자리·역할·제출물을 보관한 그대로 돌려놓아요. 지금 것도 먼저 보관해서 다시 되돌릴 수 있어요.' })) return;
+                await goBack(a.id, after);
+            }) }, '되돌리기')))));
+    })();
+    return box;
+}

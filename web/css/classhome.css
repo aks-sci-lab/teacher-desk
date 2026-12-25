@@ -104,3 +104,19 @@
     .ch-head { gap: var(--sp-1); }
     .ch-head .btn { padding-inline: var(--sp-2); }
 }
+
+/* 명단이 달라졌을 때 묻는 창·보관한 자료 (views/rosterask.js, 2026-12-25) */
+.ra .ra-list + p { margin-top: var(--sp-3); }
+.ra-names { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); margin: 0 0 var(--sp-3); }
+.ra-list { display: grid; gap: var(--sp-2); }
+.ra-card { display: flex; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-sm); cursor: pointer; }
+.ra-card:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+.ra-card input { margin-top: var(--sp-1); }
+.ra-card ul { margin: var(--sp-1) 0 0; padding-left: var(--sp-4); }
+.ra-card:not(:has(input:checked)) ul { display: none; }
+.ra-hint { margin-left: var(--sp-2); color: var(--muted); font-size: var(--t-sm); }
+.ra-tip { margin-left: var(--sp-2); color: var(--accent); font-size: var(--t-sm); font-weight: 600; }
+.ra-seats { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: var(--sp-1); }
+.ra-seats span { min-height: 30px; padding: var(--sp-1); border-radius: var(--r-sm); background: var(--surface-2); text-align: center; font-size: var(--t-sm); }
+.ra-arch .row { align-items: center; margin-bottom: var(--sp-1); }
+.ra-arch .row > span { flex: 1; }

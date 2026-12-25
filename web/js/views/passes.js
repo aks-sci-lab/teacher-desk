@@ -7,6 +7,7 @@ import { openSettings } from '../lazyviews.js';   // 설정 화면은 처음 열
 import { store, loadStudents } from '../store.js';
 import { openAbsenceForm } from './absence.js';
 import { slipKindSeg, guardianRow } from './slipform.js';
+import { askRoster, savedToast, archiveBox } from './rosterask.js';
 
 const KIND = { early: '조퇴', out: '외출' };
 const REASONS = {
@@ -367,12 +368,17 @@ export function openRoster() {
             const area = el('textarea', { rows: 10, placeholder: '엑셀에서 번호·이름·학부모 연락처(·연락처 2)를 복사해 붙여넣으세요 (연락처는 없어도 됩니다)\n예)\n1\t김가온\t010-1234-5678\t010-9876-5432\n2\t나하늘\t+82 10-2345-6789\n3\t도윤서\t010-1111-2222 / 010-3333-4444' });
             const previewBox = el('div');
             const saveRows = async rows => {
-                await api.put('/api/students', { rows });
+                const how = await askRoster(rows);   // 같은 번호의 이름이 달라졌으면 한 번 물음 (12-25 점검 54)
+                if (how === null) return;
+                await api.put('/api/students', { rows, how });
                 await loadStudents();
-                toast(`명단 ${rows.length}명 저장`);
+                emit('data-changed');
                 editing = false;
                 tab.rerender();
                 refreshSide();
+                const said = `명단 ${rows.length}명 저장`;
+                if (how) await savedToast(`${said}. 바꾸기 전 것은 보관했어요`, () => tab.rerender());
+                else toast(said);
             };
             const showPreview = guarded(async () => {
                 parsed = await api.post('/api/students/parse', { text: area.value });
@@ -432,7 +438,8 @@ export function openRoster() {
                         : el('p.muted', '아직 없습니다.'),
                     el('div.row', { style: 'margin-top: 8px' },
                         el('button.btn', { onclick: () => { editing = true; tab.rerender(); } }, store.students.length ? '직접 고치기' : '직접 입력'),
-                        store.students.length ? el('button.btn', { onclick: () => downloadRoster(store.students) }, 'CSV 내려받기') : null)));
+                        store.students.length ? el('button.btn', { onclick: () => downloadRoster(store.students) }, 'CSV 내려받기') : null)),
+                archiveBox(() => tab.rerender()));
         },
     });
 }

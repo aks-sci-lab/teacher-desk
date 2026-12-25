@@ -46,6 +46,7 @@ MODULES = (
     "mydata",
     "pumui",
     "roster",
+    "rosteryear",
     "saveas",
     "school",
     "selfeval",

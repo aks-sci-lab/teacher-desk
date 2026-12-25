@@ -125,6 +125,8 @@ def sync_from_timetable(db):
     """시간표에 있는데 진도표에 없는 과목을 저절로 만든다(반도 시간표대로). 이미 있는 과목에 새 반이 생기면 더함.
     선생님이 지운 반·과목은 다시 살리지 않으려고 meta 'lesson_hidden' 을 본다."""
     ensure_schema(db)
+    from . import lessonyear   # 저쪽이 이 파일을 씀
+    lessonyear.auto(db)
     subs = my_subjects(db)
     if not subs:
         return 0
@@ -148,6 +150,7 @@ def sync_from_timetable(db):
         db.execute("INSERT INTO lesson_courses(subj, title, classes, ord, created) VALUES(?, '', ?, ?, ?)",
                    (subj, json.dumps(want, ensure_ascii=False), len(have) + made, date.today().isoformat()))
         made += 1
+    lessonyear.drop_old_classes(db, subs)
     return made
 
 
@@ -308,6 +311,8 @@ def update_course(db, cid, title=None, classes=None):
         if gone:
             _hide(db, r["subj"], gone)        # 시간표에서 다시 저절로 들어오지 않게. 진도 체크(lesson_done)는 지우지 않음
         _unhide(db, r["subj"], new)
+        from . import lessonyear
+        lessonyear.keep_classes(db, cid)      # 반을 직접 고쳤으면 작년 반 저절로 빼기를 멈춤
         db.execute("UPDATE lesson_courses SET classes = ? WHERE id = ?", (json.dumps(new, ensure_ascii=False), cid))
     return out
 

@@ -36,7 +36,7 @@ from . import (  # 첫 글자별 한 줄, abc 차례(뼈대 S2a: 새 모듈을 �
     neis, neisfill,
     picker, preview, printing, providers, pumui as pumui_mod,
     queries,
-    register,
+    register, rosterchange,
     schoolcal, schoolshare, shortmemo,
     timetable,
     updater,
@@ -420,8 +420,7 @@ def parse_students(app, q, body):
     return parse_roster(text_field(body.get("text"), "명단", 20000))
 
 
-@api("PUT", "/api/students")
-def put_students(app, q, body):
+def roster_rows(body):
     rows = body.get("rows")
     need(isinstance(rows, list) and len(rows) <= 100, "명단 형식이 잘못되었습니다 (100명 이하)")
     clean = []
@@ -436,7 +435,18 @@ def put_students(app, q, body):
                 row[key] = clean_phone(r[key])
                 need(row[key], f"{label}는 010-1234-5678 처럼 입력하세요 ({r['number']}번)")
         clean.append(row)
-    app.db.replace_students(clean)
+    need(len({r["number"] for r in clean}) == len(clean), "번호가 같은 학생이 있어요. 번호를 서로 다르게 고쳐 주세요")
+    return clean
+
+
+@api("PUT", "/api/students")
+def put_students(app, q, body):
+    """명단 저장. 같은 번호의 이름이 달라졌으면 how(new·move·name)가 있어야 함 (desk/rosterchange.py)."""
+    clean = roster_rows(body)
+    try:
+        rosterchange.save(app.db, app.config, clean, body.get("how"))
+    except classroom.ClassError as e:
+        raise ApiError(409, str(e))
     app.db.log(f"학생 명단 {len(clean)}명 저장")
     return app.db.students()
 
