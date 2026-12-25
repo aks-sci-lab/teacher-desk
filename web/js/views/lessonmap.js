@@ -10,8 +10,8 @@ const md = iso => { const [, m, d] = iso.split('-'); return `${Number(m)}/${Numb
 
 function folded() { try { return localStorage.getItem(FOLD) === '1'; } catch { return false; } }
 
-// c = 과목, order = rowsOf(c), pick(반) = 반 고르기, drag(칸, {kind,id}) = 끌어 놓기 붙이기
-export function lessonMap(c, order, { cls, pick, drag, redraw }) {
+// c = 과목, order = rowsOf(c)(cls = 위 칩에서 고른 반), drag(칸, {kind,id}) = 끌어 놓기 붙이기
+export function lessonMap(c, order, { cls, drag, redraw }) {
     if (!c.steps.length || !c.classes.length) return null;
     const off = folded();
     const title = el('button.lp-map-t', { type: 'button', 'aria-expanded': String(!off), title: off ? '학기 지도 펴기' : '학기 지도 접기',
@@ -46,7 +46,7 @@ export function lessonMap(c, order, { cls, pick, drag, redraw }) {
     return el('div.lp-map', el('div.lp-map-g', { style: `grid-template-columns: max-content ${cols}` },
         title, units.map(u => el('span.lp-map-u', { style: `grid-column: span ${u.n}`, title: u.u }, u.u)),
         el('span.lp-map-k'), heads,
-        c.classes.map(k => [el('button', { type: 'button', className: `lp-map-k${cls === k ? ' on' : ''}`, title: `${k} 고르기`, onclick: () => pick(k) }, k), cells(k)])));
+        c.classes.map(k => [el('span', { className: `lp-map-k${cls === k ? ' on' : ''}` }, k), cells(k)])));
 }
 
 const tableRow = (kind, id) => document.querySelector(`.lp-wrap tr[data-key="${kind}-${id}"]`);

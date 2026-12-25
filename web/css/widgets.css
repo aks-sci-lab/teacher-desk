@@ -142,6 +142,23 @@ body.wg-moving, body.wg-moving * { cursor: grabbing !important; user-select: non
 .left-pop li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); }
 .left-pop-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--t-sm); }
 .left-must { margin: 0; padding: 0; list-style: none; }
+/* 수업이 다 끝난 뒤 넓은 칸의 '오늘 남은 것' 세 칸 (12-25, today-left.js). 칸마다 따로 굴러감 */
+.wg-board > .card.wg.now-left > .lb { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: var(--sp-4); overflow: hidden; min-height: 0; }
+.lb > * { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.lb .lb-col { flex: 1; min-width: 0; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.lb h4 { display: flex; align-items: baseline; gap: var(--sp-2); margin: 0; padding-bottom: 2px; position: sticky; top: 0; background: var(--surface); font-size: var(--t-sm); color: var(--muted); }
+.lb-h { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.lb-h:hover { color: var(--accent); }
+.lb-n { color: var(--accent); font-size: var(--t-md); font-variant-numeric: tabular-nums; }
+.lb-n.zero { color: var(--ok); }
+.lb ul { margin: 0; padding: 0; list-style: none; gap: 2px; }
+.lb li { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: var(--hit-min); }
+.lb-row { flex: 1; min-width: 0; padding: 0; border: 0; background: none; font: inherit; font-size: var(--t-sm); color: inherit; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+button.lb-row { cursor: pointer; }
+button.lb-row:hover { color: var(--accent); }
+.lb-at { flex: none; color: var(--muted); font-size: var(--t-sm); }
+.lb-none { margin: 0; color: var(--muted); font-size: var(--t-sm); }
+.lb-done { margin: 0; font-size: var(--t-sm); }
 .ended-slot:empty { display: none; }
 .ended-chip { background: var(--accent-soft); color: var(--accent); font-weight: 700; }   /* 1분마다 다시 그리므로 나타나기 효과 없음 */
 .wg-small .wg-left { gap: 0; }

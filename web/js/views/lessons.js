@@ -1,10 +1,10 @@
 // 수업 진도표 (R1, 선생님 12-07 '전자칠판 화면·진도까지', 12-09 "수업별 진도표") — desk/lessons.py
 // 왼쪽 메뉴 [수업] 의 화면 하나에 다 담음(12-24 선생님 "학사에서 수업 메뉴 따로 빼서"): 머리 줄(과목 칩·차시 넣기·전자칠판)
-// → 반 칩과 그 반 다음 차시·자료·[했어요] 한 줄 → 학기 지도 띠(lessonmap.js) → 진도표(줄 = 차시, 칸 = 반, 표만 굴러감) + 오른쪽 수업 카드(lesson-card.js).
+// → 반 칩(반 고르기는 이 줄 하나에서만, 12-25)과 그 반 다음 차시·자료·[했어요] 한 줄 → 학기 지도 띠(lessonmap.js) → 진도표(줄 = 차시, 칸 = 반, 표만 굴러감) + 오른쪽 수업 카드(lesson-card.js).
 // 시간표 [진도표]·'다음 N차시' 칩·브리핑 수업 카드·찾기·AI 채팅도 모두 이 화면으로(openLessons).
-// - 칸 누르기 = 그 반이 '여기까지' 함(앞 차시도 ✓), 마지막 ✓ 를 다시 누르면 한 칸 되돌림. 오른쪽 클릭 = 그 칸만 켜고 끄기
+// - 칸 누르기 = 그 반이 '여기까지' 함(앞 차시도 ✓), 마지막 ✓ 를 다시 누르면 한 칸 되돌림. '이 칸만'은 줄 끝 ⋯ 나 칸 오른쪽 클릭
 // - 차시는 여러 줄 붙여 넣기(엑셀 표도), 줄 ⠿ 를 끌어 순서 바꾸기, 자료는 주소·업무 폴더 파일(R5, 자리만)을 끌어 놓거나 [+ 자료]
-// - 차시 줄 오른쪽 클릭 = 복사(바로 아래에)·자료·지우기 (12-16)
+// - 차시 줄 끝 ⋯(또는 오른쪽 클릭) = 이 칸만 체크·복사(바로 아래에)·자료·지우기 (12-16, ⋯ 는 12-25)
 // - 평가계획서를 이으면 지필·수행평가가 차시 사이에 한 줄씩(lesson-evals.js, 차시 번호는 안 먹음)
 // - 지우기·체크는 묻지 않고 하고 알림의 [되돌리기] (UI 규칙 13). 학생 정보는 없음
 import { api } from '../api.js';
@@ -14,7 +14,7 @@ import { registerView, openTab, showView, on } from '../shell.js';
 import { openPopover, closePopover } from '../popover.js';
 import { qrDataUrl } from './passes.js';
 import { DESK_FILE_MIME, currentDeskDrag, clearDeskFileDrag } from '../filedrag.js';
-import { rowMenu, copyItem } from '../ctxmenu.js';
+import { rowMenu, moreButton, copyItem } from '../ctxmenu.js';
 import { BASE } from '../desk-link.js';
 import { rowsOf, dropSpot } from '../lesson-order.js';
 import { evalRow, evalName, planButton, markSeen } from './lesson-evals.js';
@@ -125,7 +125,7 @@ function drawCard() {
     if (!c || !main) return;
     const s = cardStep(c);
     const card = lessonCard(c, s, { cls: state.cls, week: state.week, linkChip, close: closeCard,
-        mark: k => mark(c, k, s.id, 'done'), pick: k => { Object.assign(state, { cls: state.cls === k ? '' : k, step: s.id }); render(); }, addLink: a => linkForm(a, s), slides: () => showSlides(s) });
+        addLink: a => linkForm(a, s), slides: () => showSlides(s) });
     card.classList.toggle('open', !!state.open);
     main.querySelector('.lp-card')?.remove();
     main.append(card);
@@ -167,7 +167,7 @@ const pickClass = k => {
 };
 function map(c) {
     const order = rowsOf(c);
-    return lessonMap(c, order, { cls: state.cls, pick: pickClass, redraw: render, drag: (n, me) => dragRow(n, c, order, me, null, true) });
+    return lessonMap(c, order, { cls: state.cls, redraw: render, drag: (n, me) => dragRow(n, c, order, me, null, true) });
 }
 
 // ---------------------------------------------------------------- 머리 줄: 제목·과목 칩·단추
@@ -362,8 +362,7 @@ const dropInbox = guarded(async f => {
 function table(c) {
     if (!c.steps.length) return null;
     const head = el('tr', el('th.lp-h'), el('th.lp-no', '차시'), el('th.lp-unit', '단원'), el('th.lp-title', '내용'), el('th.lp-res', '자료'),
-        c.classes.map(k => el('th', { className: `lp-c${state.cls === k ? ' on' : ''}` },
-            el('button', { type: 'button', title: `${k} 고르기`, onclick: () => pickClass(k) }, k))),
+        c.classes.map(k => el('th', { className: `lp-c${state.cls === k ? ' on' : ''}` }, k)),
         el('th.lp-x'));
     let prevUnit = null;
     const order = rowsOf(c);
@@ -398,18 +397,21 @@ function stepRow(c, s, sameUnit) {
             el('button', { type: 'button', className: `lp-plus lp-slides dev-only${s.slides ? ' show has' : ''}`, title: '이 차시 슬라이드 보기·발표 (개발 중)',
                 onclick: () => showSlides(s) }, icon('slides'), s.slides ? `슬라이드 ${s.slides}` : '슬라이드'))),
         c.classes.map(k => doneCell(c, s, k)),
-        el('td.lp-x', el('button.lp-del', { type: 'button', title: '이 차시 지우기', 'aria-label': `${s.no}차시 지우기`,
-            onclick: () => dropStep(s) }, '×')));
+        el('td.lp-x', moreButton(() => items(), `${s.no}차시: 이 칸만 체크·복사·지우기`)));
     tr.addEventListener('focusin', () => openCard(s.id, false));   // 넓은 화면: 글 칸을 눌러도 옆 카드가 그 차시로
     // 오른쪽 클릭: 복사·자료·지우기 (반 칸은 원래대로 '그 칸만', 글 쓰는 중인 칸은 브라우저 메뉴)
-    rowMenu(tr, () => [
+    // '이 칸만'은 고른 반 하나, 고른 반이 없으면 반마다 한 줄
+    const items = () => [
+        ...(state.cls ? [state.cls] : c.classes).map(k => ({ label: `${k} 이 칸만 ${c.done[k]?.[s.id] ? '체크 빼기' : '체크'}`, tip: '앞뒤 차시는 그대로 두고 이 차시만 체크하거나 뺌', onclick: () => mark(c, k, s.id, 'toggle') })),
+        '-',
         { label: '수업 카드', onclick: () => openCard(s.id) },
         copyItem(() => copyStep(c, s), '단원·내용·목표·자료를 그대로 바로 아래 차시로 하나 더 만들어요'),
         { label: '+ 자료', onclick: () => linkForm(tr.querySelector('.lp-plus'), s) },
         document.body.classList.contains('dev') && { label: '슬라이드', onclick: () => showSlides(s) },
         '-',
         { label: '이 차시 지우기', danger: true, onclick: () => dropStep(s) },
-    ], { skip: e => !!e.target.closest('.lp-d') || (e.target.matches('input') && e.target === document.activeElement) });
+    ];
+    rowMenu(tr, items, { skip: e => !!e.target.closest('.lp-d') || (e.target.matches('input') && e.target === document.activeElement) });
     return tr;
 }
 
@@ -482,7 +484,7 @@ function doneCell(c, s, k) {
     const skipped = !at && (c.skipped?.[k] || []).includes(s.id);   // 12-10 점검 정할 것 라: 뒤 차시만 하고 건너뛴 칸
     return el('td', { className: `lp-c${state.cls === k ? ' on' : ''}` },
         el('button', { type: 'button', className: `lp-d${at ? ' done' : ''}${next ? ' next' : ''}`,
-            title: at ? `${k} ${s.no}차시 ${md(at)}에 함 — 누르면 여기까지, 오른쪽 클릭은 이 칸만` : `${k} ${s.no}차시까지 했어요 (오른쪽 클릭: 이 칸만)`,
+            title: at ? `${k} ${s.no}차시 ${md(at)}에 함 — 누르면 여기까지 (이 칸만은 줄 끝 ⋯)` : `${k} ${s.no}차시까지 했어요 (이 칸만은 줄 끝 ⋯)`,
             'aria-label': `${k} ${s.no}차시 ${at ? '함' : '안 함'}`,
             onclick: () => mark(c, k, s.id, at ? 'upto' : 'done'),
             oncontextmenu: e => { e.preventDefault(); mark(c, k, s.id, 'toggle'); } },
