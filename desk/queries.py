@@ -7,7 +7,7 @@ from .db import decode_item, now_str
 EVENT_COLS = ("e.id, e.item_id, e.date, e.end_date, e.time, e.kind, e.category, e.text, e.done, "
               # 학사일정은 묶음 제목 대신 행사 이름(e.text)이 보이게
               "CASE WHEN i.source = 'school' THEN NULL ELSE i.title END AS item_title, i.source AS item_source")
-# 달력·브리핑·텔레그램에는 따로 넣은 일정, 통째로 넣은(등록한) 자료의 일정, 날짜 하나를 골라 넣은 일정(picked, 12-09 A3)만.
+# 달력·브리핑·텔레그램에는 따로 넣은 일정, 통째로 넣은(등록한) 자료의 일정, 날짜 하나를 골라 넣은 일정(picked, 2026-12-25)만.
 # 받은 자료에서 규칙이 찾아 둔 나머지 날짜는 '후보'로 남아 보이지 않음 (날짜 하나를 넣어도 다른 후보는 그대로 후보)
 REGISTERED = "(i.id IS NULL OR i.registered = 1 OR e.picked = 1)"
 

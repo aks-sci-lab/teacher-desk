@@ -53,7 +53,7 @@ def create_event(app, q, body):
             # 12-09: 규칙이 찾아 둔 같은 날 일정 후보(손대지 않은 것)는 지움 — 방금 넣은 일정과 후보가 겹쳐 남지 않게
             app.db.execute("DELETE FROM events WHERE item_id = ? AND date = ? AND source IS NULL AND done = 0 AND picked = 0",
                            (body["item_id"], f.get("date")))
-        # 12-09 A3: 자료 전체를 '등록'으로 바꾸지 않음 — 넣은 이 날짜만 달력에 보이고(insert_event 가 picked=1),
+        # 2026-12-25: 자료 전체를 '등록'으로 바꾸지 않음 — 넣은 이 날짜만 달력에 보이고(insert_event 가 picked=1),
         # 같은 자료의 다른 날짜 후보는 그대로 후보 (예전에는 날짜 하나만 넣어도 다른 후보까지 달력에 떴음)
     ev = queries.insert_event(app.db, f)
     app.gcal.poke()
