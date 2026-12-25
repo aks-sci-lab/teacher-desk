@@ -1002,15 +1002,11 @@ ul.todo-list { list-style: none; margin: 0 0 6px; padding: 0; }
 .todo-list li.drop-before { box-shadow: inset 0 3px 0 var(--accent); }
 .todo-list li.drop-after { box-shadow: inset 0 -3px 0 var(--accent); }
 .todo-list li.todo-sep { display: block; padding: 8px 0 2px; border-top: 1px dashed var(--line-strong); font-size: var(--t-sm); font-weight: 700; color: var(--muted); }
-.todo-move { display: none; flex: none; gap: 2px; }
-.todo-move button { border: 1px solid var(--line); background: var(--surface); border-radius: 4px; font-size: var(--t-sm); line-height: 1.4; padding: 0 5px; cursor: pointer; color: var(--muted); }
-@media (hover: none) { .todo-move { display: inline-flex; } .todo-grip { display: none; } }
+@media (hover: none) { .todo-grip { display: none; } }
 
 .lesson-note.off { background: var(--danger-soft); color: var(--danger); }
 .lesson-note.maybe { background: #fef3c7; color: #92400e; }
 
-.todo-memo { flex: none; border: 0; background: none; padding: 0 4px; font-size: var(--t-sm); color: var(--muted); cursor: pointer; }
-.todo-memo:hover { color: var(--ink); }
 .todo-notes { flex-basis: 100%; margin: 0 0 2px 24px; padding-left: 10px; border-left: 2px solid var(--line); display: grid; gap: 2px; }
 .todo-note { display: flex; gap: 8px; align-items: baseline; font-size: var(--t-sm); }
 .todo-note .note-at { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -1204,17 +1200,13 @@ ul.todo-list { list-style: none; margin: 0 0 6px; padding: 0; }
 
 
 /* 꼭 할 일 줄: 칸을 고정해 체크칸·날짜·제목이 줄마다 맞고, 제목이 남는 폭을 모두 씀(최대 두 줄), 배지·메모·✕ 는 오른쪽 끝 */
-.todo-list li.todo { display: grid; grid-template-columns: 14px 20px 7.8em minmax(0, 1fr) auto auto auto auto; column-gap: 0; align-items: start; padding: 7px 0; }
+.todo-list li.todo { display: grid; grid-template-columns: 14px 20px 7.8em minmax(0, 1fr) auto; column-gap: 0; align-items: start; padding: 7px 0; }
 .todo-list li.todo > * { min-width: 0; }
 .todo-list li.todo > .todo-grip { grid-column: 1; }
 .todo-list li.todo > input[type=checkbox] { grid-column: 2; align-self: start; margin-top: .3em; }
 .todo-list li.todo > .ai-when { grid-column: 3; padding-right: 8px; }
 .todo-list li.todo > .ai-txt { grid-column: 4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.4; }
 .todo-list li.todo.nodate > .ai-txt { grid-column: 3 / 5; padding-left: 6px; }   /* 날짜 없는 할 일은 날짜 칸만큼 비우지 않음 (0.6.20) */
-.todo-list li.todo > .todo-from { grid-column: 5; margin: .25em 0 0 8px; }
-.todo-list li.todo > .todo-memo { grid-column: 6; }
-.todo-list li.todo > .todo-move { grid-column: 7; }
-.todo-list li.todo > .ai-x { grid-column: 8; }
 .todo-list li.todo > .todo-notes { grid-column: 1 / -1; margin-left: 34px; }
 /* 요약이 짧아도 가로 전체를 차지하지 않으니(주 열 안) 별도 조정 없음. 한두 줄이면 높이도 그만큼만 */
 

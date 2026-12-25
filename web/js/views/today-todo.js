@@ -2,7 +2,7 @@
 // (0.6.132 날짜는 줄 오른쪽 작은 표시로 — 날짜 없는 줄에 빈 칸이 생기지 않게. AI·새 표시는 줄마다 대신 작은 제목·점으로)
 import { askText } from '../appdialog.js';
 import { api } from '../api.js';
-import { el, guarded, toast, dayLabel, todayIso, whenLabel } from '../ui.js';
+import { el, clear, guarded, toast, dayLabel, todayIso, whenLabel } from '../ui.js';
 import { findTab } from '../shell.js';
 import { openItem } from './inbox.js';
 import { openCalendar } from './calendar.js';
@@ -13,7 +13,7 @@ import { dueButton, openDue } from './tododue.js';
 
 export const DRAG_TYPE = 'application/x-desk-todo';
 const REORDER = 'application/x-desk-reorder';
-const openNotes = new Set();   // 메모 칸을 펼쳐 둔 할 일 번호 (다시 그려도 유지)
+let openRow = null;   // 도구를 펼쳐 둔 줄 (다시 그려도 유지)
 const ORIGIN = { ai: 'AI', event: '일정', item: '받은 자료', manual: '' };
 const openGroups = new Set();   // 펼쳐 둔 AI 할 일 묶음 (다시 그려도 유지)
 export const rerender = () => findTab('today')?.rerender();
@@ -132,7 +132,6 @@ async function submitOnce(input, send, key) {
     } finally { sending.delete(key); }
 }
 export const holdFocus = key => { focusAfter = key; focusAt = Date.now(); };   // 브리핑이 1분마다 다시 그릴 때 빈 '할 일 쓰기' 칸의 커서를 지킴
-const openMemo = id => { openNotes.add(id); holdFocus(`note-${id}`); };   // [✎ 메모]: 칸을 펼치고 바로 쓸 수 있게 커서를 둠
 function refocus(input, key) {
     if (focusAfter !== key || Date.now() - focusAt > 10000) return;
     requestAnimationFrame(() => { if (input.isConnected && focusAfter === key) { focusAfter = null; input.focus(); } });
@@ -140,8 +139,9 @@ function refocus(input, key) {
 
 const saveOrder = guarded(async ids => { await api.put('/api/todos/order', { ids }); rerender(); });
 
-function notesBox(t) {   // 할 일 메모: 쓴 시각 · 고치기 · 지우기 (이 PC 에만 저장)
+function notesBox(t, full) {   // 할 일 메모 (이 PC 에만 저장). full: 줄을 펼쳤을 때만 쓴 시각 · 고치기 · 지우기 · 쓰기 칸
     const box = el('div.todo-notes');
+    if (!full) { box.append(...t.notes.map(n => el('div.todo-note', el('span.note-txt', n.text)))); return box; }
     const add = el('input', { type: 'text', placeholder: '+ 메모 (Enter)', maxLength: 1000, onkeydown: e => {
         if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) submitOnce(add, text => api.post(`/api/todos/${t.id}/notes`, { text }), `note-${t.id}`);
     } });
@@ -192,27 +192,36 @@ export function todoBox(r) {
         [ids[a], ids[b]] = [ids[b], ids[a]];
         saveOrder(ids);
     };
+    // 줄에는 체크·글·날짜만. 줄을 누르면(글이 자료로 이어지면 글 밖이나 ▾) 그 아래에 도구가 펼쳐짐, 한 번에 한 줄만 (12-25)
+    const tool = (label, title, onclick, cls = '') => el('button', { type: 'button', className: `todo-tool${cls}`, title, onclick }, label);
+    const unfold = (node, key, name, tools) => {
+        const on = openRow === key;
+        const toggle = () => { openRow = on ? null : key; draw(key); };
+        node.classList.toggle('open', on);
+        node.dataset.row = key;
+        node.append(el('button.todo-open', { type: 'button', title: on ? '접기' : '메모·지우기 펼치기', 'aria-label': `${name} 도구`, 'aria-expanded': String(on), onclick: toggle }, on ? '▴' : '▾'));
+        node.addEventListener('click', e => { if (!e.target.closest('a, button, input, .todo-tools, .todo-notes') && !getSelection()?.toString()) toggle(); });
+        if (on) node.append(el('div.todo-tools', tools));
+    };
     const mine = t => {
-        const node = el('li', { className: `todo${t.done ? ' done' : ''}${t.date ? '' : ' no-due'}`, dataset: { todo: t.id } },
+        const node = el('li', { className: `todo${t.done ? ' done' : ''}`, dataset: { todo: t.id } },
             el('span.todo-grip', { title: '끌어서 순서 바꾸기' }, t.done ? '' : '⠿'),
             el('input', { type: 'checkbox', checked: !!t.done, title: '끝냄으로 표시', 'aria-label': '끝냄', onchange: e => patchTodo(t, { done: e.target.checked }) }),
             el('span.ai-txt', { title: t.text }, t.item_id
                 ? el('a', { href: '#', title: '자료 열기', onclick: e => { e.preventDefault(); openItem(t.item_id); } }, t.text) : t.text),
-            t.done ? null : dueButton(t, dueChip(t.date, t.time), rerender),
-            ORIGIN[t.origin] && el('span.todo-from', { title: `${ORIGIN[t.origin]}에서 옮겨 온 할 일` }, ORIGIN[t.origin]),
-            el('button', { className: `todo-memo${(t.notes || []).length ? ' has' : ''}`, title: '메모 (이 PC 에만 저장)', onclick: () => {
-                openNotes.has(t.id) ? openNotes.delete(t.id) : openMemo(t.id);
-                rerender();
-            } }, '✎ 메모', (t.notes || []).length ? ` ${t.notes.length}` : ''),
-            !t.done && el('span.todo-move',
-                el('button', { title: '위로', onclick: () => step(t, -1) }, '▲'),
-                el('button', { title: '아래로', onclick: () => step(t, 1) }, '▼')),
-            el('button.ai-x', { title: t.hide_key ? '할 일에서 지우기 (AI 요약의 원래 줄로 되돌림)' : '할 일에서 지우기', onclick: () => del(t) }, '✕'),
-            (openNotes.has(t.id) || (t.notes || []).length) && !t.done ? notesBox(t) : null);
+            t.done ? null : dueButton(t, dueChip(t.date, t.time), rerender));
+        unfold(node, `t${t.id}`, t.text, [
+            ORIGIN[t.origin] && el('span.todo-from', { title: `${ORIGIN[t.origin]}에서 옮겨 온 할 일` }, `${ORIGIN[t.origin]}에서`),
+            t.item_id && tool('자료 열기', '이 할 일이 나온 쪽지·공문', () => openItem(t.item_id)),
+            !t.done && shown.length > 1 && [tool('▲', '위로', () => step(t, -1)), tool('▼', '아래로', () => step(t, 1))],
+            tool('복사', '같은 글·날짜로 바로 아래에 하나 더', () => copyTodo(t)),
+            tool('지우기', t.hide_key ? '할 일에서 지우기 (AI 요약의 원래 줄로 되돌림)' : '할 일에서 지우기 (알림에서 되돌리기)', () => del(t), ' danger')]);
+        const isOpen = openRow === `t${t.id}`;
+        if (!t.done && (isOpen || (t.notes || []).length)) node.append(notesBox(t, isOpen));   // 접혀 있어도 써 둔 메모 글은 보임
         rowMenu(node, () => [
             copyItem(() => copyTodo(t), '같은 글·날짜로 바로 아래에 할 일을 하나 더 만들어요'),
             !t.done && { label: '날짜 고치기', onclick: () => openDue(node, t, rerender) },
-            !t.done && { label: '✎ 메모', onclick: () => { openMemo(t.id); rerender(); } },
+            !t.done && { label: '✎ 메모', onclick: () => { openRow = `t${t.id}`; draw(); list.querySelector(`[data-todo="${t.id}"] .todo-notes input`)?.focus(); } },
             '-',
             { label: '지우기', danger: true, onclick: () => del(t) },
         ], { skip: e => e.target.matches('input[type=text]') });
@@ -239,9 +248,13 @@ export function todoBox(r) {
             el('span.ai-txt', { title: text },
                 u.ai?.fresh && freshDot(u.ai.fresh),
                 el('a', { href: '#', title: itemId ? '자료 열기' : '달력에서 보기', onclick: e => { e.preventDefault(); itemId ? openItem(itemId) : openCalendar(); } }, text)),
-            dueButton(isEv ? evDue(u.ev) : null, dueChip(u.date, isEv ? u.ev.time : u.ai.time), rerender),
-            !isEv && el('button.ai-x', { title: '요약에서 숨기기 (필요 없음)', onclick: () => hideAi(u.ai.key) }, '✕'));
-        return movable(node, isEv ? evPayload(u.ev) : aiPayload(u.ai), false);
+            dueButton(isEv ? evDue(u.ev) : null, dueChip(u.date, isEv ? u.ev.time : u.ai.time), rerender));
+        const payload = isEv ? evPayload(u.ev) : aiPayload(u.ai);
+        unfold(node, isEv ? `e${u.ev.id}` : `a${u.ai.key}`, text, [
+            itemId && tool('자료 열기', '이 줄이 나온 쪽지·공문', () => openItem(itemId)),
+            tool('할 일로', '내 목록으로 옮기기', () => addTodo(payload)),
+            !isEv && tool('숨기기', '요약에서 숨기기 (필요 없음)', () => hideAi(u.ai.key), ' danger')]);
+        return movable(node, payload, false);
     };
     // 같은 자료에서 나온 AI 할 일 묶음: 한 줄로 접어 두고 누르면 펼침
     const group = g => {
@@ -265,7 +278,7 @@ export function todoBox(r) {
     const checkN = r.checks.reduce((n, c) => n + (c.type === 'group' ? c.rows.length : 1), 0);
     const done = r.todos.filter(t => t.done);
     const others = r.soon.length || r.checks.length;
-    const list = el('ul.todo-list',
+    const rows = () => [
         r.mine.length && others ? sec('내 목록', r.mine.length, '끌어서 순서') : null,
         r.mine.map(mine),
         r.soon.length ? sec('마감 · 7일 안', r.soon.length, '가까운 날부터') : null,
@@ -273,7 +286,12 @@ export function todoBox(r) {
         r.checks.length ? sec('AI 가 찾은 할 일', checkN, '날짜 없음 · 위로 끌면 내 목록에') : null,
         r.checks.map(c => (c.type === 'group' ? group(c) : sys(c))),
         done.length ? sec('오늘 끝낸 것', done.length) : null,
-        done.map(mine));
+        done.map(mine)];
+    const list = el('ul.todo-list', rows());
+    function draw(key) {   // 펼치고 접기: 목록만 다시 그림(굴린 자리 그대로), 누르던 ▾ 에 초점
+        clear(list, rows());
+        if (key) [...list.children].find(n => n.dataset.row === key)?.querySelector('.todo-open')?.focus({ preventScroll: true });
+    }
     sortable(list, open);
     return el('div.todo-box', el('div.todo-add', input),
         r.mine.length || others || done.length ? list : el('p.muted.small', '할 일이 없습니다. 위 칸에 쓰거나 다른 칸의 줄을 끌어 놓으세요.'));
