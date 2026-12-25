@@ -62,6 +62,50 @@ export function selectField(key, label, options, hint, fallback) {
     return item(`${label} ${hint || ''} ${options.map(o => o[1]).join(' ')}`, el('label.field', el('span', label), sel, hint && el('span.hint', hint)));
 }
 
+// ---- 설정 작은 창의 한 줄 (2026-12-25 네 칸): 왼쪽 이름(+짧은 덧말), 오른쪽에 고르는 것 하나. 긴 설명은 [자세히] 안에
+export function line(label, sub, ...controls) {
+    return item(`${label} ${sub || ''}`, el('div.set-line', el('span.set-lt', label, sub && el('small', sub)), el('span.set-lc', controls)));
+}
+// 스위치 하나: 진짜 체크 칸이라 키보드(스페이스)·읽어 주는 프로그램에서도 켜고 끔
+export const switchBox = (attrs = {}) => el('input.set-sw', { type: 'checkbox', role: 'switch', ...attrs });
+
+export function switchLine(key, label, sub = '', more = '') {
+    const input = switchBox({ checked: !!store.settings[key], 'aria-label': label, dataset: { key, name: label } });
+    const wrap = item(`${label} ${sub} ${more}`, el('label.set-line', el('span.set-lt', label, sub && el('small', sub)), input));
+    if (more) wrap.querySelector('.set-line').after(el('details.set-why', el('summary', '자세히'), el('p', more)));
+    return wrap;
+}
+
+export function textLine(key, label, sub = '', attrs = {}) {
+    return line(label, sub, el('input', { type: 'text', value: store.settings[key] ?? '', 'aria-label': label, dataset: { key, name: label }, ...attrs }));
+}
+
+// 고르는 칸: 지금 값이 목록에 없으면 그 값도 보여 줌(말없이 바뀌지 않게)
+export function pick(key, label, options, fallback = '') {
+    const cur = String(store.settings[key] ?? fallback);
+    const list = options.some(([v]) => v === cur) ? options : [...options, [cur, cur]];
+    return el('select', { 'aria-label': label, dataset: { key, name: label } }, list.map(([v, l]) => el('option', { value: v, selected: v === cur }, l)));
+}
+
+// 단추 하나로 하는 일 (danger: 빨간 글)
+export function actLine(label, sub, button, run, { danger = false } = {}) {
+    return line(label, sub, el(`button.btn.small${danger ? '.danger' : ''}`, { type: 'button', onclick: guarded(run) }, button));
+}
+
+// 꺼 둔 기능의 창 맨 위 한 줄: 여기서 바로 켬 (켜져 있으면 안 보임)
+export function offLine(key, text, isOn = !!store.settings[key]) {
+    if (isOn) return null;
+    const box = actLine(text, '', '켜기', async () => { await saveSettings({ [key]: true }); box.remove(); });
+    box.classList.add('set-off');
+    return box;
+}
+
+// 거의 안 바꾸는 칸은 접어 둠
+export const moreBox = (title, ...children) => el('details.set-adv', el('summary', title), el('div', children));
+
+// 같은 창(또는 화면) 안의 다른 칸 값. 창이 여럿 떠 있어도 자기 창 것만 봄
+const near = (node, key) => node.closest('.pane')?.querySelector(`[data-key="${key}"]`)?.value;
+
 // 비밀값 칸: 화면에 값을 돌려받지 않으므로 '설정됨' 만 보이고, 새 값을 넣고 [저장]을 누를 때만 바꿈
 export function secretField(key, label, hint, emptyPlaceholder, after) {
     const isSet = () => !!store.settings[`${key}_set`];
@@ -133,7 +177,7 @@ export function autoSave(pane) {
         if (!input || !pane.contains(input)) return;
         const key = input.dataset.key;
         const wrap = input.closest('.set-item');
-        const label = input.closest('.field, .check')?.querySelector('span')?.textContent || '설정';
+        const label = input.dataset.name || input.closest('.field, .check')?.querySelector('span')?.textContent || '설정';
         const value = fieldValue(input);
         const problem = checkValue(key, value);
         if (problem) {
@@ -147,6 +191,8 @@ export function autoSave(pane) {
         } catch (e) {
             showError(wrap, e.message);
             markSaved(pane, e.message);
+            if (!wrap) toast(e.message, 'error');   // 설정 첫 화면의 스위치: 글 적을 자리가 없으니 알림으로
+            if (input.type === 'checkbox') input.checked = !input.checked;   // 저장 안 됐으면 스위치도 제자리로
             return;
         } finally {
             delete pane.dataset.dirty;
@@ -180,7 +226,7 @@ export function coolConnect() {
     })();
     const check = guarded(async () => {
         clear(box, el('p.small.muted', '확인 중…'));
-        const path = document.querySelector('.pane.on [data-key="coolmessenger_path"]')?.value ?? (s.coolmessenger_path || '');
+        const path = near(box, 'coolmessenger_path') ?? (s.coolmessenger_path || '');
         let r;
         try {
             r = await api.post('/api/cool/check', { name: name.value, path });
@@ -224,7 +270,7 @@ export function folderCheck(source) {
     const box = el('div');
     const run = guarded(async () => {
         const key = source === 'edufine' ? 'edufine_folder' : 'coolmessenger_folder';
-        const folder = document.querySelector(`.pane.on [data-key="${key}"]`)?.value || '';
+        const folder = near(box, key) || '';
         const r = await api.get(`/api/diagnose?source=${source}&folder=${encodeURIComponent(folder)}`);
         if (r.error) return clear(box, el('p.set-bad', r.error));
         clear(box,
@@ -346,7 +392,7 @@ export function localModelField() {
         autocomplete: 'off', placeholder: '비워 두면 LM Studio 에서 불러온 첫 모델' });
     input.dataset.key = 'ai_model';
     const picker = modelPicker(input, async () => {
-        const base = document.querySelector('.pane.on [data-key="ai_base"]')?.value || store.settings.ai_base;
+        const base = near(input, 'ai_base') || store.settings.ai_base;
         return (await api.post('/api/ai/models', { provider: 'local', base })).models;
     }, { auto: localAIInUse(), label: 'LM Studio 모델 목록', emptyLabel: '자동 — LM Studio 에서 불러온 첫 모델' });
     return item('AI 모델 이름 고르기 목록 LM Studio 모델 선택',
@@ -361,7 +407,7 @@ export function aiCheck() {
     const run = guarded(async () => {
         clear(box, el('p.small.muted', '확인 중…'));
         try {
-            const base = document.querySelector('.pane.on [data-key="ai_base"]')?.value || store.settings.ai_base;
+            const base = near(box, 'ai_base') || store.settings.ai_base;
             const r = await api.post('/api/ai/check', { base });
             clear(box, el('p.set-good', 'LM Studio 연결됨'),
                 el('p.small', `불러온 모델: ${r.models.join(', ')}`),

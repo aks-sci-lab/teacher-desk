@@ -13,6 +13,7 @@ import { openAbsenceForm } from './views/absence.js';
 import { openFiles } from './lazyviews.js';   // 업무 폴더 화면은 처음 열 때 받음 (12-11)
 import { rulesPanel } from './views/tidyrules-ui.js';
 import { settingsBtn } from './gosettings.js';
+import { folderOn } from './store.js';
 import { sync } from './views/msgdraft.js';
 
 const TYPES = ['질병', '출석인정', '기타', '미인정'];
@@ -231,9 +232,9 @@ function fileorgCard(plan, ctx) {
     const mode = el('select', Object.entries(MODES).map(([k, v]) => el('option', { value: k, selected: k === plan.mode }, v)));
     const look = el('button.btn.primary.small', { type: 'button' }, '미리보기');
     const list = el('div');
-    if (plan.off) {   // F4: ⚙ 설정 › 📂 업무 폴더에서 자료 정리(또는 업무 폴더 쓰기)를 끈 PC
+    if (plan.off) {   // F4: ⚙ 설정에서 자료 정리(또는 업무 폴더 쓰기)를 끈 PC
         const off = card('🗂 업무 폴더 파일 정리', warnList(plan),
-            el('div.dock-card-btns', settingsBtn('folder')));
+            el('div.dock-card-btns', settingsBtn(folderOn() ? 'tidy' : 'folder')));
         return off.node;
     }
     const c = card('🗂 업무 폴더 파일 정리', el('p.dock-card-hint', '🤖 AI 가 분류 폴더 목록 안에서 나눠 봅니다.'),

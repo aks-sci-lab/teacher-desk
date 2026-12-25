@@ -23,7 +23,7 @@ description: teacher-desk 화면(web/)을 고친 뒤 가짜 자료로 앱을 리
    스크립트 요점:
    - `p.on('pageerror', …)`·`p.on('console', …)` 로 오류를 찍는다.
    - `p.route('**/*', r => r.request().url().startsWith('http://127.0.0.1') ? r.continue() : r.abort())` — 밖으로 나가는 요청(CDN 등)은 막음.
-   - 설정 묶음 열기: `await p.evaluate(async () => (await import('/js/views/settings.js')).openSettings('collect'))` (묶음 id 는 settings.js 의 `id:`).
+   - 설정 작은 창 열기: `await p.evaluate(async () => (await import('/js/views/settings.js')).openSettings('cool'))` (줄 이름은 `web/js/setrows.js` 의 `ROWS`, 비우면 첫 화면). 새 설정은 `setrows.js` 줄·찾는 말과 `settings-*.js` 창에 같이 넣음(`tests/setrows.test.mjs` 가 봄).
    - 칸 저장 확인: `fill()` 뒤 `dispatchEvent('change')` → `config.json` 에 값이 들어갔는지 grep.
 3. 스크린샷은 Read 로 본다. 끝나면 `pkill -f "$SP/ui/config.json"`.
 

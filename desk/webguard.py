@@ -269,7 +269,7 @@ def make_handler(app):
             """브라우저 확장 프로그램이 부른 길(연결 키 필요, 설정에서 켠 경우만). 길마다 하는 일은 desk/api/capture.py(@capture_api)."""
             key = app.config["capture_key"]
             if not key:
-                raise ApiError(403, "업무 데스크 ⚙ 설정에서 '브라우저 단축키 연결'을 먼저 켜세요")
+                raise ApiError(403, "업무 데스크 ⚙ 설정 → 크롬 확장에서 연결을 먼저 켜세요")
             if not secrets.compare_digest(self.headers.get("X-Desk-Capture-Key", "").encode("utf-8"), key.encode("utf-8")):
                 raise ApiError(401, "연결 키가 맞지 않습니다 (설정에서 키를 다시 복사하세요)")
             fn = CAPTURE.get((method, path))

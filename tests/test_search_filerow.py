@@ -50,7 +50,7 @@ class SearchFileRowTests(unittest.TestCase):
         self.assertIn("{ folder }", files)                                 # 기다리는 파일이 없으면 이 폴더 정리로
         tidy = read("js/views/tidy.js")
         self.assertNotIn("td-switch', toggle", tidy)                       # 켜고 끄기는 ⚙ 설정 한 곳
-        self.assertIn("openSettings('folder')", tidy)
+        self.assertIn("openSettings('tidy')", tidy)
         self.assertIn("openTidyPop", read("js/views/search-actions.js"))   # Ctrl+K '정리'
         self.assertNotIn("openTidyPop", read("js/leftmenu.js"))            # 12-21 숫자를 눌러도 업무 폴더 창만 (정리는 [정리] 단추로)
         self.assertIn("icon('tidy'), '정리')", read("js/views/settings-folder.js"))

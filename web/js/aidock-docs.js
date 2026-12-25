@@ -223,7 +223,7 @@ export function createDocScope({ onOpenConv, onCleared, onStatus }) {
         clear(historyBox,
             el('div.dock-history-head', el('b', '저장한 대화'), el('button.icon-btn', { type: 'button', title: '닫기', onclick: close }, '✕')),
             tabs,
-            !r.save && el('p.small.muted', "대화 저장이 꺼져 있습니다 (설정 → AI → 'AI 채팅 대화 저장')."),
+            !r.save && el('p.small.muted', "대화 저장이 꺼져 있습니다 (⚙ 설정 › 채팅 대화 보관)."),
             list.length ? el('ul.dock-history-list', list.map(convRow))
                 : el('p.small.muted', histTab === 'cur' ? `${curName()}에서 나눈 대화가 아직 없어요.` : '저장한 대화가 없습니다.'),
             clearBtn,

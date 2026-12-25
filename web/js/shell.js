@@ -68,7 +68,7 @@ export function registerView(view) {
 
 // 활동 막대 버튼 순서 정하기 (모듈을 불러오는 순서와 상관없이)
 export const viewById = id => views.get(id);
-export const devViews = () => [...views.values()].filter(v => v.dev);   // 설정 '개발 중 기능' 목록   // 왼쪽 메뉴(leftmenu.js)가 하위 메뉴를 그릴 때
+export const devViews = () => [...views.values()].filter(v => v.dev);   // 설정 '개발 중 기능' 목록
 
 export function orderViews(ids) {
     defaultViewOrder = ids.filter(id => views.has(id));
@@ -117,6 +117,7 @@ export function menuList() {
                 defaultLabel: v.label,
                 bottom: !!v.bottom,
                 fixed: id === 'settings',
+                dev: !!v.dev,
                 on: !off.has(id) || id === 'settings',
             };
         });
@@ -129,41 +130,11 @@ export function setMenuOn(id, on) {
     setLayout({ menuHidden: [...off] });
 }
 
-export function setMenusHidden(hiddenIds) {
-    const clean = [...new Set((hiddenIds || []).filter(id => id && id !== 'settings' && views.has(id)))];
-    setLayout({ menuHidden: clean });
-}
-
-export function moveMenuStep(id, delta) {
-    const target = views.get(id);
-    if (!target || !delta) return;
-    const ids = normalizedViewOrder(layout.viewOrder);
-    const sameGroup = ids.filter(x => x !== 'search' && views.get(x)?.bottom === target.bottom);
-    const pos = sameGroup.indexOf(id);
-    const nextPos = pos + (delta < 0 ? -1 : 1);
-    if (pos < 0 || nextPos < 0 || nextPos >= sameGroup.length) return;
-    const swapId = sameGroup[nextPos];
-    const i1 = ids.indexOf(id);
-    const i2 = ids.indexOf(swapId);
-    if (i1 < 0 || i2 < 0) return;
-    [ids[i1], ids[i2]] = [ids[i2], ids[i1]];
-    setLayout({ viewOrder: ids });
-}
-
-export function setMenuLabel(id, value) {
-    if (!views.has(id)) return;
-    const menuLabels = { ...(layout.menuLabels || {}) };
-    const text = String(value || '').trim().slice(0, 20);
-    if (text && text !== views.get(id).label) menuLabels[id] = text;
-    else delete menuLabels[id];
-    setLayout({ menuLabels });
-}
-
 export function resetMenus() {
     setLayout({ menuHidden: [], viewOrder: [], menuLabels: {} });
 }
 
-function moveView(sourceId, targetId, after) {
+export function moveView(sourceId, targetId, after) {
     const source = views.get(sourceId);
     const target = views.get(targetId);
     if (!source || !target || source === target || source.button.parentElement !== target.button.parentElement) return;
@@ -375,7 +346,7 @@ export function pinTab(id, pinnedId) {
 // ---------------------------------------------------------------- 팝업
 // openPopup({ id, title, render(pane, tab), wide?, refresh? }) — 입력·보기 양식은 탭을 늘리지 않고 팝업으로 (0.5.58)
 // render 가 받는 tab 은 탭과 같은 모양(close·rerender·setTitle·pane)이라 양식 코드는 그대로 씀.
-// 같은 id 가 열려 있으면 그 팝업을 앞으로 (refresh 면 새 내용으로). 바깥을 눌러도 닫히지 않음 (✕·Esc·양식의 닫기 단추로)
+// 같은 id 가 열려 있으면 그 팝업을 앞으로 (refresh 면 새 내용으로). 바깥을 눌러도 닫히지 않음 (✕·Esc·양식의 닫기 단추로. backdropClose: 고치면 바로 저장되는 설정 창만 바깥을 눌러 닫음)
 const popups = new Map();
 export const popupOpen = id => popups.has(id);
 export const findPopup = id => popups.get(id) || null;
@@ -401,7 +372,7 @@ export function openPopup(spec) {
         setFoot: (...nodes) => m.setFoot(...nodes),   // B2: 아래 단추 줄(늘 보임) — render 안에서 tab.setFoot(취소, 저장)
         rerender: () => { clear(pane); m.setFoot(); tab.spec.render(pane, tab); },
     };
-    const m = modal({ title: plainTitle(spec.title), body: pane, wide: spec.wide !== false, size: spec.size || '', backdropClose: false, keep: !!spec.keep, actions: spec.actions || [],
+    const m = modal({ title: plainTitle(spec.title), body: pane, wide: spec.wide !== false, size: spec.size || '', backdropClose: !!spec.backdropClose, keep: !!spec.keep, actions: spec.actions || [],
         onClose: () => { popups.delete(spec.id); spec.onClose?.(); emit('popup-closed', spec.id); } });
     tab.box = m.box;
     popups.set(spec.id, tab);

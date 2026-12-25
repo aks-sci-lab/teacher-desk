@@ -46,20 +46,20 @@ orderViews(['today', 'messenger', 'inbox', 'calendar', 'timetable', 'attendance'
 
 // 12-08 디자인 D1: 화면 맨 아래 파란 상태 줄 — 왼쪽 쿨메신저·수집·안 읽은 쪽지, 오른쪽 AI·버전 (연결이 끊기면 줄 전체가 빨강)
 const connItem = statusItem('conn', { title: '업무 데스크 프로그램 연결 상태' });
-statusItem('cool', { title: '쿨메신저 쪽지 읽기', onclick: () => { showView('settings'); openSettings('folder'); } });
+statusItem('cool', { title: '쿨메신저 쪽지 읽기', onclick: () => openSettings('cool') });
 statusItem('collect', { title: '누르면 지금 수집', onclick: collectNow });
 statusItem('unread', { title: '받은 쪽지 = 안 읽은 쪽지 + 할 일이 남은 쪽지 · 누르면 💬 메신저 칸', onclick: () => import('./msgdock.js').then(m => m.msgDock.open()) });
 on('memo-unread', n => setStatus('unread', n ? `받은 쪽지 ${n > 99 ? '99+' : n}` : ''));
 // 0.6.42 위쪽 막대에는 연결·수집·업데이트만. 나머지(텔레그램·드라이브·새 자료·기록)는 개발자 모드에서만
-statusItem('telegram', { dev: true, title: '텔레그램 설정', onclick: () => { showView('settings'); openSettings('telegram'); } });
-statusItem('cloud', { dev: true, title: '드라이브 여러 PC 이어 쓰기', onclick: () => { showView('settings'); openSettings('cloud'); } });
+statusItem('telegram', { dev: true, title: '텔레그램 설정', onclick: () => openSettings('telegram') });
+statusItem('cloud', { dev: true, title: '드라이브 여러 PC 이어 쓰기', onclick: () => openSettings('cloud') });
 setupAiAlert(statusItem);
 statusItem('update', { title: '새 버전이 있습니다. 누르면 업데이트합니다', onclick: startUpdate });
 statusItem('new', { dev: true, title: '받은 자료 = 안 읽은 것 + 할 일이 남은 것', onclick: () => import('./views/search.js').then(m => m.searchItems()) });
 statusItem('log', { dev: true, title: '수집·오류 기록 보기/숨기기', onclick: () => setLayout({ bottomVisible: !getLayout().bottomVisible }) });
 setStatus('log', '기록');
 import('./asks.js');   // 12-09 확인해 주실 것(개발자 모드만): 답은 이 PC data/asks-answers.json 에만
-statusItem('ai', { right: true, title: '업무자료 AI — 누르면 설정', onclick: () => { showView('settings'); openSettings('ai'); } });
+statusItem('ai', { right: true, title: '업무자료 AI — 누르면 설정', onclick: () => openSettings('ai') });
 statusItem('version', { right: true, title: '지금 버전' });
 const AI_NAMES = { local: 'LM Studio', claude_cli: 'Claude', gemini_cli: 'Gemini', codex_cli: 'Codex', agy_cli: 'Antigravity',
     openai: 'OpenAI', anthropic: 'Claude', gemini: 'Gemini', compat: 'OpenAI 호환' };
@@ -70,7 +70,7 @@ function updateStatus(s) {
     setStatus('conn', '', '업무 데스크 프로그램 연결됨');
     connItem.classList.remove('bad');
     statusBar.classList.remove('bad');
-    document.body.classList.toggle('dev', !!s.settings.dev_mode);   // 0.6.42 개발자 모드 (설정 > 업데이트·고급 의 버전 글자를 7번)
+    document.body.classList.toggle('dev', !!s.settings.dev_mode);   // 0.6.42 개발자 모드 (⚙ 설정 › 업데이트 의 '지금 버전' 글자를 7번)
     const last = s.last_run ? s.last_run.finished_at.slice(11, 16) : '없음';
     const watch = s.watch && s.watch.enabled && s.watch.running ? '실시간 감시 · ' : '';
     const nextAt = String(s.next_collect || '').replace(/^오늘\s*/, '');

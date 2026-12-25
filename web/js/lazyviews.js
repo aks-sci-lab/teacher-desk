@@ -44,8 +44,6 @@ registerView({ id: 'files', icon: '📁', label: '파일 탐색기', noSide: tru
 // ---- ⚙ 설정 (settings.js)
 const settingsMod = lazy(() => import('./views/settings.js'), '설정');
 export const openSettings = (...a) => use(settingsMod, m => m.openSettings(...a));
-// 찾기(Ctrl+K)의 '설정 ›' 줄: 설정 묶음 이름·설명 (처음 찾을 때 받음)
-export const settingsIndex = () => settingsMod().then(m => m.settingsIndex());
 registerView({
     id: 'settings', icon: '⚙', label: '설정', bottom: true, noSide: true,
     renderSide(body) {

@@ -64,7 +64,7 @@
     el('verLine').textContent = `판 ${ver} · 데스크 연결 파일 없음`;
     if (deskOn) {
       banner.innerHTML = '<b>옛 폴더의 확장이 켜져 있는 것 같아요.</b> 크롬 <b>chrome://extensions</b> 에서 이 확장을 지우고, '
-        + '앱 폴더의 <b>teacher-desk\\neis-work-auto</b> 를 다시 로드해 주세요. <span class="muted">(설정 \'브라우저 연결\'이 꺼져 있어도 이렇게 보여요)</span>';
+        + '앱 폴더의 <b>teacher-desk\\neis-work-auto</b> 를 다시 로드해 주세요. <span class="muted">(설정 \'크롬 확장\' 연결이 꺼져 있어도 이렇게 보여요)</span>';
       banner.hidden = false;
     } else {
       banner.hidden = true;

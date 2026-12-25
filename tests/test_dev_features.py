@@ -23,7 +23,7 @@ class DevFeatureTest(unittest.TestCase):
         self.assertRegex(read("css/frame.css"), r"body:not\(\.dev\) \.dev-only \{ display: none")
 
     def test_settings_lists_dev_views(self):
-        s = read("js/views/settings.js")
+        s = read("js/views/settings-adv.js")
         self.assertIn("devOnly(item('개발 중 기능", s)
         self.assertIn("devViews().map", s)
 

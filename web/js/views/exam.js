@@ -8,7 +8,7 @@ import { el, clear, emptyState, toast } from '../ui.js';
 import { api } from '../api.js';
 import { IS_WEB, examOrigin } from '../desk-link.js';
 import { openDataWindow } from '../datawin.js';
-import { openTab, on, showView } from '../shell.js';
+import { openTab, on } from '../shell.js';
 import { openSettings } from '../lazyviews.js';
 import { store } from '../store.js';
 import { createWorkbench } from './evalwb.js';
@@ -22,7 +22,6 @@ on('tab', () => syncActive?.());
 // 평가 앱 옮기기 M2: 채점 앱(다른 주소 칸)의 [⚙ 업무 데스크 AI 설정 열기] → 설정 → AI 를 엶. 채점 주소에서 온 이 한 가지 알림만 받음
 window.addEventListener('message', e => {
     if (e.origin !== examOrigin() || e.data?.type !== 'td-exam-open-ai-settings') return;
-    showView('settings');
     openSettings('ai');
 });
 

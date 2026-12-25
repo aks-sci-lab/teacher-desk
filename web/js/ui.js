@@ -42,10 +42,10 @@ export function clear(node, ...children) {
 
 const ACTION_MS = 8000;   // [되돌리기]처럼 단추가 붙은 알림이 떠 있는 시간 (UI 규칙 '업무 흐름' 5)
 
-// '⚙ 설정 → AI 에서 켜세요' 같은 글이 가리키는 설정 묶음 id (settings.js GROUPS). 없으면 '' (12-25: 알림에 [설정 열기]가 저절로 붙음)
-const SET_IDS = { AI: 'ai', '업무 폴더': 'folder', '평가 클라우드': 'evalcloud', '텔레그램': 'telegram', '드라이브': 'cloud', '내 자료': 'mydata' };
+// '⚙ 설정 → AI 에서 켜세요' 같은 글이 가리키는 설정 이름 (setrows.js 의 줄·예전 묶음). 없으면 '' (12-25: 알림에 [설정 열기]가 저절로 붙음)
+const SET_IDS = { AI: 'ai', '업무 폴더': 'folder', '자료 정리': 'tidy', '평가 클라우드': 'evalcloud', '텔레그램': 'telegram', '드라이브': 'cloud', '내 자료': 'mydata' };
 export function settingsIn(text) {
-    const m = /(?<!쿨메신저 )설정\s*[→›]\s*(?:📂\s*)?(AI|업무 폴더|평가 클라우드|텔레그램|드라이브|내 자료)/u.exec(text || '');
+    const m = /(?<!쿨메신저 )설정\s*[→›]\s*(?:📂\s*)?(AI|업무 폴더|자료 정리|평가 클라우드|텔레그램|드라이브|내 자료)/u.exec(text || '');
     return m ? SET_IDS[m[1]] : '';
 }
 

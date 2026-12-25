@@ -1,0 +1,107 @@
+/* ⚙ 설정 첫 화면(네 칸 목록)과 줄마다 뜨는 작은 창 (2026-12-25 선생님 "네 칸 목록" 고름, web/js/views/settings*.js)
+   칸(.set-item)·[더 보기](.set-adv) 같은 부품은 설정 도우미도 같이 써서 desk.css 에 그대로 있음 */
+
+/* ---------- 머리: 제목 옆에 찾기 ---------- */
+.set-head.page-head { flex-wrap: nowrap; align-items: center; justify-content: flex-start; gap: var(--sp-5); padding-bottom: var(--sp-2); }
+.set-find { position: relative; flex: 0 1 340px; min-width: 0; }
+.set-search { width: 100%; box-sizing: border-box; height: var(--btn-h); padding: 0 var(--sp-4); border-radius: var(--r-pill); }
+.set-hits { position: absolute; top: calc(100% + var(--sp-1)); left: 0; min-width: 100%; width: max-content; max-width: min(460px, 86vw); max-height: 60vh; overflow: auto; margin: 0; padding: var(--sp-2);
+    list-style: none; background: var(--surface); border-radius: var(--r-md); box-shadow: var(--shadow-float); }
+.set-hits li { display: grid; padding: var(--sp-2) var(--sp-3); border-radius: var(--r-sm); cursor: pointer; }
+.set-hits li.on, .set-hits li:hover { background: var(--surface-2); }
+.set-hits li.none { color: var(--muted); cursor: default; background: none; }
+.set-hits b { font-weight: 600; }
+.set-hits small { font-size: var(--t-sm); color: var(--muted); }
+
+/* ---------- 네 칸: 두 줄로 놓아 노트북 한 화면에 다 보임. 줄 높이는 화면 높이에 맞춰 늘어남 ---------- */
+.set-cards { --row: clamp(36px, calc((100vh - 230px) / 13), 58px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
+.set-card { min-width: 0; padding: var(--sp-2); background: var(--surface); border-radius: var(--r-lg); }
+.set-card h2 { margin: 0; padding: var(--sp-1) var(--sp-3) 2px; font-size: var(--t-md); font-weight: 700; color: var(--muted); }
+.set-row { display: flex; align-items: center; height: var(--row); padding-right: var(--sp-3); border-radius: var(--r-sm); transition: background var(--dur-pop) var(--ease-out); }
+.set-row:hover { background: var(--surface-2); }
+label.set-row { cursor: pointer; }
+.set-row.hit { background: var(--accent-soft); }
+.set-go { flex: 1; min-width: 0; height: 100%; display: grid; grid-template-columns: 10.6em minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2); padding: 0 var(--sp-3);
+    border: 0; border-radius: var(--r-sm); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.set-go:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.set-go b { font-weight: 600; white-space: nowrap; }
+.set-v { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: max(var(--t-min), .93em); color: var(--muted); }
+.set-v.warn { color: var(--warn); font-weight: 600; }
+.set-chev { width: 7px; height: 7px; border: solid var(--muted); border-width: 1.6px 1.6px 0 0; transform: rotate(45deg); opacity: .7; }
+/* 창도 있고 스위치도 있는 줄: 가는 줄로 '누르면 창'과 '켜고 끄기'를 나눔 (갤럭시 설정과 같은 모양) */
+div.set-row > .set-sw { margin-left: var(--sp-3); }
+div.set-row:has(> .set-sw) { position: relative; }
+div.set-row:has(> .set-sw)::after { content: ''; position: absolute; right: calc(42px + var(--sp-3) * 2); top: 50%; height: 20px; width: 1px; margin-top: -10px; background: var(--line-strong); }
+.set-note { margin: 0; padding: var(--sp-2) var(--sp-3) var(--sp-1); font-size: var(--t-sm); color: var(--muted); }
+
+/* ---------- 스위치 ---------- */
+input.set-sw { -webkit-appearance: none; appearance: none; flex: none; position: relative; width: 42px; height: 24px; margin: 0; border: 0; border-radius: var(--r-pill); background: var(--line-strong); cursor: pointer;
+    transition: background var(--dur-pop) var(--ease-out); }
+input.set-sw::after { content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--surface); transition: transform var(--dur-pop) var(--ease-out); }
+input.set-sw:checked { background: var(--accent); }
+input.set-sw:checked::after { transform: translateX(18px); }
+input.set-sw:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+input.set-sw:disabled { opacity: .45; cursor: default; }
+
+/* ---------- 줄을 누르면 뜨는 작은 창: 왼쪽 이름, 오른쪽에 고르는 것 하나 ---------- */
+.modal.set-box { width: min(480px, 100%); }
+.modal.set-box.set-wide { width: min(620px, 100%); }
+.set-box > .modal-head { border-bottom: 0; padding-bottom: 0; }
+.set-pop { padding: var(--sp-1) var(--sp-5) var(--sp-5); }
+.set-pop .set-item { margin: 0; padding: var(--sp-1) 0; border-radius: var(--r-sm); }
+.set-pop .set-item > .field { margin: 0; padding: var(--sp-1) 0; }
+.set-pop .hit { background: var(--accent-soft); box-shadow: 0 0 0 var(--sp-2) var(--accent-soft); }
+.set-pop .set-err { margin: 0; }
+.set-pop p { margin: var(--sp-1) 0; }
+.set-line { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-4); min-height: 40px; }
+label.set-line { cursor: pointer; }
+.set-line.top { align-items: flex-start; }
+.set-lt { min-width: 0; font-weight: 500; }
+.set-lt small { display: block; font-size: var(--t-sm); font-weight: 400; color: var(--muted); overflow-wrap: anywhere; }
+.set-line > .set-lt { flex: 1 1 auto; }
+.set-lc { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-2); }
+.set-lc > input[type=text], .set-lc > select { width: 230px; max-width: 100%; box-sizing: border-box; }
+.set-two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); width: 230px; }
+.set-two > * { min-width: 0; width: 100%; box-sizing: border-box; }
+.set-line > .model-picker { flex: 0 1 300px; min-width: 0; }
+.set-pop .set-item.set-off { margin-bottom: var(--sp-2); padding: var(--sp-1) var(--sp-3); background: var(--warn-soft); }
+.set-off .set-lt { color: var(--warn); font-weight: 600; }
+.set-why { margin: 0 0 var(--sp-1); font-size: var(--t-sm); }
+.set-why > summary { width: max-content; max-width: 100%; color: var(--accent); cursor: pointer; }
+.set-line:not(:has(small)) + .set-why { margin-top: calc(-1 * var(--sp-1)); }
+.set-pop .field > .hint { font-weight: 400; }
+.set-why > p { margin: var(--sp-1) 0 0; color: var(--muted); }
+.set-pop ol, .set-pop ul.small { margin: var(--sp-1) 0; padding-left: 1.3em; }
+.set-pop li { margin: 3px 0; }
+.set-pop .set-adv { margin: var(--sp-2) 0 0; padding-top: var(--sp-2); border-top: 1px solid var(--line); }
+.set-pop .set-adv > summary { width: max-content; max-width: 100%; }
+.set-foot { justify-content: flex-end; padding-top: var(--sp-2); }
+
+/* 왼쪽 메뉴: 끌어서 차례 바꾸기 */
+.set-mrow { display: flex; align-items: center; gap: var(--sp-2); min-height: 42px; padding: 0 var(--sp-1); border-radius: var(--r-sm); cursor: grab; }
+.set-mrow:hover { background: var(--surface-2); }
+.set-mrow.dragging { opacity: .5; }
+.set-mrow.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.set-mrow.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+.set-mrow > .set-lt { flex: 1; }
+.set-mrow .ic { width: 20px; height: 20px; flex: none; color: var(--muted); }
+.set-grip { color: var(--muted); }
+
+/* 쓰는 AI: 고르는 칸 */
+.set-ais { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); padding: var(--sp-1) 0 var(--sp-2); }
+.set-ai { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-2); min-height: 56px; padding: var(--sp-2) var(--sp-4); border: 0; border-radius: var(--r-md); background: var(--surface-2); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.set-ai:hover { background: var(--fill); }
+.set-ai[aria-pressed="true"] { background: var(--accent-soft); }
+.set-ai[aria-pressed="true"] .set-lt { color: var(--accent); font-weight: 700; }
+.set-ai:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.set-act { flex: none; color: var(--accent); font-weight: 600; }
+
+/* 좁은 화면: 한 줄로, 이름 아래에 지금 값 */
+@media (max-width: 900px) {
+    .set-cards { grid-template-columns: minmax(0, 1fr); }
+    .set-row { height: auto; min-height: 52px; }
+    .set-go { grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--sp-2); padding-block: 6px; }
+    .set-go .set-v { grid-row: 2; }
+    .set-go .set-chev { grid-row: 1 / 3; grid-column: 2; }
+    .set-find { flex: 1; }
+}

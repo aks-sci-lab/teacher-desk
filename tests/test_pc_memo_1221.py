@@ -52,10 +52,9 @@ class XlsxSelection(unittest.TestCase):
 
 class Settings(unittest.TestCase):
     def test_gemini_cli_hidden(self):
-        src = read("web/js/views/settings.js")
+        src = read("web/js/views/settings-ai.js")
         self.assertIn("const HIDE_CLI = new Set(['gemini_cli']);", src)
-        self.assertIn("shownCli(p).map(", src)
-        self.assertIn("!HIDE_CLI.has(t.provider) || t.provider === r.work", src)
+        self.assertIn("shownCli(current()).map(", src)
 
 
 class QuietAttach(unittest.TestCase):

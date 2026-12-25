@@ -10,7 +10,6 @@ import { csvBlob } from '../csv.js';
 import { qrDataUrl } from './passes.js';
 import { openWholeRoster } from './roster.js';
 import { openSettings } from '../lazyviews.js';
-import { showView } from '../shell.js';
 import { until as untilText, utcMs } from './evalwb-period.js';
 
 const REFRESH_MS = 30000;   // 열려 있는 동안 자리표를 저절로 새로 고치는 간격(서버는 20초보다 자주 클라우드를 읽지 않음)
@@ -61,7 +60,7 @@ function commonCard(wb) {
                 el('p.small', '어느 반이든 이 QR 하나만 보여 주면 돼요. 학생이 자기 학번(5자리)과 이름을 쓰면 학번으로 자기 반에 저절로 들어가요. 인증코드·쪽지는 없어요.'),
                 el('p.small.muted', '클라우드에는 학번과 이름 지문만 가요(이름 자체는 안 감). 이름은 이 PC 에서 학교 전체 명렬과 맞춰 붙여요.'),
                 wb.cur.rules_ok === false ? el('p.small.wb-warn-line', '평가 클라우드 규칙이 예전 판이라 학생 화면에 아직 인증코드 칸이 떠요. 규칙을 새 판(v4)으로 다시 게시한 뒤 위 [⟳ 고친 문항 다시 올리기]를 눌러 주세요. ',
-                    el('button.btn.small', { type: 'button', onclick: () => { showView('settings'); openSettings('evalcloud'); } }, '⚙ 규칙 다시 게시하러 가기')) : null,
+                    el('button.btn.small', { type: 'button', onclick: () => openSettings('evalcloud') }, '⚙ 규칙 다시 게시하러 가기')) : null,
                 odd ? el('p.small.wb-warn-line', `확인할 학생 ${odd}명: 명렬에 없거나 이름이 다르거나 두 번 들어왔어요(아래 자리표에 표시).`) : null,
                 el('div.row',
                     el('button.btn.primary', { type: 'button', title: '교실 화면에 크게 띄우기', onclick: guarded(() => bigQr(url, true)) }, '📽 큰 QR'),
