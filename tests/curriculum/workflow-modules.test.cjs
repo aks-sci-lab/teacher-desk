@@ -1338,6 +1338,11 @@ test("5단계 담당 교과: 교과(군) '기술·가정/정보'는 과목명으
   assert.equal(ctx.hoursDefaultDepartment("인공지능 기초", "기술·가정/정보"), "정보");
   assert.equal(ctx.hoursDefaultDepartment("로봇과 공학세계", "기술·가정/정보"), "기술가정");
   assert.equal(ctx.hoursDefaultDepartment("일본어", "제2외국어"), "제2외국어");
+  // 2026-12-25 점검 90: 이름에 든 낱말 때문에 엉뚱한 교과로 가던 것
+  assert.equal(ctx.hoursDefaultDepartment("인공지능 수학", "수학"), "수학");
+  assert.equal(ctx.hoursDefaultDepartment("국제 관계의 이해", "사회(역사/도덕 포함)"), "사회-일사");
+  assert.equal(ctx.hoursDefaultDepartment("동아시아 역사 기행", "사회(역사/도덕 포함)"), "사회-한국사");
+  assert.equal(ctx.hoursDefaultDepartment("연극", "예술"), "음악");
 });
 
 test("4단계 개설/폐강 결정은 차수마다 따로: 앞 차수 결정은 이어받지 않는다(새 차수를 만들 때 복사 · round-copy.js)", () => {
