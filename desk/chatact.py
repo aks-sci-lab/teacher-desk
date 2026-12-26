@@ -401,7 +401,7 @@ def plan(db, config, text, today=None, item=None):
         from . import agent
         if agent.wants(config, text):
             return {"kind": "agent", "ask": text, "item_id": item["id"] if item else None}
-    named = callname.expand(text, db.students())[0]   # '가온이 결석계' → '김가온이 결석계'
+    named = callname.expand(text, db.students() if db else [])[0]   # '가온이 결석계' → '김가온이 결석계'
     if is_absence_short(db, named) and not is_command(text):
         p = plan_absence(db, named, today, config, short=True)
         if p:

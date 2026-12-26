@@ -667,6 +667,7 @@ body:has(> #app.dock-float.dock-slid) { --toast-dock: var(--dock-slide-w); }
 .dock-input { border-top: 1px solid var(--line); padding: 8px var(--pad) 10px; display: flex; flex-direction: column; gap: 6px; }
 .dock-opts { display: flex; flex-direction: column; gap: 2px; }
 .dock-opts label.check { margin: 0; flex-wrap: nowrap; font-size: var(--t-sm); }
+.dock-card-files label.check { flex-wrap: nowrap; }
 .dock-opts label.check.flash { color: var(--danger); font-weight: 700; }
 .dock-where { margin: 0; font-size: var(--t-xs); color: var(--muted); }
 .dock-where.warn { color: var(--danger); }
