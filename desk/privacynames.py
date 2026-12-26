@@ -371,6 +371,15 @@ def _person_shape(g, rest, text, start, end):
     return g not in COMMON and bool(P_G_OPEN.fullmatch(rest))
 
 
+def called_by_given(text, names):
+    """성 없이 부른 이름('가온이는')이 글에 있는지 — 가릴 때와 같은 기준(사람을 가리키는 모양일 때만, 흔한 낱말은 '이가·이는'처럼 분명할 때만)."""
+    given = sorted({g for g in map(_given, names) if len(g) >= 2 and g in text and g not in NOT_NAMES and g not in SUBJECT}, key=len, reverse=True)
+    if not given:
+        return False
+    rx = re.compile(rf"(?<![가-힣])({'|'.join(map(re.escape, given))})([가-힣]*)")
+    return any(_person_shape(m.group(1), m.group(2), text, m.start(), m.end()) for m in rx.finditer(text))
+
+
 def _mask_given(text, names, masker):
     givens = {g for g in map(_given, names) if g}
     if not givens:

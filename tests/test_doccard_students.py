@@ -64,6 +64,11 @@ class DocCardStudents(unittest.TestCase):
                          {"가": True, "나": True, "다": False})
         self.assertEqual(self.marks({"가": "모르는 이름 서마루 학생이 발표함.", "나": "작성 예시: 홍길동 학생은 이렇게 적음."}), {"가": True, "나": False})
 
+    def test_given_name_only(self):
+        """성 없이 '가온이는'만 적힌 파일도 체크를 끔. 흔한 낱말이기도 한 이름은 사람을 부르는 모양일 때만."""
+        self.assertEqual(self.marks({"가": "가온이는 요즘 힘들어함.", "나": "발표는 하늘이가 맡음", "다": "하늘이 맑으면 야외 활동, 기쁨을 나눔, 다가온 행사"}),
+                         {"가": True, "나": True, "다": False})
+
     def test_teacher_or_word_is_not_a_student(self):
         """학생과 이름이 같은 선생님, 낱말이기도 한 두 글자 이름은 옆에 번호·'학생'이 있을 때만."""
         self.config.values["teacher_name"] = "정한결"
