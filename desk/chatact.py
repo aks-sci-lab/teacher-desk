@@ -11,7 +11,7 @@
 import re
 from datetime import date, datetime, timedelta
 
-from . import absence, assist, coolto, extract, holidays, passtext
+from . import absence, assist, callname, coolto, extract, holidays, passtext
 from .config import folder_on, folder_off_text, tidy_on
 
 # 끝이 '해 줘·넣어 줘·보내 줘' 처럼 시키는 말 (묻는 말은 빼기)
@@ -280,8 +280,10 @@ def plan_absence(db, text, today, config, short=False):
     start = found[0][2] if found else today
     end = (found[0][3] if found else None) or (found[1][2] if len(found) > 1 else None) or start
     kind = next((k for k, rx in P_ABS_TYPE if rx.search(text)), "")
-    warn = []
-    if not who["name"]:
+    warn, same = [], [] if who["name"] else callname.choices(text, db.students())
+    if same:
+        warn.append(callname.ask_which(same))
+    elif not who["name"]:
         warn.append("학생을 알아듣지 못했습니다. 번호 칸을 확인해 주세요." if not who["number"]
                     else f"학생 명단에 {who['number']}번이 없습니다.")
     if not kind:
@@ -300,7 +302,7 @@ def plan_absence(db, text, today, config, short=False):
     return {"kind": "absence", "student_number": who["number"], "student_name": who["name"],
             "absence_type": kind or "질병", "reason": {"질병": "질병(병결)", "출석인정": "출석인정", "미인정": "미인정",
                                                      "기타": "기타"}.get(kind, ""),
-            "start_date": start.isoformat(), "end_date": max(start, end).isoformat(), "days": days, "warn": warn}
+            "start_date": start.isoformat(), "end_date": max(start, end).isoformat(), "days": days, "warn": warn, **({"choices": same} if same else {})}
 
 
 def plan_pass(db, text, today):
@@ -319,12 +321,13 @@ def plan_pass(db, text, today):
         hit = [s for s in db.students() if n is not None and s["number"] == n]
         who = {"number": n, "name": hit[0]["name"] if len(hit) == 1 else ""}
     times = [t for t in args[1:3]]
-    warn = [] if who["name"] else ["학생을 알아듣지 못했습니다. 양식에서 골라 주세요."]
+    same = [] if who["name"] else callname.choices(text, db.students())
+    warn = [] if who["name"] else [callname.ask_which(same) if same else "학생을 알아듣지 못했습니다. 양식에서 골라 주세요."]
     if req and req["problem"]:
         warn.append(req["problem"])
     return {"kind": "pass", "pass_kind": kind, "student_number": who["number"], "student_name": who["name"],
             "date": ((req and req["day"]) or today).isoformat(), "time_out": times[0] if times else "",
-            "time_return": times[1] if len(times) > 1 else "", "warn": warn}
+            "time_return": times[1] if len(times) > 1 else "", "warn": warn, **({"choices": same} if same else {})}
 
 
 def plan_fileorg(text):
@@ -345,20 +348,23 @@ def plan_doc(db, text, config=None):
 
 def doc_card(db, task, config=None):
     """쓸 글 → 문서 만들기 카드(참고할 업무 폴더 파일을 골라 둠).
-    화면이 앞 세 개를 미리 체크하므로 학생 정보가 든 파일은 목록에 넣지 않음(left: 그래서 뺀 수, 문서 만들기와 같은 studentdoc 거르기)."""
+    화면이 앞 세 개를 미리 체크하므로 학생 정보가 든 파일은 목록에 넣지 않고(left: 그래서 뺀 수, 문서 만들기와 같은 studentdoc 거르기),
+    학생이 한 명이라도 나오면 목록에는 두되 student 로 표시해 화면이 체크를 꺼 둠(이름은 가려도 그 학생 이야기는 AI 로 나가므로)."""
     files, left = [], 0
     if config is not None and not folder_on(config):   # F4 업무 폴더 쓰기 끔: 색인에서 찾지 않음
         return {"kind": "doc", "task": task[:300], "files": [], "left": 0, "warn": [folder_off_text(config) + "."]}
     try:
         from . import folderdoc, studentdoc
         folderdoc.ensure_schema(db)
-        names = studentdoc.known_names(db, config)
+        names, staff = studentdoc.known_names(db, config), studentdoc.staff_names(db, config)
         for i, f in enumerate(folderdoc.search(db, task, limit=DOC_POOL, one_copy=True)):
             row = db.one("SELECT text FROM folder_files WHERE path = ?", (f["path"],))
-            if studentdoc.has_students(f["path"], (row or {"text": ""})["text"], names):
+            text = (row or {"text": ""})["text"]
+            if studentdoc.has_students(f["path"], text, names):
                 left += i < DOC_FILES   # 뒤쪽에 스친 것까지 세면 늘 알림이 뜸
                 continue
-            files.append({"path": f["path"], "name": f["path"].replace("\\", "/").rsplit("/", 1)[-1], "score": f.get("score", 0)})
+            files.append({"path": f["path"], "name": f["path"].replace("\\", "/").rsplit("/", 1)[-1], "score": f.get("score", 0),
+                          "student": studentdoc.mentions_student(f["path"], text, names, staff)})
             if len(files) >= DOC_FILES:
                 break
     except Exception:   # 색인이 없어도 카드는 보여 줌
@@ -395,15 +401,16 @@ def plan(db, config, text, today=None, item=None):
         from . import agent
         if agent.wants(config, text):
             return {"kind": "agent", "ask": text, "item_id": item["id"] if item else None}
-    if is_absence_short(db, text) and not is_command(text):
-        p = plan_absence(db, text, today, config, short=True)
+    named = callname.expand(text, db.students() if db else [])[0]   # '가온이 결석계' → '김가온이 결석계'
+    if is_absence_short(db, named) and not is_command(text):
+        p = plan_absence(db, named, today, config, short=True)
         if p:
             return p
     if P_TIDYRULE.search(text) and not P_ASK.search(text):
         return {"kind": "tidyrules", "text": text[:1500], "warn": []}
     if not is_command(text) and not P_TG_COOL.match(text) and not (P_TG_PASS.match(first) and assist.intent(first)):
         return None   # '쪽지 김철수 내용'·'7번 조퇴 1시 30분' 같은 텔레그램 모양은 끝말 없이도
-    for fn in (lambda: plan_absence(db, text, today, config), lambda: plan_pass(db, text, today),
+    for fn in (lambda: plan_absence(db, named, today, config), lambda: plan_pass(db, named, today),
                lambda: plan_cool(text, item, (config or {}).get("teacher_name", "")), lambda: plan_fileorg(text), lambda: plan_todo(text, today),
                lambda: plan_event(text, today), lambda: plan_doc(db, text, config)):
         p = fn()

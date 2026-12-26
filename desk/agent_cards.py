@@ -12,7 +12,7 @@ AI 답의 '카드' 한 장(우리말 칸)을 지금 AI 채팅 카드와 같은 �
 import re
 from datetime import date, timedelta
 
-from . import absence, chatact, coolsend, extract, holidays, queries
+from . import absence, callname, chatact, coolsend, extract, holidays, queries
 
 MAX_CARDS = 5
 KINDS = {"일정": "event", "마감": "event", "할 일": "todo", "할일": "todo", "쪽지": "cool", "답장": "cool", "결석계": "absence",
@@ -214,8 +214,14 @@ class Maker:
         said = _text(c, "학생", 40)
         who = chatact._student(self.db, f"{said}번" if said.isdigit() else said) or {"number": None, "name": ""}
         if not who["name"]:
-            warn.append("학생을 알아듣지 못했어요. 양식에서 골라 주세요.")
-            return who
+            students = self.db.students()
+            hits = [hit for *_, hit in callname.find(said, students, alone=True)]
+            if len(hits) == 1 and len(hits[0]) == 1:
+                who = {"number": hits[0][0]["number"], "name": hits[0][0]["name"]}
+            else:
+                same = callname.choices(said, students, alone=True)
+                warn.append(callname.ask_which(same) if same else "학생을 알아듣지 못했어요. 양식에서 골라 주세요.")
+                return {**who, "choices": same} if same else who
         seen = self.ask + "\n" + ((self.opened or {}).get("title") or "") + "\n" + ((self.opened or {}).get("body") or "")
         number = who["number"] is not None and re.search(rf"(?<!\d){who['number']}\s*번(?!\s*째)", seen)
         if who["name"] not in seen and not number:
@@ -241,7 +247,7 @@ class Maker:
             days = len(absence.school_dates(self.db, start, min(end, start + timedelta(days=92)), grade))
         except absence.AbsenceError:
             days = None
-        return {"kind": "absence", "student_number": who["number"], "student_name": who["name"],
+        return {"kind": "absence", **({"choices": who["choices"]} if who.get("choices") else {}), "student_number": who["number"], "student_name": who["name"],
                 "absence_type": kind if kind in ABS_REASON else "질병", "reason": ABS_REASON.get(kind, ""),
                 "start_date": start.isoformat(), "end_date": end.isoformat(), "days": days, "warn": warn}
 
@@ -249,7 +255,7 @@ class Maker:
         warn = []
         who = self._student(c, warn)
         d = _date(c, "날짜", warn) or self.today
-        return {"kind": "pass", "pass_kind": "early" if _text(c, "종류", 20) == "조퇴증" else "out", "student_number": who["number"],
+        return {"kind": "pass", **({"choices": who["choices"]} if who.get("choices") else {}), "pass_kind": "early" if _text(c, "종류", 20) == "조퇴증" else "out", "student_number": who["number"],
                 "student_name": who["name"], "date": d.isoformat(), "time_out": _time(c, "나가는시각"), "time_return": _time(c, "돌아오는시각"),
                 "warn": warn}
 

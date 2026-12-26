@@ -197,7 +197,7 @@ function absenceCard(plan, ctx) {
     const values = () => ({ student_number: number.value === '' ? null : Number(number.value), student_name: name.value.trim(),
         absence_type: type.value, reason: reason.value.trim(), start_date: start.value, end_date: end.value });
     const form = el('button.btn.primary.small', { type: 'button' }, '결석계 양식 열기');
-    const c = card('📝 결석계 쓰기', warnList(plan),
+    const c = card('📝 결석계 쓰기', warnList(plan), whichStudent(plan, s => { number.value = s.number ?? ''; name.value = s.name; }),
         el('div.dock-card-row', field('번호', number), field('이름', name), field('종류', type)),
         el('div.dock-card-row', field('시작', start), field('끝', end)), field('사유', reason),
         plan.days != null ? el('p.dock-card-hint', `수업일 ${plan.days}일 (주말·공휴일·휴업일 제외, 날짜를 바꾸면 저장할 때 다시 셈)`) : null,
@@ -211,12 +211,24 @@ function absenceCard(plan, ctx) {
     return c.node;
 }
 
+// 같은 이름의 학생이 여럿이면 누구인지 고르는 단추들 (하나를 누르면 그 학생으로, 다시 바꿀 수 있음)
+function whichStudent(plan, pick) {
+    if (!plan.choices?.length) return null;
+    const btns = plan.choices.map(s => el('button.btn.small', { type: 'button', 'aria-pressed': 'false', onclick: e => {
+        for (const b of btns) { b.classList.toggle('primary', b === e.currentTarget); b.setAttribute('aria-pressed', String(b === e.currentTarget)); }
+        pick(s);
+    } }, `${s.number ?? '?'}번 ${s.name}`));
+    return el('div.dock-card-btns', { role: 'group', 'aria-label': '누구인지 고르기' }, btns);
+}
+
 // ---------------------------------------------------------------- 🎫 조퇴·외출증 (발급 양식을 채워서 엶)
 function passCard(plan, ctx) {
     const word = KIND[plan.pass_kind] || '조퇴';
     const open = el('button.btn.primary.small', { type: 'button' }, `${word}증 양식 열기`);
-    const c = card(`🎫 ${word}증 쓰기`, warnList(plan),
-        el('p', `${plan.student_number ?? '?'}번 ${plan.student_name || ''} · ${day(plan.date)} ${plan.time_out || '(시각 미정)'}${plan.time_return ? `~${plan.time_return}` : ''}`),
+    const line = el('p');
+    const draw = () => { line.textContent = `${plan.student_number ?? '?'}번 ${plan.student_name || ''} · ${day(plan.date)} ${plan.time_out || '(시각 미정)'}${plan.time_return ? `~${plan.time_return}` : ''}`; };
+    draw();
+    const c = card(`🎫 ${word}증 쓰기`, warnList(plan), whichStudent(plan, s => { plan.student_number = s.number; plan.student_name = s.name; draw(); }), line,
         el('p.dock-card-hint', '증은 학부모 확인과 사유를 고른 뒤 발급해야 해서, 채워 둔 발급 양식을 엽니다. 양식에서 확인하고 [저장]을 누르세요.'),
         el('div.dock-card-btns', open));
     open.onclick = () => {
@@ -290,7 +302,8 @@ function tidyrulesCard(plan, ctx) {
 // 말만으로는 새 문서인지 열린 문서인지 알 수 없어 카드에서 정함. 빈 새 문서면 그 자리에.
 function docCard(plan, ctx) {
     const task = input(plan.task, { maxLength: 300 });
-    const boxes = plan.files.map((f, i) => el('label.check', el('input', { type: 'checkbox', value: f.path, checked: i < 3 }), el('span', { title: f.path }, f.name)));
+    const boxes = plan.files.map((f, i) => el('label.check', el('input', { type: 'checkbox', value: f.path, checked: i < 3 && !f.student }),
+        el('span', { title: f.path }, f.name, f.student ? el('small.muted', ' · 학생 이름 있음') : null)));
     const open = ctx.openDoc?.();
     const blank = !!open?.isEmpty?.();
     const go = el('button.btn.primary.small', { type: 'button' }, '새 문서로 만들기');
@@ -298,12 +311,14 @@ function docCard(plan, ctx) {
     const c = card('📄 문서 만들기', boxes.length ? warnList(plan) : null, field('무엇을 쓸까요', task),
         boxes.length ? el('div.dock-card-files', el('span.small.muted', '참고할 업무 폴더 파일'), boxes)
             : el('p.small.muted', '참고할 업무 폴더 파일을 찾지 못했어요. 자료가 있으면 이 채팅창에 끌어 놓고 누르세요.'),
+        plan.files.some(f => f.student) ? el('p.small.muted', "'학생 이름 있음' 파일은 체크를 꺼 뒀어요. 켜면 이름은 가리지만 내용은 AI 로 가요.") : null,
         plan.left ? el('p.small.muted', `학생 정보가 있을 수 있는 파일 ${plan.left}개는 뺐어요. 꼭 필요하면 이 채팅창에 끌어 놓으세요.`) : null,
         el('div.dock-card-btns', go, here));
+    const ticked = () => plan.files.filter((f, i) => boxes[i].querySelector('input').checked).map(f => ({ path: f.path, name: f.name })).slice(0, 8);
     const said = () => { const t = task.value.trim(); if (!t) throw new Error('무엇을 쓸지 적어 주세요.'); return t; };
     go.onclick = runner(c.status, ctx)(go, async () => {
         const { writeDoc } = await import('./docmake.js');
-        const files = boxes.map(b => b.querySelector('input')).filter(x => x.checked).map(x => x.value).slice(0, 8);
+        const files = ticked().map(f => f.path);
         const made = await writeDoc({ task: said(), files, quiet: true, label: `새 문서: ${said()}`,
             blankTab: blank ? findTab(open.tabId) : null });
         c.status.textContent = made ? `✅ ${made.file}` : '';
@@ -312,7 +327,7 @@ function docCard(plan, ctx) {
     if (here) here.onclick = runner(c.status, ctx)(here, async () => {
         const { fillOpen } = await import('./docmake.js');
         c.status.textContent = '';
-        await fillOpen(open.tabId, said());
+        await fillOpen(open.tabId, said(), plan.files.length ? ticked() : null);
         return 'enable';
     });
     return c.node;

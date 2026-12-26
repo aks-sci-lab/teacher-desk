@@ -9,10 +9,12 @@
 """
 
 import json
+import queue
+import threading
 import time
 from datetime import date, timedelta
 
-from . import agent_cards, agent_tools, agent_wants, agentguard, ai, applog, chatmem, db_agent, holidays
+from . import agent_cards, agent_tools, agent_wants, agentguard, ai, applog, callname, chatmem, db_agent, holidays
 
 LOOKS = 4                # 스스로 찾아보는 횟수. 학교 PC 기록: AI 한 번 평균 4.8초·최대 21.3초
 CALLS = 5                # AI 에게 묻는 횟수
@@ -51,6 +53,7 @@ SYSTEM = f"""너는 한국 고등학교 담임 교사의 업무 비서다. 선�
 - 날짜는 2026-12-31, 시각은 24시간 15:00 모양. '내일'·'다음 주 수요일'은 [날짜표]에서 그 줄('이번 주'·'다음 주' …)의 요일을 찾아 적는다(한 주는 월요일부터 일요일까지). 모르는 날짜·이름은 지어내지 말고 비운다.
 - 카드를 만드는 데 모르는 것이 있으면 [찾아보기]로 먼저 찾는다. 이미 받은 자료로 알 수 있으면 찾지 않는다. 한 번에 하나씩, 모두 {LOOKS}번까지.
 - [학생3]·[이름1] 같은 자리표는 그대로 옮겨 적는다.
+- 결석계·조퇴증·외출증을 써 달라는 말은 할 일이 아니라 그 카드로 만든다. 누구인지 모르겠으면 학생 칸에 선생님이 부른 말을 그대로 적는다.
 
 [카드]
 {agent_cards.GUIDE}
@@ -116,7 +119,7 @@ def open_item(db, item_id):
     return dict(it) if it and it["source"] in chatinbox.SOURCES else None
 
 
-_STOP = set()      # [그만]을 누른 실행 번호
+_STOP = {}         # 하는 중인 실행 번호 → [그만]을 알리는 신호
 
 
 class Stopped(Exception):
@@ -124,8 +127,8 @@ class Stopped(Exception):
 
 
 def stop(run_id):
-    """[그만]: 지금 묻는 것이 끝나면 멈춤."""
-    _STOP.add(run_id)
+    """[그만]: 묻던 것을 기다리지 않고 바로 멈춤 (CLI 는 끄고, API 는 답을 버림)."""
+    _STOP.setdefault(run_id, threading.Event()).set()
 
 
 def work(db, config, run_id, ask, item_id=None, today=None):
@@ -141,21 +144,23 @@ def work(db, config, run_id, ask, item_id=None, today=None):
         applog.exception("server", "에이전트", e)
         db_agent.finish(db, run_id, "error", note="하다가 오류가 나서 멈췄어요. 다시 부탁해 주세요.", calls=job.calls)
     finally:
-        _STOP.discard(run_id)
+        _STOP.pop(run_id, None)
 
 
 class Job:
     def __init__(self, db, config, run_id, ask, item_id, today):
-        self.db, self.config, self.run_id, self.ask, self.today = db, config, run_id, ask, today
+        self.db, self.config, self.run_id, self.today = db, config, run_id, today
+        self.ask = callname.expand(ask, db.students())[0]   # '가온이 결석계' → '김가온이 결석계' (그래야 [학생N] 으로 나가 학생인 줄 앎)
         self.opened = open_item(db, item_id)
         self.items = {self.opened["id"]: self.opened} if self.opened else {}   # AI 에게 본문까지 보여 준 자료
+        self.halt = _STOP.setdefault(run_id, threading.Event())
         self.calls, self.until = 0, time.monotonic() + SECONDS
 
     def left(self):
         return self.until - time.monotonic()
 
     def check_stop(self):
-        if self.run_id in _STOP:
+        if self.halt.is_set():
             raise Stopped("그만하라고 하셔서 멈췄어요. 넣은 것은 없어요.")
 
     def call(self, prompt):
@@ -164,9 +169,29 @@ class Job:
             raise Stopped("오래 걸려서 멈췄어요. 부탁을 나누어 다시 말해 주세요.")
         self.calls += 1
         left = int(self.left())
-        text = ai.ask(self.config["ai_base"], self.model, prompt, timeout=left, system=SYSTEM, max_tokens=MAX_TOKENS, db=self.db, wait=left)
-        self.check_stop()
-        return text
+        return self.answer(lambda: ai.ask(self.config["ai_base"], self.model, prompt, timeout=left, system=SYSTEM, max_tokens=MAX_TOKENS,
+                                          db=self.db, wait=left, halt=self.halt))
+
+    def answer(self, ask):
+        """AI 답을 옆에서 기다림 — [그만]을 누르면 답이 오기 전이라도 바로 빠져나옴."""
+        box = queue.Queue()
+
+        def run():
+            try:
+                box.put((ask(), None))
+            except BaseException as e:   # 기다리는 쪽에서 그대로 다시 냄
+                box.put((None, e))
+        threading.Thread(target=run, name="agent-ask", daemon=True).start()
+        while True:
+            self.check_stop()
+            try:
+                text, error = box.get(timeout=0.2)
+            except queue.Empty:
+                continue
+            self.check_stop()
+            if error:
+                raise error
+            return text
 
     def go(self):
         self.model = ai.pick_model(self.config)

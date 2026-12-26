@@ -310,13 +310,13 @@ class ApiTests(ApiBase):
         gate = threading.Event()
         with FakeAI(lambda q: gate.wait(5) and {"카드": []}):
             rid = self.req("POST", "/api/agent/start", {"ask": ASK})[1]["id"]
-            self.assertEqual(self.req("POST", "/api/agent/stop", {"id": rid})[0], 200)
-            gate.set()
+            self.assertEqual(self.req("POST", "/api/agent/stop", {"id": rid})[0], 200)   # 답은 아직 안 왔는데도 멈춤
             for _ in range(200):
                 if not ai_api._AI_CHAT_LOCK.locked():
                     break
                 time.sleep(0.02)
-        self.assertEqual(self.req("GET", f"/api/agent/run?id={rid}")[1]["state"], "stopped")
+            self.assertEqual(self.req("GET", f"/api/agent/run?id={rid}")[1]["state"], "stopped")
+            gate.set()
         self.assertEqual(self.req("POST", "/api/agent/stop", {"id": 999})[0], 404)
 
     def cards(self):

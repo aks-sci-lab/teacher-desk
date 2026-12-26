@@ -30,7 +30,7 @@ export function agentCard(plan, ctx, actionCard) {
         halt.hidden = false;
         halt.onclick = async () => {
             halt.disabled = true;
-            status.textContent = '지금 묻는 것이 끝나면 멈춰요…';
+            status.textContent = '멈추는 중…';
             await api.post('/api/agent/stop', { id }).catch(e => { halt.disabled = false; status.textContent = e.message; });
         };
         const run = await follow(id, r => { drawSteps(steps, r); ctx.scroll(); });

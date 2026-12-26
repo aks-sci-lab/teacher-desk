@@ -49,6 +49,27 @@ class DocCardStudents(unittest.TestCase):
         for card in self.cards():
             self.assertEqual({f["path"] for f in card["files"]}, set(PLAIN))
 
+    def marks(self, files):
+        """파일마다 학생이 나온다고 표시됐는지 (표시되면 화면이 체크를 꺼 둠)."""
+        self.db.execute("DELETE FROM folder_files")
+        self.db.replace_students([{"number": i, "name": n} for i, n in enumerate(("김가온", "이하늘", "박기쁨", "정한결", "한별"), 1)])
+        self.fill({f"동아리/물리 탐구반 가정통신문 {n}.hwpx": f"물리 탐구반 가정통신문 안내입니다. {t}" for n, t in files.items()})
+        one, many = ({f["path"].rsplit(" ", 1)[1][:-5]: f["student"] for f in c["files"]} for c in self.cards())
+        self.assertEqual(one, many)
+        self.assertEqual(set(one), set(files))   # 목록에는 그대로 있음
+        return one
+
+    def test_one_student_unticks_but_stays_listed(self):
+        self.assertEqual(self.marks({"가": "김가온이 부모님 이혼으로 힘들어함.", "나": "대표: 이하늘, 부대표 미정", "다": "11월 7일 과학관 견학."}),
+                         {"가": True, "나": True, "다": False})
+        self.assertEqual(self.marks({"가": "모르는 이름 서마루 학생이 발표함.", "나": "작성 예시: 홍길동 학생은 이렇게 적음."}), {"가": True, "나": False})
+
+    def test_teacher_or_word_is_not_a_student(self):
+        """학생과 이름이 같은 선생님, 낱말이기도 한 두 글자 이름은 옆에 번호·'학생'이 있을 때만."""
+        self.config.values["teacher_name"] = "정한결"
+        self.assertEqual(self.marks({"가": "담당: 정한결. 문의: 김가온 선생님", "나": "한별 동아리실에서 모입니다."}), {"가": False, "나": False})
+        self.assertEqual(self.marks({"가": "4번 정한결 신청함", "나": "한별 학생이 신청함"}), {"가": True, "나": True})
+
 
 if __name__ == "__main__":
     unittest.main()
