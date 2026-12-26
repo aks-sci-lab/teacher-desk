@@ -298,6 +298,7 @@ function docCard(plan, ctx) {
     const c = card('📄 문서 만들기', boxes.length ? warnList(plan) : null, field('무엇을 쓸까요', task),
         boxes.length ? el('div.dock-card-files', el('span.small.muted', '참고할 업무 폴더 파일'), boxes)
             : el('p.small.muted', '참고할 업무 폴더 파일을 찾지 못했어요. 자료가 있으면 이 채팅창에 끌어 놓고 누르세요.'),
+        plan.left ? el('p.small.muted', `학생 정보가 있을 수 있는 파일 ${plan.left}개는 뺐어요. 꼭 필요하면 이 채팅창에 끌어 놓으세요.`) : null,
         el('div.dock-card-btns', go, here));
     const said = () => { const t = task.value.trim(); if (!t) throw new Error('무엇을 쓸지 적어 주세요.'); return t; };
     go.onclick = runner(c.status, ctx)(go, async () => {
