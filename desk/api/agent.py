@@ -73,7 +73,7 @@ def agent_start(app, q, body):
 
 @api("POST", "/api/agent/stop")
 def agent_stop(app, q, body):
-    """[그만]: 지금 AI 에게 묻는 것이 끝나면 멈춤."""
+    """[그만]: AI 답을 기다리지 않고 바로 멈춤."""
     _dev(app)
     need(isinstance(body.get("id"), int), "번호가 잘못되었습니다")
     r = db_agent.run(app.db, body["id"])

@@ -101,6 +101,8 @@ def clear():
 
 
 def failed(provider, error, now=None):
+    if getattr(error, "kind", "") == "halted":   # 선생님이 [그만]을 누른 것
+        return
     now = now or datetime.now()
     kind, until = getattr(error, "kind", "other"), getattr(error, "until", None)
     if provider.endswith("_cli"):

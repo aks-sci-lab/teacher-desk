@@ -44,7 +44,7 @@ export async function fillForm({ file = null, path = '', name = '', request = ''
 }
 
 // 열린 문서(탭)를 바로 채우기
-export const fillOpen = (tabId, request = '') => fillDocFrom({ tabId, request });
+export const fillOpen = (tabId, request = '', files = null) => fillDocFrom({ tabId, request, files });
 
 // ---------- 쪽지·공문에서 ----------
 // src: memoctx.js 모양(id 있음), due: ' (기한: …)'. 종류가 분명하면 바로, 아니면 한 번 고름(짐작이 맨 앞)

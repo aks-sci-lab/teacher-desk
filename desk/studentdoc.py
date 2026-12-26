@@ -110,6 +110,40 @@ def known_names(db, config=None):
     return {s["name"] for s in db.students()} | set(privacynames.known(db, config).names)
 
 
+def staff_names(db, config=None):
+    """선생님들 이름(메신저 조직도·시간표·설정) — 학생과 이름이 같을 때 선생님 이야기로 볼 것."""
+    names = {str((config or {}).get("teacher_name") or "").strip()}
+    try:
+        names |= {r["name"] for r in db.query("SELECT DISTINCT name FROM cool_people")}
+        names |= {str(t.get("name") or "").strip() for t in (db.get_meta("timetable") or {}).get("teachers") or []}
+    except Exception:   # noqa: BLE001  못 읽으면 학생으로 봄(체크만 꺼짐)
+        pass
+    return names - {""}
+
+
+_BEFORE = re.compile(r"(?:학번|학생|\d\s*번|\d\s*반|[1-3]-\d{1,2}|[1-3]\d{4})[\s|:·,)]{0,3}$")
+_AFTER = r"(?:이|가|은|는|이는|이가|을|를|의|도|와|과|랑|이랑|에게|한테|께|만)?(?![가-힣])"
+_PUPIL = re.compile(r"\s?(?:학생|군(?![가-힣]{2})|양(?![가-힣]{2}))")
+_TITLE = re.compile(r"\s*(?:\(?\s*)?(?:선생|교사|부장|교감|교장|쌤|샘|담임|강사|위원)")
+
+
+def mentions_student(path, text, names=(), staff=()):
+    """학생이 한 명이라도 나오는 글로 보이는지 — 뺄 만큼은 아니어도 미리 체크하지는 않을 파일.
+    선생님과 이름이 같거나 낱말이기도 한 이름은 바로 옆에 '학생'·번호·반이 있을 때만 학생으로 봄."""
+    text = f"{PurePosixPath(str(path).replace(chr(92), '/')).stem}\n{(text or '')[:TEXT_MAX]}"
+    here = [n for n in names if n and len(n) >= 2 and n in text]
+    if here:
+        for m in re.finditer(rf"(?<![가-힣])({'|'.join(sorted(map(re.escape, here), key=len, reverse=True))})(?:{_AFTER}|(?=학생|군|양))", text):
+            n = m.group(1)
+            if _TITLE.match(text, m.end()):
+                continue
+            unsure = n in staff or len(n) == 2 or n in privacynames.NOT_NAMES or n in privacynames.SUBJECT or n in privacynames.COMMON
+            if not unsure or _PUPIL.match(text, m.end()) or _BEFORE.search(text, max(0, m.start() - 12), m.start()):
+                return True
+    return any(m.group(1) != "홍길동" and m.group(1) not in staff and m.group(1)[-1] not in VERB_END
+               and privacynames._looks_name(m.group(1), False) and privacynames.looks_given(m.group(1)) for m in TITLED.finditer(text))
+
+
 def has_students(path, text, names=()):
     """학생 정보가 든 파일로 보이는지 (저절로 고를 때 뺄 것)."""
     text = (text or "")[:TEXT_MAX]

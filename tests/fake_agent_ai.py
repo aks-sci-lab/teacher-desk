@@ -11,7 +11,7 @@ class FakeAI:
     def __init__(self, *replies):
         self.replies, self.sent, self.timeouts, self.waits = list(replies), [], [], []
 
-    def ask(self, provider, model, question, system, timeout=0, images=(), wait=None):
+    def ask(self, provider, model, question, system, timeout=0, images=(), wait=None, halt=None):
         self.sent.append((system, question))
         self.timeouts.append(timeout)
         self.waits.append(wait)

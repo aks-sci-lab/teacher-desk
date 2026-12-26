@@ -288,12 +288,48 @@ def _kill_tree(proc):
         pass
 
 
-def _run(cmd, *, input, timeout, cwd, env):  # noqa: A002 (subprocess.run 과 같은 이름)
+def _halted():
+    return ai.AIError("그만하라고 하셔서 멈췄습니다.", kind="halted")
+
+
+def _my_turn(wait, halt):
+    """앞 질문이 끝나길 기다림. 차례가 오면 참, wait 초가 지나면 거짓. halt 가 켜지면 바로 그만둠."""
+    if halt is None:
+        return _RUN_LOCK.acquire(timeout=wait)
+    until = time.monotonic() + wait
+    while not halt.is_set():
+        if _RUN_LOCK.acquire(timeout=max(0, min(0.3, until - time.monotonic()))):
+            return True
+        if time.monotonic() >= until:
+            return False
+    raise _halted()
+
+
+def _talk(proc, text, timeout, halt):
+    """communicate 를 0.3초씩 나누어 기다리며 halt 를 봄 (나누어 불러도 나온 글은 잃지 않음)."""
+    until = time.monotonic() + timeout
+    while True:
+        if halt.is_set():
+            _kill_tree(proc)
+            try:
+                proc.communicate(timeout=10)
+            except (subprocess.SubprocessError, OSError, ValueError):
+                pass
+            raise _halted()
+        try:
+            return proc.communicate(text, timeout=max(0.01, min(0.3, until - time.monotonic())))
+        except subprocess.TimeoutExpired:
+            text = None   # 질문은 처음 한 번만 넘김
+            if time.monotonic() >= until:
+                raise
+
+
+def _run(cmd, *, input, timeout, cwd, env, halt=None):  # noqa: A002 (subprocess.run 과 같은 이름)
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) | (BELOW_NORMAL if os.name == "nt" else 0)
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                             encoding="utf-8", errors="replace", cwd=cwd, env=env, creationflags=flags)
     try:
-        out, err = proc.communicate(input, timeout=timeout)
+        out, err = proc.communicate(input, timeout=timeout) if halt is None else _talk(proc, input, timeout, halt)
     except subprocess.TimeoutExpired:
         _kill_tree(proc)
         try:
@@ -337,8 +373,9 @@ def old_cli(err, out=""):
 
 
 @aihealth.watched(0)
-def ask(provider, model, question, system, timeout=TIMEOUT, images=(), wait=None):
-    """wait: 앞 질문이 끝나길 기다리는 시간(초). 주면 기다린 만큼 답 기다림(timeout)도 줄여, 둘을 더해도 timeout 을 넘지 않음(에이전트 3분 한도)."""
+def ask(provider, model, question, system, timeout=TIMEOUT, images=(), wait=None, halt=None):
+    """wait: 앞 질문이 끝나길 기다리는 시간(초). 주면 기다린 만큼 답 기다림(timeout)도 줄여, 둘을 더해도 timeout 을 넘지 않음(에이전트 3분 한도).
+    halt: 켜지면(threading.Event) 차례 기다리기를 그만두거나 돌던 CLI 를 끄고 ai.AIError(kind="halted")."""
     global _last_end
     path = need(provider)
     check_model(model)
@@ -348,7 +385,7 @@ def ask(provider, model, question, system, timeout=TIMEOUT, images=(), wait=None
     env = {**cliconnect.env(), "NO_COLOR": "1"}   # 업무 데스크가 받아 둔 Node 도 찾게
     label = TOOLS[provider][1]
     asked = time.monotonic()
-    if not _RUN_LOCK.acquire(timeout=WAIT_LIMIT if wait is None else wait):
+    if not _my_turn(WAIT_LIMIT if wait is None else wait, halt):
         raise ai.AIError(f"다른 {label} 질문이 오래 걸려 이 질문은 멈췄습니다. 잠시 뒤 다시 해 보세요.")
     try:
         rest = GAP_SECONDS - (time.monotonic() - _last_end)
@@ -363,7 +400,7 @@ def ask(provider, model, question, system, timeout=TIMEOUT, images=(), wait=None
                 cmd = command(provider, path, model, cwd)
                 run_cmd, stdin = with_images(provider, cmd, prompt, cwd, images)
                 try:
-                    r = _run(run_cmd, input=stdin, timeout=timeout, cwd=cwd, env=env)
+                    r = _run(run_cmd, input=stdin, timeout=timeout, cwd=cwd, env=env, **({} if halt is None else {"halt": halt}))
                 except subprocess.TimeoutExpired:
                     raise ai.AIError(f"{label} 의 답이 {max(1, timeout // 60)}분 안에 오지 않아 멈췄습니다.") from None
                 except OSError:

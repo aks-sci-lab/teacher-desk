@@ -455,15 +455,16 @@ def vision_model(config):
     return pick_model(config)
 
 
-def ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM, max_tokens=2500, db=None, images=(), restore=True, effort=None, wait=None):
+def ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM, max_tokens=2500, db=None, images=(), restore=True, effort=None, wait=None, halt=None):
     """LM Studio 에 요약(또는 텔레그램 질문의 답)을 부탁하고 글만 돌려줌.
     images: 함께 보낼 사진 바이트(jpg·png) — 사진을 읽는 모델(예: Gemma 4)만 (0.6.11 텔레그램 참고자료 사진).
     restore=False: 가렸던 이름을 답에 되살리지 않음(그 답을 다시 밖으로 보낼 때 — PR 2c 웹에서 찾을 말).
     effort: 얼마나 깊이 생각할지(low·medium·high). Claude API 만 따름, 안 적으면 모델의 기본값.
     wait: CLI 차례를 기다리는 시간(cliai.ask). 안 적으면 지금대로 길게.
+    halt: 켜지면(threading.Event) 돌던 CLI 를 끄고 멈춤. API 는 부른 쪽이 답을 버림.
     0.6.15 사용 기록: 모델·글자 수·걸린 시간·부른 곳만 남김 (보낸 글·답은 남기지 않음)."""
     if is_external(model):
-        return _ask_external(model, prompt, timeout, system, max_tokens, db, images, restore, effort, wait)
+        return _ask_external(model, prompt, timeout, system, max_tokens, db, images, restore, effort, wait, halt)
     names = [s["name"] for s in db.students()] if db is not None else []
     with applog.timed("ai", "LM Studio 요청", model=model, chars_in=len(prompt), images=len(images) or None,
                       timeout=timeout, **{"from": applog.caller({"ask", "_ask_lm", "<lambda>"})}) as extra:
@@ -472,7 +473,7 @@ def ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM, max_tokens=2500, db
         return unmask_names(text, names)
 
 
-def _ask_external(model, prompt, timeout, system, max_tokens, db, images, restore=True, effort=None, wait=None):
+def _ask_external(model, prompt, timeout, system, max_tokens, db, images, restore=True, effort=None, wait=None, halt=None):
     """0.6.24 CLI · 0.6.50 API: 업무자료를 외부 AI 로. privacy.protect 로 규칙 가림(+ 켜 두면 로컬 LLM 거치기) 뒤 보내고,
     답의 자리표는 이 PC 안에서 원래 글자로 되돌림."""
     from . import cliai, privacy, providers
@@ -487,7 +488,7 @@ def _ask_external(model, prompt, timeout, system, max_tokens, db, images, restor
     applog.event("ai", "외부로 보냄", to=provider, hidden=masker.total() or None, guard=masker.guard,
                  images=len(images) or None)
     if model.startswith(CLI_PREFIX):
-        text = cliai.ask(provider, name, safe_prompt, safe_system, timeout=timeout, images=images, **({} if wait is None else {"wait": wait}))
+        text = cliai.ask(provider, name, safe_prompt, safe_system, timeout=timeout, images=images, **{k: v for k, v in (("wait", wait), ("halt", halt)) if v is not None})
     else:
         text = providers.api_chat(config, provider, name, safe_system, safe_prompt, max_tokens, timeout, images=images, db=db, effort=effort)
     return masker.restore(text) if restore else text

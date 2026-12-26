@@ -12,8 +12,8 @@ import { sourceText } from './memoctx.js';
 
 const BUSY = '앞의 AI 답을 기다리는 중이에요. 끝나면 다시 눌러 주세요.';
 
-// opt.tabId: 방금 연 문서(열릴 때까지 기다림), opt.request: 적어 둔 부탁(없으면 채팅 입력 칸의 글)
-export async function fillJob(d, { tabId = '', request = '' } = {}) {
+// opt.tabId: 방금 연 문서(열릴 때까지 기다림), opt.request: 적어 둔 부탁(없으면 채팅 입력 칸의 글), opt.files: 카드에서 체크한 참고 파일 [{path, name}](없으면 저절로 고름)
+export async function fillJob(d, { tabId = '', request = '', files: picked = null } = {}) {
     if (d.busy()) { d.status(BUSY); return; }
     const h = tabId ? await waitDoc(d, tabId) : d.helper();
     if (!h?.cells) { if (tabId) d.status('문서를 여는 데 오래 걸려요. 열리면 [🪄 양식 채우기]를 눌러 주세요.'); return; }
@@ -27,7 +27,7 @@ export async function fillJob(d, { tabId = '', request = '' } = {}) {
     const pending = d.bubble('ai', '문서 전체를 읽고 바꿀 곳을 채우는 중이에요…');
     d.setBusy(true);
     try {
-        await fillBlanks({ helper: h, question: ask, node: pending.node, scroll: d.scroll, attachments: d.attachments, itemId: src?.id || null, files: src?.used || null });
+        await fillBlanks({ helper: h, question: ask, node: pending.node, scroll: d.scroll, attachments: d.attachments, itemId: src?.id || null, files: src?.used || picked });
         const ok = !!pending.node.querySelector('.dock-put-list, .dock-put-ops');
         pending.body.textContent = ok ? '바꿀 곳에 넣을 글을 골랐어요. 보고 고친 뒤 [넣기]를 누르세요.' : '채우지 못했어요.';
         d.saveTurn(label, ok ? pending.node.querySelector('.dock-put-title')?.innerText || '' : pending.body.textContent, { screen: true, kind: 'act' });

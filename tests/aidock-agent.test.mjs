@@ -139,3 +139,18 @@ test('한 일 목록: 넣은 줄에만 [되돌리기] 가 있다', async () => {
     await tick();
     assert.deepEqual(sent('POST', '/api/agent/undo'), [{ step: 2 }]);
 });
+
+test('같은 이름의 학생이 여럿이면 단추로 고르고, 학생 이름이 나오는 파일은 체크를 꺼 둔다', async () => {
+    const ctx = { done() {}, scroll() {} };
+    const choices = [{ number: 1, name: '김가온' }, { number: 3, name: '박가온' }];
+    const absent = actionCard({ kind: 'absence', student_number: null, student_name: '', absence_type: '질병', reason: '', start_date: '2026-12-10', end_date: '2026-12-10', warn: [], choices }, ctx);
+    button(absent, /^3번 박가온$/).click();
+    assert.deepEqual(absent.querySelectorAll('input').slice(0, 2).map(i => String(i.value)), ['3', '박가온']);
+    const pass = actionCard({ kind: 'pass', pass_kind: 'early', student_number: null, student_name: '', date: '2026-12-10', time_out: '14:00', time_return: '', warn: [], choices }, ctx);
+    button(pass, /^1번 김가온$/).click();
+    assert.match(pass.textContent, /1번 김가온 · /);
+    const file = (path, student) => ({ path, name: path, student });
+    const doc = actionCard({ kind: 'doc', task: '안내문', files: [file('가', true), file('나', false), file('다', false)], left: 0, warn: [] }, ctx);
+    assert.deepEqual(doc.querySelectorAll('.check').map(l => !!l.querySelector('input').checked), [false, true, true]);
+    assert.match(doc.textContent, /가 · 학생 이름 있음/);
+});

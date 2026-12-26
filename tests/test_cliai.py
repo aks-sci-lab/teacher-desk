@@ -3,8 +3,10 @@
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -221,6 +223,37 @@ class CliTests(unittest.TestCase):
         self.assertEqual(self.env.config["ai_provider"], "gemini_cli")
         with self.assertRaises(ValueError):
             self.env.config.update({"ai_codex_cli_model": "bad name!"})
+
+
+class HaltTests(unittest.TestCase):
+    """[그만]을 누르면 돌던 CLI 를 바로 끔 (진짜 프로그램으로)."""
+
+    def run_py(self, code, halt, text="질문", timeout=20):
+        return cliai._run([sys.executable, "-c", code], input=text, timeout=timeout, cwd=None, env={**os.environ, "PYTHONUTF8": "1"}, halt=halt)
+
+    def test_running_program_is_killed(self):
+        halt = threading.Event()
+        threading.Timer(0.5, halt.set).start()
+        began = time.monotonic()
+        with self.assertRaises(ai.AIError) as e:
+            self.run_py("import time; time.sleep(15)", halt)
+        self.assertEqual(e.exception.kind, "halted")
+        self.assertLess(time.monotonic() - began, 8)
+
+    def test_answer_whole_when_not_stopped(self):
+        r = self.run_py("import sys, time; s = sys.stdin.read(); print(len(s)); time.sleep(0.8); print('끝' * 50000)", threading.Event(), "가" * 200000)
+        self.assertEqual((r.returncode, r.stdout.split()[0], len(r.stdout.split()[1])), (0, "200000", 50000))
+        with self.assertRaises(subprocess.TimeoutExpired):
+            self.run_py("import time; time.sleep(15)", threading.Event(), timeout=0.5)
+
+    def test_stops_waiting_for_its_turn(self):
+        halt = threading.Event()
+        halt.set()
+        with cliai._RUN_LOCK:
+            self.assertRaises(ai.AIError, cliai._my_turn, 20, halt)
+            self.assertFalse(cliai._my_turn(0.1, threading.Event()))
+        self.assertTrue(cliai._my_turn(0.1, threading.Event()))
+        cliai._RUN_LOCK.release()
 
 
 class CliWorkTests(unittest.TestCase):
