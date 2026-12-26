@@ -106,6 +106,13 @@ def is_weekend(d):
     return d.weekday() >= 5
 
 
+def day_off(d):
+    """토요일·일요일·공휴일이면 그 이름, 아니면 '' (일정 카드의 '토요일입니다' 알림)."""
+    name = holiday_name(d)
+    week = "토요일" if d.weekday() == 5 else "일요일" if d.weekday() == 6 else ""
+    return f"{week or '공휴일'}({name})" if name else week
+
+
 def holidays_between(start, end):
     """시작일과 끝 날짜를 포함해 공휴일을 ISO 날짜와 이름으로 돌려줍니다."""
     if type(start) is not date or type(end) is not date:

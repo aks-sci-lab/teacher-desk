@@ -12,16 +12,20 @@ AI 답의 '카드' 한 장(우리말 칸)을 지금 AI 채팅 카드와 같은 �
 import re
 from datetime import date, timedelta
 
-from . import absence, chatact, coolsend, extract, queries
+from . import absence, chatact, coolsend, extract, holidays, queries
 
 MAX_CARDS = 5
 KINDS = {"일정": "event", "마감": "event", "할 일": "todo", "할일": "todo", "쪽지": "cool", "답장": "cool", "결석계": "absence",
          "조퇴증": "pass", "외출증": "pass", "문서": "doc"}
 ABS_REASON = {"질병": "질병(병결)", "출석인정": "출석인정", "미인정": "미인정", "기타": "기타"}
+# AI 가 '일정'이라고 적어도 마감인 것: 내용이 마감이거나, 선생님이 '마감 (일정) 넣어 줘'라고 한 것
+P_DUE = re.compile(r"마감(?!\s*(?:후|뒤|회의|협의))|기한|(?:제출|회신)\s*$")
+P_DUE_ASK = re.compile(r"마감\s*(?:일|날|기한)?\s*(?:일정|날짜)?\s*(?:을|를|도|은|만|으로|로)?\s*(?:(?:달력|일정|캘린더)\s*(?:에도|에|으로)?)?\s*(?:좀\s*)?(?:넣|추가|등록|표시|잡|적|올|기록|저장)")
 P_CLOCK = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 
 GUIDE = """카드 종류와 칸 (모르는 칸은 빈 글로 두고 지어내지 않는다):
-- 일정·마감: 날짜, 끝날짜(여러 날일 때만), 시각, 내용, 자료번호(받은 자료에서 나온 것이면 그 번호)
+- 일정: 그날 열리거나 하는 일(회의·행사·수업). 날짜, 끝날짜(여러 날일 때만), 시각(시작하는 시각, 여러 날이면 비움), 내용, 자료번호(받은 자료에서 나온 것이면 그 번호)
+- 마감: 그날까지 내거나 끝내야 하는 일(제출·신청·회신·입력). '마감 일정'을 넣어 달라고 하면 이것. 날짜(마감하는 날), 시각(마감 시각), 내용, 자료번호
 - 할 일: 내용, 날짜, 시각, 자료번호
 - 쪽지: 받는분(선생님이 말한 이름이나 부서만), 부서전체(부서 모두에게면 true), 제목(무슨 일인지 짧게), 내용(정중한 3~5줄)
 - 답장: 자료번호(답장할 쪽지), 내용
@@ -67,10 +71,13 @@ class Maker:
         self.items, self.opened = items or {}, opened
         self.today = today or date.today()
         self.cards, self.dropped = [], []
+        self.one_event = False   # 일정·마감 카드가 하나뿐인가
         self.people = set()      # 쪽지 카드에 이미 쓴 받는 분
 
     def add_all(self, cards):
-        for c in cards if isinstance(cards, list) else []:
+        cards = cards if isinstance(cards, list) else []
+        self.one_event = sum(isinstance(c, dict) and KINDS.get(_text(c, "종류", 20)) == "event" for c in cards) == 1
+        for c in cards:
             kind = KINDS.get(_text(c, "종류", 20)) if isinstance(c, dict) else None
             name = _text(c, "종류", 20) if isinstance(c, dict) else ""
             if not kind:
@@ -93,19 +100,33 @@ class Maker:
     def _day_warn(self, d, warn):
         if d < self.today:
             warn.append("지난 날짜입니다.")
-        if d.weekday() >= 5:
-            warn.append(f"{'토요일' if d.weekday() == 5 else '일요일'}입니다.")
+        off = holidays.day_off(d)
+        if off:
+            warn.append(f"{off}입니다.")
+
+    def _week_warn(self, d, warn):
+        """'다음 주 수요일'을 한 주 어긋나게 잡았으면 알림 (앱의 날짜 규칙 desk/extract.py 와 견줌)."""
+        for m in extract.P_REL_WEEK.finditer(self.ask):
+            said = extract.find_dates(m.group(0), self.today)
+            if said and abs((said[0][2] - d).days) == 7:
+                warn.append(f"'{m.group(0)}'이면 {said[0][2].month}/{said[0][2].day}입니다. 날짜를 봐 주세요.")
+                return
 
     def _event(self, c):
         warn, text = [], _text(c, "내용")
         if not text:
             raise Drop("내용이 없는 일정이라 뺐어요")
         start, end = _date(c, "날짜", warn), _date(c, "끝날짜", warn, "끝 날짜")
-        time, deadline = _time(c, "시각"), _text(c, "종류", 20) == "마감"
+        time = _time(c, "시각")
+        deadline = _text(c, "종류", 20) == "마감" or bool(P_DUE.search(text) or (self.one_event and P_DUE_ASK.search(self.ask)))
+        if time and not deadline and start and end and end > start:   # 여러 날 일정의 시각은 시작인지 끝인지 알 수 없음
+            warn.append(f"여러 날 일정이라 시각({time})은 뺐어요. 필요하면 내용에 적어 주세요.")
+            time = ""
         if not start:
             warn.append("날짜 칸을 채워 주세요.")
         else:
             self._day_warn(start, warn)
+            self._week_warn(start, warn)
             for e in queries.events_between(self.db, start, start, include_done=False):
                 if e["date"] != start.isoformat():
                     continue
@@ -125,6 +146,8 @@ class Maker:
         d = _date(c, "날짜", warn)
         if d and d < self.today:
             warn.append("지난 날짜입니다.")
+        if d:
+            self._week_warn(d, warn)
         same = [t for t in queries.todos(self.db, self.today) if not t["done"] and squash(t["text"]) == squash(text)]
         if same:
             warn.append("같은 할 일이 이미 있어요.")

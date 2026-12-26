@@ -80,6 +80,17 @@ class ToolTests(unittest.TestCase):
         self.assertIn("5교시", body)
         self.assertLess(len(body), agent_tools.ITEM_CHARS + 20)
 
+    def test_long_memo_read_to_the_end(self):
+        """날짜가 2,000자 뒤에 있어도 보이고(12-27 시험), 아주 길면 관계있는 곳을 골라 주고 더 있다고 알림."""
+        line = "각 부서는 지난 학기 운영 결과를 돌아보고 필요한 내용을 정리합니다."
+        for n in (80, 1500):
+            body = "\n".join([line] * n + ["생활기록부 최종 마감은 12월 30일 17시입니다."] + [line] * n)
+            iid = self.db.execute("INSERT INTO items(source, title, body, received_at, created_at) VALUES('cool', '생기부', ?, '2026-12-08 09:10:00', 'x')", (body,))
+            got = self.run_tool("inbox_read", 자료번호=iid, 찾을말="생활기록부 최종 마감")[0]["본문"]
+            self.assertIn("12월 30일 17시", got)
+            self.assertLess(len(got), agent_tools.ITEM_CHARS + 200)
+            self.assertEqual("없다고 단정하지" in got, n == 1500)
+
     def test_reading_does_not_mark_as_read(self):
         self.run_tool("inbox_read", 자료번호=self.memo)
         row = self.db.one("SELECT status, read_at FROM items WHERE id = ?", (self.memo,))

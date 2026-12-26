@@ -5,6 +5,7 @@
 import { api } from './api.js';
 import { el, clear } from './ui.js';
 import { emit } from './shell.js';
+import { on } from './bus.js';
 import { setAnswer } from './aidock-md.js';
 import './aidock-agentlog.js';   // 채팅창 머리의 '🤖 한 일' 단추
 
@@ -161,17 +162,22 @@ function putRow(step, { one, ctx, changed }) {
         fix.hidden = !!made;
         if (made) openFields(false);
     };
+    let deaf = null;   // 넣은 동안만 '한 일' 팝업에서 되돌린 알림을 들음
+    const undone = () => {
+        deaf?.();
+        made = deaf = null;
+        box.checked = false;
+        say('↩ 되돌렸어요.');
+        ctx.done(`↩ 되돌림: ${name()}`);
+        state();
+        changed();
+    };
     undo.onclick = async () => {
         undo.disabled = true;
         try {
             await api.post('/api/agent/undo', { step: step.id });
-            made = null;
-            box.checked = false;
-            say('↩ 되돌렸어요.');
             emit('data-changed');
-            ctx.done(`↩ 되돌림: ${name()}`);
-            state();
-            changed();
+            undone();
         } catch (e) { say(e.message, true); }
         undo.disabled = false;
     };
@@ -187,6 +193,7 @@ function putRow(step, { one, ctx, changed }) {
                 return false;
             }
             state();
+            deaf = on('agent-undone', id => { if (id === step.id) undone(); });
             // '한 일'에 못 적으면 [되돌리기]가 안 되므로 알려 줌 (넣은 것은 그대로)
             await api.post('/api/agent/step', { step: step.id, state: 'added', made_id: made.id }).catch(() => { undo.hidden = true; say('✅ 넣었어요. 지우려면 그 화면에서 지워 주세요.'); });
             return true;
