@@ -176,6 +176,35 @@ class RunTests(unittest.TestCase):
         self.assertEqual(self.work(ASK, {"카드": "없음"})[1], [])
 
 
+    # ---- 12-27 진짜 AI 시험에서 나온 것
+    def test_due_date_is_a_deadline(self):
+        """AI 가 '일정'이라고 적어도 마감이면 마감으로. 마감과 일정이 따로 있으면 일정은 그대로."""
+        def kinds(ask, *cards):
+            got = self.work(ask, {"카드": [{"종류": "일정", "날짜": "2026-12-17", **c} for c in cards]})[1]
+            return [(c["event_kind"], c["category"]) for c in got]
+        due = ("deadline", "제출·마감")
+        self.assertEqual(kinds("상담 신청 쪽지 찾아서 마감 일정 넣고 할 일도 추가해 줘", {"내용": "학부모 상담 신청 현황"}), [due])
+        self.assertEqual(kinds("쪽지 보고 필요한 일정 넣고 할 일도 추가해 줘", {"내용": "상담 신청 마감"}, {"내용": "학부모 상담 회의"}), [due, ("event", "회의")])
+        self.assertEqual(kinds("협의회 일정 넣고 마감 뒤에 확인 할 일도 추가해 줘", {"내용": "생기부 마감 후 협의회"}), [("event", "회의")])
+
+    def test_next_week_on_sunday(self):
+        """일요일의 '다음 주 수요일'은 사흘 뒤 (앱 규칙과 같게). AI 가 한 주 늦게 잡으면 알림."""
+        table = agent._calendar(date(2026, 12, 27))
+        self.assertIn("오늘은 2026-12-27(일)", table)
+        self.assertRegex(table, r"이번 주: 2026-12-21\(월\).*2026-12-25\(금, .+\).*2026-12-27\(일\)\n다음 주: 2026-12-28\(월\).*2026-12-30\(수\)")
+        maker = agent_cards.Maker(self.db, self.config, "다음 주 수요일 연수 일정 넣고 할 일도 추가해 줘", today=date(2026, 12, 27))
+        late, right = maker.add_all([{"종류": "일정", "날짜": d, "내용": "연수"} for d in ("2027-01-06", "2026-12-30")])
+        self.assertEqual((late["warn"], right["warn"]), (["'다음 주 수요일'이면 12/30입니다. 날짜를 봐 주세요."], []))
+
+    def test_holiday_and_many_days(self):
+        maker = agent_cards.Maker(self.db, self.config, ASK, today=TODAY)
+        off, long, due = maker.add_all([{"종류": "일정", "날짜": "2026-12-25", "내용": "모임"},
+                                        {"종류": "일정", "날짜": "2026-12-21", "끝날짜": "2026-12-23", "시각": "17:00", "내용": "상담 주간"},
+                                        {"종류": "마감", "날짜": "2026-12-21", "끝날짜": "2026-12-23", "시각": "17:00", "내용": "신청서"}])
+        self.assertIn("공휴일", off["warn"][0])
+        self.assertEqual((long["time"], due["time"]), ("", "17:00"))
+        self.assertIn("17:00", long["warn"][0])
+
     # ---- AG3 찾아보며 하기
     LOOK = {"도구": "inbox_find", "칸": {"찾을말": "특강"}}
     DONE = {"말": "끝", "카드": [{"종류": "할 일", "내용": "특강 확인"}]}

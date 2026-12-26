@@ -52,6 +52,24 @@ test('여러 장이면 아무것도 고르지 않은 채 시작하고, 고른 �
     assert.equal(button(node, /^되돌리기$/), undefined);
 });
 
+test("'한 일' 팝업에서 되돌리면 채팅 카드의 그 줄도 되돌린 모습이 된다", async () => {
+    const { node, said } = await card(ev(2), todo);
+    boxes(node).forEach(b => { b.checked = true; b.dispatchEvent({ type: 'change' }); });
+    button(node, /^고른 것 넣기 \(2\)$/).click();
+    await tick();
+    const { draw } = await import('../web/js/aidock-agentlog.js');
+    const body = document.createElement('div');
+    log = [{ id: 7, at: '2026-12-26 09:10:00', ask: '부탁', state: 'done', note: '', steps: [{ ...ev(2), state: 'added' }] }];
+    await draw(body);
+    button(body, /^되돌리기$/).click();
+    await tick();
+    const rows = node.querySelectorAll('.agent-row');
+    assert.match(rows[0].textContent, /되돌렸어요/);
+    assert.equal(button(rows[0], /^되돌리기$/), undefined);
+    assert.ok(button(rows[1], /^되돌리기$/));   // 다른 줄은 그대로
+    assert.match(said.at(-1), /되돌림: .*협의회/);
+});
+
 test('[모두 고르기] 는 모두 고르고, 한 장이면 고르는 칸 없이 [넣기] 하나', async () => {
     const { node } = await card(ev(2), todo);
     const all = node.querySelector('.agent-all').querySelector('input');

@@ -9,11 +9,10 @@
 """
 
 import json
-import re
 import time
 from datetime import date, timedelta
 
-from . import agent_cards, agent_tools, agentguard, ai, applog, chatact, chatmem, db_agent
+from . import agent_cards, agent_tools, agent_wants, agentguard, ai, applog, chatmem, db_agent, holidays
 
 LOOKS = 4                # 스스로 찾아보는 횟수. 학교 PC 기록: AI 한 번 평균 4.8초·최대 21.3초
 CALLS = 5                # AI 에게 묻는 횟수
@@ -23,23 +22,9 @@ MAX_TOKENS = 3000
 DAYS = "월화수목금토일"
 
 # ---------------------------------------------------------------- 넘겨받는 기준
-# 카드가 되는 말(만드는 일)과, 그 앞에 붙는 읽는 말. '넣고'·'넣어 줘'·'추가해 줘' 모양
-_MAKE = r"(?:넣|추가하|등록하|잡|적|기록하|저장하|만들|쓰|작성하|보내|전하|전달하|발급하|끊|답장하)"
-_READ = r"(?:찾|읽|요약하|정리하|뽑|확인하|골라내)"
-P_AND = re.compile(rf"(?:{_MAKE}|{_READ})고(?![가-힣])|(?:찾|읽)아서|읽어서|뽑아서|골라서")
-P_MAKE_AND = re.compile(rf"{_MAKE}고(?![가-힣])")
-P_END = re.compile(r"(?:넣어|추가해|등록해|잡아|적어|기록해|저장해|만들어|써|작성해|보내|전해|전달해|발급해|끊어|답장해)\s*(?:줘|주세요|줄래|줘요|주라)")
-
-
 def wants(config, text):
-    """시키는 말이 둘 이상이라 에이전트가 맡을 글인가 (따옴표 안·':' 뒤 내용은 세지 않음)."""
-    if ready(config):
-        return False
-    head = chatact.P_SPLIT.split(chatact.P_QUOTE.sub(" ", text or ""), maxsplit=1)[0]
-    if chatact.P_ASK.search(head):
-        return False
-    makes = len(P_MAKE_AND.findall(head)) + len(P_END.findall(head))
-    return makes >= 1 and len(P_AND.findall(head)) + len(P_END.findall(head)) >= 2
+    """시키는 말이 둘 이상이라 에이전트가 맡을 글인가 (낱말 규칙은 desk/agent_wants.py)."""
+    return not ready(config) and agent_wants.many(text)
 
 
 def ready(config):
@@ -63,7 +48,7 @@ SYSTEM = f"""너는 한국 고등학교 담임 교사의 업무 비서다. 선�
 [지킬 것]
 - {agentguard.RULE}
 - 선생님이 시킨 일만 카드로 만든다. 자료에 있어도 시키지 않은 일은 만들지 않는다. 카드는 모두 {agent_cards.MAX_CARDS}장까지.
-- 날짜는 2026-12-31, 시각은 24시간 15:00 모양. '내일'·'다음 주 수요일'은 [날짜표]에서 찾아 적는다. 모르는 날짜·이름은 지어내지 말고 비운다.
+- 날짜는 2026-12-31, 시각은 24시간 15:00 모양. '내일'·'다음 주 수요일'은 [날짜표]에서 그 줄('이번 주'·'다음 주' …)의 요일을 찾아 적는다(한 주는 월요일부터 일요일까지). 모르는 날짜·이름은 지어내지 말고 비운다.
 - 카드를 만드는 데 모르는 것이 있으면 [찾아보기]로 먼저 찾는다. 이미 받은 자료로 알 수 있으면 찾지 않는다. 한 번에 하나씩, 모두 {LOOKS}번까지.
 - [학생3]·[이름1] 같은 자리표는 그대로 옮겨 적는다.
 
@@ -76,15 +61,21 @@ SYSTEM = f"""너는 한국 고등학교 담임 교사의 업무 비서다. 선�
 [답 모양] 설명이나 ``` 없이 JSON 하나만. 찾아볼 것이 있으면:
 {{"도구": "inbox_find", "칸": {{"찾을말": "특강"}}}}
 다 알았으면:
-{{"말": "선생님께 드릴 한두 문장(무엇을 준비했는지, 빠진 것이 있으면 그것도)", "카드": [{{"종류": "일정", "날짜": "2026-12-31", "시각": "15:00", "내용": "학년 협의회"}}]}}
+{{"말": "선생님께 드릴 한두 문장(무엇을 준비했는지, 빠진 것이 있으면 그것도)", "카드": [{{"종류": "일정", "날짜": "2026-12-31", "시각": "15:00", "내용": "학년 협의회"}}, {{"종류": "마감", "날짜": "2026-12-30", "내용": "연수 신청서 제출"}}]}}
 카드로 만들 일이 없으면 "카드" 를 빈 목록으로 두고 "말" 에 답한다."""
 LAST = "\n\n[마지막] 이제 더 찾지 말고, 지금 아는 것만으로 \"말\" 과 \"카드\" 를 답해 줘. 찾지 못한 것은 \"말\" 에 적어 줘."
 AGAIN = "\n\n[다시] 방금 답은 정한 모양이 아니었다. 앞뒤 설명 없이 위 [답 모양] 의 JSON 하나만 다시 답해 줘."
 
 
 def _calendar(today):
-    rows = [today + timedelta(days=i) for i in range(21)]
-    return f"오늘은 {today.isoformat()}({DAYS[today.weekday()]})\n" + " ".join(f"{d.isoformat()}({DAYS[d.weekday()]})" for d in rows)
+    """오늘과 네 주. 주마다 한 줄 — '다음 주 수요일'이 desk/extract.py 규칙(월요일부터 한 주)과 같게 (일요일에 한 주 늦게 잡던 것)."""
+    monday = today - timedelta(days=today.weekday())
+
+    def day(d):
+        off = holidays.holiday_name(d)
+        return f"{d.isoformat()}({DAYS[d.weekday()]}{', ' + off if off else ''})"
+    weeks = (f"{name}: " + " ".join(day(monday + timedelta(days=7 * w + i)) for i in range(7)) for w, name in enumerate(("이번 주", "다음 주", "다다음 주", "그다음 주")))
+    return f"오늘은 {day(today)}\n" + "\n".join(weeks)
 
 
 def build_prompt(db, config, ask, today, opened=None):
@@ -97,7 +88,7 @@ def build_prompt(db, config, ask, today, opened=None):
     parts.append(agentguard.wrap("오늘 할 것", agent_tools.to_text(agent_tools.run(db, config, "today", {}, today)), token))
     if opened:
         parts.append(agentguard.wrap(f"선생님이 지금 열어 둔 자료 {opened['id']}번",
-                                     agent_tools.to_text(agent_tools.run(db, config, "inbox_read", {"자료번호": opened["id"]}, today)), token))
+                                     agent_tools.to_text(agent_tools.run(db, config, "inbox_read", {"자료번호": opened["id"], "찾을말": ask}, today)), token))
     parts.append(f"[선생님 부탁]\n{agentguard.clean(ask, token)}")
     return "\n\n".join(parts)
 
@@ -217,7 +208,7 @@ class Job:
         step = db_agent.add_step(self.db, self.run_id, name[:30], f"{tool.label if tool else '모르는 도구'}{': ' + said if said else ''}")
         token = agentguard.new_token()
         try:
-            rows = agent_tools.run(self.db, self.config, name, args, self.today)
+            rows = agent_tools.run(self.db, self.config, name, {"찾을말": self.ask, **args} if name == "inbox_read" else args, self.today)
         except agent_tools.ToolError as e:
             db_agent.set_step(self.db, step, "error", str(e))
             return agentguard.wrap("찾아본 것: 안 됨", str(e), token)

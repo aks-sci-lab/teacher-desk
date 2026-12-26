@@ -49,6 +49,7 @@ function runBox(run, body) {
                     try {
                         await api.post('/api/agent/undo', { step: s.id });
                         emit('data-changed');
+                        emit('agent-undone', s.id);   // 채팅 카드의 그 줄도 되돌린 모습으로
                         await draw(body);
                     } catch (e) { note.textContent = ` ${e.message}`; undo.remove(); replacePopover(); }
                 } }, '되돌리기');

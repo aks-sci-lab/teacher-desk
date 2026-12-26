@@ -13,11 +13,11 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from . import chatinbox, foldersearch, queries
+from . import chatinbox, docfit, foldersearch, queries
 
 ROWS = 40              # 도구 하나가 돌려주는 줄 수
 MAX_DAYS = 92          # 기간 일정
-ITEM_CHARS = 2000      # 받은 자료 한 건
+ITEM_CHARS = 12_000    # 받은 자료 한 건. 더 길면 앞부분과 관계있는 곳(날짜·마감·찾을말)을 골라 보냄(docfit.py)
 TEXT = 200             # 한 칸 글자 수
 FILES = 5
 DAYS = "월화수목금토일"
@@ -122,7 +122,8 @@ def inbox_read(db, config, today, args):
     if not it:
         raise ToolError(f"{iid}번 자료가 없음")
     body = re.sub(r"\n{3,}", "\n\n", (it["body"] or "").strip())
-    return [{**_inbox(it), "본문": body[:ITEM_CHARS] + ("…(뒤는 생략)" if len(body) > ITEM_CHARS else "")}]
+    text, sent, total = docfit.fit(body, _short(args.get("찾을말"), 300), ITEM_CHARS)
+    return [{**_inbox(it), "본문": text + (f"\n(원문 {total:,}자 가운데 {sent:,}자만 보임. '{docfit.GAP}' 자리에 내용이 더 있으니 없다고 단정하지 않는다)" if sent < total else "")}]
 
 
 def folder_find(db, config, today, args):
@@ -156,7 +157,7 @@ TOOLS = {t.name: t for t in (
     Tool("inbox_find", "받은 자료 찾기", "받은 쪽지·공문을 낱말로 찾기(제목만 나옴, 본문은 inbox_read)", ("자료번호", "어디서", "받은날", "제목"),
          inbox_find, {"찾을말": "찾을 낱말 1~5개"}),
     Tool("inbox_read", "받은 자료 읽기", "받은 쪽지·공문 한 건의 본문", ("자료번호", "어디서", "받은날", "제목", "본문"), inbox_read,
-         {"자료번호": "today·inbox_find 에서 나온 번호"}),
+         {"자료번호": "today·inbox_find 에서 나온 번호", "찾을말": "아주 긴 자료에서 꼭 볼 낱말, 없어도 됨"}),
     Tool("folder_find", "업무 폴더에서 찾기", "업무 폴더 파일 이름·요약 찾기(올해 문서만, 학생 개인 자료는 안 나옴)", ("파일", "학년도", "요약"),
          folder_find, {"찾을말": "찾을 낱말 1~5개"}),
 )}

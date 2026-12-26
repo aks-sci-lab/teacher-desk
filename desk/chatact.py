@@ -11,7 +11,7 @@
 import re
 from datetime import date, datetime, timedelta
 
-from . import absence, assist, coolto, extract, passtext
+from . import absence, assist, coolto, extract, holidays, passtext
 from .config import folder_on, folder_off_text, tidy_on
 
 # 끝이 '해 줘·넣어 줘·보내 줘' 처럼 시키는 말 (묻는 말은 빼기)
@@ -48,7 +48,7 @@ DOC_FILES, DOC_POOL = 5, 40   # 문서 카드에 보일 참고 파일 수, 학�
 P_DOC_DO = re.compile(r"(?:써|작성해|작성|만들어|초안\s*(?:써|잡아|만들어))\s*(?:줘|주세요|줄래|봐)?\s*[.!~]*\s*$")
 # 2026-12-09 진짜 PC 점검: '회의록 초안 써 줘. 안건은 …' 처럼 시키는 말 뒤에 설명을 붙이면 문서 카드가 안 떴음 → 설명을 앞으로
 P_DOC_LEAD = re.compile(r"^\s*(?P<cmd>[^.!?\n]*?(?:써|작성해|만들어)\s*(?:줘|주세요))\s*[.!]\s+(?P<rest>[^\n]+?)[.!]?\s*$")
-P_TG_COOL = re.compile(r"^\s*(?:쿨\s*메신저\s*)?쪽지\s+([가-힣]{2,5})\s+(\S.*)$", re.S)
+P_TG_COOL = re.compile(r"^\s*(?:쿨\s*메신저\s*)?쪽지\s+(?![가-힣]*(?:해서|하고|보고|읽고|찾아서|읽어서)\s)([가-힣]{2,5})\s+(\S.*)$", re.S)   # '쪽지 정리해서 …' 는 이름이 아님
 P_TG_PASS = re.compile(r"^\s*(?:\d{1,2}\s*번?\s*(?:학생)?\s*)?(?:조퇴|외출)\s*증?\s*(?:\d|$)")
 P_NUMBER = re.compile(r"(?<!\d)(\d{1,2})\s*번(?!\s*째)")
 
@@ -158,8 +158,8 @@ def plan_event(text, today):
         warn.append("날짜를 알아듣지 못했습니다. 날짜 칸을 채워 주세요.")
     elif start < today:
         warn.append("지난 날짜입니다.")
-    if start and start.weekday() >= 5:
-        warn.append(f"{'토요일' if start.weekday() == 5 else '일요일'}입니다.")
+    if start and holidays.day_off(start):
+        warn.append(f"{holidays.day_off(start)}입니다.")
     return {"kind": "event", "date": start.isoformat() if start else "", "end_date": end.isoformat() if end else "",
             "time": time or "", "event_kind": "deadline" if deadline else "event",
             "category": extract.classify_line(rest, deadline) or "참고", "text": rest[:300], "warn": warn}
