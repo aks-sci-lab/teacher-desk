@@ -42,9 +42,11 @@ P_ACT = re.compile(
     rf"|(?<![가-힣])(?:{_EO})\s*(?:{_PLEASE}|{_STOP})|(?:{_HADA}){_OBJ}(?:해\s*(?:{_PLEASE}|{_STOP})|부탁)"
     rf"|(?:{_BARE})(?=\s*(?:좀\s*)?(?:[,.·+&/\n]|및|$))")
 # 읽는 일: 받은 것(쪽지·공문 …) 뒤에 이어 주는 말('찾아서'·'열어 보고'·'확인 후'). '참석한다고'(옮긴 말)와 '광고'·'신고' 같은 이름씨는 뺌
-P_SOURCE = re.compile(r"쪽지|공문(?!서)|메시지|메일|자료|파일|첨부|안내문|통신문|안내\s*온|온\s*거|온\s*것|이거|이것|이\s*글")
+P_SOURCE = re.compile(r"(?:내용|글|거)(?=(?:을|를)?\s*(?:보고|봐서|본))|쪽지|공문(?!서)|메시지|메일|자료|파일|첨부|안내문|통신문|안내\s*온|온\s*거|온\s*것|이거|이것|이\s*글")
 P_THEN = re.compile(r"(?<=[가-힣])(?<![다라자냐])(?<!광)(?<!재)(?<!창)(?<!신)(?<!권)(?<!경)(?<!사)(?<!공)(?<!최)(?<!참)(?<!원)(?<!예)(?<!충)고(?![가-힣])"
                     r"|(?<![가-힣])보고(?![가-힣])|[아어해여려워와가봐내켜펴라겨]서(?![가-힣])|(?<=[가-힣])\s*(?:후|뒤|다음)(?:에|엔)?(?=\s)(?!\s*(?:주|달|날|해|학기|시간|번|교시)(?![가-힣]))")
+# 무엇을 읽는지 안 적어도 찾아보는 일이 분명한 말: '언제인지 찾아서'·'날짜 확인해서' (낱말은 더 늘리지 않음)
+P_LOOK = re.compile(_forms((("찾", "찾아", "찾은"), ("읽", "읽어", "읽은"), ("뽑", "뽑아", "뽑은"), ("고르", "골라", "고른"), ("살펴보", "살펴봐", "살펴본")), "요약|확인|검토|분석|참고"))
 # '알려 줘'는 받는 사람이 있을 때만 시키는 일('김○○ 선생님께도 알려 줘'), 아니면 묻는 말('일정 알려 줘')
 P_TELL = re.compile(rf"(?<![가-힣])(?:알려|말해|말씀드려|안내해|공유해|부탁해|물어봐)\s*(?:{_PLEASE}|{_THEN}|{_STOP})|(?<![가-힣])(?:알리|안내하|공유하|부탁하)고(?![가-힣])")
 P_WHO = re.compile(r"(?:께|에게|한테)(?:도|는|만)?(?![가-힣])|(?:쪽지|메시지|메신저)로")
@@ -85,7 +87,10 @@ def many(text):
         both += bool(P_BOTH.search(part))
     source = P_SOURCE.search(head)
     done = [(a, b) for a, b, _ in marks]   # '쪽지 보내고'의 '고'는 이미 센 일
-    reads = sum(not any(a < m.end() and m.start() < b for a, b in done) for m in P_THEN.finditer(head, source.end())) if source else 0
+    looks = list(P_LOOK.finditer(head))
+    if source:   # 읽을 것이 적혀 있으면 이어 주는 말 모두(같은 말을 두 번 세지 않음)
+        looks += [m for m in P_THEN.finditer(head, source.end()) if not any(k.start() < m.end() and m.start() < k.end() for k in looks)]
+    reads = sum(not any(a < m.end() and m.start() < b for a, b in done) for m in looks)
     if not acts and reads:
         pull = P_PULL.search(head)
         acts = int(bool(pull and P_OUT.search(head[:pull.start()])))

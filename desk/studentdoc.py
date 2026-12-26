@@ -140,6 +140,8 @@ def mentions_student(path, text, names=(), staff=()):
             unsure = n in staff or len(n) == 2 or n in privacynames.NOT_NAMES or n in privacynames.SUBJECT or n in privacynames.COMMON
             if not unsure or _PUPIL.match(text, m.end()) or _BEFORE.search(text, max(0, m.start() - 12), m.start()):
                 return True
+    if privacynames.called_by_given(text, names):   # '가온이는 …'
+        return True
     return any(m.group(1) != "홍길동" and m.group(1) not in staff and m.group(1)[-1] not in VERB_END
                and privacynames._looks_name(m.group(1), False) and privacynames.looks_given(m.group(1)) for m in TITLED.finditer(text))
 
