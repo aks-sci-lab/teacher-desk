@@ -44,6 +44,7 @@ P_FILEORG = re.compile(r"(?:파일|폴더)(?:(?!쪽지|일정|할\s*일).){0,20}
 # 0.6.93 정리 규칙 키우기: '정리 규칙 …' · '분류 규칙 …' 에 마음에 듦·안 듦·바꿔 달라는 말 (일 시키기 끝말이 없어도 알아들음)
 P_TIDYRULE = re.compile(r"(?:정리|분류)\s*(?:규칙|기준)")
 P_DOC = re.compile(r"보고서|회의록|계획서|계획안|안내문|가정\s*통신문|통신문|기안문?|결과\s*보고|협조\s*요청|공문\s*(?:초안|작성)|문서|초안|서식|양식에\s*맞춰")
+DOC_FILES, DOC_POOL = 5, 40   # 문서 카드에 보일 참고 파일 수, 학생 자료를 빼기 전 후보 수
 P_DOC_DO = re.compile(r"(?:써|작성해|작성|만들어|초안\s*(?:써|잡아|만들어))\s*(?:줘|주세요|줄래|봐)?\s*[.!~]*\s*$")
 # 2026-12-09 진짜 PC 점검: '회의록 초안 써 줘. 안건은 …' 처럼 시키는 말 뒤에 설명을 붙이면 문서 카드가 안 떴음 → 설명을 앞으로
 P_DOC_LEAD = re.compile(r"^\s*(?P<cmd>[^.!?\n]*?(?:써|작성해|만들어)\s*(?:줘|주세요))\s*[.!]\s+(?P<rest>[^\n]+?)[.!]?\s*$")
@@ -343,18 +344,26 @@ def plan_doc(db, text, config=None):
 
 
 def doc_card(db, task, config=None):
-    """쓸 글 → 문서 만들기 카드(참고할 업무 폴더 파일을 골라 둠)."""
-    files = []
+    """쓸 글 → 문서 만들기 카드(참고할 업무 폴더 파일을 골라 둠).
+    화면이 앞 세 개를 미리 체크하므로 학생 정보가 든 파일은 목록에 넣지 않음(left: 그래서 뺀 수, 문서 만들기와 같은 studentdoc 거르기)."""
+    files, left = [], 0
     if config is not None and not folder_on(config):   # F4 업무 폴더 쓰기 끔: 색인에서 찾지 않음
-        return {"kind": "doc", "task": task[:300], "files": [], "warn": [folder_off_text(config) + "."]}
+        return {"kind": "doc", "task": task[:300], "files": [], "left": 0, "warn": [folder_off_text(config) + "."]}
     try:
-        from . import folderdoc
+        from . import folderdoc, studentdoc
         folderdoc.ensure_schema(db)
-        files = [{"path": f["path"], "name": f.get("name") or f["path"].replace("\\", "/").rsplit("/", 1)[-1],
-                  "score": f.get("score", 0)} for f in folderdoc.search(db, task, limit=5, one_copy=True)]
+        names = studentdoc.known_names(db, config)
+        for i, f in enumerate(folderdoc.search(db, task, limit=DOC_POOL, one_copy=True)):
+            row = db.one("SELECT text FROM folder_files WHERE path = ?", (f["path"],))
+            if studentdoc.has_students(f["path"], (row or {"text": ""})["text"], names):
+                left += i < DOC_FILES   # 뒤쪽에 스친 것까지 세면 늘 알림이 뜸
+                continue
+            files.append({"path": f["path"], "name": f["path"].replace("\\", "/").rsplit("/", 1)[-1], "score": f.get("score", 0)})
+            if len(files) >= DOC_FILES:
+                break
     except Exception:   # 색인이 없어도 카드는 보여 줌
         files = []
-    return {"kind": "doc", "task": task[:300], "files": files,
+    return {"kind": "doc", "task": task[:300], "files": files, "left": left,
             "warn": [] if files else ["업무 폴더 색인에서 참고할 파일을 찾지 못했습니다. 파일 탐색기에서 업무 폴더를 읽거나 파일을 고르세요."]}
 
 
