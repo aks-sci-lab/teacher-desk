@@ -14,13 +14,12 @@ import secrets
 import string
 import threading
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
 from . import evalgone, studentai
+from .cloudhttp import STRANGE, EvalCloudError, part, request, rows
 
 RULES_FILE = Path(__file__).with_name("evalcloud.rules")
 RULES_MARK_RE = re.compile(r"^// 규칙 판: ([a-z0-9]+)\s*$", re.M)
@@ -32,7 +31,8 @@ def rules_mark():
     if not m:
         raise RuntimeError("desk/evalcloud.rules 에 '// 규칙 판:' 줄이 없습니다")
     return m.group(1)
-TIMEOUT = 30
+
+
 CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"   # 0·O·1·I·L 처럼 헷갈리는 글자는 뺌
 MAX_SEATS = 120
 MAX_SHEET = 900_000
@@ -41,26 +41,6 @@ KINDS = ("info", "lines", "choice", "scale", "table", "sort", "photo", "draw", "
 ANSWER_KINDS = ("lines", "choice", "scale", "table", "sort", "photo", "draw", "ai")   # pass/eval/js/sheet.js 와 같음
 KIND_ALIAS = {"box": "draw"}
 PURGE_DAYS = 183   # 무료 요금제는 자동 삭제가 없어 데스크가 지움
-
-AUTH_MESSAGES = {
-    "EMAIL_NOT_FOUND": "이 이메일로 만든 계정이 없어요.",
-    "INVALID_PASSWORD": "이메일이나 비밀번호가 맞지 않아요.",
-    "INVALID_LOGIN_CREDENTIALS": "이메일이나 비밀번호가 맞지 않아요.",
-    "EMAIL_EXISTS": "이미 있는 이메일이에요. [연결하기]로 들어가 보세요.",
-    "WEAK_PASSWORD": "비밀번호는 6자 이상이어야 해요.",
-    "INVALID_EMAIL": "이메일 모양이 맞지 않아요.",
-    "OPERATION_NOT_ALLOWED": "Firebase 콘솔 → Authentication → 로그인 방법에서 '이메일/비밀번호'를 켜 주세요.",
-    "CONFIGURATION_NOT_FOUND": "Firebase 콘솔 → Authentication 에서 [시작하기]를 먼저 눌러 주세요.",
-    "TOO_MANY_ATTEMPTS_TRY_LATER": "잠깐 너무 많이 시도했어요. 조금 뒤에 다시 해 보세요.",
-}
-
-
-class EvalCloudError(Exception):
-    """kind: offline · auth · denied · notfound · exists · quota · bad · setup"""
-
-    def __init__(self, message, kind="bad"):
-        super().__init__(message)
-        self.kind = kind
 
 
 # ---- Firestore 값 ↔ 파이썬 값 (pass/eval/js/cloud/fs.js 와 같은 규칙) ----
@@ -242,50 +222,7 @@ class EvalCloud:
         return f"projects/{self.config['evalcloud_project']}/databases/(default)/documents"
 
     def _http(self, method, url, body=None, token=None, form=False):
-        data, headers = None, {}
-        if body is not None:
-            data = urllib.parse.urlencode(body).encode() if form else json.dumps(body).encode()
-            headers["Content-Type"] = "application/x-www-form-urlencoded" if form else "application/json"
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
-        req = urllib.request.Request(url, data=data, method=method, headers=headers)
-        try:
-            with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
-                raw = r.read()
-        except urllib.error.HTTPError as e:
-            try:
-                err = json.loads(e.read().decode("utf-8", "replace"))
-            except ValueError:
-                err = {}
-            raise self._map_error(e.code, err)
-        except (urllib.error.URLError, OSError, TimeoutError):
-            raise EvalCloudError("인터넷에 연결되지 않았어요. 연결을 확인한 뒤 다시 해 보세요.", "offline")
-        try:
-            return json.loads(raw.decode("utf-8")) if raw else {}
-        except ValueError:
-            return {}
-
-    @staticmethod
-    def _map_error(code, body):
-        e = body.get("error") if isinstance(body, dict) else None
-        e = e if isinstance(e, dict) else {}
-        msg, status = str(e.get("message", "")), e.get("status", "")
-        key = msg.split(" ")[0].split(":")[0]
-        if key in AUTH_MESSAGES:
-            return EvalCloudError(AUTH_MESSAGES[key], "setup" if key in ("OPERATION_NOT_ALLOWED", "CONFIGURATION_NOT_FOUND") else "auth")
-        if code == 404 or status == "NOT_FOUND":
-            return EvalCloudError("클라우드에 없는 자료예요.", "notfound")
-        if code == 409 or status == "ALREADY_EXISTS":
-            return EvalCloudError("이미 있어요.", "exists")
-        if code == 403 or status == "PERMISSION_DENIED":
-            return EvalCloudError("클라우드 규칙이 막았어요. 설정에서 [규칙 복사]로 규칙을 콘솔에 붙여 넣었는지 확인해 주세요.", "denied")
-        if code == 429 or status == "RESOURCE_EXHAUSTED":
-            return EvalCloudError("클라우드 하루 사용량이 찼어요. 내일(한국 시각 오후 5시쯤 초기화) 다시 해 보세요.", "quota")
-        if code == 401 or status == "UNAUTHENTICATED":
-            return EvalCloudError("로그인이 끝났어요. 설정에서 다시 연결해 주세요.", "auth")
-        if code >= 500:
-            return EvalCloudError("클라우드가 잠깐 불안해요. 조금 뒤에 다시 해 보세요.", "offline")
-        return EvalCloudError(f"클라우드 요청이 맞지 않아요{f' ({msg[:80]})' if msg else ''}.", "bad")
+        return request(method, url, body, token, form)   # 자료(JSON)가 아닌 답은 오류로 멈춤(cloudhttp.py)
 
     # ---- 선생님 계정 ----
     def connected(self):
@@ -373,7 +310,7 @@ class EvalCloud:
 
     def get(self, rel):
         try:
-            d = self._fs("GET", f"{self._root()}/{rel}")
+            d = part(self._fs("GET", f"{self._root()}/{rel}"), "name")
         except EvalCloudError as e:
             if e.kind == "notfound":
                 return None
@@ -384,7 +321,9 @@ class EvalCloud:
         out, page = [], ""
         for _ in range(100):
             q = "pageSize=300" + (f"&pageToken={urllib.parse.quote(page)}" if page else "")
-            d = self._fs("GET", f"{self._root()}/{rel}?{q}")
+            d = part(self._fs("GET", f"{self._root()}/{rel}?{q}"))
+            if d and not ("documents" in d or "nextPageToken" in d):   # 빈 목록은 {} 하나
+                raise EvalCloudError(STRANGE, "offline")
             out += [{"id": x["name"].rsplit("/", 1)[-1], **dec_fields(x.get("fields"))} for x in d.get("documents", [])]
             page = d.get("nextPageToken", "")
             if not page:
@@ -396,8 +335,8 @@ class EvalCloud:
         q = {"structuredQuery": {"from": [{"collectionId": collection}],
                                  "where": {"fieldFilter": {"field": {"fieldPath": field}, "op": "EQUAL", "value": enc(value)}},
                                  "limit": limit}}
-        rows = self._fs("POST", f"{self._root()}/{parent_rel}:runQuery", q) or []
-        return [{"id": r["document"]["name"].rsplit("/", 1)[-1], **dec_fields(r["document"].get("fields"))} for r in rows if "document" in r]
+        docs = rows(self._fs("POST", f"{self._root()}/{parent_rel}:runQuery", q))
+        return [{"id": d["name"].rsplit("/", 1)[-1], **dec_fields(d.get("fields"))} for d in docs]
 
     def answer_question(self, eval_id, qid, st, text):
         """학생 AI 질문에 답을 닮(desk/studentai.py). st: answered · failed"""
@@ -405,7 +344,7 @@ class EvalCloud:
 
     def commit(self, writes):
         for i in range(0, len(writes), 400):
-            self._fs("POST", f"{self._root()}:commit", {"writes": writes[i:i + 400]})
+            part(self._fs("POST", f"{self._root()}:commit", {"writes": writes[i:i + 400]}), "commitTime")
 
     # ---- 평가 올리기·열기·닫기 ----
     def student_url(self, eval_id):
@@ -502,25 +441,29 @@ class EvalCloud:
 
     # ---- 답 받아 오기 ----
     def pull(self, eval_id):
-        """클라우드의 자리·답·AI 질문을 이 PC(desk.db)로. 바뀐 자리의 답만 읽어 무료 사용량을 아낌."""
+        """클라우드의 자리·답·AI 질문을 이 PC(desk.db)로. 바뀐 자리의 답만 읽어 무료 사용량을 아낌.
+        받은 답이 그 자리의 '다 쓴 문항 수'(done)보다 적으면 덜 받은 것 → '받았음'으로 적지 않고, 나머지를 다 넣은 뒤 오류로 알림(지우기도 멈춤)."""
         self._local(eval_id, live=True)
         reads = 0
         seats = self.list(f"evals/{eval_id}/seats")
         reads += len(seats)
-        changed = answers = 0
+        changed = answers = short = 0
+        if not self.db.get_meta("eval_pull_strict"):   # 12-28 전에는 못 받고도 '받았음'으로 적힌 자리가 있을 수 있음 → 모두 한 번 다시 받음
+            self.db.execute("DELETE FROM eval_pulled")
+            self.db.set_meta("eval_pull_strict", "1")
         # 견줄 것은 '답을 마지막으로 읽은 때'(eval_pulled) — eval_seat.saved_at 은 자리표 새로 고침이 먼저 바꿔 둠(2026-12-21 고침)
         olds = {r["code"]: r["saved_at"] or "" for r in self.db.query("SELECT code, saved_at FROM eval_pulled WHERE eval_id = ?", (eval_id,))}
         seat_sql = ("INSERT INTO eval_seat (eval_id, code, uid, status, done, total, submitted_at, saved_at, trace) VALUES (?,?,?,?,?,?,?,?,?) "
                     "ON CONFLICT(eval_id, code) DO UPDATE SET uid = excluded.uid, status = excluded.status, done = excluded.done, total = excluded.total, "
                     "submitted_at = excluded.submitted_at, saved_at = excluded.saved_at, trace = excluded.trace")
-        rows, later = [], []
+        same, later = [], []
         for s in seats:
             saved = iso(s.get("savedAt"))
             row = (eval_id, s["id"], s.get("uid") or "", s.get("status") or "new", int(s.get("done") or 0), int(s.get("total") or 0),
                    iso(s.get("submittedAt")), saved, json.dumps(s.get("trace") or {}, ensure_ascii=False))
-            (later if s.get("savedAt") and saved != olds.get(s["id"], "") else rows).append(row)
+            (later if s.get("savedAt") and saved != olds.get(s["id"], "") else same).append(row)
         with self.db.lock, self.db.conn:   # 답이 그대로인 자리는 한 번에 저장
-            self.db.conn.executemany(seat_sql, rows)
+            self.db.conn.executemany(seat_sql, same)
         from . import evalselfseat   # 공통 QR 설문: 학번·이름 지문으로 든 자리에 명렬 이름 붙이기(2026-12-16)
         evalselfseat.apply(self.db, self.config, eval_id, seats)
         for row in later:   # 답이 바뀐 자리: 답을 다 받은 뒤 자리·답을 함께 저장 (받다 끊기면 다음에 다시 받음)
@@ -534,8 +477,11 @@ class EvalCloud:
                     "INSERT INTO eval_answer (eval_id, code, item, t, p, at) VALUES (?,?,?,?,?,?) "
                     "ON CONFLICT(eval_id, code, item) DO UPDATE SET t = excluded.t, p = excluded.p, at = excluded.at",
                     [(eval_id, code, d["id"], d.get("t"), d.get("p"), iso(d.get("at"))) for d in docs])
-                self.db.conn.execute("INSERT INTO eval_pulled (eval_id, code, saved_at) VALUES (?,?,?) "
-                                     "ON CONFLICT(eval_id, code) DO UPDATE SET saved_at = excluded.saved_at", (eval_id, code, row[7]))
+                if len(docs) >= row[4]:   # 학생 페이지는 다 쓴 문항마다 답 문서를 함께 저장하므로(session.js save) 이보다 적을 수 없음
+                    self.db.conn.execute("INSERT INTO eval_pulled (eval_id, code, saved_at) VALUES (?,?,?) "
+                                         "ON CONFLICT(eval_id, code) DO UPDATE SET saved_at = excluded.saved_at", (eval_id, code, row[7]))
+                else:
+                    short += 1
             answers += len(docs)
         qs = self.list(f"evals/{eval_id}/qs")
         reads += len(qs)
@@ -549,7 +495,10 @@ class EvalCloud:
                     "ON CONFLICT(eval_id, code, item, n) DO UPDATE SET st = excluded.st, answer = excluded.answer, answered_at = excluded.answered_at",
                     (eval_id, parts[0], str(d.get("item") or ""), int(parts[1]), d.get("text"), iso(d.get("at")), d.get("ms"), d.get("pa"), d.get("big"),
                      d.get("st"), d.get("a"), iso(d.get("aAt"))))
-            self.db.conn.execute("UPDATE eval_cloud SET pulled_at = ? WHERE eval_id = ?", (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), eval_id))
+            if not short:
+                self.db.conn.execute("UPDATE eval_cloud SET pulled_at = ? WHERE eval_id = ?", (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), eval_id))
+        if short:
+            raise EvalCloudError(f"학생 {short}명의 답을 다 받지 못했어요. 인터넷을 확인한 뒤 다시 받아 주세요(받은 답은 이 PC 에 넣었어요).", "offline")
         out = self.summary(eval_id)
         stored = self.db.one("SELECT COUNT(DISTINCT code) AS n FROM eval_answer WHERE eval_id = ?", (eval_id,))["n"]
         out.update(reads=reads, changed_seats=changed, answers=answers, questions=len(qs), students_with_answers=stored)
@@ -592,8 +541,8 @@ class EvalCloud:
         for eval_id in evalgone.old_ones(self.db, days):
             try:
                 self.pull(eval_id)     # 마지막으로 받은 뒤 낸 답이 클라우드에만 있을 수 있음
+                self.delete_cloud(eval_id)
             except EvalCloudError:
                 continue
-            self.delete_cloud(eval_id)
             n += 1
         return n

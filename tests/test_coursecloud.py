@@ -225,6 +225,17 @@ class CloudTests(unittest.TestCase):
         self.assertTrue(rec["deleted"])
         self.assertEqual(self.cc.results(cid)["rows"][0]["sel"], ["물리학", "화학", "경제"])
 
+    def test_web_page_instead_of_results_does_not_delete(self):
+        """12-28 점검: 200 인데 웹 쪽이 오면 '고른 학생 없음'으로 읽고 지울 수 있었음."""
+        cid = self.cc.create(SETUP, "open")["id"]
+        before = dict(self.fake.docs)
+        for end in (":runQuery", "/seats", ":commit"):
+            self.fake.strange = lambda path, end=end: path.endswith(end)
+            with self.assertRaisesRegex(EvalCloudError, "엉뚱한 답"):
+                self.cc.delete_cloud(cid)
+            self.assertFalse(self.cc._load(cid)["deleted"])
+        self.assertEqual(self.fake.docs, before)
+
     def test_delete_stops_when_pull_fails(self):
         cid = self.cc.create(SETUP, "open")["id"]
         self.fake.fail = "500"

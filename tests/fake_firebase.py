@@ -17,6 +17,7 @@ class FakeFirebase:
         self.users = {}          # 이메일 → {"pw", "uid", "refresh"}
         self.docs = {}           # 'evals/x/seats/AAAAAA' → {필드: Firestore 값}
         self.fail = None         # None · "not_allowed"(이메일 로그인 꺼짐) · "no_config"(Authentication 시작 전) · "500"
+        self.strange = None      # 받은 길(문자열)을 보고 True 면 200 인데 웹 쪽을 돌려줌(학교 망 차단·로그인 안내 흉내)
         self.page_size = 300     # 목록 쪽 크기(시험에서 작게 줘 쪽 넘김을 확인)
         self.calls = []
         self.queries = 0         # runQuery 부른 수
@@ -44,6 +45,12 @@ class FakeFirebase:
                 n = int(self.headers.get("Content-Length") or 0)
                 raw = self.rfile.read(n) if n else b""
                 fake.calls.append((method, url.path))
+                if fake.strange and fake.strange(url.path):
+                    page = "<html>로그인이 필요합니다</html>".encode()
+                    self.send_response(200)
+                    self.send_header("Content-Length", str(len(page)))
+                    self.end_headers()
+                    return self.wfile.write(page)
                 with fake.lock:
                     return self._route(method, url.path, q, raw)
 

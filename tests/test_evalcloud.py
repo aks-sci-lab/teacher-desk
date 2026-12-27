@@ -314,6 +314,71 @@ class CloudTests(unittest.TestCase):
         rows = self.env.db.query("SELECT * FROM eval_answer WHERE eval_id = ?", (old,))
         self.assertEqual(len(rows), 1)                         # 답은 이 PC 에 남음
 
+    def _answered(self, title="평가"):
+        pub = self.ec.publish(title, SAMPLE, count=1)
+        eid, code = pub["eval_id"], pub["codes"][0]
+        self.student_writes(eid, code, {"q1": "낸 답", "q3": [0]}, status="submitted")
+        return eid, code
+
+    def _stored(self, eid):
+        return {r["item"]: json.loads(r["t"]) for r in self.env.db.query("SELECT item, t FROM eval_answer WHERE eval_id = ?", (eid,))}
+
+    def test_web_page_instead_of_data_is_not_read_as_no_answers(self):
+        """12-28 점검: 200 인데 웹 쪽(망 차단·로그인 안내)이 오면 '답 없음'으로 읽어 '받았음'으로 적고 클라우드에서 지웠음."""
+        self.connect()
+        eid, _code = self._answered()
+        self.env.db.execute("UPDATE eval_cloud SET created_at = '2020-01-01 00:00:00', closes_at = '2020-01-08 00:00:00'")
+        self.env.db.conn.commit()
+        before = dict(self.fake.docs)
+        for where in ("/ans", "/seats", "/qs"):   # 답만·자리표부터·질문만 막힘
+            self.fake.strange = lambda path, where=where: path.endswith(where)
+            with self.assertRaisesRegex(EvalCloudError, "엉뚱한 답") as cm:
+                self.ec.pull(eid)
+            self.assertEqual(cm.exception.kind, "offline")
+            self.assertEqual(self.ec.purge_old(), 0)
+        self.fake.strange = lambda path: path.endswith(":commit")   # 지우기 요청만 막힘 → '지웠음'으로 적지 않음
+        self.assertEqual(self.ec.purge_old(), 0)
+        self.assertNotEqual(self.ec.summary(eid)["status"], "deleted")
+        self.assertEqual(self.fake.docs, before)
+        self.fake.strange = None
+        self.ec.pull(eid)
+        self.assertEqual(self._stored(eid), {"q1": "낸 답", "q3": [0]})
+        self.assertEqual(self.ec.purge_old(), 1)
+
+    def test_fewer_answers_than_written_is_not_marked_received(self):
+        self.connect()
+        eid, code = self._answered()
+        lost = self.fake.docs.pop(f"evals/{eid}/seats/{code}/ans/q3")
+        with self.assertRaisesRegex(EvalCloudError, "1명의 답을 다 받지 못했"):
+            self.ec.pull(eid)
+        self.assertEqual(self._stored(eid), {"q1": "낸 답"})     # 받은 것은 넣어 둠
+        self.fake.docs[f"evals/{eid}/seats/{code}/ans/q3"] = lost
+        self.assertEqual(self.ec.pull(eid)["changed_seats"], 1)   # 다음에 다시 받음
+        self.assertEqual(self._stored(eid), {"q1": "낸 답", "q3": [0]})
+        self.assertEqual(self.ec.pull(eid)["changed_seats"], 0)
+
+    def test_seats_wrongly_marked_before_are_read_once_more(self):
+        self.connect()
+        eid, _code = self._answered()
+        self.ec.pull(eid)
+        self.env.db.execute("DELETE FROM eval_answer")            # 예전 판이 답을 못 받고도 '받았음'으로 적은 자리
+        self.env.db.execute("DELETE FROM meta WHERE key = 'eval_pull_strict'")
+        self.env.db.conn.commit()
+        self.assertEqual(self.ec.pull(eid)["changed_seats"], 1)
+        self.assertEqual(len(self._stored(eid)), 2)
+        self.assertEqual(self.ec.pull(eid)["changed_seats"], 0)
+
+    def test_error_shapes(self):
+        from desk import cloudhttp
+        err = lambda raw, code: cloudhttp.map_error(code, cloudhttp._json(raw, "error"))   # noqa: E731
+        self.assertEqual(err(b'[{"error":{"code":403,"status":"PERMISSION_DENIED"}}]', 403).kind, "denied")   # 찾기 오류는 목록으로 옴
+        self.assertEqual(err(b'{"error":{"code":404,"status":"NOT_FOUND"}}', 404).kind, "notfound")
+        with self.assertRaisesRegex(EvalCloudError, "엉뚱한 답"):   # 망이 막은 403·404 쪽을 '규칙이 막음'·'없음'으로 읽지 않음
+            err(b"<html>blocked</html>", 403)
+        for bad in ({}, [{"error": {}}], None):
+            with self.assertRaises(EvalCloudError):
+                cloudhttp.rows(bad)
+
     def test_login_expired_and_offline_are_easy_errors(self):
         self.connect()
         self.fake.users["t@school.kr"]["refresh"] = "다른열쇠"
