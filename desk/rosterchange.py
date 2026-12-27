@@ -136,9 +136,14 @@ def _nums(nums, names):
 def _plan(db, rows, same=None):
     """same: 이미 빠졌던 학생과 이름이 같은 학생을 같은 사람으로 이을지(True 일 때만 이음)."""
     old, new = _owners(db), {r["number"]: r["name"] for r in rows}
-    changed = sorted(n for n in new if n in old and _norm(old[n]) != _norm(new[n]))
-    match = _match(old, new)
+    for n, name in db.get_meta("roster_gone") or []:   # 자료는 이미 보관했지만 올해 기록이 남은 학생과 번호·이름이 모두 같은 학생이 옴
+        if n not in old and _norm(new.get(n)) == _norm(name) and _records(db, {(n, name): (None, "")}):
+            old[n] = name
     here = {s["number"] for s in db.students()}
+    changed = sorted(n for n in new if n in old and _norm(old[n]) != _norm(new[n]))
+    match = _match({n: v for n, v in old.items() if n in here}, new)   # 지금 있는 학생끼리 먼저, 남은 것만 떠난 학생과
+    used = set(match.values())
+    match.update(_match({n: v for n, v in old.items() if n not in here}, {n: v for n, v in new.items() if n not in used}))
     back = [(o, n) for o, n in sorted(match.items()) if o not in here]
     if same is not True:
         match = {o: n for o, n in match.items() if o in here}
@@ -199,6 +204,7 @@ def _names_changed(db, p):
         + ([f"명단에서 빠진 학생 것은 보관해요: {_nums(gone, old)}."] if gone else [])
         + ([f"올해 출결·상담 기록 {len(moved)}건의 번호도 새 번호로 바꿔요."] if moved else []) + end,
         "name": ["메모·자리·역할·제출물·연락처는 지금 번호에 그대로 있어요."]
+        + ([f"빈 번호로 옮긴 학생 {walk}명 것은 새 번호로 따라가요."] if walk else [])
         + ([f"올해 출결·상담 기록 {len(renamed)}건에 적힌 이름을 새 이름으로 바꿔요."] if renamed else []),
     }
     return {"ask": True, "suggest": _suggest(old, new, p["changed"], match, {s["number"] for s in db.students()}), "year": year, "lines": lines,
@@ -358,10 +364,21 @@ def save(db, config, rows, how=None, same=None):
         duty_start = _duty_start(db, year, config.get("grade"))
         data = _snapshot(db, lessons)
         apart = {o for o, _ in p["back"]} - set(p["match"])   # 이름만 같은 다른 학생이 왔음: 앞 학생 것을 잇지 않음
-        match = p["match"] if how == "move" else {n: n for n in p["old"] if n not in apart}
+        match = dict(p["match"])
+        if how != "move":       # 이름만 고친 학생은 그 번호 그대로, 같은 저장에서 빈 번호로 옮긴 학생은 새 번호로
+            taken = set(match.values())
+            match.update((n, n) for n in p["old"] if n not in match and n not in apart and n not in taken)
+        # 묻지 않고 옮길 때는 다른 빠진 학생의 자료를 그 번호에 둠: 둘을 뺐다가 하나씩 다시 넣어도 이어지게
+        stay = {} if asked["ask"] else {int(n): v for n, v in left.items() if int(n) not in match and int(n) not in apart}
+        follow = {**{n: n for n in stay}, **match}
         rows = _with_phones(db, rows, how, {n: o for o, n in match.items()})
-        moving = [] if how == "new" else _records(db, p["moves"] if how == "move" else p["renames"])
-        gone = [] if how == "name" else [[n, name] for n, name in p["old"].items() if how == "new" or n not in match]
+        # 떠난 학생과 번호·이름이 모두 같은 다른 학생이 그 번호에 옴: 기록은 번호와 이름으로 가리므로 떠난 학생 것의 이름에 표시해 나눔(지우지 않음, 되돌리면 돌아옴)
+        now = {(s["number"], s["name"]) for s in db.students()}
+        away = {*p["old"].items(), *map(tuple, db.get_meta("roster_gone") or [])} - now
+        twins = {(n, name): (n, name + "(전출)") for n, name in away if match.get(n) != n and _norm(p["new"].get(n)) == _norm(name)}
+        moving = [] if how == "new" else _records(db, {**{(o, p["old"][o]): (n, p["new"][n]) for o, n in match.items() if n in p["new"]}, **twins})
+        gone = [[n, name] for n, name in p["old"].items() if how == "new" or n not in match]
+        gone += [list(t) for t in twins.values()]
         db.conn.execute("BEGIN IMMEDIATE")
         try:
             c = db.conn
@@ -371,10 +388,10 @@ def save(db, config, rows, how=None, same=None):
                 _empty(c, duty_start)
                 if lessons:
                     lessonyear.roll(db, year)
-            elif how == "move" or apart:
-                _remap(c, match.get)
+            elif how == "move" or apart or any(o != n for o, n in match.items()):
+                _remap(c, follow.get)
             if how != "new":
-                _drafts(c, match.get, p["new"])
+                _drafts(c, follow.get, {**stay, **p["new"]})
             if how != "name":   # 번호로 '이미 투표함'을 가리므로 받는 중이던 투표는 끝냄
                 c.execute("UPDATE class_votes SET status = 'closed', closed_at = ? WHERE status = 'open' "
                           "AND id IN (SELECT vote_id FROM class_vote_voters)", (now_str(),))
@@ -382,7 +399,7 @@ def save(db, config, rows, how=None, same=None):
             here = {(n, name) for n, name in p["new"].items()}
             seen = [*(db.get_meta("roster_gone") or []), *gone]
             lessonyear.put_meta(c, "roster_gone", [list(x) for x in dict.fromkeys(map(tuple, seen)) if x not in here][-300:])
-            lessonyear.put_meta(c, "roster_left", {k: v for k, v in left.items() if int(k) not in apart} if how == "name" else {})
+            lessonyear.put_meta(c, "roster_left", {k: v for k, v in left.items() if match.get(int(k)) == int(k)} if how == "name" else {str(n): v for n, v in stay.items()})
             c.commit()
         except Exception:
             db.conn.rollback()
@@ -407,6 +424,8 @@ def _save_quiet(db, rows, left, out, moving):
             aid = _archive(db, "drop", lessonyear.school_year(today()), data)
         _put_rows(db.conn, "students", [{**r, "parent_phone": r["parent_phone"] or None, "parent_phone2": r["parent_phone2"] or None} for r in rows])
         lessonyear.put_meta(db.conn, "roster_left", left)
+        now = {(r["number"], r["name"]) for r in rows}
+        lessonyear.put_meta(db.conn, "roster_gone", [x for x in db.get_meta("roster_gone") or [] if tuple(x) not in now])
         db.conn.commit()
     except Exception:
         db.conn.rollback()
