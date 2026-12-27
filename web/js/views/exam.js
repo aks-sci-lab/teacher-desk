@@ -8,7 +8,7 @@ import { el, clear, emptyState, toast } from '../ui.js';
 import { api } from '../api.js';
 import { IS_WEB, examOrigin } from '../desk-link.js';
 import { openDataWindow } from '../datawin.js';
-import { openTab, on } from '../shell.js';
+import { openTab, on, setBadge } from '../shell.js';
 import { openSettings } from '../lazyviews.js';
 import { store } from '../store.js';
 import { askExamAi } from '../examconsent.js';
@@ -24,13 +24,15 @@ on('tab', () => syncActive?.());
 window.addEventListener('message', e => {
     if (e.origin !== examOrigin()) return;
     if (e.data?.type === 'td-exam-open-ai-settings') openSettings('ai');
-    if (e.data?.type === 'td-exam-busy') live?.ai.setBusy(!!e.data.busy);   // 17-desk-open.js: 채점 등 오래 걸리는 일이 도는지
+    if (e.data?.type === 'td-exam-busy') live?.ai.setBusy(!!e.data.busy, !!e.data.ask);   // 17-desk-open.js: 채점 등 오래 걸리는 일이 도는지
 });
 
 function evalAiPane() {
     const url = examUrl();
     let frame = null;
     let busy = false;
+    let asking = false;   // 채점 앱에 답을 기다리는 창(물음·오류·이름 가림 확인)이 떠 있음
+    const nudge = (text, kind) => toast(text, kind, 8000, { key: 'exam-bg', action: { label: '채점 보기', onClick: () => { openExamTab(); live?.showAi(); } } });
     const back = el('button.btn.small', { type: 'button', hidden: true }, '← 평가 홈');
     const box = el('div.exam-evalai');
     const slot = el('span.exam-take');   // 태블릿 평가의 [📥 다시 넘기기] 자리(evalwb-take.js)
@@ -57,11 +59,19 @@ function evalAiPane() {
         take(draft) { go(`#take=${Number(draft)}&n=${Date.now().toString(36)}`); },
         // 채점이 도는 중이면 다른 메뉴로 가도 이 화면을 지우지 않음(openExamTab 의 keep)
         get busy() { return busy; },
-        setBusy(on) {
-            const done = busy && !on;
-            busy = on;
-            if (done && !box.offsetParent) toast('채점 앱에서 하던 일이 끝났어요.', 'success', 8000, { action: { label: '채점 보기', onClick: openExamTab } });
+        get on() { return !!frame && !IS_WEB; },
+        setBusy(now, ask = false) {
+            const done = busy && !now;
+            const more = ask && !asking;
+            busy = now;
+            asking = ask;
+            this.mark();
+            if (more) this.askNote();
+            else if (done && !box.offsetParent) nudge('채점 앱에서 하던 일이 끝났어요.', 'success');
         },
+        // 채점 칸이 안 보이는 동안 물음 창이 떠 있으면: 창이 뜬 때와 메뉴를 옮길 때마다 알리고, 왼쪽 [평가]에 빨간 숫자
+        askNote() { if (asking && !box.offsetParent) nudge('채점 앱에 확인하실 창이 떠 있어요. 답하시면 이어서 해요.', 'info'); },
+        mark() { setBadge('exam', asking && !box.offsetParent ? 1 : 0); },
         setTake(node) { clear(slot, node); },
     };
     function go(hash) {
@@ -115,6 +125,7 @@ function openExamTab() {
         onBack() { live?.back(); },
         onClose() {
             if (live?.pane === hostPane) live = null;
+            setBadge('exam', 0);
             hostPane?.classList.remove('eval-pane');
             hostPane = null;
             wb?.setActive(false);
@@ -130,7 +141,7 @@ function openExamTab() {
             let homeView = 'dash';   // 평가 첫 화면: 'dash' 한눈에 보기(12-11) | 'plan' 과목별 계획서(createHome)
             let step = 'build';
             const visible = () => pane.isConnected && pane.offsetParent !== null;
-            const sync = () => wb.setActive(visible() && view === 'eval' && step !== 'grade');
+            const sync = () => { wb.setActive(visible() && view === 'eval' && step !== 'grade'); setTimeout(() => ai.mark(), 0); };
             const showHome = (to = homeView) => {
                 wb.flush();
                 view = 'home';
@@ -160,6 +171,11 @@ function openExamTab() {
             });
             // 채점 앱을 평가 홈 대신 꽉 차게(평가 하나의 채점 단계와 같은 칸을 그 자리에서 씀 — 옮겨 붙이면 하던 채점이 끊김). ws 가 있으면 그 채점 평가를 바로 엶
             const openEvalAi = (ws = '', cls = '') => {
+                soloAi();
+                ai.load(typeof ws === 'string' ? ws : '', cls);
+                sync();
+            };
+            const soloAi = () => {
                 view = 'evalai';
                 home.node.hidden = true;
                 dash.node.hidden = true;
@@ -167,18 +183,18 @@ function openExamTab() {
                 wb.solo(true);
                 ai.setTake(null);
                 ai.setBack(() => showHome());
-                ai.load(typeof ws === 'string' ? ws : '', cls);
-                sync();
             };
+            // 알림 [채점 보기]: 평가 첫 화면이나 다른 평가를 보던 중이면 채점 칸을 다시 불러오지 않고 그대로 앞으로
+            const showAi = () => { if (ai.on && !ai.box.offsetParent) { soloAi(); sync(); } };
             const openEval = (id, st, cls) => wb.openDraft(id, st, cls);
             const home = createHome({ openEval, openEvalAi, onDash: () => showHome('dash') });
             const dash = createDash({ openEval, openWs: (ws, cls) => openEvalAi(ws, cls), openPlan: (sid, y, t) => { if (sid) home.select(sid, y, t); showHome('plan'); } });
             clear(pane, dash.node, home.node, wb.node);
             wb.node.hidden = true;
             showHome();
-            live = { wb, pane, ai, back: () => (view === 'home' ? showHome() : sync()), showEval, goHome: () => visible() && !(view === 'home' && homeView === 'dash') && (showHome('dash'), true) };
+            live = { wb, pane, ai, showAi, back: () => (view === 'home' ? showHome() : sync()), showEval, goHome: () => visible() && !(view === 'home' && homeView === 'dash') && (showHome('dash'), true) };
             // 다른 메뉴·탭으로 가면 채팅창의 '작업대' 단추를 내림
-            syncActive = () => { if (hostPane === pane) sync(); };
+            syncActive = () => { if (hostPane === pane) { sync(); ai.askNote(); } };
             setTimeout(syncActive, 0);
         },
     });

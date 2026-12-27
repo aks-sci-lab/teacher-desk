@@ -3,6 +3,8 @@ const num=id=>+$('#'+id).value||0,chk=id=>$('#'+id).checked,sleep=ms=>new Promis
 /* v24: PDF 작업 파일(worker)도 받아서 무결성 값을 확인한 뒤에만 씀. 조작한 PDF로 코드가 실행되는 취약점(CVE-2024-4367) 때문에 isEvalSupported:false로 엶 */
 var PDFW=null;function pdfReady(){if(!window.pdfjsLib)return Promise.reject(new Error('PDF 라이브러리를 불러오지 못했습니다(인터넷 연결 확인)'));if(!PDFW)PDFW=(async()=>{const b=await(await fetch('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js')).arrayBuffer(),h=btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-384',b))));if('sha384-'+h!=='sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2')throw new Error('PDF 작업 파일의 무결성 값이 맞지 않습니다');pdfjsLib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob([b],{type:'text/javascript'}))})().catch(e=>{PDFW=null;throw e});return PDFW}
 function pdfOpen(data){return pdfReady().then(()=>pdfjsLib.getDocument({data,isEvalSupported:false}).promise)}
+/* 쪽 그리기. intent 'print': 화면이 그려지는 때(requestAnimationFrame)를 기다리지 않음 → 다른 메뉴로 가 채점 앱이 숨어 있어도 스캔 변환이 멈추지 않음(12-28) */
+const pdfDraw=(g,x,v)=>g.render({canvasContext:x,viewport:v,intent:'print'}).promise;
 let S={qs:[],pages:[],tpl:{},tplImg:null},stop=false,busy=false,tm;
 const rv=q=>[q.pts,q.crit,q.kw,q.text].join('|')+(q.ans||q.sim?'|'+(q.ans||'')+'|'+(q.sim||''):'')+(q.type&&q.type!='text'?'|t:'+q.type:'')+(q.type=='rubric'?'|r:'+JSON.stringify(q.rub||[]):'')+(q.type=='math'&&q.mx?'|mx:'+JSON.stringify(q.mx):'');/* 루브릭 문항만 루브릭 내용을 더함(서술형 문항의 값은 예전과 같음) */
 /* 문항 유형: 일반 서술 / 수식 포함(LaTeX 전사·미리보기·동치 채점) / 그림·그래프(이미지로 채점) */

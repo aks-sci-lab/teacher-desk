@@ -225,7 +225,7 @@ async function toImgs(f,scale,max,pre='',asBlob){
  if(!window.pdfjsLib)throw new Error('PDF.js 로드 실패(인터넷 연결 확인)');
  const p=await pdfOpen(await f.arrayBuffer()),o=[];
  const N=Math.min(p.numPages,max||999);
- for(let i=1;i<=N;i++){msg(`${pre}${f.name} ${i}/${p.numPages}쪽 변환`);setProg(i,N);const g=await p.getPage(i),v=g.getViewport({scale}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await g.render({canvasContext:x,viewport:v}).promise;o.push(asBlob?await toBlob(c):c.toDataURL('image/jpeg',.92));
+ for(let i=1;i<=N;i++){msg(`${pre}${f.name} ${i}/${p.numPages}쪽 변환`);setProg(i,N);const g=await p.getPage(i),v=g.getViewport({scale}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await pdfDraw(g,x,v);o.push(asBlob?await toBlob(c):c.toDataURL('image/jpeg',.92));
   g.cleanup();c.width=c.height=0}/* 큰 캔버스 메모리를 바로 돌려줌(여러 쪽 PDF에서 브라우저가 멈추지 않게) */
  await p.destroy();setProg(0,0);return o}
 const load=u=>new Promise((r,no)=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>no(new Error('이미지 로드 실패'));i.src=u});

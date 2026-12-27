@@ -177,7 +177,7 @@ var PF={
  /* ===== ② 활동지 양식 ===== */
  async sheetUp(fs){const f=fs[0];if(!f)return;msg(`활동지 양식 읽는 중… (${f.name})`);const th=[];let n=0,txt='',boxes=[];
   if(/\.pdf$/i.test(f.name)){const p=await pdfOpen(await f.arrayBuffer());n=Math.min(p.numPages,12);
-   for(let i=1;i<=n;i++){const g=await p.getPage(i),v=g.getViewport({scale:1.25}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await g.render({canvasContext:x,viewport:v}).promise;th.push(c.toDataURL('image/jpeg',.8));c.width=0;
+   for(let i=1;i<=n;i++){const g=await p.getPage(i),v=g.getViewport({scale:1.25}),c=document.createElement('canvas');c.width=v.width;c.height=v.height;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);await pdfDraw(g,x,v);th.push(c.toDataURL('image/jpeg',.8));c.width=0;
     try{const tc=await g.getTextContent(),v1=g.getViewport({scale:1});const it=tc.items.filter(t=>String(t.str||'').trim()).map(t=>({s:t.str,x:t.transform[4]/v1.width,y:1-(t.transform[5]+(t.height||Math.abs(t.transform[3])))/v1.height,w:(t.width||0)/v1.width,h:(t.height||Math.abs(t.transform[3]))/v1.height}));txt+=it.map(t=>t.s).join(' ')+'\n';boxes.push(...PF.textMask(it,i))}catch{}
     g.cleanup()}await p.destroy()}
   else{for(const x of fs.slice(0,12)){th.push(await PF.small(await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(x)})))}n=th.length}

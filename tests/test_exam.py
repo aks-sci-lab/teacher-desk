@@ -68,7 +68,9 @@ class ShippedCopyTests(unittest.TestCase):
         self.assertIn("e.origin !== examOrigin()", view)   # 채점 주소에서 온 알림만
         self.assertIn("openSettings('ai')", view)
         # 채점이 도는 동안 다른 메뉴로 가도 화면을 지우지 않게 알림(12-28)
-        self.assertIn("{type:'td-exam-busy',busy}", src)
+        self.assertIn("{type:'td-exam-busy',busy:on,ask}", src)
+        self.assertIn("RUN.begin=function(...a){tell();", src)   # 누르고 곧장 다른 메뉴로 가도 끊기지 않게
+        self.assertIn("setBusy(!!e.data.busy, !!e.data.ask)", view)
         self.assertIn("'td-exam-busy'", view)
         self.assertIn("keep: () =>", view)
 
