@@ -264,7 +264,7 @@ export function arrange(s, todos, ai, hidden, now, today) {
         unread: s.inbox?.unread ?? null, todoLeft: s.inbox?.todo_left || 0 };
     const old = { rows: s.old_items || [], total: s.old_total || 0 };
     const seen = s.seen_today || [];
-    return { must, timeline, allDay, nowAt, curLesson, nextLesson, todos, mine, soon, checks, upcoming, later, inbox, inboxMore, unread, old, seen,
+    return { must, timeline, allDay, nowAt, curLesson, nextLesson, todos, mine, soon, checks, upcoming, later, inbox, inboxMore, moreItems: s.more_items || [], unread, old, seen,
              notes: restNotes, noteGroups, hiddenCount };
 }
 

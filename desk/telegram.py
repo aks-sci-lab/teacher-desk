@@ -21,6 +21,7 @@ from .tg.remind import RemindMixin
 from .tg.net import NetMixin
 from .tg.alert import AlertMixin
 from .tg.digest import DigestMixin
+from .tg.resend import ResendMixin
 
 
 def retry_after_seconds(err, default=15, low=1, high=120):
@@ -33,7 +34,7 @@ def retry_after_seconds(err, default=15, low=1, high=120):
     return max(low, min(high, sec))
 
 
-class Bot(NetMixin, AlertMixin, DigestMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, CoolKeepMixin, NotifyMixin, RemindMixin):
+class Bot(NetMixin, AlertMixin, DigestMixin, ResendMixin, MenuMixin, DialogMixin, TimetableMixin, DocsMixin, CoolMixin, CoolKeepMixin, NotifyMixin, RemindMixin):
     def __init__(self, db, config, collector=None):
         self.db, self.config, self.collector = db, config, collector
         self.stop_event = threading.Event()

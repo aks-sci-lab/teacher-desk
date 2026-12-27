@@ -7,6 +7,8 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
+from desk import server
+from desk.collect import item_file
 from desk import attachfile, cloudsync, fileorg, folderdoc
 from desk.extract import analyze
 from tests.test_classroom_api import ApiBase
@@ -176,6 +178,8 @@ class EdufineSaveTests(FilerTests):
         old = time.time() - 120
         for p in (body, att):
             os.utime(p, (old, old))
+        told = []
+        self.filer.notify = lambda stats, reason: told.append((stats, reason))
         self.assertEqual(self.filer.scan_edufine(), 2)
         it = self.env.db.one("SELECT id, title, source, file_path FROM items WHERE source = 'edufine'")
         self.assertEqual(it["title"], "2026학년도 수행평가 운영 안내")
@@ -188,6 +192,23 @@ class EdufineSaveTests(FilerTests):
         self.assertTrue((self.work / want / att.name).exists())
         self.assertTrue((self.work / want / body.name).exists())
         self.assertEqual(it["file_path"], recs[body.name]["path"])       # 수신함의 원본 열기는 옮긴 곳
+        self.assertEqual(told, [({"items": 1, "new_ids": [it["id"]], "deadlines": 1}, "watch")])   # 텔레그램에도 (12-28 TG21)
+        # 12-28 G12: 옮긴 공문의 원본이 열림. 정리 도우미로 또 옮겨도 따라가고, 업무 폴더 밖은 안 됨
+        now_at = Path(it["file_path"])
+        app = type("App", (), {"db": self.env.db, "config": self.env.config})
+        r = server.open_attach_folder(app, {}, {"view": True}, self.env.db.one("SELECT id FROM attach_files WHERE name = ?", (body.name,))["id"])
+        self.assertEqual((r["path"], r["viewable"]), (f"{want}/{body.name}", True))   # 색인 전이어도 앱에서 열림 (G13)
+        self.assertTrue(self.env.db.one("SELECT 1 FROM folder_files WHERE path = ?", (r["path"],)))
+        self.assertEqual(item_file(self.env.config, it["file_path"], self.env.db), now_at.resolve())
+        moved = self.work / "다른 폴더" / now_at.name
+        moved.parent.mkdir()
+        now_at.rename(moved)
+        self.env.db.execute("UPDATE attach_files SET path = ? WHERE name = ?", (str(moved), body.name))
+        self.assertEqual(item_file(self.env.config, it["file_path"], self.env.db), moved.resolve())
+        away = Path(self.env.tmp.name) / body.name
+        moved.rename(away)
+        self.env.db.execute("UPDATE attach_files SET path = ? WHERE name = ?", (str(away), body.name))
+        self.assertIsNone(item_file(self.env.config, it["file_path"], self.env.db))
         self.assertFalse(sub.exists())                                   # 빈 폴더는 지움
         self.assertTrue(new.exists())                                    # 아직 저장 중인 공문은 기다림
         self.assertEqual(self.filer.scan_edufine(), 0)

@@ -22,6 +22,7 @@ LEAVE_AT = "16:40"                             # 퇴근 한 통 (선생님 12-09
 DIGEST_MAX = 30          # 한 통에 담는 줄 수 한도 (넘으면 '그 밖 n건')
 DIGEST_KEEP = 20         # 단추를 누를 수 있게 남겨 두는 한 통 수
 NEXT_WITHIN = 20         # 수업이 끝난 뒤 이 분 안에 다음 수업이 시작하면 쉬는 시간 한 통에 '다음 수업' 줄
+P_LISTED = re.compile(r"^\d+\. \[[^\]]+\] (.+?)(?: · [^·\n]+)?$", re.M)   # 새 자료 목록(collect_message)의 '1. [출처] 제목 · 보낸 사람'
 MARK = {RED: "🔴", QUIET: "📨", BUNDLE: "📦"}
 
 
@@ -73,6 +74,10 @@ class DigestMixin:
         if it:
             sender = self.memo_text(it["body"])[1]
             return cut((f"{self.mask(sender)} · " if sender else "") + self.mask(it["title"] or ""), 50)
+        titles = P_LISTED.findall(text or "")   # 새 자료 목록: '새 자료 1건' 대신 무엇이 왔는지 제목으로 (12-28 점검 TG21)
+        if titles:
+            first, n = text.splitlines()[0], len(titles)
+            return cut(f"{first.split(' (')[0]}: {titles[0]}" + (f" 외 {n - 1}" if n > 1 else ""), 70)
         first = next((ln.strip() for ln in (text or "").splitlines() if ln.strip()), "")
         return cut(first, 50)
 

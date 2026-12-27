@@ -13,6 +13,11 @@ import { undoToast } from '../undo.js';
 import { josa } from '../josa.js';
 import { openEventPop } from '../eventpop.js';
 import { eventEditor } from './evcedit.js';
+import { openDocument } from './fileview.js';
+import { fileMark } from './msgcompose.js';
+
+// 에듀파인에서 받은 파일 이름 앞 '(학교-123 (붙임1) 기관) ' → '붙임1 ' (desk/collect.py P_EDU_PREFIX 와 같게)
+const EDU_PREFIX = /^\([^()]*\((본문|붙임\s*\d*|첨부\s*\d*)\)[^)]*\)\s*/;
 
 let filter = { status: 'active', source: '' };
 let items = [];
@@ -410,12 +415,13 @@ function renderItem(pane, tab, it) {
         // 0.6.36 받은 첨부가 업무 폴더 어디로 분류됐는지
         it.attach_files && it.attach_files.length > 0 && el('section.card.info',
             el('h3', `받은 첨부 ${it.attach_files.length}개 · 업무 폴더`),
-            el('ul.list.compact', it.attach_files.map(f => el('li',
-                el('span.ttl', { title: f.path }, `📁 ${f.where}`),
-                el('span.meta', f.how === 'AI' ? 'AI 분류' : f.how === '낱말' ? '낱말로 분류' : f.how,
-                    ' ', f.exists ? el('button.btn.small', { onclick: guarded(async () => {
-                        await api.post(`/api/attach-files/${f.id}/open`);
-                    }) }, '폴더에서 보기') : el('span.muted', '(그 자리에 없음)')))))));
+            // 12-28 점검 G13: 파일 이름 먼저, 누르면 쪽지 첨부처럼 앱에서 엶 (예전엔 폴더 이름만 잘려 보이고 눌러도 그대로)
+            el('ul.list.compact.item-atts', it.attach_files.map(f => el('li', {
+                title: `${f.name}\n📁 ${f.where}`, className: f.exists ? '' : 'off', onclick: f.exists ? () => openAtt(f, toWin) : null },
+                el('span.ttl', fileMark(f.name), ' ', f.name.replace(EDU_PREFIX, '$1 ')),
+                el('span.meta', `📁 ${f.where.split('/').slice(-2, -1)[0] || f.where}`,
+                    ' ', f.exists ? el('button.btn.small', { type: 'button', onclick: e => { e.stopPropagation(); guarded(() => api.post(`/api/attach-files/${f.id}/open`))(); } }, '폴더에서 보기')
+                        : el('span.muted', '(그 자리에 없음)')))))));
 
     pane.append(el('div.item-view', head, el('div.item-grid', el('div.item-main', sumSec, evSec), side)));
 }
@@ -478,6 +484,14 @@ function aiSummaryBox(it, redraw) {
     return el('div.ai-item-sum', el('button.btn.small', { onclick: start(false) }, icon('spark'), 'AI 로 요약하기'),
         el('span.muted.small', ' 이 항목 하나만, 이 PC 의 AI 로 요약합니다 (원문은 그대로).'));
 }
+
+// 공문 붙임 한 개 열기: 앱에서 보는 종류는 문서 창으로, 그림·압축은 서버가 이 PC 의 원래 프로그램으로
+const openAtt = guarded(async (f, before) => {
+    const r = await api.post(`/api/attach-files/${f.id}/open`, { view: true });
+    if (!r.viewable) return toast(`'${r.name}' 을 이 PC 의 원래 프로그램으로 열었어요`);
+    before();
+    await openDocument({ path: r.path, name: r.name, ext: r.ext }, { canOpen: true });
+});
 
 // 일정 후보 한 줄 (사용자 지적: 카드가 커서 비효율): 날짜·시각·D-day | 내용·분류 | 원문 한 줄 | 끝냄·고치기·지우기
 function eventCard(e, it, tab) {

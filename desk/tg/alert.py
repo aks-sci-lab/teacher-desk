@@ -174,10 +174,11 @@ class AlertMixin:
         return ("desk" if idle < DESK_IDLE and not locked else "away"), None
 
     def alert(self, level, kind, text, buttons=None, item_id=None, chat_id=None, keyboard=False, why=None, now=None,
-              hold=True):
+              hold=True, again=False):
         """알리기 한 곳: 단계(RED·QUIET·BUNDLE)와 지금 때를 보고 소리를 정해 보냄. 보낸 메시지 번호를 돌려줌.
         kind: 사용 기록에 남길 종류 낱말 (내용은 남기지 않음). item_id: 🔴 쪽지면 '아직 안 보셨어요' 다시 알림에 씀.
-        수업 중·밤·주말이면 모아 두었다가 한 통으로 (digest.py, 모았으면 True). hold=False 는 그 자체가 한 통인 것(수업 알림 등)."""
+        수업 중·밤·주말이면 모아 두었다가 한 통으로 (digest.py, 모았으면 True). hold=False 는 그 자체가 한 통인 것(수업 알림 등).
+        again: 연결이 끊겨 못 보냈으면 오류 대신 False, 뒤에서 다시 보냄 (resend.py)."""
         now = now or datetime.now()
         if self.alert_legacy():
             where, end, sound = "예전처럼", None, True
@@ -187,7 +188,12 @@ class AlertMixin:
             wait = self.digest_wait(level, where, now) if hold and not keyboard and chat_id in (None, self.chat_id) else None
             if wait:
                 return self.digest_add(level, kind, text, buttons, item_id, why, wait, now)
-        mid = self.send(text, chat_id, buttons, keyboard=keyboard, silent=not sound)
+        try:
+            mid = self.send(text, chat_id, buttons, keyboard=keyboard, silent=not sound)
+        except (urllib.error.URLError, OSError, RuntimeError) as e:
+            if again and self.resend_add(e, level, kind, text, buttons, item_id, why, now):
+                return False
+            raise
         applog.event("tg.alert", kind, step=LEVEL_NAMES.get(level, level), where=where, sound="소리" if sound else "조용히",
                      why=why)
         if item_id and self.digest_on:
@@ -290,6 +296,7 @@ class AlertMixin:
             try:
                 if paused() or not self.token:
                     continue   # 다른 PC 가 쓰는 중이면 그 PC 가 알림
+                self.resend_tick()   # 연결이 끊겨 못 보낸 새 쪽지·새 자료 알림
                 self.nudge_tick()
                 self.digest_tick()   # 수업 끝·아침·퇴근 한 통 (텔레그램 개편 T3a)
                 if checked != date.today():
