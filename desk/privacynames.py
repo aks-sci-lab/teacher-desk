@@ -46,7 +46,7 @@ NOT_NAMES = frozenset("""
 옥상 육성 육해공 인원 인증 인도 국어 은행 편성 편입 용도 예정 예시 예외 예비 봉사 경우 경고 사유 사항 사진 사번 남녀 남은
 나머지 상당수 태평 이번주 우리반 정상 정답 오답 오류 서명 서술 주관 선다 유효 기권 공란 백지 전부 부분 반복 도서 정보 진도
 방송 문학 한문 고전 경제 정치 지리 윤리 국사 도덕 기술 공통 지구 연극 심화 기본 고급 공업 공학 전공 전문 인문 자연 예술 육상
-조용한 성실한 정직한 유능한 신중한 소중한 진지한 유명한 연약한 민감한 예민한 차분한 강인한 심각한 위험한 주요한 우울한 유사한
+하늘색 조용한 성실한 정직한 유능한 신중한 소중한 진지한 유명한 연약한 민감한 예민한 차분한 강인한 심각한 위험한 주요한 우울한 유사한
 유일한 선량한 온순한 원만한 명랑한 성공한 여러분 모범적 소극적 주도적 자주적 이기적 어려운 고마운 반가운
 """.split())
 # 성씨 글자로 시작하는 교과 낱말. NOT_NAMES 와 달리 '1-3' 뒤와 '이름보다 낱말이 많은 번호 목록' 에서만 씀(명단 알아보기는 그대로)
@@ -83,9 +83,15 @@ _FAMILY = r"(?:어머니|어머님|아버지|아버님|엄마|아빠|할머니|�
 P_FAMILY = re.compile(rf"이?{_FAMILY}[가-힣]{{0,3}}")                # '노을어머니께'
 P_FAMILY_NEXT = re.compile(rf"[ \t]{_FAMILY}")
 _EVENT = r"(?:결석|병결|공결|무단|미인정|인정결|조퇴|지각|외출|병원|입원|보건실|상담|면담|통화|전화|전학|자퇴|휴학|복학|가정방문|벌점)"
-P_EVENT_NEXT = re.compile(rf"[ \t]?[:(\-]?[ \t]?(?:(?:오늘|어제|내일|\d{{1,2}}[/.월][ \t]?\d{{1,2}}일?)[ \t]?)?{_EVENT}")
-P_GLUED = re.compile(rf"이?(?:{_FAMILY}|{_EVENT})")                  # '민준어머니'·'민준상담기록'
-P_NO_NEXT = re.compile(r"[ \t]?[(\[]?\d{1,2}[ \t]?번(?!째|[ \t]?(?:문항|문제|보기|출구))")
+# 건강·집안·위기 이야기에 쓰는 말. '자살 예방 교육'·'진단 평가'·'약 3명'·'장애인 편의' 처럼 업무 말인 것은 뺌
+_CARE = (r"(?:자해|자살(?!\s*예방)|천식|알레르기|알러지|아토피|간질|뇌전증|당뇨|우울|불안(?!정)|공황|강박|틱\s*(?:증상|장애)|(?:지적|발달|정서|청각|시각|지체)\s*장애|"
+         r"장애(?:가|\s*(?:등급|진단|판정))|약\s*(?:을\s*)?(?:먹|복용|처방)|복용|투약|수술|입원|골절|정신과|심리\s*치료|(?<!재)진단(?!\s*평가)|아프|아파|아픔|"
+         r"형편|가난|기초\s*(?:생활\s*)?수급|한부모|이혼|별거|재혼|가정\s*(?:불화|폭력)|학대|방임|가출|부모님|사망|돌아가|장례|"
+         r"따돌림|왕따|괴롭|싸움|싸웠|다툼|다퉜|갈등|욕설|흡연|담배|음주|절도|도벽|임신|울었|울음|힘들어|무기력|등교\s*거부)")
+P_CARE = re.compile(_CARE)
+P_EVENT_NEXT = re.compile(rf"[ \t]?[:(\-]?[ \t]?(?:(?:오늘|어제|내일|\d{{1,2}}[/.월][ \t]?\d{{1,2}}일?)[ \t]?)?(?:{_EVENT}|{_CARE})")
+P_GLUED = re.compile(rf"이?(?:{_FAMILY}|{_EVENT}|네(?:집)?(?:는|가|도|의)?(?![가-힣]))")   # '민준어머니'·'민준상담기록'·'민준네 형편'
+P_NO_NEXT = re.compile(r"[ \t]?[(\[]?\d{1,2}[ \t]?번(?!째|[ \t]?(?:문항|문제|보기|출구|실험))")
 P_PUPIL_BEFORE = re.compile(r"(?:(?<!\d)\d{1,2}[ \t]?번[ \t.:)]{1,2}|(?<!\d)\d{1,2}[ \t]?반[ \t]"
                             r"|(?:결석|병결|조퇴|지각|외출|상담|통화|학생)(?:자|생)?[ \t]?[:：][ \t]?)$")
 P_LISTED = re.compile(r"(?:이?랑|와|과|하고)?[ \t]?[,·、/&][ \t]?|(?:이?랑|와|과|하고)[ \t]")
@@ -419,6 +425,26 @@ def find_given(text, givens, wordy=False):
                 and (other is first or P_TAIL.fullmatch(text, second[1], second[4])):
             other[3] = 2 if other[2] in NAMELY else 1
     return [(a, b, g, level) for a, b, g, level, _ in hits if level]
+
+
+def near_care(text, givens):
+    """낱말과 같은 이름이라 가리지는 못했지만 건강·집안·위기 이야기 곁에 있으면 '이름 … 낱말'(파일 체크를 끌 까닭), 없으면 ''.
+    '하늘' 같은 이름은 앞뒤 40글자, '지원'·'수정' 처럼 업무 말로 흔한 이름은 같은 문장 뒤 15글자만 — '학교폭력 피해 학생 지원' 까지 꺼지지 않게."""
+    givens = sorted({g for g in givens if len(g) >= 2 and g in text and g not in NEVER_BARE}, key=len, reverse=True)
+    if not givens or not P_CARE.search(text):
+        return ""
+    for m in re.finditer(rf"(?<![가-힣])({'|'.join(map(re.escape, givens))})([가-힣]*)", text):
+        g, rest = m.groups()
+        if not (P_TAIL.fullmatch(rest) or rest in ("네", "이네")) or P_NOT_PUPIL.match(text, m.end()):
+            continue
+        wide = g in NAMELY
+        care = P_CARE.search(text, m.end(), m.end() + (40 if wide else 15))
+        if care and (wide or not re.search(r"[.!?\n]", text[m.end():care.start()])):
+            return f"{g} … {care.group(0)}"
+        care = wide and P_CARE.search(text, max(0, m.start() - 40), m.start())
+        if care:
+            return f"{care.group(0)} … {g}"
+    return ""
 
 
 def called_by_given(text, names):

@@ -146,6 +146,9 @@ def mentions_student(path, text, names=(), staff=()):
     short = privacynames.find_given(text, [n for n in here if len(n) == 2 and n not in staff], wordy=True)   # 두 글자 이름: '한별 결석'
     if short:
         return short[0][2], short[0][3] == 2
+    care = privacynames.near_care(text, {g for n in names if n not in staff for g in (privacynames._given(n), n if len(n) == 2 else "")})
+    if care:   # '바다 … 천식'
+        return care, False
     return next(((m.group(1), True) for m in TITLED.finditer(text) if m.group(1) != "홍길동" and m.group(1) not in staff
                  and m.group(1)[-1] not in VERB_END and privacynames._looks_name(m.group(1), False) and privacynames.looks_given(m.group(1))), None)
 
