@@ -26,12 +26,12 @@ export const ROWS = {
         ['메뉴 차례', '순서 옮기기 끌기'], ['메뉴 숨기기', '켜기 끄기 보이기 사용할 메뉴']] },
     backup: { title: '내 자료와 백업', wide: true, words: '내 자료 용량 개수 어디 data 폴더 이사', fields: [
         ['내 자료 한눈에', '무엇 어디 위치 크기'], ['백업', '백업 파일 내려받기 만들기 내보내기 되살리기 복원 자동 백업 새 pc 옮기기'],
-        ['교육과정 백업', '편제표 수강신청 되살리기'], ['지난 학년도 정리', '지우기 삭제 조퇴 결석계 출석부 상담'],
+        ['교육과정 백업', '편제표 수강신청 되살리기'], ['지난 학년도 정리', '지우기 삭제 초기화 조퇴 결석계 출석부 상담'],
         ['키·토큰 지우기', '비밀값 공용 pc 반납'], ['교과서 사본', 'pdf 지우기 슬라이드']] },
     // ---- AI
     aiuse: { title: 'AI 쓰기', key: 'ai_enabled', only: true, words: '인공지능 켜기 끄기', fields: [] },
     which: { title: '쓰는 AI', words: '사용할 ai 업무자료 일반 질문 연결 로그인 설치 cli', fields: [
-        ['Claude Code', 'claude cli 클로드'], ['Codex', 'openai cli chatgpt'], ['Antigravity', 'google cli 안티그래비티'],
+        ['Claude Code', 'claude cli 클로드'], ['Codex', 'openai cli chatgpt'], ['Antigravity', 'google gemini cli 안티그래비티 제미나이'],
         ['API 키로 쓰기', 'openai gpt claude gemini openrouter 호환 주소 요금 키 넣기'], ['모델', 'model 목록 직접 입력']] },
     auto: { title: '쪽지·공문 미리 요약', key: 'ai_auto_item', only: true, words: '자동 요약 ai 브리핑', fields: [] },
     chat: { title: '채팅 대화 보관', key: 'ai_chat_save', only: true, words: '대화 저장 ai 채팅창 기록 60일', fields: [] },
@@ -43,7 +43,7 @@ export const ROWS = {
     cool: { title: '쿨메신저', wide: true, words: '수집 쪽지', fields: [
         ['쿨메신저 이름', '내 이름 로그인 연결 확인 쪽지 파일 직접 고르기 udb'], ['출근·퇴근에 맞춰 켜고 끄기', '쿨메신저 자동 켜기 끄기 켜는 때 끄는 때 시각']] },
     edu: { title: '에듀파인 공문', words: '수집 공문', fields: [['공문 받는 폴더', '에듀파인 공문 저장 폴더 pdf 한글']] },
-    ext: { title: '크롬 확장', wide: true, words: '브라우저 연결 캡처 엣지 나이스 에듀파인 화면 보내기 단축키', fields: [
+    ext: { title: '크롬 확장', wide: true, words: '브라우저 연결 캡처 캡쳐 엣지 나이스 에듀파인 화면 보내기 단축키', fields: [
         ['확장 연결', '켜기 끄기'], ['설치 방법', '확장 프로그램 로드']] },
     telegram: { title: '텔레그램', wide: true, words: '폰 휴대폰 알림 봇', fields: [
         ['봇 토큰', 'botfather 연결 코드'], ['새 자료 알림에 담을 내용', '수집 알림 개수 제목 요약'],
@@ -98,9 +98,10 @@ export const GONE = [
     ['사용 기록 남기기', '로그 점검', `늘 이 PC 에만 남겨요. ${KEPT}`, 'fix'],
     ['나이스 인증키', '학사일정 neis', '학사일정 [가져오기]의 나이스에서 넣어요.', 'time'],
     ['연결 키', '크롬 확장 키 복사 새로 만들기', '앱 폴더의 확장이 저절로 읽어요.', 'ext'],
-    ['글자 크기', '글씨 크게 작게 확대 화면', 'Ctrl 과 + 를 같이 누르면 커지고, Ctrl 과 - 는 작아져요.', ''],
+    ['글자 크기', '글씨 폰트 글꼴 크게 작게 확대 화면', 'Ctrl 과 + 를 같이 누르면 커지고, Ctrl 과 - 는 작아져요.', ''],
 ];
 
+const SAME = [['글씨', '글자'], ['폰트', '글자'], ['크게', '크기']];   // 없어진 칸을 흔히 부르는 말(점검 161)
 const cardOf = id => CARDS.find(c => c.rows.includes(id)).title;
 const low = s => String(s || '').toLowerCase();
 export const splitWords = q => low(q).split(/\s+/).filter(Boolean);
@@ -127,7 +128,7 @@ export function findRows(q) {
     }
     const named = field.filter(h => words.every(w => low(h.title).includes(w)));   // 칸 이름 그대로 친 것을 먼저
     const rest = field.filter(h => !named.includes(h)).sort((a, b) => b.near - a.near);   // 그 칸의 찾는 말에 다 있는 것 먼저 ('담임 이름' → 선생님 이름)
-    const gone = GONE.filter(([name, more]) => all(low(`${name} ${more}`)) && words.some(w => low(name).includes(w)))
+    const gone = GONE.filter(([name, more]) => all(low(`${name} ${more}`)) && words.some(w => low(name).includes(w) || SAME.some(([a, b]) => a === w && low(name).includes(b))))
         .map(([name, , text, row]) => ({ row, title: name, where: text, mark: name, gone: true }));
     const goneNamed = gone.filter(h => words.every(w => low(h.title).includes(w)));   // 없어진 칸도 이름 그대로 치면 먼저
     return [...title, ...named, ...goneNamed, ...word, ...rest, ...gone.filter(h => !goneNamed.includes(h))];

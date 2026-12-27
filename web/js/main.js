@@ -156,7 +156,9 @@ const tick = async () => {
         lastManualEvents = s.counts.manual_events;
     } catch (e) {
         if (e?.timeout) return;   // 답이 늦을 뿐(수집 중 등): 다음 차례에 다시
-        setStatus('conn', '○ 연결 끊김 — start-desk.bat 실행', '업무 데스크 프로그램이 꺼져 있습니다');
+        const again = e?.status === 401;   // 프로그램은 다시 켜졌고 이 화면만 옛것(점검 94)
+        setStatus('conn', again ? '○ 프로그램이 다시 켜졌어요 — 이 화면을 새로 고침(F5)해 주세요' : '○ 연결 끊김 — 업무 데스크를 다시 켜 주세요(start-desk.bat)',
+            again ? 'F5 를 누르면 이어서 쓸 수 있어요' : '업무 데스크 프로그램이 꺼져 있습니다');
         connItem.classList.add('bad');
         statusBar.classList.add('bad');
     } finally {

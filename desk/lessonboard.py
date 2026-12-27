@@ -101,7 +101,7 @@ def scan(db, cloud, code, now=None):
     if not SCAN_RE.match(code or ""):
         raise BoardError("전자칠판 QR 이 아니에요")
     if not cloud.connected():
-        raise BoardError("먼저 ⚙ 설정 → 평가 클라우드에서 선생님 계정을 연결해 주세요")
+        raise BoardError("먼저 ⚙ 설정 → 학생 태블릿 평가에서 선생님 계정을 연결해 주세요")
     if not key(db):
         start(db, cloud)
     _drop_pair(db, cloud, META_SCAN)
@@ -140,7 +140,7 @@ def pair(db, cloud, now=None):
     if not k:
         raise BoardError("먼저 칠판 링크를 만들어 주세요")
     if not cloud.connected():
-        raise BoardError("먼저 ⚙ 설정 → 평가 클라우드에서 선생님 계정을 연결해 주세요")
+        raise BoardError("먼저 ⚙ 설정 → 학생 태블릿 평가에서 선생님 계정을 연결해 주세요")
     _drop_pair(db, cloud)
     now = now or time.time()
     code = "".join(secrets.choice(string.digits) for _ in range(PAIR_LEN))
@@ -265,7 +265,7 @@ def _delete_board(db, cloud, k):
 def start(db, cloud):
     """칠판 링크 만들기(이미 있으면 새로: 옛 링크는 못 열게). 올린 뒤 주소."""
     if not cloud.connected():
-        raise BoardError("먼저 ⚙ 설정 → 평가 클라우드에서 선생님 계정을 연결해 주세요")
+        raise BoardError("먼저 ⚙ 설정 → 학생 태블릿 평가에서 선생님 계정을 연결해 주세요")
     old = key(db)
     if old:
         _drop_pair(db, cloud)

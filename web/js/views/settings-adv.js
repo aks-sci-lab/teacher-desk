@@ -1,6 +1,6 @@
 // ⚙ 설정 › 고급 칸의 작은 창들 (2026-12-25 네 칸): 업데이트 · 학교 공통 설정 · 문제 해결 (여러 PC 는 cloud.js, 이 PC 안의 AI 는 settings-ai.js)
 import { api } from '../api.js';
-import { el, clear, toast, guarded, download, askConfirm } from '../ui.js';
+import { el, clear, toast, guarded, download, askConfirm, todayIso } from '../ui.js';
 import { devViews, showView } from '../shell.js';
 import { store } from '../store.js';
 import { checkUpdate, startUpdate } from '../update.js';
@@ -60,7 +60,7 @@ export const commonBox = () => [
 export const fixBox = (st, pane, tab) => [
     actLine('사용 기록 받기', '최근 3일. 고장을 알릴 때 보내 주세요', '받기', async () => {
         const res = await api.get('/api/logs/usage?days=3');
-        download(await res.blob(), `teacher-desk-log-${new Date().toISOString().slice(0, 10)}.txt`);
+        download(await res.blob(), `teacher-desk-log-${todayIso()}.txt`);
     }),
     actLine('설정 도우미', '처음 물어본 것을 차례로 다시', '열기', () => { tab.close(); openSetup(); }),   // 도우미는 작업 탭이라 이 창이 남으면 가려짐
     actLine('앱 종료', '브라우저를 닫아도 뒤에서 계속 돌아요', '종료', async () => {

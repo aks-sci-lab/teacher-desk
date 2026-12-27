@@ -217,13 +217,15 @@ export function gcalBox() {
         el('button.btn.small', { type: 'button', onclick: act('import', () => toast('구글 캘린더 일정을 가져왔습니다')) }, '지금 가져오기'),
         el('button.btn.small', { type: 'button', onclick: act('push', r => toast(`${r.result.sent}건 보냈습니다${r.result.pending ? ` (남은 것 ${r.result.pending}건)` : ''}`)) }, '지금 보내기'));
     const erase = moreBox('주소 지우기', el('div.row',
-        el('button.btn.small', { type: 'button', onclick: act('clear_ical', () => { loadState(); toast('가져오는 주소를 지웠습니다'); }) }, '가져오는 주소 지우기'),
-        el('button.btn.small', { type: 'button', onclick: act('clear_push', () => { loadState(); toast('올리는 주소를 지웠습니다'); }) }, '올리는 주소 지우기')));
+        el('button.btn.small', { type: 'button', onclick: act('clear_ical', () => { loadState().then(() => icalField.sync()); toast('가져오는 주소를 지웠습니다'); }) }, '가져오는 주소 지우기'),
+        el('button.btn.small', { type: 'button', onclick: act('clear_push', () => { loadState().then(() => pushField.sync()); toast('올리는 주소를 지웠습니다'); }) }, '올리는 주소 지우기')));
     erase.hidden = true;
+    const icalField = secretField('gcal_ical_url', '가져오는 주소', '넣으면 구글 일정이 달력에 보입니다.', 'https://calendar.google.com/calendar/ical/…/basic.ics', refresh);
+    const pushField = secretField('gcal_push_url', '올리는 주소', '넣으면 내 일정을 구글 캘린더에 올립니다.', 'https://script.google.com/macros/s/…/exec', refresh);
     refresh();
     return el('div.gcal-box',
         item('구글 캘린더 상태 연결 확인 동기화', status, buttons),
-        secretField('gcal_ical_url', '가져오는 주소', '넣으면 구글 일정이 달력에 보입니다.', 'https://calendar.google.com/calendar/ical/…/basic.ics', refresh),
+        icalField,
         item('비공개 주소 iCal 구글 캘린더 설정', el('details.set-why', el('summary', '이 주소는 어디서 복사하나요'),
             el('ol.small',
                 el('li', '컴퓨터에서 구글 캘린더(calendar.google.com)를 엽니다.'),
@@ -231,7 +233,7 @@ export function gcalBox() {
                 el('li', '아래쪽 "캘린더 통합"의 "비공개 주소(iCal 형식)" 옆 복사 단추를 누릅니다. ("공개 주소"가 아닙니다.)'),
                 el('li', '위 칸에 붙여 넣고 [저장]을 누릅니다. 이 주소를 아는 사람은 일정을 볼 수 있으니 다른 곳에 붙여 넣지 마세요.')))),
         onOff.import,
-        secretField('gcal_push_url', '올리는 주소', '넣으면 내 일정을 구글 캘린더에 올립니다.', 'https://script.google.com/macros/s/…/exec', refresh),
+        pushField,
         item('Apps Script 웹 앱 배포 스크립트 비밀 키', el('details.set-why', el('summary', '이 주소는 어떻게 만드나요'),
             el('ol.small',
                 el('li', '아래 [스크립트 만들기]를 누르고 [스크립트 복사]를 누릅니다.'),

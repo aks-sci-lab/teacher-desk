@@ -170,7 +170,7 @@ def self_rows(subs, grade=None):
 def self_forms(cloud):
     """선생님 계정의 자기 평가서 서식 목록(새것 먼저)."""
     if not cloud.connected():
-        raise SrcError("평가 클라우드에 아직 연결하지 않았어요. ⚙ 설정 → 평가 클라우드에서 연결해 주세요.")
+        raise SrcError("평가 클라우드에 아직 연결하지 않았어요. ⚙ 설정 → 학생 태블릿 평가에서 연결해 주세요.")
     forms = cloud.list("selfs")
     out = [{"id": f["id"], "title": str(f.get("title") or "자기 평가서"), "classes": f.get("classes") or [],
             "status": f.get("status") or "", "at": str(f.get("createdAt") or "")} for f in forms]
@@ -182,7 +182,7 @@ def add_selfweb(db, cloud, sid, year, term, fid):
         raise SrcError("자기 평가서 번호가 맞지 않아요.")
     sub = evalplan.get_subject(db, sid)
     if not cloud.connected():
-        raise SrcError("평가 클라우드에 아직 연결하지 않았어요. ⚙ 설정 → 평가 클라우드에서 연결해 주세요.")
+        raise SrcError("평가 클라우드에 아직 연결하지 않았어요. ⚙ 설정 → 학생 태블릿 평가에서 연결해 주세요.")
     form = cloud.get(f"selfs/{fid}")
     if not form:
         raise SrcError("그 자기 평가서를 클라우드에서 찾지 못했어요.")

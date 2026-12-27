@@ -63,7 +63,7 @@ class RulesOneTest(unittest.TestCase):
                          f"규칙 본문이 바뀌었어요. 판을 올리고 FINGERPRINTS 에 '{self.mark if self.mark not in FINGERPRINTS else '새 판'}': '{fp}' 를 적으세요")
 
     def test_copy_only_in_desk_settings(self):
-        # [규칙 복사]는 데스크 ⚙ 설정 → 평가 클라우드 한 곳(선생님 12-09 "설정에꺼 함께 쓰면"). 다른 화면은 안내만
+        # [규칙 복사]는 데스크 ⚙ 설정 → 학생 태블릿 평가 한 곳(선생님 12-09 "설정에꺼 함께 쓰면"). 다른 화면은 안내만
         self.assertEqual(evalcloud.RULES_FILE.resolve(), RULES.resolve())
         has_copy = sorted(p.relative_to(base).as_posix() for base in (PASS, ROOT / "web" / "js", ROOT / "web" / "curriculum")
                           for p in base.rglob("*.js")

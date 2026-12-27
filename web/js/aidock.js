@@ -20,7 +20,7 @@ import { createSlide } from './aidock-slide.js';
 import { getDockTask, onDockTask, runTask } from './aidock-task.js';
 import { setAnswer, copyAnswer, mdPlain, plainOf } from './aidock-md.js';
 import { docPutButton, bodyPutButton, retireCards } from './aidock-docput.js';
-import { fillJob, writeDocJob, putTableJob } from './aidock-docjobs.js';
+import { fillJob, writeDocJob, putTableJob, flashStatus } from './aidock-docjobs.js';
 import { createSources } from './aidock-sources.js';
 import { createRefGate } from './refpick.js';
 import { screenText, frontMemo, SCREEN_LIMIT } from './aidock-screen.js';
@@ -300,7 +300,7 @@ function build() {
         bubble, busy: () => busy, setBusy: v => { busy = v; send.disabled = v; if (!v) menuScope.flush(); },
         history: () => turns.filter(t => t.screen).slice(-6).map(({ q, a }) => ({ q, a })),
         done: (q, a, model) => { turns.push({ q, a, screen: true }); saveTurn(q, a, { screen: true, note: model }); },
-        scroll: () => { log.scrollTop = log.scrollHeight; }, status: msg => { status.textContent = msg; },
+        scroll: () => { log.scrollTop = log.scrollHeight; }, status: msg => flashStatus(status, msg),
     };
     runTaskImpl = guard(spec => runTask(spec, taskDeps));
     // 🪄 양식 채우기·📝 새 문서 바로 쓰기 (aidock-docjobs.js)

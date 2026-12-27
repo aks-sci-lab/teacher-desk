@@ -410,12 +410,14 @@ def post_folderdoc_form_from_file(app, q, body):
     """업무 폴더 파일(예: 작년 회의록, '양식' 폴더 서식)을 서식으로 (0.6.35). 10MB 까지.
     0.6.55 '양식' 폴더는 색인 없이 바로 읽어 목록에 나오므로(한글 편집기 [양식에서 시작]과 같은 목록), 색인에 없어도
     업무 폴더 안의 .hwp·.hwpx·.docx 면 받음 (폴더 밖 경로는 막음)."""
+    from .. import examlock
     rel = text_field(body.get("path"), "파일", 500, required=True)
     base = app.config["folderdoc_folder"]
     need(base, "업무 폴더를 먼저 고르세요")
     root = Path(base).resolve()
     p = (root / rel).resolve()
     need(root in p.parents and p.is_file(), "파일을 찾을 수 없습니다", 404)
+    need(not examlock.is_locked(app.db, p.relative_to(root).as_posix()), "🔒 시험 잠금 폴더의 파일은 서식으로 쓸 수 없어요", 403)
     need(p.suffix.lower() in (".hwp", ".hwpx", ".docx"), "서식은 .hwp · .hwpx · .docx 만 됩니다")
     need(p.stat().st_size <= 10 * 1024 * 1024, "서식 파일이 너무 큽니다 (10MB 초과)")
     return post_folderdoc_form(app, q, {"name": p.name, "data": base64.b64encode(p.read_bytes()).decode()})

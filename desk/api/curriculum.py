@@ -1,6 +1,6 @@
 """서버 API: 교육과정 자료 PC 자동 백업 (교육과정 C1). 동작은 desk/curbackup.py.
 
-교육과정 창(web/curriculum/desk-backup.js)이 저장할 때 백업을 보내고, 저장소가 비었을 때·⚙ 설정 → 내 자료에서 되살릴 때 읽어 갑니다.
+교육과정 창(web/curriculum/desk-backup.js)이 저장할 때 백업을 보내고, 저장소가 비었을 때·⚙ 설정 → 내 자료와 백업에서 되살릴 때 읽어 갑니다.
 자료는 이 PC 의 data/curriculum-backups 에만 남습니다.
 """
 

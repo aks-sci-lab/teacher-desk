@@ -67,7 +67,11 @@ def _title(body):
 def steps(detail):
     """'① 누를 것 → 이렇게 보이면 됨 ② …' → [{'do', 'see'}] (12-11 선생님 "쉽게 할 수 있도록 전체 내용을 시퀀스로").
     동그라미 번호가 없으면 빈 목록(예전 모양 줄은 설명 글 그대로 보여 줌)."""
-    marks = list(_STEP.finditer(detail))
+    marks, no = [], ord("①")
+    for m in _STEP.finditer(detail):   # 차례대로 이어지는 번호만 단계(글 가운데 '⑧ 표'는 아님, 점검 110)
+        if ord(m.group()) == no:
+            marks.append(m)
+            no += 1
     out = []
     for i, m in enumerate(marks):
         part = detail[m.end():marks[i + 1].start() if i + 1 < len(marks) else len(detail)].strip()

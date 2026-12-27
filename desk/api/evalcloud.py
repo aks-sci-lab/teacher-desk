@@ -1,6 +1,6 @@
 """서버 API: 수행평가 클라우드 (0.6.137, D2) — 선생님 계정 연결·평가 올리기·열기/닫기·답 받아 오기·지우기.
 
-동작은 desk/evalcloud.py, 규칙·안내는 docs/EVAL-CLOUD-SETUP.md. 화면은 web/js/views/evalcloud.js(⚙ 설정 → 평가 클라우드).
+동작은 desk/evalcloud.py, 규칙·안내는 docs/EVAL-CLOUD-SETUP.md. 화면은 web/js/views/evalcloud.js(⚙ 설정 → 학생 태블릿 평가).
 desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니다.
 """
 

@@ -128,7 +128,7 @@ def _token_request(config, fields):
         except Exception:
             err = None
         if err in ("invalid_grant", "unauthorized_client", "invalid_client"):
-            raise DriveError("구글 로그인이 풀렸습니다. 설정 → 드라이브에서 다시 로그인하세요", auth=True)
+            raise DriveError("구글 로그인이 풀렸습니다. 설정 → 여러 PC 이어 쓰기에서 다시 로그인하세요", auth=True)
         raise DriveError(f"구글 로그인 서버 오류 ({e.code})", offline=e.code >= 500)
     except (urllib.error.URLError, OSError, ValueError):
         raise DriveError("인터넷에 연결할 수 없습니다", offline=True)
@@ -175,9 +175,9 @@ class Drive:
                 except Exception:
                     detail = ""
                 if "accessNotConfigured" in detail or "SERVICE_DISABLED" in detail:
-                    raise DriveError("Google Drive API 가 아직 꺼져 있습니다. 구글 클라우드 콘솔에서 Drive API 를 [사용]으로 켜고 몇 분 뒤 다시 하세요 (설정 → 드라이브 → 준비 도우미 2단계)", auth=True)
+                    raise DriveError("Google Drive API 가 아직 꺼져 있습니다. 구글 클라우드 콘솔에서 Drive API 를 [사용]으로 켜고 몇 분 뒤 다시 하세요 (설정 → 여러 PC 이어 쓰기 → 준비 도우미 2단계)", auth=True)
             if e.code in (401, 403):
-                raise DriveError("드라이브 권한이 없습니다. 설정 → 드라이브에서 다시 로그인하세요", auth=True)
+                raise DriveError("드라이브 권한이 없습니다. 설정 → 여러 PC 이어 쓰기에서 다시 로그인하세요", auth=True)
             if e.code == 404:
                 raise DriveError("드라이브에서 파일을 찾지 못했습니다")
             raise DriveError(f"드라이브 서버 오류 ({e.code})", offline=e.code >= 500 or e.code == 429)

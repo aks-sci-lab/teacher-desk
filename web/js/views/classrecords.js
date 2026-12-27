@@ -2,7 +2,7 @@
 // 상담 기록은 특히 민감: 이 PC 에만 저장, 검색·브리핑·AI·텔레그램에 쓰지 않음. 화면에서도 내용은 눌러야 펼쳐짐.
 import { api } from '../api.js';
 import { icon } from '../icons.js';
-import { el, clear, guarded, markSaved, toast, todayIso, ddayInfo, longDate, dayLabel, askConfirm, whenLabel } from '../ui.js';
+import { el, clear, guarded, markSaved, toast, todayIso, addDays, ddayInfo, longDate, dayLabel, askConfirm, whenLabel } from '../ui.js';
 import { openPopup } from '../shell.js';
 import { classTab, redraw, refreshList as refreshSide } from './classnav.js';
 import { inOrder } from './classredraw.js';
@@ -379,7 +379,7 @@ function openCallImport(pending = null) {
                 onOsFiles: list => setPicked(list),
                 onReject: msg => toast(msg, 'error'),
             });
-            const since = el('input', { type: 'date', value: (() => { const d = new Date(); d.setDate(d.getDate() - 30); return d.toISOString().slice(0, 10); })() });
+            const since = el('input', { type: 'date', value: addDays(todayIso(), -30) });
             const result = el('div');
             const load = guarded(async () => {
                 if (!pickedFiles.length) return toast('파일을 고르거나 끌어다 놓아 주세요', 'error');

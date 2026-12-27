@@ -28,7 +28,7 @@ _SLOTS = threading.BoundedSemaphore(2)   # 채점 앱은 동시에 2개까지 �
 DATA_URL = re.compile(r"^data:(image/(?:png|jpeg|jpg|webp|gif));base64,([A-Za-z0-9+/=\s]+)$")
 SYS = "학교 평가 도우미 앱의 AI입니다. 요청한 형식의 답만 출력하세요."
 CONSENT_MSG = ("평가 AI 를 쓰려면 먼저 동의가 필요합니다. 업무 데스크 [평가] 화면을 다시 열어 '학생 답안을 외부 AI 로 보내기'에 "
-               "동의하거나 ⚙ 설정 → AI 에서 켜세요.")
+               "동의하거나 ⚙ 설정 → 밖으로 보내는 자료에서 켜세요.")
 
 
 class ExamAIError(ai.AIError):

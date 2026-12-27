@@ -10,6 +10,12 @@ import { el } from './ui.js';
 import { fillBlanks, docPutButton, refRow } from './aidock-docput.js';
 import { sourceText } from './memoctx.js';
 
+// 입력 칸 아래 안내: 잠시 뒤 저절로 지움 — 다른 메뉴로 가도 옛 안내가 남던 것(점검 104)
+export function flashStatus(node, msg) {
+    node.textContent = msg;
+    if (msg) setTimeout(() => { if (node.textContent === msg) node.textContent = ''; }, 15000);
+}
+
 const BUSY = '앞의 AI 답을 기다리는 중이에요. 끝나면 다시 눌러 주세요.';
 
 // opt.tabId: 방금 연 문서(열릴 때까지 기다림), opt.request: 적어 둔 부탁(없으면 채팅 입력 칸의 글), opt.files: 카드에서 체크한 참고 파일 [{path, name}](없으면 저절로 고름)

@@ -54,9 +54,8 @@ function evalAiPane() {
         if (frame) { if (hash) frame.src = url + hash; return; }
         if (IS_WEB) {
             if (hash) openDataWindow(url + hash, 'td-evalai', '채점');
-            // 웹 화면(웹 게시 H2): 채점 자료는 PC 화면(127.0.0.1) 브라우저 저장소에 있고, 웹 화면 안 칸에서는
-            // 브라우저가 저장소를 따로 나눠(제3자 저장소 분리) 자료가 안 보임 → 같은 자료가 보이는 따로 창으로 엶
-            frame = emptyState('채점·세특 자료는 이 PC 브라우저에 있어서 따로 창에서 열려요.', {
+            // 웹 화면(웹 게시 H2)에서는 채점 앱(127.0.0.1 의 다른 문)을 칸 안에 넣지 못해 따로 창으로 엶. 자료는 12-10 부터 PC 쪽(desk.db)이라 같음
+            frame = emptyState('채점 화면은 따로 창에서 열려요. 자료는 이 PC 에 있어 어느 창에서 열어도 같아요.', {
                 label: '채점 창 열기', onClick: () => openDataWindow(url, 'td-evalai', '채점'),
                 hint: '창을 닫아도 자료는 그대로예요.' });
             box.append(frame);
@@ -154,7 +153,7 @@ function openExamTab() {
             clear(pane, dash.node, home.node, wb.node);
             wb.node.hidden = true;
             showHome();
-            live = { wb, pane, showEval };
+            live = { wb, pane, showEval, goHome: () => visible() && view !== 'home' && (showHome(), true) };
             // 다른 메뉴·탭으로 가면 채팅창의 '작업대' 단추를 내림
             syncActive = () => { if (hostPane === pane) sync(); };
             setTimeout(syncActive, 0);
@@ -169,5 +168,8 @@ export function sendDocToEval(doc) {
     if (!live) return;
     live.wb.receiveDoc(doc);
 }
+
+// 평가를 보다가 왼쪽 [평가]를 다시 누름 → 브리핑으로([← 과목]과 같은 길). 갈 곳이 없으면 false
+export const examHome = () => !!live?.goHome();
 
 // [평가] 메뉴 등록은 lazyviews.js (처음 열 때 이 파일을 받음, 12-11)

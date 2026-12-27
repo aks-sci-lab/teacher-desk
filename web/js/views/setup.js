@@ -17,6 +17,7 @@ import {
 import { setupAction } from '../setup-rules.js';
 import { cloudBox, cloudLine } from './cloud.js';
 import { openShareImport, shareStatus } from './share.js';
+import { restorePicker } from './mydata.js';
 
 const has = v => !!(v && String(v).trim());
 // 학교 공통 설정 파일로 받은 것 (GET /api/share). 시간표·학사일정·교시 시간이 이미 있으면 3단계를 '완료' 로 (0.5.92)
@@ -30,8 +31,12 @@ export const STEPS = [
     {
         id: 'school', title: '학교·학급', desc: '조퇴증·외출증·결석계에 인쇄되고, 시간표에서 내 수업과 우리 반을 찾을 때 씁니다.',
         done: s => has(s.school_name) && has(s.teacher_name),
-        summary: s => [s.school_name, s.grade && s.class_no && `${s.grade}학년 ${s.class_no}반`, s.teacher_name].filter(has).join(' · '),
+        summary: s => [s.school_name, s.grade && s.class_no ? `${s.grade}학년 ${s.class_no}반` : '담임 반 비어 있음', s.teacher_name].filter(has).join(' · '),
         build: ctx => [
+            item('', el('div.card.setup-share',
+                el('b', icon('doc'), ' 다른 PC 에서 쓰던 백업 파일이 있나요?'),
+                el('p.small', '되살리면 학교·시간표·명단까지 한 번에 채워져 나머지 단계를 건너뛸 수 있어요.'),
+                el('div.row', ...restorePicker('백업 파일로 되살리기')))),
             item('', el('div.card.setup-share',
                 el('b', icon('doc'), ' 학교 공통 설정 파일이 있나요? (선택)'),
                 imported
