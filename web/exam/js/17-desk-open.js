@@ -5,18 +5,24 @@
 // 읽은 뒤에는 주소 끝을 지워 같은 신호를 다시 보내도 받게 함(n 은 같은 작업대를 두 번 넘길 때 주소가 바뀌게 하는 수).
 async function deskOpenWs(){if(!deskOpenWs.ready)return;const h=location.hash,m=/^#ws=([A-Za-z0-9_-]{1,80})(?:&cls=([^&]{1,200}))?$/.exec(h),fr=/^#from=(\d{1,9})(?:\.(\d{1,9}))?(?:&n=[A-Za-z0-9]{1,24})?$/.exec(h),t=/^#take=(\d{1,9})(?:&n=[A-Za-z0-9]{1,24})?$/.exec(h);if(!m&&!t&&!fr)return;
  history.replaceState(null,'',location.pathname+location.search);
- deskOpenWs.from=null;   // 다른 신호가 오면 앞 평가 번호는 늘 비움
+ deskOpenWs.no=(deskOpenWs.no||0)+1;deskOpenWs.from=null;   // 다른 신호가 오면 앞 평가 번호는 늘 비움
  const d=fr?+fr[1]:0,mine=w=>w&&w.draft!=null&&+w.draft===d,own=d?mine(WSCUR)?WSCUR:WS.list.find(mine):null;   // 이미 이은 채점이 있으면 그것을 엶
  if(fr&&!own){if(!d)return;
-  if(WSCUR||XC||XRC){await homeOpen();if(WSCUR||XC||XRC)return}   // 앞에 열어 둔 다른 채점에 스캔이 들어가지 않게 저장하고 첫 화면으로(작업 중이라 못 나오면 번호도 안 남김)
+  if(!await deskLeave())return;   // 앞에 열어 둔 다른 채점에 스캔이 들어가지 않게 저장하고 첫 화면으로(작업 중이라 못 나오면 번호도 안 남김)
   deskOpenWs.from={draft:d,area:fr[2]?+fr[2]:null};return}
  if(t)return TK.take(t[1]).catch(e=>appAlert('태블릿 답을 넘겨받지 못했습니다: '+e.message));
  const id=own?own.id:m[1];
  if(!WS.list.some(w=>w.id===id)){appAlert('이어 둔 채점 평가를 찾지 못했습니다. 업무 데스크 [평가] 칸의 ⋯ 에서 다시 이어 주세요.');return}
  let cls='';try{cls=decodeURIComponent(m?.[2]||'')}catch{}
  if(WSCUR&&WSCUR.id===id)return deskCls(cls);
- if(WSCUR||XC||XRC){await homeOpen();if(WSCUR||XC||XRC)return}   // 다른 평가가 열려 있으면 저장하며 목록으로 나온 뒤(작업 중이면 그대로 둠)
+ if(!await deskLeave())return;   // 다른 평가가 열려 있으면 저장하며 목록으로 나온 뒤(작업 중이면 그대로 둠)
  await wsEnter(id);if(WSCUR&&WSCUR.id===id)deskCls(cls)}
+// 열려 있는 채점에서 첫 화면으로 나옴 → 나왔으면 true. [활동·루브릭 추가·편집] 창에서 고치던 것이 있으면 먼저 여쭙고, 취소하면 그대로 둠.
+// 여쭙는 사이 데스크에서 다른 곳을 눌렀으면(새 신호) 앞 신호는 버림 — 늦게 [확인]을 눌러도 앞 평가 번호가 되살아나지 않게
+async function deskLeave(){const no=deskOpenWs.no;if(!(WSCUR||XC||XRC))return true;
+ if(typeof ED!=='undefined'&&ED&&$('#ed').open){await edClose();if($('#ed').open)return false}
+ if(deskOpenWs.no!==no)return false;
+ await homeOpen();return !(WSCUR||XC||XRC)&&deskOpenWs.no===no}
 // #from=<작업대 번호>.<계획서 줄>(0 = 그냥 들어옴): 이어 둔 채점이 없는 평가의 ④ 채점에서 들어옴 → 이때 새로 만드는 첫 수행평가를 그 평가에 이음(점검 66, 데스크 linked_ws 가 draft·area 로 찾음).
 // 그 평가에 이은 채점이 이미 있으면 건드리지 않음
 function deskFrom(w){const f=deskOpenWs.from;if(!f||w.kind!=='perf')return w;deskOpenWs.from=null;
