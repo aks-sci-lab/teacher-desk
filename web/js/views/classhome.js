@@ -71,7 +71,7 @@ function seatNode(d, cells, i, nameOf, onSwap) {
     el('span.ch-memo', { 'data-ai-skip': '' }, roles.length ? el('b', roles.join('·')) : null, roles.length && memo ? ' · ' : '', memo),
     el('span.ch-chips',
         st && el('span', { className: `pill st-${KIND_CLASS[st.kind]}` }, st.label),
-        miss.length ? el('span.ch-miss', { title: miss.join(', ') }, miss.length > 1 ? `안 낸 것 ${miss.length}` : `안 냄 · ${miss[0]}`) : null));
+        miss.length ? el('span.ch-miss', { title: miss.join(', ') }, st ? `안 냄 ${miss.length}` : miss.length > 1 ? `안 낸 것 ${miss.length}` : `안 냄 · ${miss[0]}`) : null));
     dropOn(node, from => onSwap(from, i));
     return node;
 }
@@ -187,7 +187,8 @@ async function refresh(d, reopen) {
 }
 
 // typeFirst: 종류 고르기 줄에 바로 초점
-function openStudent(d, n, name, anchor, typeFirst = false) {
+// fresh: 방금 이 창에서 체크하고 이어서 종류를 고르는 중 → 알림은 하나만, [되돌리기]는 체크까지 지움 (12-28 점검 N2)
+function openStudent(d, n, name, anchor, typeFirst = false, fresh = false) {
     const st = d.status[n];
     const info = (store.students || []).find(x => x.number === n) || {};
     const phones = [info.parent_phone, info.parent_phone2].filter(Boolean);
@@ -205,7 +206,7 @@ function openStudent(d, n, name, anchor, typeFirst = false) {
     const go = fn => () => { closePopover(); fn(); };
     const onKind = kind => st?.mark === kind;
     const at = anchorAt(anchor);   // 자리표를 다시 그려도 같은 자리에 다시 띄우게
-    const again = () => openStudent(d, n, name, at, true);
+    const again = () => openStudent(d, n, name, at, true, true);
     const markBtn = ([kind, label]) => el('button', {
         type: 'button', className: `btn small${onKind(kind) ? ' on' : ''}`, 'aria-pressed': String(onKind(kind)),
         title: onKind(kind) ? `${label} 표시 지우기` : `오늘 ${label}으로 표시 (이달 출석부에 바로 들어감)`,
@@ -214,7 +215,8 @@ function openStudent(d, n, name, anchor, typeFirst = false) {
             closePopover();
             if (!(await mark(d, n, name, kind, on))) return;
             await refresh(d, on ? null : again);
-            toast(on ? `${n} ${name} ${label} 표시를 지웠어요` : `${n} ${name} 오늘 ${label}`, 'info', 8000, on ? {} : {
+            toast(on ? `${n} ${name} ${label} 표시를 지웠어요` : `${n} ${name} 오늘 ${label}`, 'info', 8000, on ? { key: 'class-mark' } : {
+                key: 'class-mark',
                 action: { label: '되돌리기', onClick: guarded(async () => { closePopover(); await mark(d, n, name, kind, true); await refresh(d); }) },
             });
         }),
@@ -229,8 +231,9 @@ function openStudent(d, n, name, anchor, typeFirst = false) {
             const r = await send(d, n, name, { kind, type, type_only: true });
             if (!r) return;
             await refresh(d);
-            toast(r.message || `${n} ${name} ${word} · ${label}`, 'info', 8000, { action: { label: '되돌리기', onClick: guarded(async () => {
-                await send(d, n, name, { kind, type: before, type_only: true, force: true });
+            toast(r.message || `${n} ${name} ${word} · ${label}`, 'info', 8000, { key: 'class-mark', action: { label: '되돌리기', onClick: guarded(async () => {
+                if (fresh) await mark(d, n, name, kind, true);
+                else await send(d, n, name, { kind, type: before, type_only: true, force: true });
                 await refresh(d);
             }) } });
         }),

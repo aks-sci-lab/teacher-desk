@@ -4,7 +4,7 @@ import base64
 import json
 import unittest
 
-from desk import evalroster, xlsxedit
+from desk import evalroster, server, xlsxedit
 from tests import test_server
 from tests.fake_firebase import FakeFirebase
 
@@ -16,6 +16,11 @@ class ParseTests(unittest.TestCase):
         self.assertEqual([(r["g"], r["ban"], r["no"], r["name"]) for r in rows],
                          [(1, 1, 1, "김가온"), (1, 2, 3, "박나래"), (2, 2, 5, "최바다")])   # 겹친 줄·학번 없는 줄은 뺌
         self.assertEqual(evalroster.parse_whole([["10101.0", "김가온"]])[0]["id"], "10101")   # 엑셀 숫자
+
+
+    def test_numbered_names_and_total_line(self):
+        rows = server.parse_roster("번호 이름 연락처\n5번 가온이 010-1111-2222\n6. 하늘이\n7\t계수민\n합계 25\n총원\t24명")
+        self.assertEqual([(r["number"], r["name"]) for r in rows], [(5, "가온이"), (6, "하늘이"), (7, "계수민")])
 
 
 class ApiTests(test_server.ServerTests):

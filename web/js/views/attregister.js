@@ -103,10 +103,12 @@ function statCells(row) {
     return STAT_KINDS.map(([k, name]) => el('td', { className: `reg-stat k-${k}${n[k] ? ' on' : ''}`, title: `이달 ${name} ${n[k]}일` }, n[k] ? String(n[k]) : '·'));
 }
 
-// 보이는 날: 주 보기면 weekOf 가 든 주(월~일)의 수업일. 그 달에 그 주가 없으면 오늘 주 → 첫 주
+// 보이는 날: 주 보기면 weekOf 가 든 주(월~일)의 수업일. 그 달의 주가 아니면 오늘 주 → 첫 주
 function visibleDays(all) {
     if (scope === 'month' || !all.length) return all;
-    const pick = [weekOf, todayIso(), all[0]].find(d => d && all.some(x => mondayOf(x) === mondayOf(d)));
+    const ref = [weekOf, todayIso()].find(d => d && [d, addDays(mondayOf(d), 6)].some(x => monthKey(x) === monthKey(all[0])));
+    // 그 주가 통째로 쉬면(방학·재량휴업) 바로 앞 수업 주 (12-28 점검 16)
+    const pick = ref && all.findLast(d => mondayOf(d) <= mondayOf(ref));
     const mon = mondayOf(pick || all[0]);
     weekOf = mon;
     return all.filter(d => mondayOf(d) === mon);
@@ -317,13 +319,20 @@ export function renderRegister(pane, { onMonth } = {}) {
             expanding = false;
             folding = false;
             // 주 넘기기: 달 끝을 넘으면 다음·전 달을 불러옴
-            const goWeek = (mon, n) => {
-                weekOf = mon;
-                const target = n > 0 ? monthKey(addDays(mon, 6)) : monthKey(mon);
-                if (data.days.some(d => mondayOf(d) === mon) || target === monthKey(data.days[0]) || !onMonth) draw();
+            const month = monthKey(data.days[0]);
+            const goWeek = (day, target) => {
+                weekOf = mondayOf(day);
+                if (target === month || !onMonth) draw();
                 else onMonth(target);
             };
-            const stepWeek = n => goWeek(addDays(weekOf, 7 * n), n);
+            const stepWeek = n => {      // 통째로 쉬는 주는 건너뜀
+                const next = n > 0 ? data.days.find(d => mondayOf(d) > weekOf) : data.days.findLast(d => mondayOf(d) < weekOf);
+                if (next) return goWeek(next, month);
+                const edge = n > 0 ? `${monthKey(addDays(`${month}-28`, 4))}-01` : addDays(`${month}-01`, -1);
+                goWeek(edge, monthKey(edge));      // 달에 걸친 주(11/30~12/4)는 두 달에서 나눠 보임
+            };
+            // [이번 주]로 가면 보일 주: 이번 주가 통째로 쉬면 바로 앞 수업 주
+            const thisWeek = monthKey(today) !== month ? today : data.days.findLast(d => mondayOf(d) <= mondayOf(today)) || data.days[0];
             const setScope = next => {
                 scope = next;
                 try { localStorage.setItem(SCOPE_KEY, scope); } catch { /* 기억만 못 함 */ }
@@ -343,7 +352,7 @@ export function renderRegister(pane, { onMonth } = {}) {
                     el('button.btn.small', { type: 'button', title: '지난주', onclick: () => stepWeek(-1) }, '◀'),
                     el('b', `${md(first)} ~ ${md(last)}`),
                     el('button.btn.small', { type: 'button', title: '다음 주', onclick: () => stepWeek(1) }, '▶'),
-                    mondayOf(today) !== weekOf && el('button.btn.small', { type: 'button', onclick: () => goWeek(mondayOf(today), today < data.days[0] ? -1 : 1) }, '이번 주')),
+                    mondayOf(thisWeek) !== weekOf && el('button.btn.small', { type: 'button', onclick: () => goWeek(today, monthKey(today)) }, '이번 주')),
                 el('span.spacer'));
             clear(box, offDay.length > 0 && el('p.small', { style: 'margin: 0 0 8px; color: var(--danger)' },
                 `수업일이 아닌 날(주말·휴업일)에 쓴 증 ${offDay.length}건은 표에 칸이 없어 따로 적습니다 (합계에는 들어갑니다). 날짜를 잘못 썼다면 위 '증' 칩에서 열어 고치세요: `,

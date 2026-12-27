@@ -123,6 +123,13 @@ class GroupTests(unittest.TestCase):
 
 
 class DutyAndApiTests(ApiBase):
+    def test_repeated_shuffles_still_avoid_last_months_mates(self):
+        seats = lambda cells: {**cr.default_seats(), "rows": 1, "cols": 4, "cells": cells, "off": [], "locked": []}
+        db = self.env.db
+        cr.history_add(db, "seats", "무작위 배치 전", seats([1, 2, 3, 4]), 30)   # 지난달부터 쓰던 자리
+        cr.history_add(db, "seats", "무작위 배치 전", seats([1, 3, 2, 4]), 30)   # 방금 눌러 본 자리
+        self.assertTrue({(1, 2), (3, 4)} <= cr._last_mates(db))
+
     def test_duty_order_skips_weekend_and_excluded(self):
         db = self.env.db
         cfg = cr.clean_duty({"day": {"on": True, "per": 2, "start": "2026-11-09", "first": 1},

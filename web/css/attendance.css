@@ -67,6 +67,7 @@
 .reg-scope { display: flex; align-items: center; gap: var(--sp-2); margin: 0 0 var(--sp-2); }
 .reg-week-nav { display: inline-flex; align-items: center; gap: var(--sp-2); }
 .reg-week-nav b { font-variant-numeric: tabular-nums; }
+.reg-table.month :is(.reg-day, .reg-cell button) { min-width: 32px; }   /* 노트북에서도 월말 칸이 이달 통계 뒤로 숨지 않게 (12-28 점검 55) */
 .reg-table.week { width: 100%; table-layout: fixed; }
 .reg-table.week .col-no { width: 56px; }
 .reg-table.week .col-name { width: 120px; }

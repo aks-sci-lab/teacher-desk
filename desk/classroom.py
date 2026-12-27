@@ -288,12 +288,14 @@ def seats_state(db):
 
 
 def _last_mates(db):
-    """바로 전 기록(무작위 적용 직전 배치)의 짝들 + 지금 배치의 짝들."""
+    """지금 배치의 짝들 + 그전에 쓰던 배치의 짝들. 오늘 여러 번 섞었으면 오늘 처음 바꾸기 전 배치
+    (바로 앞 기록만 보면 방금 눌러 본 배치라 지난달 짝이 다시 나왔음, 12-28 점검 19)."""
     out = set()
     cur = get(db, "seats")
     if cur:
         out |= mate_pairs({**default_seats(), **cur})
-    row = db.one("SELECT data FROM class_history WHERE kind = 'seats' ORDER BY id DESC LIMIT 1")
+    row = (db.one("SELECT data FROM class_history WHERE kind = 'seats' AND created_at LIKE ? ORDER BY id LIMIT 1", (now_str()[:10] + "%",))
+           or db.one("SELECT data FROM class_history WHERE kind = 'seats' ORDER BY id DESC LIMIT 1"))
     if row:
         out |= mate_pairs({**default_seats(), **json.loads(row["data"])})
     return out

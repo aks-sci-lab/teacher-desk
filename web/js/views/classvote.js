@@ -1,7 +1,7 @@
 // 학급 투표 (0.5.81): 교실 PC 화면(TV)에 띄우고 학생이 한 명씩 나와 비밀 투표 · 손들기·종이 결과 직접 입력
 // 인터넷·학생 폰 없이 이 PC 안에서만. 누가 무엇을 골랐는지는 저장하지 않음 (서버 desk/classvote.py).
 import { api } from '../api.js';
-import { el, clear, guarded, toast, longDate, todayIso, askConfirm, whenLabel } from '../ui.js';
+import { el, clear, guarded, markSaved, toast, longDate, todayIso, askConfirm, whenLabel } from '../ui.js';
 import { classTab, refreshList as refreshSide } from './classnav.js';
 import { store } from '../store.js';
 
@@ -59,6 +59,7 @@ function newVoteForm(edit = null) {
         const data = { title: title.value, options, mode, abstain: abstain.checked };
         const v = edit ? await api.patch(`/api/class/votes/${edit.id}`, data) : await api.post('/api/class/votes', data);
         selected = v.id;
+        markSaved(title);
         toast(edit ? '고쳤습니다' : '투표를 만들었습니다');
         refreshSide();
         rerender();

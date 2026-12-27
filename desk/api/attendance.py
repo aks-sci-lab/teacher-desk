@@ -22,6 +22,8 @@ def pass_fields(body, partial=False):
     for k, name in (("time_out", "나가는 시각"), ("time_return", "복귀 시각")):
         if k in body:
             out[k] = check_time(body[k], name)
+    if out.get("time_out") and out.get("time_return"):
+        need(out["time_return"] > out["time_out"], "돌아오는 시각이 나가는 시각보다 빠릅니다")
     if "reason" in body:
         out["reason"] = text_field(body["reason"], "사유", 200)
     if "note" in body:
