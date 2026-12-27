@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { compareCells, sortOrder, currentRegion, looksLikeHeader, sortBlocker, dropTail, makeMatcher, cellText, replaceIn } from '../web/js/views/xlsxsortcalc.js';
+import { shiftFormula } from '../web/js/views/xlsxref.js';
 
 test('숫자 < 글, 한글 가나다, 빈칸은 늘 맨 뒤', () => {
     const vals = ['이하늘', '', '10', '김가온', '9', '2반', '10반'];
@@ -90,4 +91,18 @@ test("붙여 쓴 '학급평균'·'최고점수'와 위 줄을 셈하는 수식 �
     assert.equal(cut([['박나무', '', '=RANK(C2,C2:C4)']]), 0);
     assert.equal(cut([['박나무', '', "=SUM(명단!C2:C4)"]]), 0);
     assert.equal(cut([], [['국어평균', '', '80'], ['수학평균', '', '70'], ['영어평균', '', '90']]), 0);   // 모두 그런 이름이면 자료
+});
+
+test('번호·앞까지 합을 끌어 채운 수식 열은 자료, 첫 줄만 다르면 그대로 막음 (12-28)', () => {
+    const cut = rows => rows.length - 1 - dropTail(sheet(rows), { r1: 0, c1: 0, r2: rows.length - 1, c2: rows[0].length - 1 }).r2;
+    const kids = ['이하늘', '김가온', '박나무', '최바다'], head = ['번호', '이름', '점수', '앞까지 합'];
+    const made = first => [head, ...kids.map((n, i) => [`=MAX(A$1:A${i + 1})+1`, n, `${90 - i}`, i || first === undefined ? `=SUM(C$1:C${i + 1})` : first])];
+    assert.equal(cut(made()), 0);
+    assert.equal(cut([...made(), ['', '우리 반', '=SUM(C2:C5)', '']]), 1);          // 그 아래 합계 줄은 그대로 뺌
+    assert.equal(cut([...made(), ['', '합계', '350', '=SUM(C$1:C5)']]), 1);         // 합계 줄까지 끌어 채웠어도 이름으로
+    // 모든 줄이 같은 모양이면 어느 줄로 옮겨도 그 자리의 수식과 같음 → 정렬해도 값이 틀어지지 않음
+    const rows = made();
+    for (let a = 1; a < rows.length; a++) for (let b = 1; b < rows.length; b++) for (const c of [0, 3]) assert.equal(shiftFormula(rows[a][c], b - a, 0), rows[b][c]);
+    // 첫 줄에 0 을 직접 적은 장부는 0 이 가운데로 섞여 틀리므로 아직 정렬하지 않음
+    assert.ok(cut(made('0')) > 0);
 });

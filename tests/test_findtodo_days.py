@@ -81,6 +81,11 @@ class FindTodoDaysTests(unittest.TestCase):
         self.assertEqual(find("100%"), ["가/달성률.hwp"])
         self.assertEqual(find("기말고사"), ["가/감독 배정.hwp"])   # 띄어쓰기는 달라도
         self.assertEqual(find("예산을"), ["가/예산.xlsx"])
+        # 기호가 붙은 낱말 (12-28: 파일이 0개였음)
+        self.assertEqual(find("감독·예산"), ["가/감독 배정.hwp", "가/예산.xlsx"])
+        self.assertEqual(find("예산(가짜)"), ["가/예산.xlsx"])
+        self.assertEqual(find("달성률?"), ["가/달성률.hwp"])
+        self.assertEqual(find("없는·낱말"), [])
 
     def test_many_day_dates(self):
         e = {"date": "2026-12-07", "end_date": "2026-12-16", "time": None, "category": "", "text": "원서 접수", "item_title": None}

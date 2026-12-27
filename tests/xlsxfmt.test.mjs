@@ -1,7 +1,7 @@
 // 엑셀 편집기 X2 표시 형식·입력 해석 시험
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { styleClass, formatValue, parseInput, stepDecimals, isDateCode, borderProps } from '../web/js/views/xlsxfmt.js';
+import { styleClass, formatValue, parseInput, parsePasted, stepDecimals, isDateCode, borderProps } from '../web/js/views/xlsxfmt.js';
 
 test('formatValue draws common school number/date formats', () => {
     assert.equal(formatValue('1234567', '#,##0'), '1,234,567');
@@ -60,4 +60,15 @@ test('왼쪽·위 테두리는 이웃 칸의 선 자리에 겹쳐 그림 (안쪽
     assert.match(edge, /::before\{.*top:-2px;left:-1px;border-left:1px solid var\(--ink\);border-top:2px solid/);
     assert.match(firstCol, /\[data-c="0"\]::before\{left:0\}/);   // 줄 번호에 가리지 않게
     assert.match(firstRow, /\[data-r="0"\]::before\{top:0\}/);
+});
+
+test("붙인 글: 쉼표 금액·백분율만 숫자로, 학번·전화번호·날짜는 그대로 (12-28)", () => {
+    assert.deepEqual(parsePasted('1,200'), { v: '1200', nf: '#,##0' });
+    assert.deepEqual(parsePasted('-1,234,567.50'), { v: '-1234567.50', nf: '#,##0.00' });
+    assert.deepEqual(parsePasted(' 2,500 '), { v: '2500', nf: '#,##0' });   // 엑셀 회계 서식
+    assert.deepEqual(parsePasted('15%'), { v: '0.15', nf: '0%' });
+    assert.deepEqual(parsePasted(' 950 '), { v: '950' });
+    for (const same of ['00123', '010-1234-5678', '01012345678', '0,123', '12-3', '3/2', '2026.3.2', '2026-03-02', '3월 2일', '1,2', '1,2,3', '1,20', '1,200원', '1.2.3',
+        '김가온', ' 김가온 ', '', '=SUM(A1:A2)', '1,234,567,890,123,456', ' 00123 '])
+        assert.deepEqual(parsePasted(same), { v: same }, same);
 });

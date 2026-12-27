@@ -1,5 +1,6 @@
 // 📊 엑셀 편집기 X4 — 정렬·찾기 계산 (화면 없음, node 시험: tests/xlsxsort.test.mjs)
 import { isNumericText } from './xlsxcalc.js';
+import { shiftFormula } from './xlsxref.js';
 
 // ── 정렬 계산 (화면 없이 시험) ──────────────────────────────────────────
 export function compareCells(a, b, desc = false) {
@@ -51,10 +52,20 @@ function sumsAbove(v, r, b) {
         .some(([, , from, to]) => from - 1 >= b.r1 && to - 1 < r && to - from >= 1);
 }
 
+// 첫 자료 줄부터 한 모양으로 끌어 채운 수식(번호 =MAX(A$1:A1)+1, 앞까지 합 =SUM(C$1:C2))은 끝줄이 아니라 자료 (12-28).
+// 모든 줄이 같은 모양이면 줄을 옮겨도 그 열의 수식은 그대로라 값이 틀어지지 않음. 첫 줄만 다르면(0 이나 1 을 직접 적음) 그 값이 가운데로 섞여 틀리므로 자료로 보지 않음
+function filledDown(sh, r, c, b) {
+    const v = String(sh.rows[r][c] ?? ''), same = rr => String(sh.rows[rr][c] ?? '') === shiftFormula(v, rr - r, 0);
+    const top = same(b.r1) ? b.r1 : looksLikeHeader(sh, b) ? b.r1 + 1 : r;
+    if (top >= r) return false;
+    for (let rr = top; rr < r; rr++) if (!same(rr)) return false;
+    return true;
+}
+
 function isTail(sh, r, b) {
     const cells = (sh.rows[r] || []).slice(b.c1, b.c2 + 1).map(v => String(v ?? '').trim()), first = cells.findIndex(Boolean);
     if (first < 0 || isNumericText(cells[first])) return false;   // 번호로 시작하면 자료 줄
-    if (cells.some(v => sumsAbove(v, r, b))) return true;
+    if (cells.some((v, i) => sumsAbove(v, r, b) && !filledDown(sh, r, b.c1 + i, b))) return true;
     return TAIL.test(cells[first]) && cells.slice(first + 1).some(v => v.startsWith('=') || isNumericText(v));
 }
 
