@@ -120,6 +120,26 @@ class OwnXlsxTests(HwpEditBase):
         self.assertEqual(self.save("20", "")[1]["saved_as"], "예산_고침2.xlsx")
         self.assertEqual(self.cell(), "10")
 
+    def test_new_xlsx_tab_does_not_overwrite_other_window(self):
+        """12-27: 새 엑셀을 저장한 탭에서 다시 저장할 때도 다른 창이 고친 것은 덮지 않고, 옛 내용은 판 기록에."""
+        def blank(v, **kw):
+            return self.req("POST", "/api/xlsxedit/save", {"source": "blank", "name": "새 표.xlsx", "sheets": [{"name": "표", "rows": [["항목", v]]}], **kw})
+        new = self.out / "새 표.xlsx"
+        q = "?output=" + quote("새 표.xlsx")
+        _, r = blank("1")
+        st, r2 = blank("2", target_output="새 표.xlsx", base_sha=r["sha"])
+        self.assertEqual((st, r2["saved_as"], r2["in_place"], self.cell(new)), (200, "새 표.xlsx", True, "2"))
+        self.assertEqual(len(self.req("GET", "/api/xlsxedit/versions" + q)[1]["versions"]), 1)
+        st, _ = self.save("둘째 창", r2["sha"], output="새 표.xlsx", name="새 표.xlsx")
+        self.assertEqual((st, self.cell(new)), (200, "둘째 창"))
+        for sha in (r2["sha"], ""):
+            self.assertEqual(blank("3", target_output="새 표.xlsx", base_sha=sha)[0], 409)
+        self.assertEqual(self.cell(new), "둘째 창")
+        st, c = blank("3", target_output="새 표.xlsx", base_sha=r2["sha"], as_copy=True)
+        self.assertEqual((st, c["saved_as"], self.cell(new)), (200, "새 표_2.xlsx", "둘째 창"))
+        new.unlink()   # 지운 파일은 같은 이름으로 다시 만듦
+        self.assertEqual(blank("4", target_output="새 표.xlsx", base_sha=r2["sha"])[1]["saved_as"], "새 표.xlsx")
+
 
 if __name__ == "__main__":
     unittest.main()

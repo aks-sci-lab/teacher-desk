@@ -139,6 +139,10 @@ class XlsxEditor {
         try {
             let res = null;
             if (this.source === 'blank' && this.targetPath) { this.source = 'folder'; this.existing = true; this.src.path = this.targetPath; }   // 새 엑셀을 업무 폴더에 저장한 뒤 다시 열기
+            if (this.source === 'blank' && this.targetOutput) {   // 만든 문서에 저장한 뒤 다시 열기 (12-27: 빈 표로 열렸음)
+                this.source = 'output'; this.existing = true; this.src.output = this.name = this.targetOutput;
+                syncOutput(this, this.targetOutput);
+            }
             if (this.source === 'blank') this.sheets = [normalizeSheet({ name: 'Sheet1', rows: [['']] }, 0)];
             else if (this.source === 'local') { res = this.src.localData; this.sheets = (res.sheets || []).map(normalizeSheet); }
             else if (this.source === 'output') { res = await api.get(`/api/xlsxedit/file?output=${encodeURIComponent(this.src.output)}`); this.sheets = (res.sheets || []).map(normalizeSheet); }

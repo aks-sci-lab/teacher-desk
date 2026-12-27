@@ -26,7 +26,7 @@ import { bindDropZone } from '../filedrag.js';
 import { mountShelf } from './hwpstart.js';
 import { syncPlace } from './hwpplace.js';
 import { batch } from '../hwp/inline.js';
-import { savedText, lossNotice, nothingToSave } from '../hwp/savetext.js';
+import { savedText, lossNotice, nothingToSave, madeCopy } from '../hwp/savetext.js';
 import { autoWait, retryAfter } from '../hwp/autowait.js';
 import { askUnsaved } from '../edkit/closeask.js';
 import { fileSha, isConflict, askConflict, noteConflict } from './hwpconflict.js';
@@ -190,8 +190,8 @@ export function openDocHome() {
     openBlank();
 }
 
-// [양식에서 시작] (0.6.54 다시 짬, 선생님 "양식 폴더에 없다고만 나와 직관적이지 않음"):
-// 빈 문서·내 PC 파일은 늘, '양식' 폴더(색인 없이 바로 읽음)·업무 폴더의 한글 파일(찾기)·만든 문서. 모두 복사본으로 엶
+// [양식에서 시작] (0.6.54, 선생님 "양식 폴더에 없다고만 나와"):
+// 빈 문서·내 PC 파일은 늘, '양식' 폴더(색인 없이 바로 읽음)·업무 폴더의 한글 파일(찾기)·만든 문서. 모두 복사본으로
 // 0.6.55 onPick(f) 을 주면 편집기 대신 그 함수로 (문서 작성 'AI 로 채울 서식' 도 같은 목록에서 고름: 빈 문서·만든 문서는 빼고)
 export async function pickForm(anchor, { onPick, title } = {}) {
     const r = await api.get('/api/hwpedit/forms');
@@ -238,7 +238,7 @@ export async function pickForm(anchor, { onPick, title } = {}) {
         if (q && !forms.length && !recent.length && !outs.length) kids.push(el('p.small.muted', `'${q}' 이(가) 이름에 든 한글 파일이 없어요.`));
         if (outs.length) {
             kids.push(el('h4', q ? `만든 문서 — '${q}' ${outs.length}개` : `만든 문서 (${outs.length})`));
-            kids.push(...outs.slice(0, q ? 50 : 8).map(o => el('button.hwp-form', { type: 'button', onclick: () => open({ output: o.name }) }, el('b', o.name), el('span.small.muted', o.at))));
+            kids.push(...outs.slice(0, q ? 50 : 8).map(o => el('button.hwp-form', { type: 'button', onclick: guarded(async () => open(await madeCopy(api, o.name))) }, el('b', o.name), el('span.small.muted', o.at))));
             if (!q && outs.length > 8) kids.push(el('p.small.muted', `… ${outs.length - 8}개 더 — 위 찾기 칸에 이름을 적어 보세요`));
         }
         clear(body, ...kids);
