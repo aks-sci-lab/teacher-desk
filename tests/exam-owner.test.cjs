@@ -163,3 +163,27 @@ test('손으로 고친 점수와 어긋난 옛 수준 판정·의견은 세특 �
     delete c.S.qs[0].rub;
     assert.doesNotMatch(txt({ score: 1, tEdit: true, comment: '모두 맞음', elems: [{ no: '①', max: 5, got: 5 }] }), /모두 맞음/);
 });
+
+test('기준표의 보기를 학생이 한 일로 옮기지 않게: 채점 의견이 있으면 의견을, 없으면 보기가 없는 설명만 보냄(12-28 재시험)', () => {
+    const lv = d => [{ n: '상', pts: 5, d }, { n: '하', pts: 1, d: '값만 옮김' }];
+    const c = app({ pages: [pg(1)], qs: [{ id: 'q1', pts: 10, text: '자료', rub: [{ name: '정리', lv: lv('엑셀 그래프나 표준편차 등으로 정리함') }, { name: '해석', lv: lv('경향을 근거와 함께 말함') }] }] });
+    c.SR.o();
+    const k = c.S.pages[0].pid, el = (a, b) => [{ no: '[1]', got: 5, lv: '상', ...a }, { no: '[2]', got: 5, lv: '상', ...b }];
+    const txt = (a, b, o) => { c.S.pages[0].res = { q1: { score: 10, elems: el(a, b), ...o } }; return c.SR.scoreTxt(k); };
+    const why = txt({ why: '세 번 재고 표로 묶음' }, {});
+    assert.match(why, /정리 상 — 채점 의견: 세 번 재고 표로 묶음/);
+    assert.match(why, /해석 상\(경향을 근거와 함께 말함\)/);
+    assert.doesNotMatch(why, /엑셀|표준편차/);
+    assert.match(txt({}, {}), /정리 상, 해석/, '보기가 든 설명은 의견이 없어도 안 보냄');
+    /* 선생님이 요소 단추로 수준을 바꿈: 점수와 판정은 맞지만 옛 의견은 반대 */
+    const low = txt({ got: 1, lv: '하', ai: 5, why: '세 번 재고 표로 묶음' }, { ai: 5 }, { score: 6, tEdit: true });
+    assert.match(low, /정리 하\(값만 옮김\)/);
+    assert.doesNotMatch(low, /세 번/);
+    for (const d of ['예: 그래프', '막대그래프 또는 표를 씀', '그림이나 표로 나타냄', '표·그래프 등의 자료', '표/그래프로']) assert.ok(c.ES.EX.test(d), d);
+    for (const d of ['과제 목표에 맞는 내용을 자기 말로 씀', '동등한 자료를 견줌', '등장한 개념을 설명함']) assert.ok(!c.ES.EX.test(d), d);
+    delete c.S.qs[0].rub;
+    assert.match(txt({}, {}, { comment: '식을 바르게 세움' }), /채점 의견: 식을 바르게 세움/);
+    const one = txt({ no: '①', got: 0, ai: 5, why: '모두 맞음' }, { no: '②', ai: 5, why: '단위를 씀' }, { score: 5, tEdit: true, comment: '모두 맞음' });
+    assert.match(one, /채점 의견: ② 단위를 씀/);
+    assert.doesNotMatch(one, /모두 맞음/);
+});

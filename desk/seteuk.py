@@ -134,6 +134,15 @@ def _hand(r, sc, pts):
     return sc != total and sc != (total if pts is None else min(pts, total))
 
 
+def _opinion(r):
+    """채점 의견. 선생님이 점수를 바꾼 요소가 있으면 옛 의견이 고친 점수와 반대일 수 있어, 바꾸지 않은 요소의 의견만."""
+    el = [e for e in r.get("elems") or [] if isinstance(e, dict)]
+    kept = [e for e in el if e.get("ai") is None or _num(e.get("got")) == _num(e.get("ai"))]
+    if len(kept) == len(el):
+        return r.get("comment") or ""
+    return " / ".join(f"{e.get('no')} {e['why']}" for e in kept if e.get("why"))
+
+
 def _exam_lines(S, p, k):
     """채점 앱 답안지 한 학생 → 근거 줄들(점수는 수준 판단용, 세특에는 안 씀)."""
     if evalexport.is_absent(p):
@@ -160,8 +169,9 @@ def _exam_lines(S, p, k):
                   for j, e in enumerate(r["elems"]) if isinstance(e, dict)]
             if lv:
                 bits.append("요소 수준: " + ", ".join(lv))
-        if r.get("comment") and not hand:
-            bits.append("채점 의견: " + _clip(r["comment"], 300))
+        note = "" if hand else _opinion(r)
+        if note:
+            bits.append("채점 의견: " + _clip(note, 300))
         lines.append(f"{q.get('id')}번 " + " · ".join(bits))
     if any_score and mx:
         lines.insert(0, f"점수 합 {_fmt(round(tot, 2))}/{_fmt(mx)}점 (수준 판단용 — 세특에 점수는 쓰지 않음)")

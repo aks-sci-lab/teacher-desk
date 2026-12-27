@@ -66,6 +66,12 @@ class SeteukTests(unittest.TestCase):
         low = lines(score=2, tEdit=True)
         self.assertIn("2/5점 · 요소 수준 없음", low)
         self.assertNotIn("상", low)
+        # 요소 단추로 수준을 바꾼 답안: 판정은 새것, 그 요소의 옛 의견은 뺌
+        el = [{"no": "[1]", "lv": "하", "got": 1, "ai": 5, "max": 5, "why": "자기 말로 씀"}, {"no": "[2]", "lv": "상", "got": 5, "ai": 5, "max": 5, "why": "근거를 듦"}]
+        out = lines(score=5, tEdit=True, elems=el, comment="[1]하(1) [2]상(5) — [1] 자기 말로 씀 / [2] 근거를 듦")
+        self.assertIn("정리 하", out)
+        self.assertNotIn("자기 말로 씀", out)
+        self.assertIn("채점 의견: [2] 근거를 듦", out)
 
     def test_tablet_grading_links_itself(self):
         """태블릿 답을 넘겨받은 채점 평가는 ⋯ 로 잇지 않아도 근거로 나옴(12-25 전체 점검 53). 손으로 이은 것이 있으면 그것이 먼저."""
