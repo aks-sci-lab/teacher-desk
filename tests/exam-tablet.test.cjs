@@ -193,7 +193,7 @@ test('종이 평가 ④ 에서 나와 다른 길로 들어오면 앞 평가 번�
     const src = read('exam', 'js', '17-desk-open.js');
     const c = vm.createContext({
         location: { hash: '', pathname: '/exam/', search: '' }, history: { replaceState() {} }, WS: { list: [{ id: 'w1' }, { id: 'w2', draft: 13 }] },
-        WSCUR: null, XC: null, XRC: null, TK: { take: async () => {} }, appAlert() {}, deskCls() {}, went: [],
+        WSCUR: null, XC: null, XRC: null, busy: false, TK: { take: async () => {} }, appAlert() {}, deskCls() {}, went: [],
     });
     vm.runInContext(`${src.match(/^async function deskOpenWs[\s\S]*?deskCls\(cls\)\}/m)[0]}
         ${src.match(/^async function deskLeave[\s\S]*?===no\}/m)[0]}
@@ -210,6 +210,15 @@ test('종이 평가 ④ 에서 나와 다른 길로 들어오면 앞 평가 번�
     assert.deepEqual(plain(c.went).pop(), 'w2', '이미 이은 채점이 있으면 그것을 엶');
     await go('#from=12&n=f');
     assert.deepEqual(plain(c.went).pop(), 'home', '다른 채점이 열려 있었으면 첫 화면으로');
+    // [출제·채점 앱 열기]도 앞에 본 채점을 닫고 첫 화면으로(전에는 채점 앱이 다시 불려 와 저절로 첫 화면이었음). 채점 중이면 그 채점을 그대로
+    c.went.length = 0;
+    c.WSCUR = { id: 'w1' };
+    c.busy = true;
+    assert.equal(await go('#from=0&n=p'), null);
+    assert.deepEqual([plain(c.went), c.WSCUR.id], [[], 'w1'], '채점 중');
+    c.busy = false;
+    assert.equal(await go('#from=0&n=q'), null);
+    assert.deepEqual([plain(c.went), c.WSCUR], [['home'], null], '첫 화면');
     c.WSCUR = { id: 'w1' };
     vm.runInContext("homeOpen = async () => { went.push('못 나옴'); }", c);
     assert.equal(await go('#from=12&n=g'), null, '채점 중이라 못 나오면 번호를 남기지 않음(앞 평가에 이어지지 않게)');
@@ -224,11 +233,14 @@ test('종이 평가 ④ 에서 나와 다른 길로 들어오면 앞 평가 번�
     // 여쭙는 사이 데스크에서 그냥 채점 앱을 열었으면(#from=0) 늦게 확인해도 앞 평가 번호가 안 살아남
     let answer;
     c.wait = new Promise(r => { answer = r; });
-    vm.runInContext('edClose = async () => { await wait; ED = null; ed.open = false; };', c);
+    c.went.length = 0;
+    vm.runInContext("edClose = async () => { went.push('물음'); await wait; ED = null; ed.open = false; };", c);
     const late = go('#from=12&n=i');
-    assert.equal(await go('#from=0&n=j'), null);
+    const plainOpen = go('#from=0&n=j');
     answer();
     assert.equal(await late, null);
+    assert.equal(await plainOpen, null);
+    assert.deepEqual([plain(c.went), c.WSCUR], [['물음', 'home'], null], '한 번만 묻고 첫 화면으로');
     // 데스크 쪽: 평가의 ④ 가 번호를 넘기고(전에는 태블릿 길에만 있어 안 넘어감), 번호가 없으면 0 을 보냄
     assert.match(read('js', 'views', 'evalwb.js'), /side\?\.load\(wb\.cur\.ws \|\| '', wb\.takeCls\(\), \{ draft: wb\.cur\.id/);
     assert.match(read('js', 'views', 'exam.js'), /#from=\$\{from \? Number\(from\.draft\) : 0\}/);

@@ -7,8 +7,9 @@ async function deskOpenWs(){if(!deskOpenWs.ready)return;const h=location.hash,m=
  history.replaceState(null,'',location.pathname+location.search);
  deskOpenWs.no=(deskOpenWs.no||0)+1;deskOpenWs.from=null;   // 다른 신호가 오면 앞 평가 번호는 늘 비움
  const d=fr?+fr[1]:0,mine=w=>w&&w.draft!=null&&+w.draft===d,own=d?mine(WSCUR)?WSCUR:WS.list.find(mine):null;   // 이미 이은 채점이 있으면 그것을 엶
- if(fr&&!own){if(!d)return;
+ if(fr&&!own){if(!d&&busy)return;   // [출제·채점 앱 열기]인데 채점이 도는 중이면 묻지 않고 그 채점을 그대로 보임
   if(!await deskLeave())return;   // 앞에 열어 둔 다른 채점에 스캔이 들어가지 않게 저장하고 첫 화면으로(작업 중이라 못 나오면 번호도 안 남김)
+  if(!d)return;
   deskOpenWs.from={draft:d,area:fr[2]?+fr[2]:null};return}
  if(t)return TK.take(t[1]).catch(e=>appAlert('태블릿 답을 넘겨받지 못했습니다: '+e.message));
  const id=own?own.id:m[1];
@@ -20,7 +21,7 @@ async function deskOpenWs(){if(!deskOpenWs.ready)return;const h=location.hash,m=
 // 열려 있는 채점에서 첫 화면으로 나옴 → 나왔으면 true. [활동·루브릭 추가·편집] 창에서 고치던 것이 있으면 먼저 여쭙고, 취소하면 그대로 둠.
 // 여쭙는 사이 데스크에서 다른 곳을 눌렀으면(새 신호) 앞 신호는 버림 — 늦게 [확인]을 눌러도 앞 평가 번호가 되살아나지 않게
 async function deskLeave(){const no=deskOpenWs.no;if(!(WSCUR||XC||XRC))return true;
- if(typeof ED!=='undefined'&&ED&&$('#ed').open){await edClose();if($('#ed').open)return false}
+ if(typeof ED!=='undefined'&&ED&&$('#ed').open){await(deskLeave.q=deskLeave.q||edClose().finally(()=>{deskLeave.q=null}));/* 여쭙는 사이 신호가 또 와도 한 번만 물음 */if($('#ed').open)return false}
  if(deskOpenWs.no!==no)return false;
  await homeOpen();return !(WSCUR||XC||XRC)&&deskOpenWs.no===no}
 // #from=<작업대 번호>.<계획서 줄>(0 = 그냥 들어옴): 이어 둔 채점이 없는 평가의 ④ 채점에서 들어옴 → 이때 새로 만드는 첫 수행평가를 그 평가에 이음(점검 66, 데스크 linked_ws 가 draft·area 로 찾음).
