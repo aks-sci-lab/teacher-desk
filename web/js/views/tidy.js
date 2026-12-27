@@ -14,6 +14,7 @@ import { el, clear, guarded, toast, modal, whenLabel } from '../ui.js';
 import { rulesPanel } from './tidyrules-ui.js';
 import { historyPanel } from './tidyhist-ui.js';
 import { fileIcon } from '../fileicon.js';
+import { emit } from '../shell.js';
 
 function dateText(ts) {
     if (!ts) return '';
@@ -108,6 +109,7 @@ export function renderTidy(box, opts = {}) {
             result = await api.post('/api/tidy/apply', { id: plan.id, picks });
             toast(`${result.moved}개를 옮겼습니다${result.skipped_count ? ` (건너뜀 ${result.skipped_count}개)` : ''}`);
             plan = null;
+            emit('tidy-changed', {});   // 폴더 창의 목록·숫자 (12-28)
             info = await api.get('/api/tidy?fresh=1');
         } finally { busy = false; draw(); }
     });
@@ -116,6 +118,7 @@ export function renderTidy(box, opts = {}) {
         const r = await api.post('/api/fileorg/undo', { id });
         toast(`${r.restored}개를 제자리로 돌렸습니다`);
         result = null;
+        emit('tidy-changed', {});
         info = await api.get('/api/tidy?fresh=1');
         draw();
     });
@@ -232,7 +235,7 @@ export function renderTidy(box, opts = {}) {
             list.map(r => el('label.td-dir',
                 el('input', { type: 'checkbox', checked: true, onchange: e => { if (e.target.checked) chosen.add(r.id); else chosen.delete(r.id); } }),
                 el('span', `${r.src.split('/').pop()}  →  ${r.dst.split('/').slice(0, -1).join(' › ')}`),
-                el('span.td-how', r.how === '새 폴더' ? '＋ 새 폴더' : r.how === '비슷한 파일' ? '🔎 비슷한 파일' : '🤖 AI'))),
+                el('span.td-how', r.how === '새 폴더' ? '＋ 새 폴더' : r.how === '비슷한 파일' ? '🔎 비슷한 파일' : r.how === 'AI' ? '🤖 AI' : `📐 규칙: ${r.how}`))),
             el('div.td-start', el('button.btn.primary', { onclick: act('/api/tidy/auto/approve', true) }, '체크한 파일 옮기기'),
                 el('button.btn', { onclick: act('/api/tidy/auto/reject', false) }, '체크한 파일은 옮기지 않기')));
     };
@@ -315,7 +318,7 @@ export function renderTidy(box, opts = {}) {
                     if (!picks.length) { toast('고른 묶음이 없습니다'); return; }
                     const r = await api.post('/api/tidy/dups/quarantine', { picks });
                     toast(`${r.done}개를 격리했습니다${r.skipped ? ` (건너뜀 ${r.skipped}개: 내용이 달라졌거나 없음)` : ''}`);
-                    dups = null; info = await api.get('/api/tidy?fresh=1'); draw();
+                    emit('tidy-changed', {}); dups = null; info = await api.get('/api/tidy?fresh=1'); draw();
                 });
                 out.push(el('p.small', `${dups.groups.length}묶음 · 읽어 비교한 파일 ${dups.checked}개${dups.skipped ? ` · 읽지 않은 파일 ${dups.skipped}개` : ''}`));
                 dups.groups.forEach((g, i) => out.push(el('div.card.td-card',
@@ -345,7 +348,7 @@ export function renderTidy(box, opts = {}) {
             go.onclick = guarded(async () => {
                 const r = await api.post('/api/tidy/trash', { paths: [...chosen] });
                 toast(`${r.done}개를 격리 폴더로 옮겼습니다${r.skipped ? ` (건너뜀 ${r.skipped}개)` : ''}`);
-                found = null; info = await api.get('/api/tidy?fresh=1'); draw();
+                emit('tidy-changed', {}); found = null; info = await api.get('/api/tidy?fresh=1'); draw();
             });
             list.append(...found.map(f => el('label.td-dir',
                 el('input', { type: 'checkbox', onchange: e => { if (e.target.checked) chosen.add(f.path); else chosen.delete(f.path); go.disabled = !chosen.size; go.textContent = `고른 ${chosen.size}개 격리 폴더로`; } }),
@@ -368,6 +371,7 @@ export function renderTidy(box, opts = {}) {
     const restore = paths => guarded(async () => {
         const r = await api.post('/api/tidy/quarantine/restore', { paths });
         toast(`${r.done}개를 원래 자리로 되돌렸습니다${r.skipped ? ` (못 옮김 ${r.skipped}개: ${r.why})` : ''}`);
+        emit('tidy-changed', {});
         await afterQuar();
     })();
     // 앱 모양의 확인 창: 몇 개를 지우는지, 되돌릴 수 없다는 것을 먼저 보여 주고 한 번 더 눌러야 지움
@@ -537,7 +541,13 @@ function splitPanel(onMoved) {
             toast('파일을 옮기는 중입니다…');
             const r = await api.post('/api/fileorg/apply', { id: plan.id });
             plan = null;
-            clear(orgBox, el('p', `✅ 파일 ${r.moved}개를 옮겼습니다. 아래 '최근 정리 기록' 에서 되돌릴 수 있습니다.`),
+            const back = el('button.btn.small', { type: 'button', onclick: guarded(async () => {
+                back.disabled = true;
+                try { toast(`${(await api.post('/api/fileorg/undo', { id: r.record })).restored}개를 제자리로 돌렸습니다`); } catch (e) { back.disabled = false; throw e; }
+                clear(orgBox); emit('tidy-changed', {}); await onMoved();
+            }) }, '↩ 되돌리기');
+            emit('tidy-changed', {});
+            clear(orgBox, el('p', `✅ 파일 ${r.moved}개를 옮겼습니다 `, back),
                 r.skipped_count > 0 && el('p.small', `건너뜀 ${r.skipped_count}개 (열려 있거나 미리보기 뒤 바뀐 파일): `
                     + r.skipped.slice(0, 5).map(x => `${x.file} — ${x.why}`).join(' · ')));
             await onMoved();

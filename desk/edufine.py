@@ -40,20 +40,18 @@ def board(db, now=None):
         row = {"id": d["id"], "title": d["title"], "stage": stage, "stage_name": STAGES[stage], "selected": selected,
                "count": len(its), "total": pumui.totals(its)["total"], "updated_at": d["updated_at"],
                "stage_at": d["stage_at"], "edufine_at": d["edufine_at"], "folded": folded}
-        (done if folded and not selected else live).append(row)
+        (done if folded else live).append(row)   # 방금 끝낸 것은 아직 고른 채라도 바로 '끝낸 일'로 (12-28)
     live.sort(key=lambda r: not r["selected"])
     return {"pumui": live, "done": done[:DONE_SHOW], "done_count": len(done), "gian": [], "stages": STAGES}
 
 
 def select_pumui(db, did):
-    """목록에서 품의를 누름 → 그 품의가 고른 것(확장 대상). 진행 단계는 그대로, 끝낸 품의를 고르면 다시 진행 중으로."""
+    """목록에서 품의를 누름 → 그 품의가 고른 것(확장 대상). 단계는 그대로: 끝낸 품의는 열어 보기만 하고,
+    다시 하려면 단계 띠의 [다시 진행 중으로]를 누름 (12-28, 보기만 해도 진행 중으로 돌아갔음)."""
     row = db.one("SELECT * FROM pumui_drafts WHERE id = ?", (did,))
     if not row:
         raise KeyError(did)
     pumui.reopen(db, did)
-    if row["stage"] == "done":
-        back = "inserted" if row["edufine_at"] else "write"
-        db.execute("UPDATE pumui_drafts SET stage = ?, stage_at = ? WHERE id = ?", (back, now_str(), did))
 
 
 def set_pumui_stage(db, did, stage):

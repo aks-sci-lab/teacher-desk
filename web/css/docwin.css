@@ -66,8 +66,8 @@
 .dw-grip-e { top: 42px; right: 0; bottom: 14px; width: 7px; cursor: ew-resize; }
 .dw-grip-w { top: 42px; left: 0; bottom: 14px; width: 7px; cursor: ew-resize; }
 .dw-grip-s { left: 14px; right: 14px; bottom: 0; height: 7px; cursor: ns-resize; }
-.dw-grip-se { right: 0; bottom: 0; width: 16px; height: 16px; cursor: nwse-resize; }
-.dw-grip-sw { left: 0; bottom: 0; width: 16px; height: 16px; cursor: nesw-resize; }
+.dw-grip-se { right: 0; bottom: 0; width: 26px; height: 26px; cursor: nwse-resize; }
+.dw-grip-sw { left: 0; bottom: 0; width: 26px; height: 26px; cursor: nesw-resize; }
 .dw-grip-se::after { content: ''; position: absolute; right: 3px; bottom: 3px; width: 8px; height: 8px;
     border-right: 2px solid var(--line-strong); border-bottom: 2px solid var(--line-strong); border-bottom-right-radius: 3px; }
 .dw-snapped .dw-grip-se::after { display: none; }

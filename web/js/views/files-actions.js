@@ -3,8 +3,12 @@
 import { api } from '../api.js';
 import { el, clear, guarded, toast, modal, askConfirm } from '../ui.js';
 import { workFolderLine } from './workfolder.js';
-import { moveDeskFiles } from '../tidydrag.js';   // F-b 끌어 놓기와 같은 옮기기·[되돌리기]
+import { moveDeskFiles, movedToast } from '../tidydrag.js';   // F-b 끌어 놓기와 같은 옮기기·[되돌리기]
+import { tidyOn } from '../store.js';
 import { josa } from '../josa.js';
+
+// 자료 정리를 꺼 두면 '정리' 단추가 없으므로 알림의 [되돌리기]만 알려 줌 (12-28)
+const undoHint = more => `알림의 [되돌리기]${tidyOn() ? `나 🧹 정리 › 되돌리기${more}` : ''}`;
 
 export function fileActions({ getTree, afterChange }) {
     const askRename = f => {
@@ -12,13 +16,13 @@ export function fileActions({ getTree, afterChange }) {
         const ext = /.\.[A-Za-z0-9]{1,8}$/.test(f.name) ? f.name.slice(f.name.lastIndexOf('.')) : '';
         const input = el('input.rn-input', { type: 'text', value: ext ? f.name.slice(0, -ext.length) : f.name, maxlength: 150, 'aria-label': '새 파일 이름' });
         const m = modal({ title: '파일 이름 바꾸기', body: el('div.modal-pad',
-            el('p.small.muted', '이름만 바뀌고 🧹 정리 › 되돌리기에서 되돌릴 수 있어요.'), el('div.rn-line', input, ext ? el('span.rn-ext', { title: '파일 종류를 나타내는 끝 글자는 그대로 둬요' }, ext) : null)),
-            actions: [el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
+            el('p.small.muted', `이름만 바뀌고, 바꾼 뒤 ${undoHint('')}에서 되돌릴 수 있어요.`), el('div.rn-line', input, ext ? el('span.rn-ext', { title: '파일 종류를 나타내는 끝 글자는 그대로 둬요' }, ext) : null)),
+            foot: [el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
                 const typed = input.value.trim(), name = typed && ext && !typed.toLowerCase().endsWith(ext.toLowerCase()) ? typed + ext : typed;
                 if (!name || name === f.name) { m.close(); return; }
                 const r = await api.post('/api/tidy/rename', { path: f.path, name });
-                m.close(); toast('이름을 바꿨습니다'); await afterChange();
-                if (r.suggest) askAfterRename(r);
+                m.close(); movedToast('이름을 바꿨습니다', [r.undo]); await afterChange();
+                if (r.suggest && tidyOn()) askAfterRename(r);
             }) }, '바꾸기')] });
         input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); m.box.querySelector('.btn.primary').click(); } });
         setTimeout(() => { input.focus(); input.select(); }, 0);
@@ -32,8 +36,8 @@ export function fileActions({ getTree, afterChange }) {
             actions: [] });
         m.box.querySelector('.modal-pad').append(el('div.tr-btns',
             el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
-                await api.post('/api/tidy/move-file', { path: r.path, dir: r.suggest });
-                m.close(); toast('옮겼습니다'); await afterChange();
+                const moved = await api.post('/api/tidy/move-file', { path: r.path, dir: r.suggest });
+                m.close(); movedToast('옮겼습니다', [moved.undo]); await afterChange();
             }) }, `'${where}' 로 옮기기`),
             el('button.btn', { type: 'button', onclick: () => m.close() }, '그대로 두기')));
     };
@@ -44,8 +48,8 @@ export function fileActions({ getTree, afterChange }) {
         const sel = el('select', { 'aria-label': '옮길 폴더', size: 10, style: 'width:100%' },
             dirs.map(d => el('option', { value: d, disabled: d === (f.dir || ''), selected: false }, d ? d.replace(/\//g, ' › ') : '(업무 폴더 맨 위)')));
         const m = modal({ title: `'${f.name}' 옮기기`, body: el('div.modal-pad',
-            el('p.small.muted', '옮긴 뒤 알림의 [되돌리기]나 🧹 정리 › 되돌리기에서 되돌릴 수 있어요. 왼쪽 폴더 나무에 끌어 놓아도 옮겨져요.'), sel),
-            actions: [el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
+            el('p.small.muted', `옮긴 뒤 ${undoHint('')}에서 되돌릴 수 있어요. 왼쪽 폴더 나무에 끌어 놓아도 옮겨져요.`), sel),
+            foot: [el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
                 if (sel.selectedIndex < 0) { toast('옮길 폴더를 고르세요'); return; }
                 // F-b: 폴더 나무에 끌어 놓기와 같은 길·같은 알림 [되돌리기] (공통 규칙 12)
                 const r = await moveDeskFiles([f], sel.value);
@@ -55,11 +59,12 @@ export function fileActions({ getTree, afterChange }) {
     // 0.6.107 선생님 2026-12-03 "격리된 폴더 내부에서만 삭제": 여기서는 격리 폴더로 옮기기만 (영구 삭제는 정리 도우미 › 격리 폴더에서만)
     const askTrash = f => {
         const m = modal({ title: '격리 폴더로 보내기', body: el('div.modal-pad',
-            el('p', `${josa(`'${f.name}'`, '을')} 업무 폴더 안 격리 폴더('_중복격리')로 옮깁니다.`),
-            el('p.small.muted', '지우지 않고 격리 폴더로 옮겨요. 🧹 정리 › 되돌리기 › 격리 폴더에서 되돌릴 수 있어요.')),
-            actions: [el('button.btn.danger', { type: 'button', onclick: guarded(async () => {
-                await api.post('/api/tidy/trash', { paths: [f.path] });
-                m.close(); toast('격리 폴더로 옮겼습니다'); await afterChange();
+            el('p', `'${f.name}' 파일을 업무 폴더 안 격리 폴더('_중복격리')로 옮깁니다.`),
+            el('p.small.muted', `지우지 않고 격리 폴더로 옮겨요. ${undoHint(' › 격리 폴더')}에서 되돌릴 수 있어요.`)),
+            foot: [el('button.btn.danger', { type: 'button', onclick: guarded(async () => {
+                const r = await api.post('/api/tidy/trash', { paths: [f.path] });
+                m.close();
+                if (r.done) movedToast('격리 폴더로 옮겼습니다', r.undo); else toast('옮기지 못했어요. 파일이 열려 있으면 닫고 다시 해 주세요', 'error'); await afterChange();
             }) }, '격리 폴더로')] });
     };
     const copyText = async (t, what) => {

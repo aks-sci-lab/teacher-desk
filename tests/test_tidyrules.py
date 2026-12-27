@@ -173,6 +173,15 @@ class TrashAndDupTests(Base):
         r = self.auto.rename_file("공문.hwp", "2학기 공문")          # 끝 글자를 지워도 지킴 (49)
         self.assertEqual(r["path"], "2학기 공문.hwp")
         self.assertTrue((self.work / "2학기 공문.hwp").exists())
+        self.auto.undo(int(r["undo"].split(":")[1]))                # 알림의 [되돌리기] (12-28 점검 52)
+        self.assertTrue((self.work / "공문.hwp").exists())
+        self.put("남은 것.hwp", text="x")   # 색인한 폴더
+        t = self.auto.trash(["공문.hwp"])
+        self.assertFalse((self.work / "공문.hwp").exists())
+        self.assertIsNone(self.env.db.one("SELECT 1 FROM folder_files WHERE path = '공문.hwp'"))
+        self.auto.undo(int(t["undo"][0].split(":")[1]))
+        self.assertTrue(self.env.db.one("SELECT 1 FROM folder_files WHERE path = '공문.hwp'"))   # 꺼내면 목록·찾기에도 다시
+        self.auto.rename_file("공문.hwp", "2학기 공문")
         self.put("다른.hwp")
         with self.assertRaises(tidy.TidyError):
             self.auto.rename_file("다른.hwp", "2학기 공문.hwp")   # 덮어쓰지 않음

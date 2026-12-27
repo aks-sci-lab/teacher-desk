@@ -66,7 +66,7 @@ export function waitPanel({ onCount } = {}) {
 
     const pendRow = p => dragTidy(el('div.tw-row', fileIcon(p.name),
         el('div.tw-body',
-            el('div.tw-top', name(p), el('span.tw-how', p.new_dir ? '＋ 새 폴더' : p.how.includes('비슷') ? '🔎 비슷한 파일' : '🤖 AI 가 고름')),
+            el('div.tw-top', name(p), el('span.tw-how', p.new_dir ? '＋ 새 폴더' : p.how.includes('비슷') ? '🔎 비슷한 파일' : p.how.startsWith('AI') ? '🤖 AI 가 고름' : `📐 규칙: ${p.how}`)),
             // F-c (선생님 12-09 '있는 폴더로만'): 들어갈 폴더가 아직 없으면 자동으로 만들지 않고 여기서 물음
             el('div.tw-meta', p.new_dir ? `지금 ${p.where} · 새 폴더 '${place(p.dst)}' 를 만들까요?` : `지금 ${p.where} → 📁 ${place(p.dst)}`)),
         el('div.tw-acts',

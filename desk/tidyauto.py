@@ -308,8 +308,8 @@ class AutoTidy(TidyFileOps):
         return len(moved)
 
     def _record(self, root, src, dst, size, mtime, how, state, at):
-        self.db.execute("INSERT INTO auto_tidy(root, src, dst, size, mtime, how, state, at) VALUES(?,?,?,?,?,?,?,?)",
-                        (str(root), src, dst, size, mtime, how, state, at))
+        return self.db.execute("INSERT INTO auto_tidy(root, src, dst, size, mtime, how, state, at) VALUES(?,?,?,?,?,?,?,?)",
+                               (str(root), src, dst, size, mtime, how, state, at))
 
     # ---- 0.6.93 AI 가 정한 위치 승인 · 삭제(휴지통)
     def pending(self):
@@ -372,7 +372,7 @@ class AutoTidy(TidyFileOps):
             except TidyError:
                 skipped += 1
                 continue
-            done = {"비슷한 파일": "비슷한 파일(승인)", NEW_DIR: "새 폴더(승인)"}.get(r["how"], "AI(승인)")   # 새 폴더는 여기서 만듦
+            done = f'{r["how"] or "AI"}(승인)'   # 규칙(낱말·보낸 사람 …)으로 고른 것은 그 이름대로 (12-28). 새 폴더는 여기서 만듦
             self.db.execute("UPDATE auto_tidy SET state = 'moved', dst = ?, how = ?, at = ? WHERE id = ?", (new, done, at, r["id"]))
             moved += 1
             undo.append(f"auto:{r['id']}")

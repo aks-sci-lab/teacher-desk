@@ -41,10 +41,11 @@ function setState(r) {
 
 // 창을 연 채 쇼핑몰에서 담으면(확장) 창을 닫았다 열어야 보이던 것 고침(선생님 12-10).
 // 3초마다 지문(번호·판·합계)만 견줘 바뀌었을 때만 다시 그림. 창이 안 보이면 쉬고, 물건 칸을 쓰는 중이면 다음 번에.
+const sameView = (a, b) => ['fp', 'stage', 'edufine_at'].every(k => a[k] === b[k]);   // 단계만 바뀐 것(확장이 '넣음'으로 적음)도 (12-28)
 async function refresh() {
     if (!parts || document.hidden || !st || !parts.root.isConnected || !parts.root.offsetParent) return;   // 다른 메뉴를 보는 동안은 묻지 않음
     const r = await api.get('/api/pumui').catch(() => null);
-    if (!r || !parts || r.draft.fp === st.draft.fp) return;
+    if (!r || !parts || sameView(r.draft, st.draft)) return;
     const a = document.activeElement;
     if (a && parts.list.contains(a) && a.matches('input, textarea')) return;
     const before = st.items.length, was = st.draft;
@@ -290,7 +291,7 @@ function drawSteps() {
     const names = ['물건 모으기', '에듀파인 엑셀', '에듀파인에 넣기', at === 2 ? '결재 올림' : '결재', '검수'];
     let now = done.indexOf(false);
     if (at === 2) now = 3;
-    const nx = NEXT[d.stage || 'write'];
+    const nx = d.stage === 'done' ? ['다시 진행 중으로', d.edufine_at ? 'inserted' : 'write', '다시 진행 중으로 옮겼어요'] : NEXT[d.stage || 'write'];
     clear(parts.steps,
         ...names.map((n, i) => el(`span.pm-step-i${done[i] ? '.done' : i === now ? '.now' : ''}`,
             { 'aria-current': i === now ? 'step' : undefined }, done[i] ? `✓ ${n}` : n)),

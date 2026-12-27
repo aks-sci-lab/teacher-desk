@@ -68,7 +68,12 @@ class EdufineBoardTests(unittest.TestCase):
         bd = edufine.board(self.db)
         self.assertEqual(([r["id"] for r in bd["done"]], bd["done_count"]), ([a], 1))
         self.assertNotIn(a, [r["id"] for r in bd["pumui"]])
-        edufine.select_pumui(self.db, a)                  # 끝낸 것을 다시 고르면 진행 중으로(넣었던 것은 '넣음')
+        edufine.select_pumui(self.db, a)                  # 끝낸 것을 열어 보기만 하면 끝낸 채 (12-28 점검 67)
+        self.assertEqual(pumui.state(self.db)["draft"]["stage"], "done")
+        bd = edufine.board(self.db)
+        self.assertEqual([(r["id"], r["selected"]) for r in bd["done"]], [(a, True)])   # 고른 채라도 '끝낸 일'에
+        self.assertNotIn(a, [r["id"] for r in bd["pumui"]])
+        edufine.set_pumui_stage(self.db, a, "inserted")   # [다시 진행 중으로]
         self.assertEqual(pumui.state(self.db)["draft"]["stage"], "inserted")
         self.assertEqual(pumui.state(self.db)["draft"]["stage_name"], "에듀파인에 넣음")
 
