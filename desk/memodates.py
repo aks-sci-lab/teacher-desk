@@ -15,6 +15,7 @@ import re
 from datetime import date
 
 from . import extract
+from .datecancel import _shared, _words
 
 GREET = re.compile(r"^(?:[가-힣]{2,4}\s*)?(?:선생님|쌤|부장님|샘)\s*[,.!~]*\s*")
 TAIL = re.compile(r"\s*(?:이|가|은|는|에|에는|까지는?|부터)?\s*(?:있습니다|있어요|입니다|이에요|예요|합니다|해요|할게요|있을\s*예정입니다|예정입니다|예정이에요|부탁드립니다|바랍니다)[.!~ ]*$")
@@ -146,7 +147,15 @@ def _pair(jobs, rows, ref, only=True):
     def when(job, row):
         return bool(job["time"]) and (job["time"], job["kind"]) == (row["time"], row["kind"])
 
-    for fits in (text, when, lambda job, row: only and len(jobs) == 1):
+    def near(job, row):
+        """제목을 고쳐 넣었어도 낱말이 서로 가장 많이 겹치는 짝 (같은 날 시각 없는 일이 둘일 때, 12-28)."""
+        def score(j, r):
+            return 0 if j["time"] and r["time"] and j["time"] != r["time"] else _shared(_words(j["text"]), _words(r["text"]))
+        best = score(job, row)
+        return only and best > 0 and all(score(j, row) < best for j in jobs if j is not job) and all(
+            score(job, r) < best for r in rows if r is not row)
+
+    for fits in (text, when, near, lambda job, row: only and len(jobs) == 1):
         for job in list(jobs):
             row = next((r for r in rows if fits(job, r)), None)
             if row:

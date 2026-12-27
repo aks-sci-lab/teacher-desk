@@ -140,6 +140,15 @@ class CandidateTests(unittest.TestCase):
         again = [{"moves": [{**move, "from": move["to"], "from_date": move["to_date"], "to": "3-5", "to_date": "2026-11-05"}]}]
         spots = lambda sw: [k for k, l in T.week_state(self.tt, self.mon, sw)[move["tid"]].items() if l["id"] == move["lesson"]]   # noqa: E731
         self.assertEqual((spots(swaps + again), spots(again)), (["3-5"], [move["from"]]))
+        # 비운 자리에 다른 수업을 바꿔 넣은 뒤 앞 기록을 지우면: 덮어써 사라지는 수업이 없고, 못 넣은 교체라고 알림
+        tid = move["tid"]
+        mine = T.week_state(self.tt, self.mon)[tid]
+        other = next(k for k in mine if k != move["from"])
+        into = {"id": "b", "moves": [{**move, "lesson": mine[other]["id"], "from": other, "to": move["from"]}]}
+        first = {"id": "a", "moves": [move]}
+        ids = lambda sw: sorted(l["id"] for l in T.week_state(self.tt, self.mon, sw)[tid].values())   # noqa: E731
+        self.assertEqual(ids([into]), ids([]))
+        self.assertEqual((T.idle_swaps(self.tt, [into]), T.idle_swaps(self.tt, [first, into])), ({"b"}, set()))
 
 
 if __name__ == "__main__":

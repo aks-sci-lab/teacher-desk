@@ -2,7 +2,7 @@
 // 상담 기록은 특히 민감: 이 PC 에만 저장, 검색·브리핑·AI·텔레그램에 쓰지 않음. 화면에서도 내용은 눌러야 펼쳐짐.
 import { api } from '../api.js';
 import { icon } from '../icons.js';
-import { el, clear, guarded, markSaved, toast, todayIso, addDays, ddayInfo, longDate, dayLabel, askConfirm, whenLabel } from '../ui.js';
+import { el, clear, guarded, markSaved, toast, todayIso, addDays, ddayInfo, longDate, dayLabel, askConfirm, whenLabel, plainName } from '../ui.js';
 import { openPopup } from '../shell.js';
 import { classTab, redraw, refreshList as refreshSide } from './classnav.js';
 import { inOrder } from './classredraw.js';
@@ -244,7 +244,7 @@ export function renderCounsel(pane) {
                 el('div.cl-head', el('h1', `${s.number}번 ${s.name || '(명단에 없음)'}`), el('span.muted', `${s.year}학년도 상담 ${s.records.length}회`), el('span.spacer'),
                     !ro && el('button.btn.primary', { onclick: () => openCounselForm({ number: s.number }) }, '+ 이 학생 상담 기록'),
                     s.records.length > 0 && el('button.btn', { onclick: () => printNode(el('div',
-                        el('h1', `상담 기록 — ${ro ? `${s.year}학년도 ` : classTitle()} ${s.number}번 ${s.name || ''}`, el('small', ` ${longDate(todayIso())} 인쇄`)),
+                        el('h1', `상담 기록 — ${ro ? `${s.year}학년도 ` : classTitle()} ${s.number}번 ${plainName(s.name)}`, el('small', ` ${longDate(todayIso())} 인쇄`)),
                         el('table.cl-table', el('thead', el('tr', ['날짜', '방법·상대', '주제', '내용', '후속 조치'].map(h => el('th', h)))),
                             el('tbody', s.records.slice().reverse().map(c => el('tr', el('td', `${c.date}${c.time ? ' ' + c.time : ''}`), el('td', `${c.method} · ${c.with_whom}`),
                                 el('td', c.topic), el('td.pre', c.content || ''), el('td.pre', c.followup ? `${c.followup}${c.followup_done ? ' (끝)' : ''}` : ''))))))) }, '상담 기록 인쇄')),
@@ -262,7 +262,7 @@ export function renderCounsel(pane) {
                 ro && d.records.length > 0 && el('button.btn', { onclick: () => printNode(el('div',
                     el('h1', `상담 기록 — ${d.year}학년도 (보관함)`, el('small', ` ${longDate(todayIso())} 인쇄`)),
                     el('table.cl-table', el('thead', el('tr', ['날짜', '학생', '방법·상대', '주제', '내용', '후속 조치'].map(h => el('th', h)))),
-                        el('tbody', d.records.slice().reverse().map(c => el('tr', el('td', `${c.date}${c.time ? ' ' + c.time : ''}`), el('td', `${c.number} ${c.student_name}`),
+                        el('tbody', d.records.slice().reverse().map(c => el('tr', el('td', `${c.date}${c.time ? ' ' + c.time : ''}`), el('td', `${c.number} ${plainName(c.student_name)}`),
                             el('td', `${c.method} · ${c.with_whom}`), el('td', c.topic), el('td.pre', c.content || ''), el('td.pre', c.followup || '')))))), true) }, '보관함 인쇄')),
             archive, note,
             tgPending?.drafts.length > 0 && el('div.card.cl-tg-pending',

@@ -113,6 +113,15 @@ class DatesTests(unittest.TestCase):
         self.db.execute("INSERT INTO events(date, kind, category, text) VALUES('2026-12-28', 'deadline', '제출·마감', '명단 제출')")
         self.assertEqual([d["added"] for d in self.two("12/28까지 계획서 제출\n12/28까지 명단 제출")], [False, True])
 
+    def test_two_jobs_added_with_edited_title(self):
+        """제목을 고쳐 넣은 일정은 낱말이 가장 많이 겹치는 일의 것. 누구 것인지 모르면 표시하지 않음."""
+        body = "12/28까지 봉사활동 계획서 제출\n12/28까지 동아리 명단 제출"
+        self.db.execute("INSERT INTO items(id, source, title, body, received_at, created_at) VALUES(1, 'cool', 't', 'b', 'x', 'x')")
+        eid = self.db.execute("INSERT INTO events(date, kind, category, text, item_id, picked) VALUES('2026-12-28', 'deadline', '제출·마감', '동아리 명단 내기(학년부)', 1, 1)")
+        self.assertEqual([d["event_id"] for d in self.two(body)], [None, eid])
+        self.db.execute("UPDATE events SET text = '제출할 것' WHERE id = ?", (eid,))
+        self.assertEqual([d["added"] for d in self.two(body)], [False, False])
+
 
 class DatesApiTests(ApiBase):
     def test_dates_api_and_add(self):

@@ -118,7 +118,12 @@ export function openEventForm(e = {}) {
                         if (e.school) return toast('저장했습니다');
                         const old = { date: e.date, end_date: e.end_date || null, time: e.time || null, kind: e.kind, category: e.category || '참고', text: e.text };
                         toast('저장했습니다', 'ok', 8000, { action: { label: '되돌리기', onClick: guarded(async () => {
-                            await (e.id ? api.patch(`/api/events/${e.id}`, { ...old, from: eventFrom(saved) }) : api.del(eventUrl(saved)));
+                            try {
+                                await (e.id ? api.patch(`/api/events/${e.id}`, { ...old, from: eventFrom(saved) }) : api.del(eventUrl(saved)));
+                            } catch (err) {      // 그 사이 지웠거나 다시 고친 일정: 고장이 아니라 되돌릴 것이 없음
+                                if (err.status !== 404 && err.status !== 409) throw err;
+                                toast('그 사이 지웠거나 다시 고친 일정이라 되돌리지 않았어요', 'warn');
+                            }
                             emit('data-changed');
                         }) } });
                     }) }, '저장'));

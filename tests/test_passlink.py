@@ -19,6 +19,7 @@ class PassLinkTests(unittest.TestCase):
     def test_reason_only_when_shared(self):
         self.assertNotIn("why", passlink.pack(PASS, SCHOOL))
         self.assertEqual(passlink.pack({**PASS, "share_reason": 1}, SCHOOL)["why"], "병원 진료")
+        self.assertEqual(passlink.pack({**PASS, "student_name": "김가온(전출)"}, SCHOOL)["nm"], "김가온")   # 화면에서만 쓰는 표시
         self.assertEqual(passlink.pack({**PASS, "kind": "early"}, SCHOOL).get("r"), None)   # 조퇴는 복귀 시각 없음
 
     def test_empty_base_gives_none(self):
