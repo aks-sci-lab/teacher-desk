@@ -10,6 +10,7 @@ import { store } from '../store.js';
 import { openForm, openPass, openRoster, passesMonth } from './passes.js';
 import { openAbsenceForm, openAbsenceById } from './absence.js';
 import { autoCheck } from './attreport.js';
+import { handsFree } from './classredraw.js';
 
 const KIND_CHAR = { absent: '결', late: '지', early: '조', result: '과', out: '외' };
 const KIND_NAME = { absent: '결석', late: '지각', early: '조퇴', result: '결과', out: '외출' };
@@ -27,11 +28,20 @@ let folding = false;     // 방금 접었으면 표가 살짝 나타남
 const mondayOf = iso => { const d = new Date(`${iso}T00:00:00`); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return isoDate(d); };
 let detail = null;      // 열린 옆 칸: { key, day } — 표를 다시 그려도 같은 칸을 새 내용으로 다시 엶
 let lastData = null;    // 마지막으로 받은 달(.month) — 체크할 때마다 표가 깜박이지 않게 먼저 이것으로 그림
-let refocus = '';       // 체크한 뒤 다시 그려도 초점이 남을 단추 (data-f)
+let refocus = '';       // 다시 그려도 초점이 남을 단추·글 칸 (data-f)
 
 const keyOf = s => `${s.student_number ?? ''}|${s.student_name}`;
 const whoOf = s => `${s.student_number != null ? s.student_number + '번 ' : ''}${s.student_name}`;
 const dayText = day => { const d = new Date(`${day}T00:00:00`); return `${d.getMonth() + 1}/${d.getDate()}(${WEEK[d.getDay()]})`; };
+
+// 옆 칸에 글을 쓰는 중이거나 단추를 누르고 있으면 끝날 때까지 기다렸다가, 지금 고른 칸을 기억하고 다시 그리게 함
+const sideBox = () => document.querySelector('.att-detail');
+export async function readyToRedraw() {
+    await handsFree(sideBox);
+    const cur = document.activeElement;
+    if (sideBox()?.contains(cur)) refocus = cur.dataset.f || '';
+    else if (cur && cur !== document.body) refocus = '';     // 다른 곳을 누르고 있으면 초점을 뺏지 않음
+}
 
 export function closeDetail() {
     detail = null;
@@ -54,11 +64,6 @@ function cellNode(entries) {
     }, KIND_CHAR[e.kind], e.type ? el('sup', TYPE_CHAR[e.type]) : null, e.no_pass ? el('sup', '!') : null));
 }
 
-// 저장한 뒤 표를 다시 그리면, 그 사이 누르고 있던 단추가 사라져 눌림이 없어짐(메모를 쓰다 바로 [질병]을 누를 때) → 손을 뗀 뒤 그림
-let pressing = false;
-addEventListener('pointerdown', () => { pressing = true; }, true);
-for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { pressing = false; }, true);
-const released = () => (pressing ? new Promise(ok => addEventListener('pointerup', () => setTimeout(ok, 0), { once: true })) : null);
 const redraw = () => { emit('absences-changed'); emit('passes-changed'); };
 
 // 누르면 바로 바꾸고 알림에 [되돌리기] (12-25, 자리 화면의 학생 작은 창과 같게). 차례대로 하나씩 보냄
@@ -72,7 +77,6 @@ const sendRegister = (change, message) => (sending = sending.catch(() => {}).the
         if (!(await askConfirm(`${e.message}\n계속할까요?`, { title: '확인해 주세요', ok: '계속' }))) return;
         r = await api.post('/api/attendance/register', { ...change, force: true });
     }
-    await released();
     redraw();
     undoToast(r.message || message, r.undo, redraw, 'attendance');     // r.message: 이어진 결석에서 누른 날만 떼었을 때
 }));
@@ -123,7 +127,7 @@ const cancelBtn = pass => el('button.btn.small', { type: 'button', title: `조�
 function checkForm(student, day, marks, base, hasPass) {
     const at = `${student.student_name} ${dayText(day)}`;
     const send = (focus, change, message) => guarded(async () => {
-        refocus = focus;
+        if (focus) refocus = focus;     // 글 칸은 이미 다음 칸으로 옮겨 갔으므로 그대로 둠
         await sendRegister({ ...base, ...change }, message);
     })();
     const btn = (focus, label, on, title, onclick) => el('button', { type: 'button', className: on ? 'on' : '', 'aria-pressed': String(on), title, dataset: { f: focus }, onclick }, label);
@@ -137,11 +141,11 @@ function checkForm(student, day, marks, base, hasPass) {
         Object.entries(TYPE_NAME).map(([type, label]) => btn(`${m.kind}-${type}`, label, m.type === type, '', () => m.type !== type
             && send(`${m.kind}-${type}`, { kind: m.kind, type, type_only: true }, `${at} ${KIND_NAME[m.kind]} 종류를 ${josa(label, '로')} 바꿨어요`)))));
     const text = (m, field, label, maxLength) => el('label.field', el('span', label), el('input', {
-        type: 'text', value: m[field] || '', maxLength,
+        type: 'text', value: m[field] || '', maxLength, dataset: { f: `${m.kind}-${field}` },
         onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) e.target.blur(); },     // 칸을 벗어나면 저장
         onchange: e => {
             m[field] = e.target.value.trim();
-            send('', { kind: m.kind, type: m.type, periods: m.periods || '', note: m.note || '' }, `${at} ${josa(label.split(' ')[0], '를')} 저장했어요`);
+            send(null, { kind: m.kind, text_only: true, [field]: m[field] }, `${at} ${josa(label.split(' ')[0], '를')} 저장했어요`);
         },
     }));
     return [
@@ -396,6 +400,8 @@ export function renderRegister(pane, { onMonth } = {}) {
         if (request !== registerRequest) return;
         lastData = { ...data, month: selectedMonth };
         autoCheck(checkBox, selectedMonth, true);
+        await readyToRedraw();      // 받는 사이에 쓰기 시작한 글도 지우지 않음
+        if (request !== registerRequest) return;
         paint(lastData);
         refocus = '';
     })();
@@ -404,5 +410,8 @@ export function renderRegister(pane, { onMonth } = {}) {
 // Esc 로 옆 칸 닫기 (팝업이 떠 있으면 팝업이 먼저)
 document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && detail && !document.querySelector('.modal-back') && !menuEl
-        && document.querySelector('.att-reg.with-detail')?.offsetParent) closeDetail();
+        && document.querySelector('.att-reg.with-detail')?.offsetParent) {
+        if (sideBox().contains(document.activeElement)) document.activeElement.blur();     // 쓰던 글은 저장하고 닫음
+        closeDetail();
+    }
 });

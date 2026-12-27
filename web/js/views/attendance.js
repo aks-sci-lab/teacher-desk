@@ -7,7 +7,7 @@ import { el, clear, guarded, modal, monthKey, todayIso, stepNav } from '../ui.js
 import { registerView, openTab, findTab, on, emit, showView } from '../shell.js';
 import { openForm, openPass, openPassList, openRoster, passesMonth, setPassesMonth } from './passes.js';
 import { openAbsenceForm, openAbsenceList, setAbsenceMonth } from './absence.js';
-import { renderRegister, closeDetail } from './attregister.js';
+import { renderRegister, closeDetail, readyToRedraw } from './attregister.js';
 import { renderMonthlyReport, resetReport } from './attreport.js';
 
 // 보기: 날짜별(출석부) / 합계(월별 통계). 이 PC 에 기억
@@ -150,10 +150,18 @@ registerView({
     open: openAttendance,
 });
 
-// 증·결석계·출석부가 바뀌면 칩과 표를 다시 그림 (옆 칸은 같은 칸을 새 내용으로)
+// 증·결석계·출석부가 바뀌면 칩과 표를 다시 그림 (옆 칸은 같은 칸을 새 내용으로).
+// 옆 칸에 글을 쓰는 중이면 다 쓴 뒤에 (교시를 저장하는 사이 쓰기 시작한 메모가 사라지지 않게, 12-28)
+let waiting = false;
 for (const name of ['passes-changed', 'absences-changed']) {
     on(name, () => {
         resetReport();
-        if (findTab('attendance')) setTimeout(rerender, 0);   // passes.js·absence.js 가 먼저 이 달 목록을 다시 읽게
+        if (waiting || !findTab('attendance')) return;
+        waiting = true;
+        setTimeout(async () => {   // passes.js·absence.js 가 먼저 이 달 목록을 다시 읽게
+            await readyToRedraw();
+            waiting = false;
+            rerender();
+        }, 0);
     });
 }

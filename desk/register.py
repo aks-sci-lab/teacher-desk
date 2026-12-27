@@ -241,6 +241,19 @@ def set_type(db, number, name, day, kind, kind_type, grade="", force=False):
     return None
 
 
+def set_texts(db, number, name, day, kind, texts):
+    """이미 체크한 출결의 교시·메모 가운데 준 것만 바꿈. 나머지 칸은 그대로 둬, 화면이 옛 내용이어도 덮지 않음 (12-28)."""
+    where, args = _same_student(number, name)
+    cond = f"{where} AND date = ? AND kind = ?"
+    params = (*args, day.isoformat(), kind)
+    if kind not in MARK_KINDS or not db.one(f"SELECT id FROM attendance_marks WHERE {cond}", params):
+        raise RegisterError("이 날은 그 출결로 체크되어 있지 않습니다")
+    if texts:
+        db.execute(f"UPDATE attendance_marks SET {', '.join(k + ' = ?' for k in texts)} WHERE {cond}",
+                   (*(v.strip() or None for v in texts.values()), *params))
+        bump_attendance_rev(db)
+
+
 def clear_day(db, number, name, day, kind=None, grade="", force=False):
     """체크 풀기. kind 가 없으면 그 날의 결석·지각·조퇴·결과를 모두 (증은 그대로 둠)."""
     changed = False

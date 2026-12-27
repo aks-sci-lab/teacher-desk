@@ -74,6 +74,11 @@ function handsBusy(pane) {
     return cur.matches(TEXT) && (composing || (typedFrom?.node === cur && typedFrom.value !== cur.value));
 }
 
+// 손이 비면(글을 다 쓰고 저장하면) 이어 감. 화면을 다시 그리기 바로 앞에 부름 (이달 출석부 옆 칸도 씀)
+export async function handsFree(find) {
+    for (let pane = find(); pane && handsBusy(pane); pane = find()) await pause();
+}
+
 const pause = () => new Promise(done => setTimeout(done, WAIT));
 
 // find(): 지금 팝업 { pane, spec } 또는 없음. 그리기가 덜 끝난 화면에는 .cl-loading 이 남아 있음

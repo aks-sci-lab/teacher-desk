@@ -203,7 +203,7 @@ def attendance_register(app, q, body):
 
 @api("POST", "/api/attendance/register")
 def attendance_register_set(app, q, body):
-    """칸 하나 바꾸기: kind = absent / late / early / result / clear. type_only 면 이미 체크한 것의 종류만. 작성 완료 결석계를 바꾸면 409 (확인 후 force).
+    """칸 하나 바꾸기: kind = absent / late / early / result / clear. type_only 면 이미 체크한 것의 종류만, text_only 면 준 교시·메모만. 작성 완료 결석계를 바꾸면 409 (확인 후 force).
     바뀐 것이 있으면 되돌리기 표(undo)를 돌려줌 → /api/undo."""
     name = text_field(body.get("student_name"), "학생 이름", 20, True)
     number = body.get("student_number")
@@ -219,6 +219,9 @@ def attendance_register_set(app, q, body):
         if body.get("type_only") is True:
             need(kind == "absent" or kind in register.MARK_KINDS, "출결 종류가 잘못되었습니다")
             return register.set_type(app.db, number, name, day, kind, kind_type, grade, force)
+        if body.get("text_only") is True:
+            return register.set_texts(app.db, number, name, day, kind, {
+                k: text_field(body[k], label, size) for k, label, size in (("periods", "교시", 20), ("note", "메모", 200)) if k in body})
         if kind == "absent":
             return register.mark_absent(app.db, number, name, day, kind_type, grade, force)
         if kind in register.MARK_KINDS:
