@@ -238,8 +238,7 @@ def counsel_list(db, q):
     cur = current_year()
     readonly = sy != cur
     pending = [] if readonly else db.query(
-        f"SELECT id, number, student_name, date, topic, followup, followup_date FROM class_counsel "
-        f"WHERE followup != '' AND followup_done = 0 AND {span} ORDER BY followup_date IS NULL, followup_date, date", (lo, hi))
+        f"SELECT * FROM class_counsel WHERE followup != '' AND followup_done = 0 AND {span} ORDER BY followup_date IS NULL, followup_date, date", (lo, hi))
     if readonly:
         students = _past_people(db.query(f"SELECT number, student_name, date FROM class_counsel WHERE {span} ORDER BY date, id", (lo, hi)))
     else:
