@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 from .db import now_str
 from .queries import next_serial
-from .holidays import P_CLOSED, holidays_between
+from .holidays import holidays_between, is_closed
 from .timetable import P_GRADES
 
 TYPES = ("질병", "출석인정", "기타", "미인정")
@@ -29,7 +29,7 @@ def closed_days(db, start, end, grade=""):
     closed = {date.fromisoformat(d) for d in holidays_between(start, end)}
     for row in rows:
         text = row["text"] or ""
-        if not P_CLOSED.search(text):
+        if not is_closed(text):
             continue
         grades = P_GRADES.search(text)
         if grades and str(grade).strip() and str(grade) not in re.split(r"\s*[,.·]\s*", grades.group(1)):

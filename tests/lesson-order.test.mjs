@@ -36,5 +36,13 @@ test('수업 카드: 그 반의 다음 수업 때', () => {
     assert.equal(at('2026-12-07', ['2026-12-07']), '수 3교시');      // 오늘 진도는 이미 체크함
     assert.equal(at('2026-12-08'), '내일 3교시');
     assert.equal(at('2026-12-11'), '다음 주');
+    // 하루 두 번·끝난 교시·쉬는 날 (12-28 점검 35)
+    const twice = [{ d: 0, p: 1, end: '09:40' }, { d: 0, p: 5, end: '14:20' }, { d: 1, p: 2, off: true }, { d: 3, p: 4 }].map(s => ({ ...s, subj: '과학', cls: '2-1' }));
+    const when = (hm, n = 0) => nextWhen(twice, '과학', '2-1', Array(n).fill('2026-12-07'), '2026-12-07', hm);
+    assert.equal(when('08:00'), '오늘 1교시');
+    assert.equal(when('09:30', 1), '오늘 5교시');
+    assert.equal(when('10:00'), '오늘 5교시');
+    assert.equal(when('15:20'), '목 4교시');
+    assert.equal(when('10:00', 2), '목 4교시');
     assert.equal(nextWhen(week, '과학', '2-2', [], '2026-12-07'), '');
 });

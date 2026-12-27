@@ -39,6 +39,12 @@ class DoneToday(unittest.TestCase):
         self.assertTrue(m["통합과학|2-1"]["done_today"])
         self.assertFalse(m["통합과학|2-2"]["done_today"])
 
+    def test_counts_how_many_today(self):
+        lessons.mark(self.db, self.cid, "2-1", self.a)
+        self.assertEqual(lessons.slot_map(self.db)["통합과학|2-1"]["done_today"], 1)
+        lessons.mark(self.db, self.cid, "2-1", self.b, mode="done")
+        self.assertEqual(lessons.slot_map(self.db)["통합과학|2-1"]["done_today"], 2)
+
     def test_checked_yesterday_is_not_today(self):
         yday = (date.today() - timedelta(days=1)).isoformat()
         lessons.mark(self.db, self.cid, "2-1", self.a, day=yday)
@@ -81,7 +87,7 @@ class LeftWidget(unittest.TestCase):
 
     def test_ended_chip_window_and_no_entrance_motion(self):
         self.assertIn("<= 10", self.lessons, "칩은 수업 끝나고 10분 동안")
-        self.assertIn("slot.done_today", self.lessons, "오늘 이미 체크한 반은 빼기")
+        self.assertIn("slot?.done_today", self.lessons, "오늘 이미 체크한 반은 빼기")
         self.assertIn("endedChip(r, redraw)", self.today)
         chip = re.search(r"\.ended-chip \{[^}]*\}", self.css).group(0)
         self.assertNotIn("animation", chip, "1분마다 다시 그리므로 나타나기 효과 없음")

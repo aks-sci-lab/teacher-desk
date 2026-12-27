@@ -2,7 +2,7 @@
 // - 화면이 넓으면 진도표 옆 칸, 좁으면(노트북·옆에 다른 창) 차시 번호를 누를 때 오른쪽에서 밀려 나와 표 위에 겹침(✕·Esc)
 // - 목표·흐름은 칸을 벗어나면 저장(desk/lessoncard.py). 진도 체크는 위 줄 [했어요]와 표에서
 import { api } from '../api.js';
-import { el, guarded, todayIso } from '../ui.js';
+import { el, guarded, todayIso, nowHm } from '../ui.js';
 import { nextWhen } from '../lesson-order.js';
 import { icon } from '../icons.js';
 
@@ -25,7 +25,7 @@ export function lessonCard(c, s, { cls, week, linkChip, addLink, slides, close }
         if (at) return `${cls} · ${md(at)}에 했어요`;
         if (c.next[cls] !== s.id) return '';
         const ev = c.evals.find(e => e.area_id === c.due[cls]);
-        return `${cls} · ${ev ? `먼저 ${ev.name}` : nextWhen(week, c.subj, cls, Object.values(c.done[cls] || {}), todayIso()) || '다음 수업'}`;
+        return `${cls} · ${ev ? `먼저 ${ev.name}` : nextWhen(week, c.subj, cls, Object.values(c.done[cls] || {}), todayIso(), nowHm()) || '다음 수업'}`;
     };
     return el('aside.lp-card', { 'aria-label': `${s.no}차시 수업 카드` },
         el('header', el('div', s.unit ? el('span.muted', s.unit) : null, el('h2', `${s.no}차시${s.title ? ` · ${s.title}` : ''}`), cls && when() ? el('span.muted', when()) : null),

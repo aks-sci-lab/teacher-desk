@@ -25,11 +25,14 @@ export function dropSpot(rows, moving, target, after) {
 const DAYS = '월화수목금토일';
 
 // 그 반의 다음 수업 때: '오늘 3교시'·'내일 2교시'·'금 2교시'. 이번 주에 없으면 '다음 주', 시간표가 없으면 ''
-export function nextWhen(week, subj, cls, dates, today) {
+// 쉬는 날(off)·이미 끝난 교시(end ≤ 지금 hm)·오늘 체크한 수만큼의 교시는 건너뜀
+export function nextWhen(week, subj, cls, dates, today, hm = '') {
     const mine = week.filter(s => s.subj === subj && s.cls === cls);
     if (!mine.length) return '';
     const now = (new Date(`${today}T12:00:00`).getDay() + 6) % 7;
-    const s = mine.find(x => (dates.includes(today) ? x.d > now : x.d >= now));
+    const done = dates.filter(d => d === today).length;
+    const todays = mine.filter(x => x.d === now).slice(done).filter(x => !(x.end && hm && x.end <= hm));
+    const s = [...todays, ...mine.filter(x => x.d > now)].find(x => !x.off);
     if (!s) return '다음 주';
     return `${s.d === now ? '오늘' : s.d === now + 1 ? '내일' : DAYS[s.d]} ${s.p}교시`;
 }

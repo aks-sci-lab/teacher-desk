@@ -50,7 +50,8 @@ class LessonCard(ApiBase):
         self.assertEqual(self.req("GET", "/api/lessons")[1]["week"], [])
         fake_timetable(self.db)
         week = self.req("GET", "/api/lessons")[1]["week"]
-        self.assertIn({"d": 0, "p": 1, "subj": "통합과학", "cls": "2-1"}, week)
+        self.assertIn((0, 1, "통합과학", "2-1"), [(w["d"], w["p"], w["subj"], w["cls"]) for w in week])
+        self.assertTrue(all(w["end"] and w["off"] in (True, False) for w in week))   # 끝난 교시·쉬는 날을 건너뛰는 데 씀 (12-28)
 
 
 if __name__ == "__main__":

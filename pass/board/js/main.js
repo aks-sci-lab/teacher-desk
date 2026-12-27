@@ -159,7 +159,7 @@ function codeScreen(note = '') {
     app.replaceChildren(el('div', { class: 'bd-card bd-pair' }, head, scan, out, more));
     startScan(cloud, scan, () => {      // 봇 이름이 없음 = 텔레그램 연결 전 → 번호 넣기만
         head.textContent = '연결 번호를 넣어 주세요';
-        scan.replaceChildren(el('p', { class: 'bd-unit' }, '업무 데스크 → 시간표 → [✓ 진도표] → [전자칠판] 에 보이는 6자리 숫자예요. 한 번 넣으면 이 칠판이 기억해요.'));
+        scan.replaceChildren(el('p', { class: 'bd-unit' }, '업무 데스크 왼쪽 메뉴 [수업] → [전자칠판] 에 보이는 6자리 숫자예요. 한 번 넣으면 이 칠판이 기억해요.'));
         more.replaceWith(pad);
     });
 }

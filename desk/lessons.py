@@ -10,6 +10,7 @@
 - 자료 링크는 http(s) 주소만. 서버가 그 주소에 접속하지 않는다(제목은 주소로 짐작하거나 선생님이 고침).
 """
 
+import itertools
 import json
 import re
 from datetime import date
@@ -261,7 +262,7 @@ def all_courses(db):
 
 def slot_map(db, courses=None):
     """시간표 칸·브리핑 '오늘 수업' 에 띄울 '다음 차시' : {'과목|반': {course, step, no, title, links}} (반은 class_key).
-    step·links 는 브리핑 수업 작은 창의 [N차시 했어요]·자료 열기용 (12-09 학사), done_today 는 오늘 체크했는지."""
+    step·links 는 브리핑 수업 작은 창의 [N차시 했어요]·자료 열기용 (12-09 학사), done_today 는 오늘 체크한 차시 수."""
     ensure_schema(db)
     out = {}
     today = date.today().isoformat()
@@ -274,8 +275,8 @@ def slot_map(db, courses=None):
                                          "title": s["title"] if s else "", "total": len(c["steps"]),
                                          "links": (s.get("links") or [])[:3] if s else [],
                                          "done": len(c["done"].get(cls) or {}),
-                                         # 브리핑 '오늘 남은 것'·'방금 끝난 수업 ✓' (12-21 B5): 오늘 이 반 진도를 체크했나
-                                         "done_today": today in (c["done"].get(cls) or {}).values()}
+                                         # 브리핑 '오늘 남은 것'·'방금 끝난 수업 ✓' (12-21 B5): 오늘 이 반에서 체크한 차시 수
+                                         "done_today": list((c["done"].get(cls) or {}).values()).count(today)}
     return out
 
 
@@ -359,6 +360,20 @@ def update_step(db, sid, unit=None, title=None):
     if title is not None:
         _need(isinstance(title, str), "차시 내용이 잘못되었습니다")
         db.execute("UPDATE lesson_steps SET title = ? WHERE id = ?", (title.strip()[:200], sid))
+
+
+def rename_unit(db, sid, unit, ids=None):
+    """단원 이름을 같은 단원으로 이어진 아래 차시까지 함께 바꿈(표에는 첫 줄에만 보이므로). ids 를 주면 그 차시들만([되돌리기]). 바꾼 차시 id."""
+    row = _step_row(db, sid)
+    steps = db.query("SELECT id, unit FROM lesson_steps WHERE course_id = ? ORDER BY ord, id", (row["course_id"],))
+    if ids is None:
+        after = steps[[s["id"] for s in steps].index(sid):]
+        ids = [s["id"] for s in itertools.takewhile(lambda s: (s["unit"] or "") == (row["unit"] or ""), after)]
+    _need(isinstance(ids, list) and isinstance(unit, str), "단원이 잘못되었습니다")
+    ids = [s["id"] for s in steps if s["id"] in ids]
+    with db.lock, db.conn:
+        db.conn.executemany("UPDATE lesson_steps SET unit = ? WHERE id = ?", [(unit.strip()[:80], i) for i in ids])
+    return ids
 
 
 def delete_step(db, sid):

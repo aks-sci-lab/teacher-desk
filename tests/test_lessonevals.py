@@ -54,6 +54,25 @@ class LessonEvals(ApiBase):
         self.req("PUT", f"/api/lessons/courses/{self.cid}/plan", {"plan": None})
         self.assertEqual((self.get()["plan"], self.get()["evals"]), (None, []))
 
+    def test_step_dropped_below_unplaced_eval(self):
+        """자리를 정한 적 없이 맨 끝에 보이는 평가 아래·사이로 끌어 놓은 차시는 그 자리에 (12-28 점검 N16)."""
+        s = self.steps
+        self.req("POST", f"/api/lessons/steps/{s[0]}/move", {"before": None, "evals": [self.w, self.a]})
+        self.assertEqual(self.order(), "나 다 라 지필 1차 수행 A 가 수행 B")
+        self.req("POST", f"/api/lessons/steps/{s[1]}/move", {"before": None, "evals": [self.b, 9999]})    # 없는 평가 번호는 넘어감
+        self.assertEqual(self.order(), "다 라 지필 1차 수행 A 가 수행 B 나")
+
+    def test_many_moves_keep_eval_order(self):
+        """차시를 여러 번 옮겨도 평가끼리 앞뒤가 바뀌지 않음 (점검 33)."""
+        s = self.steps
+        for e in (self.w, self.a, self.b):
+            self.put(e, before=s[1], ahead=None)
+        for _ in range(3):
+            self.req("POST", f"/api/lessons/steps/{s[1]}/move", {"before": s[0], "evals": []})
+            self.req("POST", f"/api/lessons/steps/{s[1]}/move", {"before": s[2], "evals": [self.w]})
+            names = [w for w in self.order().split() if w in ("1차", "A", "B")]
+            self.assertEqual(names, ["1차", "A", "B"], self.order())
+
     def test_old_term_and_twin_subjects_are_not_guessed(self):
         self.db.execute("UPDATE eval_plan SET year = year - 1 WHERE id = ?", (self.plan,))
         self.assertIsNone(self.get()["plan"])

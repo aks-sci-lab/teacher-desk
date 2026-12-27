@@ -377,6 +377,24 @@ function table(c) {
     return el('div.lp-wrap', el('table.lp-table', { className: `lp-table${c.classes.length >= 7 ? ' many' : ''}` }, el('thead', head), el('tbody', rows)));
 }
 
+// 단원 이름만 바뀌었을 때: 표를 새로 그리지 않고(다음 칸에 쓰던 글이 남게) 단원 칸·지도·카드만 맞춤
+function setUnits(c, ids, unit) {
+    if (!state || cur()?.id !== c.id) return;
+    const now = cur();
+    let prev = null;
+    for (const s of now.steps) {
+        if (ids.includes(s.id)) s.unit = unit;
+        const input = state.body.querySelector(`.lp-wrap tr[data-id="${s.id}"] .lp-unit input`);
+        if (input) {
+            if (input !== document.activeElement) input.value = s.unit;
+            input.classList.toggle('same', !!s.unit && s.unit === prev);
+        }
+        prev = s.unit;
+    }
+    state.body.querySelector('.lp-map')?.replaceWith(map(now));
+    if (!state.body.querySelector('.lp-card')?.contains(document.activeElement)) drawCard();
+}
+
 function stepRow(c, s, sameUnit) {
     const save = field => guarded(async e => {
         const v = e.target.value;
@@ -384,8 +402,19 @@ function stepRow(c, s, sameUnit) {
         await api.put(`/api/lessons/steps/${s.id}`, { [field]: v });
         s[field] = v;
     });
+    // 단원의 첫 줄을 고치면 그 단원으로 이어진 아래 차시까지 함께 (아래 줄은 단원 칸이 비어 보이므로, 12-28)
+    const saveUnit = guarded(async e => {
+        const v = e.target.value.trim(), old = s.unit || '';
+        if (v === old) return;
+        const { ids } = await api.put(`/api/lessons/steps/${s.id}`, { unit: v, run: old && !e.target.classList.contains('same') ? true : [s.id] });
+        setUnits(c, ids, v);
+        if (ids.length > 1) toast(`단원 이름을 ${ids.length}개 차시에 함께 고쳤어요`, 'info', 6000, { action: { label: '되돌리기', onClick: guarded(async () => {
+            await api.put(`/api/lessons/steps/${s.id}`, { unit: old, run: ids });
+            setUnits(c, ids, old);
+        }) } });
+    });
     const unit = el('input.lp-in', { value: s.unit, className: `lp-in${sameUnit ? ' same' : ''}`, placeholder: '단원',
-        'aria-label': `${s.no}차시 단원`, onchange: save('unit'), 'data-autosave': '' });
+        'aria-label': `${s.no}차시 단원`, onchange: saveUnit, 'data-autosave': '' });
     const title = el('input.lp-in', { value: s.title, placeholder: '차시 내용', 'aria-label': `${s.no}차시 내용`, onchange: save('title'), 'data-autosave': '' });
     const tr = el('tr', { dataset: { id: s.id } },
         el('td.lp-h', el('span.lp-grip', { title: '끌어서 순서 바꾸기', onmousedown: () => { tr.draggable = true; } }, '⠿')),

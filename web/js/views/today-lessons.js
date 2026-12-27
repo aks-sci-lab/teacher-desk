@@ -115,15 +115,16 @@ export function lessonSide(r) {
 }
 
 // ---------------------------------------------------------------- 체크 안 한 수업 (12-21 B5 '오늘 남은 것'·'방금 끝난 수업 ✓')
-// 오늘 끝난 수업 가운데, 진도표가 있고 남은 차시가 있는데 오늘 그 반 진도를 아직 체크 안 한 것. 같은 반·과목이 두 번이면 한 번만
+// 오늘 끝난 수업 가운데, 진도표가 있고 남은 차시가 있는데 오늘 그 반 진도를 아직 체크 안 한 것. 같은 반·과목이 하루 두 번이면 끝난 수만큼 체크했는지 봄(줄은 하나)
 export function uncheckedLessons(r) {
-    const seen = new Set();
-    return r.timeline.filter(x => x.type === 'lesson' && x.past).flatMap(x => {
-        const slot = slotOf(x.lesson);
-        const key = `${x.lesson.subj}|${classKey(x.lesson.cls)}`;
-        if (!(slot?.step || slot?.eval) || slot.done_today || seen.has(key) || isOff(x.lesson)) return [];
-        seen.add(key);
-        return [{ l: x.lesson, slot }];
+    const ended = new Map();   // '과목|반' → 오늘 끝난 수업들
+    for (const { lesson: l } of r.timeline.filter(x => x.type === 'lesson' && x.past && !isOff(x.lesson))) {
+        const key = `${l.subj}|${classKey(l.cls)}`;
+        ended.set(key, [...(ended.get(key) || []), l]);
+    }
+    return [...ended.values()].flatMap(list => {
+        const slot = slotOf(list[0]), n = slot?.done_today || 0;
+        return (slot?.step || slot?.eval) && n < list.length ? [{ l: list[n], last: list.at(-1), slot }] : [];
     });
 }
 // 슬롯(진도표)을 읽은 뒤 할 일: 브리핑은 처음 그릴 때 아직 슬롯이 없을 수 있음
@@ -133,11 +134,11 @@ const hm = t => { const [h, m] = String(t || '').split(':').map(Number); return 
 // 방금(끝나고 10분 안) 끝난 수업 하나 → 머리 줄 칩 '✓ 3교시 2-3 3차시 했어요'. 없으면 null
 export function endedChip(r, redraw) {
     const now = hm(nowHm());
-    const u = uncheckedLessons(r).find(({ l }) => l.end && now >= hm(l.end) && now - hm(l.end) <= 10);
+    const u = uncheckedLessons(r).find(({ last: l }) => l.end && now >= hm(l.end) && now - hm(l.end) <= 10);
     if (!u) return null;
     const cls = classKey(u.l.cls);
-    return el('button.btn.small.ended-chip', { type: 'button', title: `방금 끝난 ${u.l.p}교시 수업 진도를 체크해요 (되돌리기 있음)`,
-        onclick: markSlot(u.slot, cls, redraw) }, `✓ ${u.l.p}교시 ${cls} ${doneWord(u.slot)}`);
+    return el('button.btn.small.ended-chip', { type: 'button', title: `방금 끝난 ${u.last.p}교시 수업 진도를 체크해요 (되돌리기 있음)`,
+        onclick: markSlot(u.slot, cls, redraw) }, `✓ ${u.last.p}교시 ${cls} ${doneWord(u.slot)}`);
 }
 
 // '체크 안 한 수업 N' 을 누르면 뜨는 작은 창 안: 그 수업들 한 줄씩 + [✓ N차시 했어요]

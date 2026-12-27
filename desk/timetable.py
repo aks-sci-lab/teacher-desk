@@ -11,7 +11,7 @@
 import re
 from datetime import date, timedelta
 
-from .holidays import P_CLOSED, holiday_name
+from .holidays import holiday_name, is_closed
 from .xlsx import XlsxError, read
 
 DAYNAMES = ["월", "화", "수", "목", "금", "토"]
@@ -20,10 +20,10 @@ RUN_LIMIT = 4
 P_CLS = re.compile(r"^\d{1,2}\s*-\s*\d{0,2}$")
 P_CLS_NAME = re.compile(r"^\d{1,2}학년\d{1,2}반?$|^\d{1,2}-\d{1,2}반$")   # 2학년 3반·2-3반
 P_CLS_NUM = re.compile(r"^[1-6](?!00)[0-3]\d$")                            # 203
-# 학사일정 글 판정: 수업 자체가 없는 날(P_CLOSED·수능, 학년이 안 적혀 있으면 전교) / 일부 교시만 바뀔 수 있는 날(P_MAYBE)
-P_EXAM_OFF = re.compile(r"수학능력|수능")
-P_MAYBE = re.compile(r"고사|기념일|방학식|선거|수학여행|현장체험|졸업식|종업식|축제|체육|학력평가|모의평가|진단검사|창의체험|학술제|행사")
-_off = lambda text: P_CLOSED.search(text) or P_EXAM_OFF.search(text)   # noqa: E731
+# 학사일정 글 판정: 수업 자체가 없는 날(is_closed·수능, 학년이 안 적혀 있으면 전교) / 일부 교시만 바뀔 수 있는 날(P_MAYBE)
+P_EXAM_OFF = re.compile(r"(?<!모의)(?<!모의\s)(?:대학\s*)?(?:수학능력|수능)(?!.*모의)(?!\s*(?:대비|원서|접수|예비|성적|감독|출정|응원))")
+P_MAYBE = re.compile(r"고사|기념일|방학식|선거|수학여행|현장체험|졸업식|종업식|축제|체육|학력평가|모의평가|모의고사|예비\s*소집|진단검사|창의체험|학술제|행사")
+_off = lambda text: is_closed(text) or P_EXAM_OFF.search(text)   # noqa: E731
 P_GRADES = re.compile(r"(?:^|[\s(])([1-3](?:\s*[,.·]\s*[1-3])*)\s*학?년")
 
 
@@ -229,11 +229,13 @@ def week_state(tt, mon, swaps=()):
         if sw.get("off"):   # 지금 시간표와 안 맞아 기록만 남긴 교체 (ttswaps.py)
             continue
         moves = [m for m in sw["moves"] if mon.isoformat() <= m["from_date"] <= end.isoformat()]
+        # 옮길 수업이 그 자리에 없으면(이어서 바꾼 것의 앞 기록을 지움) 통째로 넘어감. 넣기만 하면 같은 수업이 두 칸에 나옴 (12-28)
+        if any(cur.get(m["tid"], {}).get(m["from"], {}).get("id") != m["lesson"] for m in moves):
+            continue
         for m in moves:
-            if cur.get(m["tid"], {}).get(m["from"], {}).get("id") == m["lesson"]:
-                cur[m["tid"]].pop(m["from"], None)
+            cur[m["tid"]].pop(m["from"], None)
         for m in moves:
-            if m["lesson"] in lessons and m["tid"] in cur:
+            if m["lesson"] in lessons:
                 cur[m["tid"]][m["to"]] = {**lessons[m["lesson"]], "moved": True}
     return cur
 

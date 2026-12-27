@@ -186,7 +186,7 @@ const periodTime = p => {
 
 function pastPeriod(date, p) {
     if (date !== todayIso()) return date < todayIso();
-    const end = info.periods?.[String(p)]?.end;
+    const end = (info.periods || info.default_periods)?.[String(p)]?.end;   // 저장 전이면 기본 교시표 (다른 화면과 같게)
     const now = new Date();
     return !!end && end <= `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 }

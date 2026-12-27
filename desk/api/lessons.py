@@ -8,7 +8,7 @@
 - POST /api/lessons/paste                : 붙여 넣은 글을 어떻게 읽었나(넣지 않음) {text, cols?} (desk/lessonpaste.py)
 - POST /api/lessons/courses/<id>/steps   : 차시 붙여 넣기 {text, cols?, after?} 또는 한 줄 {unit, title, after?}
 - POST /api/lessons/courses/<id>/unpaste : 방금 넣은 차시 한꺼번에 빼기 {ids}
-- PUT  /api/lessons/steps/<id>           : {unit?, title?}
+- PUT  /api/lessons/steps/<id>           : {unit?, title?} 또는 이어진 단원 통째로 {unit, run: true | 차시 번호들} → {ids}
 - PUT  /api/lessons/steps/<id>/card      : 수업 카드 글 {goal?, flow?} (desk/lessoncard.py)
 - DELETE /api/lessons/steps/<id>         : 지운 내용(되살리기용)을 돌려줌
 - POST /api/lessons/steps/restore        : {saved}
@@ -43,6 +43,20 @@ def _run(fn, *a, **k):
         raise ApiError(400, str(e))
 
 
+def _week(app):
+    """이번 주 내 수업 칸에 끝나는 시각(end)과 쉬는 날(off)을 붙임 — 수업 카드의 '다음 수업 때'."""
+    mon = timetable.monday(date.today())
+    days = [queries.my_lessons(app.db, app.config, mon + timedelta(days=i)) or [] for i in range(7)]
+    for i, ls in enumerate(days):
+        queries.lesson_notes(app.db, mon + timedelta(days=i), ls)
+    info = {(i, l["p"]): l for i, ls in enumerate(days) for l in ls}
+    out = lessonboard.week_slots(app.db)
+    for s in out:
+        l = info.get((s["d"], s["p"])) or {}
+        s.update(end=l.get("end"), off=(l.get("note") or {}).get("level") == "off")
+    return out
+
+
 @api("GET", "/api/lessons")
 def lessons_all(app, q, body):
     courses = _run(lessons.all_courses, app.db)
@@ -55,7 +69,7 @@ def lessons_all(app, q, body):
             s["slides"] = slides.get(s["id"], 0)   # 차시 슬라이드 장 수
     plans = lessonevals.attach(app.db, courses)
     need_tt = "file" if not app.db.get_meta("timetable") else "me" if app.db.get_meta("timetable_me") is None else ""
-    return {"courses": courses, "rolled": lessonyear.take_notice(app.db) if q.get("screen") else None, "need": need_tt, "plans": plans, "week": lessonboard.week_slots(app.db), "drive": lessondrive.ready(app.config)}
+    return {"courses": courses, "rolled": lessonyear.take_notice(app.db) if q.get("screen") else None, "need": need_tt, "plans": plans, "week": _week(app), "drive": lessondrive.ready(app.config)}
 
 
 @api("GET", "/api/lessons/slots")
@@ -126,6 +140,9 @@ def lessons_steps_add(app, q, body, cid):
 @api("PUT", r"/api/lessons/steps/(\d+)")
 def lessons_step_put(app, q, body, sid):
     lessons.ensure_schema(app.db)
+    run = body.get("run")
+    if run:
+        return {"ids": _run(lessons.rename_unit, app.db, int(sid), body.get("unit"), None if run is True else run)}
     _run(lessons.update_step, app.db, int(sid), unit=body.get("unit"), title=body.get("title"))
     return {"ok": True}
 
