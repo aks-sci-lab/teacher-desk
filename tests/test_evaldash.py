@@ -76,6 +76,28 @@ class BoardTests(unittest.TestCase):
         evaldash.link(self.db, self.area, "ws-abc")
         self.assertEqual(evalwb.get_draft(self.db, d["id"])["ws"], "ws-abc")
 
+    def test_unlink_stops_auto_link(self):
+        """점검 54: 태블릿 답으로 저절로 이어진 채점 평가도 [잇기 끊기]로 끊김."""
+        evals = [{"id": "w9", "draft": 7, "area": self.area}]
+        self.assertEqual(evaldash.evalexport.linked_ws(self.db, self.area, [7], evals), "w9")
+        evaldash.link(self.db, self.area, "")
+        self.assertEqual(evaldash.evalexport.linked_ws(self.db, self.area, [7], evals), "")
+        evaldash.link(self.db, self.area, "w9")
+        self.assertEqual(evaldash.evalexport.linked_ws(self.db, self.area, [7], evals), "w9")
+
+    def test_plan_week_counts_as_this_week(self):
+        """점검 71·2: '12월 4주'는 그 주, '12/17(목)'은 그 날."""
+        self.assertEqual(evaldash.plan_week("12월 4주", 2026), ("2026-12-21", "2026-12-27"))
+        self.assertEqual(evaldash.plan_week("8월 1주", 2026), ("2026-08-03", "2026-08-09"))   # 8/1 이 토요일
+        self.assertIsNone(evaldash.plan_week("12월", 2026))
+        self.assertEqual(evaldash.plan_day("12/17(목)", 2026), "2026-12-17")
+
+    def test_loose_evals_are_listed(self):
+        """점검 116: 계획서 없이 만든 평가도 브리핑에."""
+        from desk import evalwb
+        d = evalwb.create_draft(self.db, "혼자 만든 평가")
+        self.assertEqual(self.board()["loose"], [{"id": d["id"], "title": "혼자 만든 평가"}])
+
     def test_plan_day_shapes(self):
         f = evaldash.plan_day
         self.assertEqual(f("12/17", 2026), "2026-12-17")
@@ -101,7 +123,7 @@ class BoardTests(unittest.TestCase):
                         [{"op": "put", "key": "S:w1", "value": {"qs": [{"id": "q1"}], "pages": pages}}])
         evaldash.link(self.db, self.area, "w1")
         rows = {r["cls"]: r for r in self.board()["cards"][0]["rows"]}
-        self.assertEqual((rows["1-1"]["count"], rows["1-1"]["total"], rows["1-1"]["state"]), (2, 3, "now"))
+        self.assertEqual((rows["1-1"]["count"], rows["1-1"]["total"], rows["1-1"]["state"]), (1, 2, "now"))   # 결시는 채점 수에 안 넣음(점검 29)
         self.assertEqual(rows["1-1"]["absent"], [{"who": "p:h", "no": 2, "name": "이하늘", "status": "", "retake": ""}])
         self.assertEqual((rows["1-2"]["count"], rows["1-2"]["total"], rows["1-2"]["label"]), (1, 1, "✓ 끝"))
         self.assertEqual(self.board()["counts"]["absent"], 1)
@@ -210,7 +232,7 @@ class BoardTests(unittest.TestCase):
         c = self.board()["cards"][0]
         self.assertEqual(c["ws"], "t1")
         r = {r["cls"]: r for r in c["rows"]}["1-1"]
-        self.assertEqual((r["count"], r["total"], [a["name"] for a in r["absent"]]), (2, 2, ["이하늘"]))
+        self.assertEqual((r["count"], r["total"], [a["name"] for a in r["absent"]]), (1, 1, ["이하늘"]))
 
     def test_self_card_rows_sorted_and_not_open_label(self):
         """자기 평가서 칸: 반은 1-1·1-2·1-3 차례로, 올렸지만 안 연 반은 '열기 전'(옛 '올림'은 뜻이 헷갈림) — 12-16 시뮬레이션."""

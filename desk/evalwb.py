@@ -398,13 +398,16 @@ ANSWER = ('답 모양: {"reply": "교사에게 할 말(쉬운 한국어, 5줄 �
 def target_text(db, did):
     """12-10 점검 고-1: 이 평가가 붙은 계획서 줄 — AI 가 계획서 맨 앞 수행평가로 만들지 않게 이름·영역 줄을 같이 보냄."""
     try:
-        d = db.one("SELECT title, area_id FROM eval_draft WHERE id = ?", (int(did),))
+        d = db.one("SELECT title, area_id, subject_id FROM eval_draft WHERE id = ?", (int(did),))
     except (TypeError, ValueError):
         return ""
     if not d:
         return ""
+    sub = db.one("SELECT name, grade FROM eval_subject WHERE id = COALESCE(?, (SELECT p.subject_id FROM eval_area a JOIN eval_plan p ON p.id = a.plan_id WHERE a.id = ?))",
+                 (d["subject_id"], d["area_id"]))
     a = db.one("SELECT label, title, ratio, when_text, method FROM eval_area WHERE id = ?", (d["area_id"],)) if d["area_id"] else None
-    rows = [f"평가 이름: {d['title']}"] if d["title"] else []
+    rows = [f"과목: {sub['name']}" + (f" · {sub['grade']} 학생" if sub["grade"] else "")] if sub else []   # 학년·과목을 모르면 다른 수준의 문항을 씀(점검 30)
+    rows += [f"평가 이름: {d['title']}"] if d["title"] else []
     if a:
         rows.append("계획서 줄: " + " · ".join(x for x in (a["label"], a["title"], f"반영 {a['ratio']:g}%" if a["ratio"] else "",
                                                        f"시기 {a['when_text']}" if a["when_text"] else "", f"방법 {a['method']}" if a["method"] else "") if x))

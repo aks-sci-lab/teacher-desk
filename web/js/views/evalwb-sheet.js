@@ -12,7 +12,21 @@ const maxPts = r => Math.max(0, ...r.levels.map(l => Number(l.pts) || 0));
 export const totalPoints = s => Math.round((s.rubric || []).reduce((a, r) => a + maxPts(r), 0) * 100) / 100;   // 소수 점수 더하기 끝자리 다듬음
 
 // 카드 하나(활동)를 다른 자리로: from=[쪽, 카드], to=[쪽, 그 쪽에서 몇 번째]
+// 제목 앞 번호('2. 자기 말로 정리하기')가 차례대로였으면 카드를 옮기거나 복사한 뒤에도 차례대로 다시 매김(점검 11). 하나라도 어긋나 있으면 선생님이 붙인 번호라 그대로
+const NUM = /^(\d{1,2})\.\s/;
+const numbered = s => s.pages.flatMap(p => p.acts).filter(a => NUM.test(a.t || ''));
+export function keepNumbers(s, change) {
+    const inOrder = numbered(s).every((a, i) => Number(a.t.match(NUM)[1]) === i + 1);
+    change();
+    if (inOrder) numbered(s).forEach((a, i) => { a.t = a.t.replace(NUM, `${i + 1}. `); });
+    return s;
+}
+
 export function moveAct(s, from, to) {
+    return keepNumbers(s, () => putAct(s, from, to));
+}
+
+function putAct(s, from, to) {
     const [act] = s.pages[from[0]].acts.splice(from[1], 1);
     if (!act) return s;
     const page = s.pages[to[0]] || s.pages[s.pages.length - 1];

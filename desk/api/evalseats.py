@@ -5,7 +5,7 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
-from .. import evalbook, evalcloud, evalroster, evalseats, evalwb, selfeval, studentai
+from .. import evalbook, evalcloud, evalroster, evalseats, evalselfseat, evalwb, selfeval, studentai
 
 
 def _run(fn, *args, **kwargs):
@@ -33,7 +33,11 @@ def _eval_of(app, did):
 def evalseats_map(app, q, body, did):
     """자리표: 학생(번호 이름)·인증코드·상태·진행·질문 수·확인할 것, AI 대기 줄. 열려 있으면 20초에 한 번 클라우드 자리 목록을 읽음."""
     d = _eval_of(app, did)
-    return _run(_seats(app).seat_map, d["eval_id"], refresh=q.get("refresh") != "0")
+    m = _run(_seats(app).seat_map, d["eval_id"], refresh=q.get("refresh") != "0")
+    if evalselfseat.is_common(d):   # 공통 QR 설문: 명렬 학생마다 들어왔는지도 같이(위쪽 명렬 칸이 옛 숫자로 남지 않게, 점검 72·73)
+        name = (app.db.one("SELECT name FROM eval_class WHERE eval_id = ?", (d["eval_id"],)) or {"name": ""})["name"]
+        m["class_roster"] = evalselfseat.class_board(app.db, app.config, d["eval_id"], name) if name else []
+    return m
 
 
 @api("POST", r"/api/evalwb/(\d+)/roster")

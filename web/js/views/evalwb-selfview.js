@@ -9,7 +9,7 @@ import { csvButtons } from './evalwb-seats.js';
 import { pullLine } from './evalwb-pull.js';
 
 // 명렬 짝 이름은 '번호 이름' 모양 → 번호 칸이 따로 있으니 이름만
-const nameOf = s => (s.label || '').replace(/^\d+\s+/, '') || s.code;
+const nameOf = s => (s.label || '').replace(/^\d{1,3}\s+/, '') || s.code;
 const LABEL = { new: '입장 전', in: '입장', writing: '쓰는 중', submitted: '제출' };
 const short = (s, n = 40) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n)}…` : t; };
 // 척도 점수: 맨 위 단계(가장 좋음) = 단계 수, 맨 아래 = 1
@@ -83,7 +83,12 @@ export function selfView(wb) {
         try {
             const m = await api.get(`/api/evalwb/${d.id}/seatmap`);
             const s = m.seats || [];
-            counts.textContent = `입장 ${s.filter(x => x.entered).length}/${roster || s.length} · 쓰는 중 ${s.filter(x => x.status === 'writing').length} · 제출 ${s.filter(x => x.status === 'submitted').length}`;
+            wb.paintRoster?.(m);
+            const b = m.class_roster || [];
+            if (b.length) {   // 명렬 학생만 셈(명렬에 없거나 두 번 낸 자리는 위 카드에 '확인할 학생'으로, 점검 73)
+                const n = k => b.filter(x => x.status === k).length;
+                counts.textContent = `입장 ${b.length - n('none')}/${b.length} · 쓰는 중 ${n('writing')} · 제출 ${n('submitted')}`;
+            } else counts.textContent = `입장 ${s.filter(x => x.entered).length}/${roster || s.length} · 쓰는 중 ${s.filter(x => x.status === 'writing').length} · 제출 ${s.filter(x => x.status === 'submitted').length}`;
         } catch { /* 못 읽으면 받아 둔 수 그대로 */ }
         if (open && root.isConnected) setTimeout(liveCounts, 30000);
     };

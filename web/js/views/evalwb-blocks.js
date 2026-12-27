@@ -1,14 +1,14 @@
 // 수행평가 작업대 ② 만들기: 블록 목록(끌어서 순서 바꾸기, 누르면 고치기 팝업)과 블록 고치기·더하기 팝업 (0.6.144, D3)
 // 블록 모양은 학생 페이지(pass/eval/js/sheet.js)와 같음: pages → acts(활동 카드) → items(블록). 카드 하나 = 활동 하나.
 import { el, modal, toast } from '../ui.js';
-import { circled, moveAct } from './evalwb-sheet.js';
+import { circled, keepNumbers, moveAct } from './evalwb-sheet.js';
 import { TABLET_ONLY } from './evalwb-mode.js';
 import { aiChip, openStudentAi } from './evalwb-studentai.js';
 
 export const KIND_INFO = {
     ai: ['🤖', 'AI 대화 과제', '학생이 AI 에게 질문하고, 질문 자체를 평가해요(기본 형식)'],
     lines: ['✍', '서술 칸', '자기 말로 쓰기 · 글자 수 · 붙여넣기 막힘'],
-    choice: ['☑', '선택형', '보기 고르기 · 정답을 넣으면 자동 채점'],
+    choice: ['☑', '선택형', '보기 고르기 · 넣은 정답은 AI 채점에 모범답안으로'],
     scale: ['📊', '척도', '문장마다 아주 그렇다~전혀 아니다 고르기(자기 평가)'],
     table: ['▦', '표 채우기', '칸을 눌러 쓰는 표'],
     sort: ['🗂', '분류 끌어 놓기', '카드를 끌어 알맞은 칸에'],
@@ -92,7 +92,7 @@ export async function copyAct(ctx, pi, ai) {
         const a = JSON.parse(JSON.stringify(sh.pages[pi].acts[ai]));
         a.items.forEach(it => { it.id = newId(); });
         first = a.items[0]?.id || null;
-        sh.pages[pi].acts.splice(ai + 1, 0, a);
+        keepNumbers(sh, () => sh.pages[pi].acts.splice(ai + 1, 0, a));
     }, '카드 복사');
     if (!ok) return;
     if (first) ctx.select(first);
@@ -216,7 +216,7 @@ function itemForm(it, rub, ctx) {
     }
     if (it.kind === 'choice') {
         add('opts', '보기(한 줄에 하나)', area(lines(it.opts), 4));
-        add('ans', '정답 보기 번호(학생에게 안 보임, 예: 1 또는 1,3)', txt((it.ans || []).map(a => a + 1).join(','), '비우면 자동 채점 안 함', 40));
+        add('ans', '정답 보기 번호(학생에게 안 보임, 예: 1 또는 1,3)', txt((it.ans || []).map(a => a + 1).join(','), '비우면 정답 없이 채점', 40));
         const multi = el('input', { type: 'checkbox', checked: !!it.multi });
         f.multi = multi;
         rows.push(el('label.check', multi, el('span', '여러 개 고르기')));
@@ -274,8 +274,10 @@ function itemForm(it, rub, ctx) {
         if (f.bins) out.bins = splitLines(f.bins.value);
         if (f.multi) out.multi = f.multi.checked;
         if (f.ans) out.ans = val('ans').split(/[,\s]+/).map(Number).filter(n => n >= 1).map(n => n - 1);
+        if (out.ans?.length > 1) out.multi = true;   // 정답이 둘이면 여러 개 고르기(안 켜면 첫 정답만 남던 것, 점검 12)
         if (f.noPaste && !f.noPaste.checked) out.noPaste = false;
         if (f.el?.size) out.el = [...f.el].sort((a, b) => a - b);
+        if (it.ph) out.ph = it.ph;   // 학생 칸의 흐린 안내 글(이 창에는 칸이 없어 지워지던 것, 점검 13)
         if (it.wide) out.wide = true;
         if (it.img) { out.img = it.img; out.alt = it.alt; }
         if (it.given) out.given = it.given;

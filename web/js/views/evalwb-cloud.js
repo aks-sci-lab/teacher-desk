@@ -59,7 +59,7 @@ export function openStep(wb) {
                 await api.post(`/api/evalwb/${d.id}/classes`, { action: 'add', names: names.slice(1), count });
                 await api.post(`/api/evalwb/${d.id}/classes`, { action: 'pick', eval_id: r.eval_id });   // 첫 반을 보며 시작
             } finally { await wb.reload(); }
-            toast(common ? `반 ${names.length}개를 올렸어요. 공통 QR 하나로 모든 반이 들어와요.` : `반 ${names.length}개를 올렸어요. 반마다 인증코드 ${count}개씩이에요.`, 'info', 5000);
+            toast(common ? `반 ${names.length}개를 올렸어요. 공통 QR 하나로 모든 반이 들어와요.` : `반 ${names.length}개를 올렸어요. 명렬에 있는 반은 그 학생 수만큼, 없는 반은 ${count}개씩 인증코드를 만들었어요.`, 'info', 5000);
             return;
         }
         toast(common && !d.cloud_eval ? '올렸어요. 학생은 공통 QR 을 찍고 학번·이름을 써요.' : count ? `올렸어요. 인증코드 ${r.new_codes.length}개를 새로 만들었어요.` : '고친 문항을 다시 올렸어요.', 'info', 5000);

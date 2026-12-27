@@ -159,6 +159,10 @@ def summary_prompt(title, class_name, data):
                "학생 글에 없는 것은 지어내지 말고, 학생은 '3번'처럼 번호로만 부른다.\n\n" + body)
 
 
+SYSTEM = ("너는 고등학교 교사를 돕는 도우미다. 학생들이 쓴 자기 평가서를 읽고 교사가 수업과 생활기록부에 참고할 수 있게 정리한다. "
+          "자료에 없는 내용은 지어내지 않는다.")   # 안 적으면 '쪽지와 공문 요약' 역할로 감(점검 56)
+
+
 def summarize(db, config, title, class_name, data):
     if not config["ai_enabled"]:
         raise SelfEvalError("AI 가 꺼져 있어요. ⚙ 설정 → AI 에서 'AI 쓰기'를 켜 주세요.")
@@ -169,7 +173,7 @@ def summarize(db, config, title, class_name, data):
         if ai.work_provider(config) == "local":
             ai.check_local(config["ai_base"])
         model = ai.pick_model(config)
-        text = ai.ask(config["ai_base"], model, prompt, timeout=600, max_tokens=2000, db=db)
+        text = ai.ask(config["ai_base"], model, prompt, timeout=600, system=SYSTEM, max_tokens=2000, db=db)
     except ai.AIError as e:
         raise SelfEvalError(str(e)) from e
     finally:

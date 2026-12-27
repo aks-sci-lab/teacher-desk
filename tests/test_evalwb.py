@@ -337,6 +337,7 @@ class PlanTests(unittest.TestCase):
         c = evalplan.add_area(self.db, pid, {"kind": "perf", "label": "수행 C", "title": "기후 변화 자료 해석 토론", "ratio": 15, "method": "토론·보고서"})
         d = evalwb.create_draft(self.db, "기후 변화 자료 해석 토론", area_id=c["id"], subject_id=s["id"])
         t = evalwb.target_text(self.db, d["id"])
+        self.assertIn("과목: 통합과학1 · 1학년 학생", t)   # 점검 30
         self.assertIn("수행 C · 기후 변화 자료 해석 토론 · 반영 15%", t)
         self.assertIn("방법 토론·보고서", t)
         p = evalwb.build_prompt("draft", "", evalwb.blank_sheet(), "계획.hwp", "수행 A 산과 염기…", (), t)

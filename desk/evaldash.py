@@ -125,6 +125,20 @@ def _tablet(db, draft_id, grade, config=None):
     return out
 
 
+def plan_week(when_text, year):
+    """계획서 '시기'가 '12월 4주'면 그 주의 (월요일, 일요일), 아니면 None (점검 71: 그 주에도 '이번 주 시행 0').
+    1주 = 그 달 첫 평일이 든 주(1일이 주말이면 다음 월요일부터)."""
+    m = re.fullmatch(r"(\d{1,2})\s*월\s*([1-6])\s*(?:주|주차|째\s*주)", str(when_text or "").strip())
+    if not m or not 1 <= int(m[1]) <= 12:
+        return None
+    mo = int(m[1])
+    first = date(int(year) + (1 if mo <= 2 else 0), mo, 1)
+    if first.weekday() > 4:
+        first += timedelta(days=7 - first.weekday())
+    mon = first - timedelta(days=first.weekday()) + timedelta(days=7 * (int(m[2]) - 1))
+    return mon.isoformat(), (mon + timedelta(days=6)).isoformat()
+
+
 def _absence(db, area_id):
     """→ {"new": {who: 줄}, "old": [차례로 묶던 옛 줄]}"""
     return {"new": {r["who"]: r for r in db.query("SELECT * FROM eval_absent WHERE area_id = ?", (area_id,))},
@@ -134,7 +148,7 @@ def _absence(db, area_id):
 def plan_day(when_text, year):
     """계획서 '시기' 칸이 날짜 하나면 그 날(학년도 기준, 1·2월은 다음 해) → 'YYYY-MM-DD', 아니면 ''.
     '12/17'·'12.17'·'12월 17일'·'2026-12-17' 은 날짜, '12월'·'12월 3주'·'11~12월' 은 아님 (12-15 전체 점검 고-4)."""
-    t = str(when_text or "").strip()
+    t = re.sub(r"\s*\([월화수목금토일](요일)?\)$", "", str(when_text or "").strip())   # '12/17(목)' 도 날짜(점검 2)
     m = re.fullmatch(r"(\d{4})[-./](\d{1,2})[-./](\d{1,2})\.?", t)
     if m:
         y, mo, d = map(int, m.groups())
@@ -165,7 +179,8 @@ def _row(cls, run, g, t, today, marks, area_id, plan_when=("", "")):
     row = {"cls": cls, "planned": run.get("planned", ""), "done_at": run.get("done", ""), "period": run.get("period", ""),
            "count": None, "total": None, "absent": [], "lost": []}
     if src:
-        row["count"], row["total"] = src["done"], src["total"]
+        away = len(g["absent"]) if g else 0   # 채점은 답안이 있는 학생만 셈 — 결시를 끝난 것으로 세어 아무도 안 채점했는데 20/24 이던 것(점검 29)
+        row["count"], row["total"] = src["done"] - away, src["total"] - away
         new = marks.get("new") or {}
         for who, no, name in src["absent"]:
             m = new.get(who) or {}
@@ -176,7 +191,7 @@ def _row(cls, run, g, t, today, marks, area_id, plan_when=("", "")):
                        for m in new.values() if m["cls"] == cls and m["who"] not in src["known"]]
     if g and g["total"]:
         row["state"] = "done" if g["done"] >= g["total"] else "now"
-        row["label"] = "✓ 끝" if row["state"] == "done" else "채점 중" if g["done"] else "채점 전"
+        row["label"] = "✓ 끝" if row["state"] == "done" else "채점 중" if row["count"] else "채점 전"
     elif t:
         if t["state"] == "open":
             row["state"], row["label"] = "open", "진행 중"
@@ -196,6 +211,8 @@ def _row(cls, run, g, t, today, marks, area_id, plan_when=("", "")):
         row["planned"], row["from_plan"] = plan_when[1], True
         d = date.fromisoformat(row["planned"]) if row["planned"] else None
         row["state"], row["label"] = _by_day(d, today, plan_when[0])
+        if len(plan_when) > 2 and plan_when[2]:
+            row["week"] = plan_when[2]
     else:
         row["state"], row["label"] = "none", "날짜 없음"
     return row
@@ -254,7 +271,7 @@ def board(db, year=None, term=None, today=None, config=None):
                     tablet.setdefault(k, v)
             marks = _absence(db, a["id"])
             when = (a.get("when_text") or "").strip()
-            when = (when, plan_day(when, year))
+            when = (when, plan_day(when, year), plan_week(when, year))
             rows = [_row(c, runs.get(c, {}), grading.get(c), tablet.get(c), today, marks, a["id"], when)
                     for c in classes + [c for c in list(grading) + list(tablet) if c not in classes]]
             tone, head = _headline(rows, "perf")
@@ -282,14 +299,17 @@ def board(db, year=None, term=None, today=None, config=None):
     week_end = today + timedelta(days=6 - today.weekday())
     counts = {
         "grading": sum(1 for c in cards if c["kind"] == "perf" for r in c["rows"] if r["state"] == "now"),
-        "week": sum(1 for c in cards for r in c["rows"] if r["planned"] and today.isoformat() <= r["planned"] <= week_end.isoformat()),
+        "week": sum(1 for c in cards for r in c["rows"] if (r["planned"] and today.isoformat() <= r["planned"] <= week_end.isoformat())
+                    or (r.get("week") and r["week"][0] <= today.isoformat() <= r["week"][1])),
         "absent": sum(1 for c in cards for r in c["rows"] for a in r["absent"] if not a["status"]),
         "empty": sum(1 for c in cards if c["kind"] == "perf" for r in c["rows"] if r["state"] == "none"),
     }
     # 이 학기 계획서에 내 수행평가 줄이 아직 없는 과목 → 브리핑에 '평가계획서 쓰기' 줄로(12-22 "과목 생성하고 평가 계획서 작성부터 순서대로")
     has = {c["subject_id"] for c in cards if c.get("subject_id")}
     todo = [{"id": s["id"], "name": s["name"], "grade": s["grade"]} for s in subjects if s["id"] not in has]
-    return {"year": year, "term": term, "now": [y0, t0], "cards": cards, "counts": counts, "todo": todo, "trash": evalterm.trash_count(db),
+    # 계획서 줄에 안 붙은 평가(점검 116: 만들어도 브리핑에 안 보였음)
+    loose = [{"id": d["id"], "title": d["title"]} for d in db.query("SELECT id, title FROM eval_draft WHERE subject_id IS NULL AND area_id IS NULL ORDER BY updated_at DESC, id DESC LIMIT 8")]
+    return {"year": year, "term": term, "now": [y0, t0], "loose": loose, "cards": cards, "counts": counts, "todo": todo, "trash": evalterm.trash_count(db),
             "others": evalterm.others(db, year, term),
             "terms": {s["id"]: len(evalterm.terms_of(db, s["id"])) for s in subjects}}
 
@@ -336,13 +356,10 @@ def settle_absence(db, area_id, cls, old, who="", no=0):
 
 
 def link(db, area_id, ws):
-    """영역 줄 ↔ 채점 앱 평가 잇기(ws 가 비면 끊기)."""
+    """영역 줄 ↔ 채점 앱 평가 잇기(ws 가 비면 끊기 — 태블릿 답으로 저절로 이어지는 것도 막게 빈 줄을 남김, 점검 54)."""
     evalplan.get_area(db, area_id)
     ws = str(ws or "").strip()
-    if not ws:
-        db.execute("DELETE FROM eval_link WHERE area_id = ?", (area_id,))
-        return {"ok": True}
-    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", ws):
+    if ws and not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", ws):
         raise DashError("채점 평가 번호가 잘못되었어요.")
     db.execute("INSERT INTO eval_link (area_id, ws, updated_at) VALUES (?,?,?) ON CONFLICT(area_id) DO UPDATE SET "
                "ws = excluded.ws, updated_at = excluded.updated_at", (area_id, ws, _now()))

@@ -1,7 +1,7 @@
 // 수행평가 작업대 블록 JSON 도우미(web/js/views/evalwb-sheet.js) 시험 (0.6.144, D3)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { blockCount, checkSheet, circled, isEmptySheet, moveAct, removeElement, totalPoints } from '../web/js/views/evalwb-sheet.js';
+import { blockCount, checkSheet, circled, isEmptySheet, keepNumbers, moveAct, removeElement, totalPoints } from '../web/js/views/evalwb-sheet.js';
 
 const make = () => ({
     v: 1,
@@ -25,6 +25,18 @@ test('카드 옮기기: 같은 쪽 아래로·다른 쪽으로', () => {
     assert.deepEqual(s.pages.map(p => p.acts.map(a => a.t)), [['A'], ['B', 'C']]);
     moveAct(s, [1, 1], [0, 99]);
     assert.deepEqual(s.pages.map(p => p.acts.map(a => a.t)), [['A', 'C'], ['B']]);
+});
+
+test('제목 번호: 차례대로일 때만 옮기기·복사 뒤 다시 매김 (점검 11)', () => {
+    const s = make();
+    s.pages[0].acts.forEach((a, i) => { a.t = `${i + 1}. ${a.t}`; });
+    moveAct(s, [0, 0], [0, 1]);
+    assert.deepEqual(s.pages[0].acts.map(a => a.t), ['1. B', '2. A']);
+    keepNumbers(s, () => s.pages[0].acts.splice(1, 0, { ...s.pages[0].acts[0] }));
+    assert.deepEqual(s.pages[0].acts.map(a => a.t), ['1. B', '2. B', '3. A']);
+    s.pages[0].acts[0].t = '7. B';   // 선생님이 붙인 번호
+    moveAct(s, [0, 0], [0, 2]);
+    assert.deepEqual(s.pages[0].acts.map(a => a.t), ['2. B', '3. A', '7. B']);
 });
 
 test('채점 요소 지우면 뒤 번호를 당김', () => {

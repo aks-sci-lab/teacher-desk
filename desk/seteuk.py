@@ -425,6 +425,10 @@ def preview(db, sid, year, term, cls, no, config=None):
 
 
 # ---------------------------------------------------------------- 쓰기
+SYSTEM = ("너는 고등학교 교사를 돕는 학교생활기록부 작성 도우미다. 받은 근거 자료에 있는 사실만으로 교과 세특 초안을 쓴다. "
+          "자료에 없는 내용은 지어내지 않는다.")   # 안 적으면 '쪽지와 공문 요약' 역할로 감(점검 56)
+
+
 def prompt(ctx, ev_text, memo, opts):
     sub = ctx["subject"]
     chars = opts["chars"]
@@ -461,7 +465,7 @@ def _ask_fn(db, config):
         if ai.work_provider(config) == "local":
             ai.check_local(config["ai_base"])
         model = ai.pick_model(config)
-        return ai.ask(config["ai_base"], model, p, timeout=600, max_tokens=2500, db=db), ai.model_label(model)
+        return ai.ask(config["ai_base"], model, p, timeout=600, system=SYSTEM, max_tokens=2500, db=db), ai.model_label(model)
     return ask
 
 

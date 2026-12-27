@@ -201,7 +201,7 @@ export function createDash({ openEval, openWs, openPlan }) {
     function clsTile(c, r) {
         const n = r.count != null ? [el('b', String(r.count)), el('small', `/${r.total ?? '?'}`)] : null;
         const st = r.label + (r.period && r.state !== 'done' ? ` ${r.period}교시` : '');
-        return el(`div.eb-cls.${ST_CLASS[r.state] || 'plan'}`, { title: `${r.cls} ${st}` + (r.from_plan ? ' · 계획서 시기(반 날짜는 계획서에서 바꿔요)' : ''),
+        return el(`div.eb-cls.${ST_CLASS[r.state] || 'plan'}`, { title: `${r.cls} ${st}` + (r.count != null ? ` · ${['open', 'plan'].includes(r.state) || c.kind === 'self' ? '낸 학생' : r.label === '채점 전' && !c.ws ? '낸 학생' : '채점한 답안'} ${r.count}/${r.total ?? '?'}` : '') + (r.from_plan ? ' · 계획서 시기(반 날짜는 계획서에서 바꿔요)' : ''),
             onclick: e => { e.stopPropagation(); openCard(c, r); } },
             el('b.eb-cls-name', r.cls),
             n ? el('span.eb-cls-n', n) : null,
@@ -339,6 +339,8 @@ export function createDash({ openEval, openWs, openPlan }) {
             others.length ? el('div.eb-others', el('span', '다른 학기 과목 이어 쓰기'),
                 others.map(o => el('button.chip', { type: 'button', title: `${o.name}을(를) ${termName()}에도 가르쳐요 — 계획서는 새로 써요`,
                     onclick: () => joinTerm(o) }, o.name, o.last ? el('small', ` ${o.last}`) : null))) : null,
+            (st.data.loose || []).length ? el('div.eb-others', el('span', '계획서에 안 붙은 평가'),
+                st.data.loose.map(d => el('button.chip', { type: 'button', title: '이 평가 열기', onclick: () => openEval(d.id) }, d.title || '새 평가'))) : null,
             el('button.linkbtn.small', { type: 'button', onclick: () => newLoose() }, '계획서 없이 평가 하나 만들기'));
     }
 
@@ -359,7 +361,7 @@ export function createDash({ openEval, openWs, openPlan }) {
         const pairs = kind => perf.flatMap(c => c.rows.filter(r => r.state === kind).map(r => [c, r]));
         const grading = pairs('now');
         const t0 = today(), t1 = weekEnd();
-        const week = cards.flatMap(c => c.rows.filter(r => r.planned && r.planned >= t0 && r.planned <= t1).map(r => [c, r]));
+        const week = cards.flatMap(c => c.rows.filter(r => (r.planned && r.planned >= t0 && r.planned <= t1) || (r.week && r.week[0] <= t0 && t0 <= r.week[1])).map(r => [c, r]));
         const absent = needCheck();
         const self = cards.filter(c => c.kind === 'self' && c.rows.length);
         const sDone = self.reduce((n, c) => n + c.rows.reduce((m, r) => m + (r.count || 0), 0), 0);
