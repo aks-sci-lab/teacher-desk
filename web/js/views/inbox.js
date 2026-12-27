@@ -497,7 +497,7 @@ const openAtt = guarded(async (f, before) => {
 function eventCard(e, it, tab) {
     const card = el('div', { className: `evc ${e.kind}${e.done ? ' done' : ''}` });
     const save = guarded(async change => {
-        await api.patch(`/api/events/${e.id}`, change);
+        await api.patch(`/api/events/${e.id}`, { ...change, from: { item_id: it.id, date: e.date, text: e.text } });
         emit('data-changed');
         tab.rerender();
     });
@@ -533,7 +533,7 @@ function eventCard(e, it, tab) {
                 el('input', { type: 'checkbox', checked: !!e.done, onchange: ev => save({ done: ev.target.checked }) }), '이 날짜만 끝냄'),
             el('button.icon-btn', { title: '고치기', onclick: edit }, icon('edit')),
             el('button.icon-btn', { title: '이 일정 지우기', onclick: guarded(async () => {
-                await api.del(`/api/events/${e.id}`);
+                await api.del(`/api/events/${e.id}?date=${e.date}&text=${encodeURIComponent(e.text || '')}`);   // 그 사이 번호가 바뀌었으면 지우지 않음
                 emit('data-changed');
                 tab.rerender();
             }) }, icon('trash'))));

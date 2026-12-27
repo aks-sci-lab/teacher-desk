@@ -157,5 +157,72 @@ class PickedDbTests(unittest.TestCase):
             db.conn.close()
 
 
+class SameDayTests(ApiBase):
+    """한 쪽지의 같은 날 마감 둘을 화면이 하는 대로 넣기: 넣어 둔 마감이 다른 일로 바뀌지 않게 (12-28)."""
+    A, B = "동아리 결과 보고서 제출", "봉사활동 확인서 제출"
+
+    def memo(self, *raws):
+        body = "12/30까지 동아리 결과 보고서 제출\n12/30까지 봉사활동 확인서 제출"
+        db = self.env.db
+        iid = db.execute("INSERT INTO items(source, title, body, received_at, created_at) VALUES('cool', '제출 안내', ?, '2026-12-28 08:00', 'x')", (body,))
+        for raw in raws or ("12/30까지 동아리 결과 보고서 제출",):   # 받을 때는 시각·종류가 같아 하나만 후보로 남음
+            db.execute("INSERT INTO events(date, kind, category, text, item_id) VALUES('2026-12-30', 'deadline', '제출·마감', ?, ?)", (raw, iid))
+        return iid
+
+    def dates(self, iid):
+        return {d["text"]: d for d in self.req("POST", "/api/messenger/dates", {"item_id": iid})[1]["dates"]}
+
+    def put(self, iid, d):
+        """web/js/eventpop.js putEvent 와 같은 부탁."""
+        f = {"date": d["date"], "kind": d["kind"], "category": "제출·마감", "text": d["text"]}
+        c = d["candidate"]
+        if c:
+            return self.req("PATCH", f"/api/events/{c['id']}", {**f, "end_date": None, "time": None, "picked": True,
+                                                                "from": {"item_id": iid, "date": c["date"], "text": c["text"]}})
+        return self.req("POST", "/api/events", {**f, "item_id": iid})
+
+    def shown(self):
+        return sorted(e["text"] for e in self.req("GET", "/api/events?from=2026-12-30&to=2026-12-30")[1])
+
+    def test_two_deadlines_from_the_bottom(self):
+        for later_memo in (False, True):   # 뒤에 온 쪽지가 있으면 번호가 이어지지 않음
+            with self.subTest(later_memo=later_memo):
+                self.env.db.execute("DELETE FROM events")
+                iid = self.memo()
+                if later_memo:
+                    self.env.db.execute("INSERT INTO events(date, kind, text) VALUES('2027-01-05', 'event', '딴 일')")
+                seen = self.dates(iid)                          # 화면은 처음 받은 목록으로 둘 다 누름
+                self.assertEqual(self.put(iid, seen[self.B])[0], 200)
+                self.assertEqual(self.put(iid, seen[self.A])[0], 200)
+                self.assertEqual(self.shown(), [self.A, self.B])
+                self.assertTrue(all(d["added"] for d in self.dates(iid).values()))
+                self.assertEqual(len(self.env.db.query("SELECT id FROM events WHERE item_id = ?", (iid,))), 2)   # 겹친 후보 없음
+
+    def test_number_taken_by_another_event_is_not_touched(self):
+        iid = self.memo()
+        a = self.dates(iid)[self.A]
+        self.env.db.execute("DELETE FROM events WHERE id = ?", (a["candidate"]["id"],))   # 그 사이 후보를 다시 찾음 등
+        st, other = self.req("POST", "/api/events", {"date": "2026-12-30", "kind": "event", "text": "학년 협의회"})
+        self.assertEqual(other["id"], a["candidate"]["id"])                               # sqlite 가 같은 번호를 다시 줌
+        st, ev = self.put(iid, a)
+        self.assertEqual((st, ev["made"], ev["item_id"]), (200, True, iid))
+        self.assertEqual(self.shown(), [self.A, "학년 협의회"])
+        was = {"item_id": iid, "date": "2026-12-30", "text": self.A}
+        self.assertEqual(self.req("PATCH", f"/api/events/{other['id']}", {"picked": False, "from": was})[0], 409)   # 되돌리기도
+        self.assertEqual(self.req("DELETE", f"/api/events/{other['id']}?date=2026-12-30&text=x")[0], 409)
+        self.assertEqual(self.shown(), [self.A, "학년 협의회"])
+
+    def test_same_candidate_twice_and_undo(self):
+        iid = self.memo()
+        a = self.dates(iid)[self.A]
+        ev = self.put(iid, a)[1]
+        self.assertTrue(self.put(iid, a)[1]["already"])   # 다른 창에서 한 번 더: 두 줄이 되지 않음
+        self.assertEqual(self.shown(), [self.A])
+        st, _ = self.req("PATCH", f"/api/events/{ev['id']}", {"text": a["candidate"]["text"], "picked": False,
+                                                              "from": {"item_id": iid, "date": ev["date"], "text": ev["text"]}})
+        self.assertEqual((st, self.shown()), (200, []))
+        self.assertEqual(self.dates(iid)[self.A]["candidate"]["id"], ev["id"])
+
+
 if __name__ == "__main__":
     unittest.main()

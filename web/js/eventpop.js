@@ -64,7 +64,7 @@ export function openEventPop(anchor, o = {}) {
             emit('data-changed');
             o.onDone?.(done.result);
             const r = done.result;
-            if (done.existed) return toast('이미 할 일에 있어요', 'info');
+            if (done.existed) return toast(kind === 'todo' ? '이미 할 일에 있어요' : '이미 달력에 있어요', 'info');
             toast(`${kind === 'todo' ? '✅ 할 일에 넣었어요' : '📅 일정에 넣었어요'} — ${r.date ? label(r.date, r.time, r.text) : r.text}`,
                 'ok', 8000, { action: { label: '되돌리기', onClick: guarded(async () => {
                 await done.undo();
@@ -89,24 +89,29 @@ export function openEventPop(anchor, o = {}) {
     setTimeout(() => text.focus(), 0);
 }
 
-// 일정·마감: 후보가 있으면 그 줄을 고쳐 '넣음'으로, 없으면 새로 (받은 자료에 이어서)
+// 일정·마감: 후보가 있으면 그 줄을 고쳐 '넣음'으로, 없으면 새로 (받은 자료에 이어서).
+// 지운 번호를 새 일정이 이어받을 수 있어, 화면이 알던 일정(from)을 함께 보내 다르면 서버가 새로 넣거나 그대로 둠 (12-28)
 async function putEvent(o, f) {
     const cat = f.kind === 'deadline' ? '제출·마감' : (o.category && o.category !== '제출·마감' ? o.category : '참고');
     const body = { date: f.date, end_date: f.end_date, time: f.time, kind: f.kind, category: cat, text: f.text };
     const c = o.candidate;
     if (c?.id && !c.picked) {
         const before = { date: c.date, end_date: c.end_date || null, time: c.time || null, kind: c.kind, category: c.category || '참고', text: c.text };
-        const ev = await api.patch(`/api/events/${c.id}`, { ...body, picked: true });
-        return { result: { kind: f.kind, id: ev.id, date: ev.date, time: ev.time, text: ev.text },
-            undo: () => api.patch(`/api/events/${c.id}`, { ...before, picked: false }) };
+        const ev = await api.patch(`/api/events/${c.id}`, { ...body, picked: true, from: { item_id: o.item_id, date: c.date, text: c.text } });
+        // 'already': 같은 일정이 이미 있어 새로 넣지 않음. 'made': 후보가 없어져 새로 넣음
+        return { result: { kind: f.kind, id: ev.id, date: ev.date, time: ev.time, text: ev.text }, existed: !!ev.already,
+            undo: ev.made ? () => dropEvent(ev)
+                : () => api.patch(`/api/events/${ev.id}`, { ...before, picked: false, from: { item_id: o.item_id, date: ev.date, text: ev.text } }) };
     }
     if (!body.end_date) delete body.end_date;
     if (!body.time) delete body.time;
     if (o.item_id != null) body.item_id = o.item_id;
     const ev = await api.post('/api/events', body);
     return { result: { kind: f.kind, id: ev.id, date: ev.date, time: ev.time, text: ev.text },
-        undo: () => api.del(`/api/events/${ev.id}`) };
+        undo: () => dropEvent(ev) };
 }
+
+const dropEvent = ev => api.del(`/api/events/${ev.id}?date=${ev.date}&text=${encodeURIComponent(ev.text)}`);
 
 // 할 일: 날짜(있으면)가 붙은 할 일 하나. 받은 자료에서 만들면 그 자료에 이어 둠 (자료 칩)
 async function putTodo(o, text, date, time) {
