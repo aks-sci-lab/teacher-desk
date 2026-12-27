@@ -187,3 +187,32 @@ test('종이 평가에서 들어와 새로 만든 채점은 그 평가에 이어
     c.WS.list.push(w);
     assert.deepEqual(plain(vm.runInContext("deskFrom({ kind: 'perf' })", c)), { kind: 'perf' }, '이은 채점이 이미 있음');
 });
+
+test('종이 평가 ④ 에서 나와 다른 길로 들어오면 앞 평가 번호를 비움(점검 66 다시)', async () => {
+    const read = (...p) => fs.readFileSync(path.join(__dirname, '..', 'web', ...p), 'utf8');
+    const src = read('exam', 'js', '17-desk-open.js');
+    const c = vm.createContext({
+        location: { hash: '', pathname: '/exam/', search: '' }, history: { replaceState() {} }, WS: { list: [{ id: 'w1' }, { id: 'w2', draft: 13 }] },
+        WSCUR: null, XC: null, XRC: null, TK: { take: async () => {} }, appAlert() {}, deskCls() {}, went: [],
+    });
+    vm.runInContext(`${src.match(/^async function deskOpenWs[\s\S]*?deskCls\(cls\)\}/m)[0]}
+        homeOpen = async () => { went.push('home'); WSCUR = null; }; wsEnter = async id => { went.push(id); WSCUR = { id }; }; deskOpenWs.ready = true;`, c);
+    const go = async h => { c.location.hash = h; await vm.runInContext('deskOpenWs()', c); return plain(vm.runInContext('deskOpenWs.from ?? null', c)); };
+    assert.deepEqual(await go('#from=12.34&n=a'), { draft: 12, area: 34 });
+    assert.equal(await go('#from=0&n=b'), null, '그냥 들어옴');
+    for (const h of ['#ws=w1', '#take=5&n=c']) {
+        await go('#from=12&n=d');
+        assert.equal(await go(h), null, h);
+    }
+    c.went.length = 0;
+    await go('#from=13&n=e');
+    assert.deepEqual(plain(c.went).pop(), 'w2', '이미 이은 채점이 있으면 그것을 엶');
+    await go('#from=12&n=f');
+    assert.deepEqual(plain(c.went).pop(), 'home', '다른 채점이 열려 있었으면 첫 화면으로');
+    c.WSCUR = { id: 'w1' };
+    vm.runInContext("homeOpen = async () => { went.push('못 나옴'); }", c);
+    assert.equal(await go('#from=12&n=g'), null, '채점 중이라 못 나오면 번호를 남기지 않음(앞 평가에 이어지지 않게)');
+    // 데스크 쪽: 평가의 ④ 가 번호를 넘기고(전에는 태블릿 길에만 있어 안 넘어감), 번호가 없으면 0 을 보냄
+    assert.match(read('js', 'views', 'evalwb.js'), /side\?\.load\(wb\.cur\.ws \|\| '', wb\.takeCls\(\), \{ draft: wb\.cur\.id/);
+    assert.match(read('js', 'views', 'exam.js'), /#from=\$\{from \? Number\(from\.draft\) : 0\}/);
+});

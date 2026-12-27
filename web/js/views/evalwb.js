@@ -24,6 +24,7 @@ import { blockCount, cloneSheet, isEmptySheet, totalPoints } from './evalwb-shee
 import { MODES, TABLET_ONLY, askMode, modeOf, paperStep } from './evalwb-mode.js';
 import { josa } from '../josa.js';
 import { gradeStep, takeButton, takeOn } from './evalwb-take.js';
+import { IS_WEB } from '../desk-link.js';
 
 const ORIENT_KEY = 'desk.evalwb.orient';
 const DEVICES = { phone: ['폰', 390], portrait: ['태블릿 세로', 820], landscape: ['태블릿 가로', 1180] };   // 미리보기 너비(폰 = 보통 스마트폰, 태블릿 = 아이패드 기준). 선생님 12-16 "폰으로 보는 화면도"
@@ -403,8 +404,8 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         }
         if (grading && side?.take && evalMode() === 'tablet' && takeOn()) { gradeStep(wb, side, body); syncTask(); return; }
         if (grading) {   // 이어 둔 채점 평가가 있으면 그 평가로 (12-15 어색 1)
-            side?.load(wb.cur.ws || '', wb.takeCls());
-            if (!wb.cur.ws && wb.cur.area_id && !wb.noWsTold) { wb.noWsTold = true; toast('이 평가에 이어 둔 채점 평가가 없어 채점 첫 화면을 열었어요. [평가] 첫 화면 칸의 ⋯ 에서 이으면 다음부터 바로 열려요.'); }
+            side?.load(wb.cur.ws || '', wb.takeCls(), { draft: wb.cur.id, area: wb.cur.area_id });
+            if (!wb.cur.ws && wb.cur.area_id && !wb.noWsTold) { wb.noWsTold = true; toast(!IS_WEB ? '아직 채점한 것이 없어 채점 첫 화면을 열었어요. 여기서 새로 만드는 수행평가는 이 평가에 이어져요.' : '이 평가에 이어 둔 채점 평가가 없어 채점 첫 화면을 열었어요. [평가] 첫 화면 칸의 ⋯ 에서 이으면 다음부터 바로 열려요.'); }
             syncTask(); return;
         }
         if (wb.step === 'plan') clear(body, planView());
