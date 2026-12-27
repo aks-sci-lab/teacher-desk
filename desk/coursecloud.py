@@ -17,6 +17,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import cloudhttp
 from .evalcloud import CODE_ALPHABET, EvalCloudError, SERVER, Ts, dec_fields, enc, iso, make_write
 
 FOLDER = "course-results"
@@ -358,8 +359,8 @@ class CourseCloud:
         if since_ms:
             q["structuredQuery"]["where"] = {"fieldFilter": {"field": {"fieldPath": "updatedAt"}, "op": "GREATER_THAN_OR_EQUAL",
                                                             "value": enc(Ts(max(0, since_ms - OVERLAP_MS)))}}
-        rows = self.cloud._fs("POST", f"{self.cloud._root()}/{self._rel(cid)}:runQuery", q) or []
-        return [{"id": r["document"]["name"].rsplit("/", 1)[-1], **dec_fields(r["document"].get("fields"))} for r in rows if "document" in r]
+        docs = cloudhttp.rows(self.cloud._fs("POST", f"{self.cloud._root()}/{self._rel(cid)}:runQuery", q))
+        return [{"id": d["name"].rsplit("/", 1)[-1], **dec_fields(d.get("fields"))} for d in docs]
 
     def pull(self, cid, full=False):
         """바뀐 자리만(full 이면 전부) 받아 이 PC 파일에 합침. 받은 결과에는 이름이 없다."""
