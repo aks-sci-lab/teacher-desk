@@ -30,7 +30,7 @@ def get_today(app, q, body):
         it["sender"] = (extract.sender_info("cool", body) or {}).get("name", "") if it.get("source") == "cool" else ""   # 12-09 결정 가: 얼굴에 보낸 사람
         short = shortmemo.is_short(it.get("source"), body, it.get("file_path"))
         it["ai_line"] = ai.summary_line(summary) if show_ai and summary and not short else ""
-    s["classroom"] = classroom.brief(app.db)   # 오늘 당번·이번 주 청소 (화면에만)
+    s["classroom"] = classroom.brief(app.db, grade=app.config.get("grade"))   # 오늘 당번·이번 주 청소 (화면에만)
     return s
 
 

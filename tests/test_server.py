@@ -346,6 +346,11 @@ class ServerTests(unittest.TestCase):
                      "학년 반 번호 이름 성별\n1학년 3반 5번 김가온 남\n1학년 3반 6번 이하늘 여", "이름\t번호\n김가온\t5\n이하늘\t6"):
             with self.subTest(text=text):
                 self.assertEqual([(r["number"], r["name"]) for r in parse_roster(text)], want)
+        for text, want in (("20301 김가온\n20305 이하늘", [(1, "김가온"), (5, "이하늘")]), ("학번\t이름\n20305\t이하늘", [(5, "이하늘")]),
+                           ("2 3 1 김가온 남", [(1, "김가온")]), ("1 남 김가온", [(1, "김가온")]), ("번호 성명 성별\n1 김가온 남", [(1, "김가온")]),
+                           ("2 이  솔", [(2, "이 솔")]), ("2\t이  솔\t남", [(2, "이 솔")]), ("3 이 솔 여", [(3, "이 솔")]), ("4 John Smith", [(4, "John Smith")])):
+            with self.subTest(text=text):
+                self.assertEqual([(r["number"], r["name"]) for r in parse_roster(text)], want)
         # 학부모 연락처: 붙여넣기에서 읽고, 비워 다시 저장해도 예전 연락처를 이어 받음
         with_phone = parse_roster("1\t김가온\t01012345678\n2\t나하늘\t010-2345-6789\n3\t도윤서\t전화 몰라")
         self.assertEqual([r["parent_phone"] for r in with_phone], ["010-1234-5678", "010-2345-6789", None])

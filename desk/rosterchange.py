@@ -284,12 +284,12 @@ def _remap(conn, to):
     _put_rows(conn, "class_task_marks", [{**m, "number": to(m["number"])} for m in marks if to(m["number"]) is not None])
 
 
-def _duty_start(db, year):
+def _duty_start(db, year, grade=""):
     """새 학년도 당번을 세기 시작할 날: 3월 전에 저장하면 3월 첫 수업일(남은 2월을 세지 않게), 3월부터는 오늘."""
     first = date(year, 3, 1)
     if today() >= first:
         return today()
-    closed = absence.closed_days(db, first, first + timedelta(days=31))
+    closed = absence.closed_days(db, first, first + timedelta(days=31), grade)
     return next((d for d in (first + timedelta(days=n) for n in range(31)) if is_school_day(d, closed)), first)
 
 
@@ -345,7 +345,7 @@ def save(db, config, rows, how=None, same=None):
         left = {str(n): name for n, name in p["old"].items() if n not in p["new"]}
         need(not asked["back"] or how == "new", "명단에서 빠졌던 학생과 이름이 같은 학생이 있어요. 화면을 새로 고친 뒤 다시 저장해 주세요")
         if not asked["ask"] and not _walks(p) and not p["back"]:
-            return _save_quiet(db, rows, left, asked["out"])
+            return _save_quiet(db, rows, left, asked["out"], _records(db, p["moves"]))
         if not asked["ask"]:
             how = "move"
         need(how, "같은 번호의 이름이 달라졌어요. 화면을 새로 고친 뒤 다시 저장해 주세요")
@@ -355,7 +355,7 @@ def save(db, config, rows, how=None, same=None):
             raise ClassError(str(e))
         year = _new_year()
         lessons = how == "new" and lessonyear.count(db, year) > 0
-        duty_start = _duty_start(db, year)
+        duty_start = _duty_start(db, year, config.get("grade"))
         data = _snapshot(db, lessons)
         apart = {o for o, _ in p["back"]} - set(p["match"])   # 이름만 같은 다른 학생이 왔음: 앞 학생 것을 잇지 않음
         match = p["match"] if how == "move" else {n: n for n in p["old"] if n not in apart}
@@ -394,14 +394,16 @@ def save(db, config, rows, how=None, same=None):
     return aid
 
 
-def _save_quiet(db, rows, left, out):
-    """물을 것이 없는 저장. 빠지는 학생이 있으면(out) 연락처까지 든 바꾸기 전 것을 같은 묶음으로 보관."""
+def _save_quiet(db, rows, left, out, moving):
+    """물을 것이 없는 저장. moving: 이름의 빈칸만 달라진 학생의 올해 기록(안 바꾸면 출석부에서 두 줄로 갈라짐). 빠지는 학생이 있으면(out) 연락처까지 든 바꾸기 전 것을 같은 묶음으로 보관."""
     data = _snapshot(db, False) if out else None
     rows = _with_phones(db, rows, "drop", {r["number"]: r["number"] for r in rows})
     aid = None
     db.conn.execute("BEGIN IMMEDIATE")
     try:
+        moved = _set_records(db.conn, moving, "before", "after")
         if out:
+            data["records"] = moved
             aid = _archive(db, "drop", lessonyear.school_year(today()), data)
         _put_rows(db.conn, "students", [{**r, "parent_phone": r["parent_phone"] or None, "parent_phone2": r["parent_phone2"] or None} for r in rows])
         lessonyear.put_meta(db.conn, "roster_left", left)
@@ -409,6 +411,8 @@ def _save_quiet(db, rows, left, out):
     except Exception:
         db.conn.rollback()
         raise
+    if moved:
+        bump_attendance_rev(db)
     return aid
 
 

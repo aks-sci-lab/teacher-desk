@@ -372,7 +372,7 @@ def get_students(app, q, body):
 
 @api("POST", "/api/students/parse")
 def parse_students(app, q, body):
-    return parse_roster(text_field(body.get("text"), "명단", 20000))
+    return parse_roster(text_field(body.get("text"), "명단", 20000), app.db.students())
 
 
 def roster_rows(body):
@@ -818,7 +818,7 @@ def _class_route(fn):
         try:
             if getattr(fn, "with_config", False):   # AI 요약처럼 설정이 필요한 것
                 return fn(app.db, app.config, q, body, *groups)
-            return fn(app.db, q, body, *groups)
+            return fn(app.db, {**q, "grade": app.config.get("grade")}, body, *groups)   # 우리 반 학년: 다른 학년만 쉬는 날을 가리는 데 씀
         except classroom.ClassError as e:
             raise ApiError(400, str(e))
     return handler

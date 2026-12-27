@@ -135,6 +135,14 @@ class AskTests(Base):
         self.assertEqual(self.put(came, "name", same=False)[0], 200)
         self.assertEqual((self.home()["memo"], self.marks()), ({}, set()))
 
+    def test_names_without_numbers_take_the_number_on_the_list(self):
+        """'이름 연락처' 몇 줄만 붙여넣으면 1번부터 매겨 다른 학생의 이름을 바꾸려 했음 (12-28)."""
+        read = lambda t: [(r["number"], r["parent_phone"]) for r in self.req("POST", "/api/students/parse", {"text": t})[1]]
+        a, b = OLD[9]["name"], OLD[4]["name"]
+        self.assertEqual(read(f"{a} 010-2222-3333\n{b}"), [(10, "010-2222-3333"), (5, None)])
+        self.assertEqual(read(f"{a}\n박전학"), [(1, None), (2, None)])                       # 모르는 이름이 섞이면 전처럼 차례대로
+        self.assertEqual([n for n, _ in read("\n".join(r["name"] for r in reversed(OLD)))], list(range(1, 13)))   # 반 전체는 새 차례
+
     def test_one_or_two_leaving_is_kept_without_a_question(self):
         before = self.state()
         self.assertEqual((self.check(OLD[:-2])["drop"], self.check(OLD[:-2])["out"], self.check(OLD)["out"]), ([], True, False))
@@ -167,6 +175,14 @@ class AskTests(Base):
         vid = self.req("POST", "/api/class/votes", {"title": "회장", "options": ["가", "나"]})[1]["id"]
         self.req("POST", f"/api/class/votes/{vid}/ballot", {"number": 10, "choice": 0})
         self.assertEqual([self.check(r)["votes"] for r in (OLD, OLD[:-1], [r if r["number"] != 5 else {**r, "number": 20} for r in OLD])], [0, 0, 1])
+
+    def test_space_in_the_name_does_not_split_the_records(self):
+        """이름에 빈칸만 넣어 저장해도 앞서 쓴 상담·증이 새 이름을 따라감 (12-28)."""
+        spaced = "헌 " + OLD[9]["name"][1:]
+        self.assertFalse(self.check([r if r["number"] != 10 else {**r, "name": spaced} for r in OLD])["ask"])
+        self.put([r if r["number"] != 10 else {**r, "name": spaced} for r in OLD])
+        self.assertEqual(self.db.one("SELECT student_name AS n FROM class_counsel WHERE id = ?", (self.counsel,))["n"], spaced)
+        self.assertEqual(self.db.students()[9]["parent_phone"], "010-1111-0010")
 
     def test_moving_to_an_empty_number_takes_the_records_along(self):
         """10번이 아무도 안 쓰던 13번으로 가도 메모·역할·제출물·연락처가 따라감."""

@@ -60,11 +60,11 @@ def _today_status(db, today, now=None):
     return out
 
 
-def _roles(db, today):
+def _roles(db, today, grade=""):
     """번호 → 오늘 역할 이름들 (일일 당번·주번·청소 구역·1인 1역). 설정한 것만."""
     roles = {}
     add = lambda n, label: roles.setdefault(n, []).append(label)
-    b = brief(db, today) or {}
+    b = brief(db, today, grade) or {}
     for s in b.get("day", []):
         add(s["number"], "당번")
     for s in b.get("week", []):
@@ -98,13 +98,13 @@ def put_memo(db, body):
     return {"number": n, "text": text}
 
 
-def home(db, today=None, now=None):
+def home(db, today=None, now=None, grade=""):
     if now is None and (today is None or today == date.today()):
         now = datetime.now().strftime("%H:%M")
     today = today or date.today()
     students = roster(db)
     status = _today_status(db, today, now)
-    roles, duty = _roles(db, today)
+    roles, duty = _roles(db, today, grade)
     tasks = tasks_state(db)["tasks"]
     soon = (today + timedelta(days=7)).isoformat()
     missing = {}
@@ -142,6 +142,6 @@ def home(db, today=None, now=None):
 
 
 ROUTES = [
-    ("GET", "/api/class/home", lambda db, q, b: home(db)),
+    ("GET", "/api/class/home", lambda db, q, b: home(db, grade=q.get("grade"))),
     ("PUT", "/api/class/memo", lambda db, q, b: put_memo(db, b)),
 ]
