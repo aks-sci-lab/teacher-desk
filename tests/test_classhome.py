@@ -57,6 +57,18 @@ class ClassHomeApiTests(ApiBase):
         self.assertNotIn("감기", str(h))
 
 
+    def test_early_wins_over_returned_out(self):
+        today = date.today().isoformat()
+        st, p = self.req("POST", "/api/passes", {"kind": "out", "student_number": 4, "student_name": "가짜4", "date": today, "time_out": "00:00", "time_return": "00:30"})
+        self.req("PATCH", f"/api/passes/{p['id']}", {"status": "returned"})
+        self.req("POST", "/api/passes", {"kind": "early", "student_number": 4, "student_name": "가짜4", "date": today, "time_out": "11:30"})
+        self.assertEqual(self.req("GET", "/api/class/home")[1]["status"]["4"]["label"], "조퇴 11:30")
+
+    def test_out_pass_must_return_later(self):
+        body = {"kind": "out", "student_number": 4, "student_name": "가짜4", "date": "2099-03-02", "time_out": "10:20", "time_return": "09:00"}
+        self.assertEqual(self.req("POST", "/api/passes", body)[0], 400)
+
+
 class TypePickTests(ApiBase):
     """학생 작은 창에서 결석·지각 종류 바로 고르기 (12-25): 종류만 바뀌고, 미정으로 되돌릴 수 있고, 적어 둔 글은 남음."""
 

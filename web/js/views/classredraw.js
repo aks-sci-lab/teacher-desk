@@ -37,6 +37,7 @@ export function keepFocus(root, change) {
     if (!next) return;
     next.focus({ preventScroll: true });
     if (range) try { next.setSelectionRange(...range); } catch { /* 커서 자리가 없는 칸 */ }
+    else if (next.type === 'number') next.select();   // 커서 자리를 모르므로 통째로 골라 둠: 이어 친 숫자가 뒤에 붙지 않게 (12-28 점검 N1)
 }
 
 function swap(pane, fresh) {

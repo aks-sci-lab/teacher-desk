@@ -2,7 +2,7 @@
 // 자료는 이 PC 의 desk.db 에만 (검색·AI·텔레그램에 쓰지 않음). 학생은 학생 명단의 번호로 연결.
 import { api } from '../api.js';
 import { icon } from '../icons.js';
-import { el, clear, guarded, toast, longDate, todayIso, askConfirm, whenLabel } from '../ui.js';
+import { el, clear, guarded, markSaved, toast, longDate, todayIso, askConfirm, whenLabel } from '../ui.js';
 import { openTab, openPopup, findPopup, findTab, on, showView, syncSide } from '../shell.js';
 import { store } from '../store.js';
 import { renderVotes, renderVoteSide } from './classvote.js';
@@ -316,7 +316,7 @@ function seatSettings(s) {
     const listInput = (value, placeholder, onchange) => el('input', { type: 'text', value, placeholder, onchange, className: 'cl-list' });
     return foldBox('seat-set', !s.cells.some(n => n != null),
         el('summary', '교실 크기 · 무작위 배치 조건'),
-        el('div.cl-set-grid',
+        el('div.cl-set-grid', { 'data-autosave': '' },
             el('label.field', el('span', '줄 수 (앞뒤)'), num(s.rows, 1, 12, e => resize(+e.target.value, null), '줄 수')),
             el('label.field', el('span', '칸 수 (옆으로)'), num(s.cols, 1, 12, e => resize(null, +e.target.value), '칸 수')),
             el('label.check', el('input', { type: 'checkbox', checked: s.pair, onchange: e => save({ pair: e.target.checked })() }),
@@ -423,7 +423,7 @@ function renderRot(body, kind) {
             Object.assign(cfg, change, { items: parseItems(text) });
             const saved = await inOrder(() => api.put(`/api/class/rot/${kind}/config`, cfg));
             rotCache[kind] = saved;
-            if (rotDraft[kind] === text) delete rotDraft[kind];
+            if (rotDraft[kind] === text) { delete rotDraft[kind]; markSaved(box); }
             toast(saved.freed?.length ? `저장했습니다. 없앤 ${word}을 맡던 학생 ${saved.freed.length}명은 '맡지 않음'에 있습니다` : '저장했습니다', 'info', saved.freed?.length ? 6000 : 3500);
             redraw();
         });
@@ -450,11 +450,11 @@ function renderRot(body, kind) {
                     el('label.field', el('span', `${word} 목록 (한 줄에 '이름 인원')`), box),
                     el('div',
                         el('label.field', el('span', '돌리는 주기'),
-                            el('select', { onchange: e => saveCfg({ period: e.target.value }) },
+                            el('select', { 'data-autosave': '', onchange: e => saveCfg({ period: e.target.value }) },
                                 el('option', { value: 'week', selected: cfg.period === 'week' }, '매주 (월요일마다)'),
                                 el('option', { value: 'month', selected: cfg.period === 'month' }, '매월 (1일마다)'))),
                         el('label.field', el('span', '빠지는 학생 번호'),
-                            el('input.cl-list', { type: 'text', value: numsText(cfg.exclude), placeholder: '예: 5, 18', onchange: e => saveCfg({ exclude: parseNums(e.target.value) }) }),
+                            el('input.cl-list', { type: 'text', value: numsText(cfg.exclude), placeholder: '예: 5, 18', 'data-autosave': '', onchange: e => saveCfg({ exclude: parseNums(e.target.value) }) }),
                             el('span.hint', namesHint(cfg.exclude) || '장기 결석·다른 역할이 있는 학생')),
                         el('button.btn.primary', { onclick: () => saveCfg({}) }, `${word} 목록 저장`)))),
             r.past.length > 0 && foldBox(`rot-past-${kind}`, false,
@@ -480,7 +480,7 @@ function renderDuty(body) {
         const line = nums => nums.length ? nums.map(n => chip(n)) : el('span.muted.small', '-');
         const modeBox = (mode, title) => {
             const c = cfg[mode];
-            return el('div.card.cl-duty-set',
+            return el('div.card.cl-duty-set', { 'data-autosave': '' },
                 el('label.check', el('input', { type: 'checkbox', checked: c.on, onchange: e => save(mode, { on: e.target.checked }) }), el('b', title)),
                 el('div.cl-set-grid',
                     el('label.field', el('span', mode === 'day' ? '하루 인원' : '한 주 인원'),
@@ -511,7 +511,7 @@ function renderDuty(body) {
                 el('summary', '당번 설정'),
                 el('div.cl-duty-sets', modeBox('day', '일일 당번'), modeBox('week', '주번')),
                 el('label.field', el('span', '당번에서 빠지는 학생 번호'),
-                    el('input.cl-list', { type: 'text', value: numsText(cfg.exclude), placeholder: '예: 5, 18', onchange: e => save('exclude', parseNums(e.target.value)) }),
+                    el('input.cl-list', { type: 'text', value: numsText(cfg.exclude), placeholder: '예: 5, 18', 'data-autosave': '', onchange: e => save('exclude', parseNums(e.target.value)) }),
                     el('span.hint', namesHint(cfg.exclude) || '결석이 길거나 빠져야 하는 학생')),
                 el('p.small.muted', '순서를 바로잡으려면 시작 날짜를 오늘로, 첫 번호를 오늘 당번 번호로 바꾸면 됩니다.')));
     })();
@@ -576,7 +576,7 @@ function renderGroups(pane) {
                 rest.map(n => chip(n, { drag: { student: n } }))), d => move(d, null)),
             foldBox('group-set', !g.groups.length,
                 el('summary', '나누는 조건'),
-                el('div.cl-set-grid',
+                el('div.cl-set-grid', { 'data-autosave': '' },
                     el('label.field', el('span', '나누는 방법'),
                         el('div.row',
                             el('select', { onchange: e => saveCfg({ mode: e.target.value }) },

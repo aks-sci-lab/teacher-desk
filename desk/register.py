@@ -398,6 +398,7 @@ def month_register(db, month_start, month_end, grade=""):
     cells = {}
 
     def add(number, name, day, entry):
+        number, name = who(number, name)   # 번호 없이 이름만 쓴 증·결석계도 그 학생 줄에 (통계와 같게, 12-28 점검 15)
         students.setdefault((number, name), {"student_number": number, "student_name": name})
         cells.setdefault(f"{'' if number is None else number}|{name}", {}).setdefault(day, []).append(entry)
 

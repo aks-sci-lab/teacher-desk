@@ -35,6 +35,9 @@
 /* 12-10 점검 고-10: 표시가 둘이어도 이름이 가려지지 않게 — 표시는 한 줄에서 줄여 보임 */
 .ch-chips { display: flex; flex-wrap: nowrap; gap: 4px; margin-top: auto; max-width: 100%; min-width: 0; overflow: hidden; }
 .ch-chips > * { min-width: 0; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 출결 딱지는 다 보이고, '안 냄'은 다 들어갈 때만 (12-28 점검 31: '지…'·'안 …'으로 잘렸음) */
+.ch-chips:has(> .pill) { flex-wrap: wrap; max-height: 1.45em; }
+.ch-chips > .pill { flex-shrink: 0; }
 .ch-chips:empty { display: none; }
 .ch-miss { font-size: var(--t-sm); padding: 0 8px; border-radius: var(--r-pill); background: var(--surface-2); color: var(--muted);
     max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -116,6 +119,7 @@
 .ra-card:not(:has(input:checked)) ul { display: none; }
 .ra-hint { margin-left: var(--sp-2); color: var(--muted); font-size: var(--t-sm); }
 .ra-tip { margin-left: var(--sp-2); color: var(--accent); font-size: var(--t-sm); font-weight: 600; }
+.ra .tbl :is(th, td):nth-child(-n+2) { white-space: nowrap; }
 .ra-seats { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: var(--sp-1); }
 .ra-seats span { min-height: 30px; padding: var(--sp-1); border-radius: var(--r-sm); background: var(--surface-2); text-align: center; font-size: var(--t-sm); }
 .ra-arch .row { align-items: center; margin-bottom: var(--sp-1); }

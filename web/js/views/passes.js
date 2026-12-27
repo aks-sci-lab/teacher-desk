@@ -1,7 +1,7 @@
 // 🎫 조퇴증·외출증: 명단 → 작성 → 미리보기 → 인쇄 → 기록 → 학생 공유(QR)
 import { api } from '../api.js';
 import { IS_WEB } from '../desk-link.js';
-import { el, clear, toast, guarded, oneAtATime, todayIso, addDays, dayLabel, longDate, nowHm, pad, monthKey, dayHead, download } from '../ui.js';
+import { el, clear, toast, guarded, markSaved, askConfirm, oneAtATime, todayIso, addDays, dayLabel, longDate, nowHm, pad, monthKey, dayHead, download } from '../ui.js';
 import { refreshSide, emit, on, openPopup } from '../shell.js';
 import { openSettings } from '../lazyviews.js';   // 설정 화면은 처음 열 때 받음 (12-11)
 import { store, loadStudents } from '../store.js';
@@ -242,6 +242,8 @@ export function openForm(init = {}) {
                     date: p.date, time_out: p.time_out || null, time_return: p.kind === 'out' ? (p.time_return || null) : null,
                     reason: p.reason, note: p.note, guardian_ok: p.guardian_ok, share_reason: p.share_reason,
                 };
+                if (body.time_out && body.time_return && body.time_return <= body.time_out) return toast('돌아오는 시각이 나가는 시각보다 빨라요', 'error');
+                if (!(await schoolDayOk(p.date, p.date, `${KIND[p.kind]}증을`))) return;
                 const saved = editing ? await api.patch(`/api/passes/${init.id}`, body) : await api.post('/api/passes', body);
                 toast(`${KIND[saved.kind]}증 저장 (${saved.serial})`);
                 sideDate = saved.date;
@@ -359,6 +361,13 @@ function downloadRoster(rows) {
     download(new Blob(['\uFEFF', lines], { type: 'text/csv;charset=utf-8' }), '학생명단.csv');
 }
 
+// 기간에 수업일이 하루도 없으면(주말·공휴일·방학) 저장 전에 한 번 물음 (12-28 점검 14·32). 결석계도 같이 씀
+export async function schoolDayOk(start, end, word) {
+    const { dates } = await api.post('/api/absences/preview', { start_date: start, end_date: end });
+    const when = start === end ? `${dayLabel(start, false)}은` : `${dayLabel(start, false)}~${dayLabel(end, false)}은`;
+    return dates.length > 0 || askConfirm(`${when} 수업이 없는 날이에요. 그래도 ${word} 저장할까요?`, { title: '날짜를 확인해 주세요', ok: '그래도 저장' });
+}
+
 export function openRoster() {
     let editing = false;
     openPopup({
@@ -374,6 +383,7 @@ export function openRoster() {
                 await loadStudents();
                 emit('data-changed');
                 editing = false;
+                markSaved(pane);
                 tab.rerender();
                 refreshSide();
                 const said = `명단 ${rows.length}명 저장`;

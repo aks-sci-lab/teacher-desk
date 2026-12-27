@@ -350,6 +350,9 @@ export function closeModals({ keepDirty = true } = {}) {
     }
 }
 
+// 팝업을 닫지 않고 저장했을 때: 그 팝업의 '입력한 내용이 있어요' 물음을 지움 (12-28 점검 20)
+export const markSaved = node => node.closest('.modal')?.dispatchEvent(new Event('saved'));
+
 // 팝업 창: modal({ title, body, actions, foot }) → { close, box, setFoot }. 화면 가운데에 뜸. Esc·바깥을 누르면 닫힘, 머리줄로 끌어 옮기기·가장자리로 크기 바꾸기
 // actions: 머리 오른쪽 작은 단추(예전 방식). foot: 아래 단추 줄 — 내용이 길어도 늘 보임(UI 규칙 3, 주 단추는 오른쪽 끝)
 // backdropClose: 바깥(어두운 곳)을 누르면 닫기 — 입력 중인 양식은 false (잘못 눌러 쓴 내용을 잃지 않게)
@@ -424,6 +427,7 @@ export function modal({ title, body, actions = [], foot = null, wide = false, si
     const markDirty = e => { if (guard && e.isTrusted && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !e.target.closest('[data-autosave]')) dirty = true; };
     box.addEventListener('input', markDirty);
     box.addEventListener('change', markDirty);
+    box.addEventListener('saved', () => { dirty = false; });
     const entry = { close, keep, isDirty: () => dirty, box, back, small: size === 'small',
         titleText: () => h2.textContent || (typeof title === 'string' ? title : ''),
         setUp(t) { up.hidden = !t; up.textContent = t ? `‹ ${t}` : ''; } };

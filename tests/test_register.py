@@ -33,6 +33,12 @@ class RegisterTests(ApiBase):
             self.assertEqual(report["totals"][metric], sum(r[metric] for r in report["rows"]))
         return report
 
+    def test_form_without_number_sits_in_that_students_row(self):
+        self.req("POST", "/api/passes", {"kind": "early", "student_name": "가짜둘", "date": "2099-03-03", "time_out": "11:30"})
+        r = self.req("GET", "/api/attendance/register?month=2099-03")[1]
+        self.assertEqual([s["student_number"] for s in r["students"]], [1, 2])
+        self.assertEqual(r["cells"]["2|가짜둘"]["2099-03-03"][0]["kind"], "early")
+
     def test_absent_checks_make_one_draft_across_weekend(self):
         for day in ("2099-03-05", "2099-03-06", "2099-03-09"):        # 목·금·(주말)·월
             self.assertEqual(self.set(day, "absent")[0], 200)

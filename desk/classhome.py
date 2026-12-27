@@ -33,7 +33,7 @@ def _today_status(db, today, now=None):
         if n is not None:
             out[n] = {"kind": "absent", "label": f"결석 {r['absence_type']}".strip(),
                       "mark": "absent", "type": r["absence_type"], "undecided": r["absence_type"] == "미정"}
-    for r in passes:
+    for r in sorted(passes, key=lambda r: r["kind"] != "early"):   # 외출했다 돌아와 조퇴한 날은 조퇴 (12-28 점검 30)
         n = number(r)
         if n is None or n in out:
             continue

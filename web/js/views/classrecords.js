@@ -2,7 +2,7 @@
 // 상담 기록은 특히 민감: 이 PC 에만 저장, 검색·브리핑·AI·텔레그램에 쓰지 않음. 화면에서도 내용은 눌러야 펼쳐짐.
 import { api } from '../api.js';
 import { icon } from '../icons.js';
-import { el, clear, guarded, toast, todayIso, ddayInfo, longDate, dayLabel, askConfirm, whenLabel } from '../ui.js';
+import { el, clear, guarded, markSaved, toast, todayIso, ddayInfo, longDate, dayLabel, askConfirm, whenLabel } from '../ui.js';
 import { openPopup } from '../shell.js';
 import { classTab, redraw, refreshList as refreshSide } from './classnav.js';
 import { inOrder } from './classredraw.js';
@@ -42,7 +42,7 @@ async function loadTasks() {
 export function renderTaskSide(body) {
     body.append(el('div.row.cl-side-p',
         el('button.btn.small', { className: `btn small${taskSel == null ? ' primary' : ''}`, onclick: () => { taskSel = null; refreshSide(); rerender(); } }, '전체 표'),
-        el('label.check.small', { style: 'margin: 0' }, el('input', { type: 'checkbox', checked: showClosed, onchange: e => { showClosed = e.target.checked; taskData = null; rerender(); } }), '끝난 것도')));
+        el('label.check.small', { style: 'margin: 0' }, el('input', { type: 'checkbox', checked: showClosed, 'data-autosave': '', onchange: e => { showClosed = e.target.checked; taskData = null; rerender(); } }), '끝난 것도')));
     if (!taskData) return;
     if (!taskData.tasks.length) { body.append(el('div.empty', '제출물 항목이 없습니다')); return; }
     body.append(el('ul.list', taskData.tasks.map(t => el('li', {
@@ -88,6 +88,7 @@ function newTaskForm() {
             const t = await api.post('/api/class/tasks', { title: title.value, due: due.value || null });
             title.value = taskDraft.title = '';
             due.value = taskDraft.due = '';
+            markSaved(title);
             toast(`${josa(`'${t.title}'`, '을')} 더했습니다`);
             await loadTasks();
             redraw();
@@ -131,7 +132,7 @@ function taskMatrix() {
 function taskDetail(t) {
     const missing = t.missing;
     const save = change => guarded(async () => { await inOrder(async () => { await api.patch(`/api/class/tasks/${t.id}`, change); await loadTasks(); }); refreshSide(); redraw(); });
-    const pick = el('input', { type: 'text', placeholder: '예: 3, 7, 12', style: 'width: 12em' });
+    const pick = el('input', { type: 'text', placeholder: '예: 3, 7, 12', style: 'width: 12em', 'data-autosave': '' });
     const list = missing.map(who).join(', ');
     return el('div',
         el('div.cl-head', el('h1', t.title), t.due && el('span.muted', `마감 ${dayLabel(t.due, false)} `, !t.closed && dday(t.due)),
@@ -154,7 +155,7 @@ function taskDetail(t) {
                     el('button.btn.small', { onclick: guarded(() => { const nums = pick.value.split(/[,\s]+/).map(Number).filter(n => names.has(n)); if (!nums.length) return toast('명단에 있는 번호를 넣으세요', 'error'); return mark(t, nums, null); }) }, '미제출로')),
                 el('p.small.muted', `제출 ${t.done}명${t.late.length ? ` (마감 뒤 ${t.late.length}명)` : ''} · 면제 ${t.exempt}명 · 전체 ${t.total}명`))),
         el('details.cl-settings', el('summary', '항목 고치기 · 끝내기'),
-            el('div.cl-set-grid',
+            el('div.cl-set-grid', { 'data-autosave': '' },
                 el('label.field', el('span', '이름'), el('input', { type: 'text', value: t.title, maxLength: 60, onchange: e => save({ title: e.target.value })() })),
                 el('label.field', el('span', '마감 날짜'), el('input', { type: 'date', value: t.due || '', onchange: e => save({ due: e.target.value || null })() })),
                 el('label.field', el('span', '메모'), el('input', { type: 'text', value: t.note || '', maxLength: 300, onchange: e => save({ note: e.target.value })() }))),
@@ -192,13 +193,13 @@ async function loadCounsel() {
 export function renderCounselSide(body) {
     const ro = !!counselData?.readonly;
     if (counselData) body.append(el('div.cl-side-p.cl-year', el('label.small.muted', '학년도 '),
-        el('select', { 'aria-label': '학년도 고르기', onchange: e => { counselYear = Number(e.target.value) === counselData.current_year ? null : Number(e.target.value); counselSel = null; rerender(); } },
+        el('select', { 'aria-label': '학년도 고르기', 'data-autosave': '', onchange: e => { counselYear = Number(e.target.value) === counselData.current_year ? null : Number(e.target.value); counselSel = null; rerender(); } },
             counselData.years.map(y => el('option', { value: y, selected: y === counselData.year }, y === counselData.current_year ? `${y}학년도 (이번)` : `${y}학년도 · 보관함`)))));
     body.append(el('div.row.cl-side-p',
         !ro && el('button.btn.primary.small', { onclick: () => openCounselForm({ number: counselSel }) }, '+ 상담 기록'),
         el('button.btn.small', { className: `btn small${counselSel == null ? ' ok' : ''}`, onclick: () => { counselSel = null; refreshSide(); rerender(); } }, '최근 상담')));
     if (!counselData) return;
-    const filter = el('input', { type: 'search', placeholder: '번호·이름 찾기', value: sideFilter, style: 'margin: 8px 12px; width: calc(100% - 24px)',
+    const filter = el('input', { type: 'search', placeholder: '번호·이름 찾기', value: sideFilter, 'data-autosave': '', style: 'margin: 8px 12px; width: calc(100% - 24px)',
         oninput: e => { sideFilter = e.target.value; for (const li of ul.children) li.hidden = sideFilter && !li.dataset.key.includes(sideFilter); } });
     const ul = el('ul.list', [...names.keys()].map(n => el('li', {
         className: n === counselSel ? 'on' : '', dataset: { key: `${n} ${names.get(n)}` }, hidden: sideFilter && !`${n} ${names.get(n)}`.includes(sideFilter),

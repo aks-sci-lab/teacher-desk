@@ -3,7 +3,7 @@ import { api } from '../api.js';
 import { el, clear, toast, guarded, oneAtATime, todayIso, dayLabel, longDate, monthKey, dayHead, askConfirm } from '../ui.js';
 import { refreshSide, on, emit, openPopup } from '../shell.js';
 import { store } from '../store.js';
-import { openForm, fitPreview } from './passes.js';
+import { openForm, fitPreview, schoolDayOk } from './passes.js';
 import { slipKindSeg } from './slipform.js';
 
 const TYPE_LABELS = { '질병': '병결', '출석인정': '인정결', '기타': '기타결', '미인정': '미인정결' };
@@ -201,6 +201,7 @@ export function openAbsenceForm(initial = {}) {
                     start_date: a.start_date, end_date: a.end_date, absence_type: a.absence_type,
                     reason: a.reason.trim(), guardian_name: a.guardian_name, note: a.note,
                 };
+                if (!(await schoolDayOk(a.start_date, a.end_date, '결석계를'))) return;
                 const saved = editing
                     ? await api.patch(`/api/absences/${a.id}`, payload)
                     : await api.post('/api/absences', payload);

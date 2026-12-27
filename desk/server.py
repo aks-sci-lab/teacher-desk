@@ -101,6 +101,9 @@ P_PHONE = re.compile(r"0\d{1,2}[-. ]?\d{3,4}[-. ]?\d{4}")
 # 명단 붙여넣기에서 찾는 전화번호: 010-…, 01012345678, +82 10-… (앞뒤가 숫자면 아님)
 P_ROSTER_PHONE = re.compile(r"(?<![\d+])(?:\+\s?82[-. ]?\(?0?\)?|0)\d{1,2}[-. ]?\d{3,4}[-. ]?\d{4}(?!\d)")
 
+P_ROSTER_NO = re.compile(r"(\d{1,3})[번.)]?")                       # '5'·'5번'·'5.'
+P_ROSTER_TOTAL = re.compile(r"(?:합|소|총|누)?계|총원|인원|학생\s*수|평균")   # 엑셀 맨 아래 합계 줄은 학생이 아님
+
 
 def clean_phone(value):
     """전화번호 한 개를 010-1234-5678 꼴로 ('+82 10-…' 은 010 으로). 아니면 None."""
@@ -130,10 +133,11 @@ def parse_roster(text):
             cells = cells[0].split()
         if not cells:
             continue
-        number = next((int(c) for c in cells if c.isdigit() and int(c) < 1000), None)
-        name = next((c for c in cells if re.search(r"[가-힣A-Za-z]", c)
+        found = next((m for m in (P_ROSTER_NO.fullmatch(c) for c in cells) if m), None)
+        number = int(found[1]) if found else None
+        name = next((c for c in cells if re.search(r"[가-힣A-Za-z]", c) and not P_ROSTER_NO.fullmatch(c)
                      and c not in ("번호", "이름", "성명") and not re.search(r"연락처|전화|학부모|보호자", c)), None)
-        if not name:
+        if not name or P_ROSTER_TOTAL.fullmatch(name):
             continue
         auto += 1
         warnings = []
