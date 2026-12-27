@@ -146,9 +146,39 @@ def _adds(text):
     return bool(head and P_ADD.search(head[0]))
 
 
+_CLOCK = r"(?:오전|오후|아침|저녁)?\s*\d{1,2}\s*(?:시(?!간)|:\d\d)"
+_DAY = r"(?:\d{1,2}\s*월\s*\d|\d{1,2}\s*/\s*\d|\d{1,2}\s*일|오늘|내일|모레|[월화수목금토일]요일|(?:이번|다음|다다음)\s*주)"
+P_NEXT_EVENT = re.compile(rf"(?:(?:이랑|랑|하고|과|와|및|그리고)\s+|[,·/+&]\s*)(?=(?P<clock>{_CLOCK})|{_DAY})|\s+(?=(?P<clock2>{_CLOCK}))")
+P_NOT_EVENT = re.compile(rf"(?:{_CLOCK}|{_DAY})[^,]{{0,6}}?(?:까지|부터|~|-|종료|끝|마침|마감까지)")
+
+
+def split_events(text, today=None):
+    """'9시 교무회의랑 3시 협의회 일정 넣어 줘' → ['9시 교무회의', '3시 협의회 일정 넣어 줘']. 일정이 하나면 [text].
+    양쪽 모두 내용이 있고 시각이 둘(또는 날짜가 둘)일 때만. '내일 학부모랑 3시 상담'·'월요일 회의, 3시 시청각실' 은 하나."""
+    today = _today(today)
+    if not P_EVENT.search(text) or P_TODO.search(text) or not _adds(text) or P_SPLIT.search(text) or P_QUOTE.search(text):
+        return [text]
+    parts, at = [], 0
+    for m in P_NEXT_EVENT.finditer(text):
+        left, right = text[at:m.start()], text[m.end():]
+        if not re.search(_CLOCK if m["clock"] or m["clock2"] else _DAY, left):
+            continue
+        if P_NOT_EVENT.match(right) or re.search(r"부터\s*$|~\s*$", left):
+            continue
+        sides = [_cut_dates_times(x, today) for x in (left, right)]
+        if all((d or t) and _josa_end(P_EVENT_WORDS.sub(" ", _strip_tail(rest))) for d, _, t, rest in sides):
+            parts.append(left)
+            at = m.end()
+    return [*parts, text[at:]]
+
+
 def plan_event(text, today):
     if not P_EVENT.search(text) or P_TODO.search(text) or not _adds(text):
         return None
+    more = split_events(text, today)[1:]
+    if more:   # 카드는 한 장이라 첫 일정만 넣고 나머지는 알려 줌(여러 장은 에이전트가 만듦)
+        text = f"{text[:text.index(more[0])]} 일정"
+        text = re.sub(r"(?:이랑|랑|하고|과|와|및|그리고|넣고|[,·/+&])\s*일정$", " 일정", text)
     start, end, time, rest = _cut_dates_times(text, today)
     rest = _strip_tail(P_EVENT_WORDS.sub(" ", _strip_tail(rest)))
     deadline = bool(re.search(r"마감|제출|기한|회신" if end else r"마감|제출|까지|기한|회신", text))   # '15일부터 17일까지 기말고사' 는 기간 일정
@@ -160,6 +190,13 @@ def plan_event(text, today):
         warn.append("지난 날짜입니다.")
     if start and holidays.day_off(start):
         warn.append(f"{holidays.day_off(start)}입니다.")
+    if more:
+        warn.append("일정이 둘 이상이라 첫 일정만 담았습니다. 따로 넣어 주세요: " + " / ".join(_josa_end(re.sub(r"\s*일정(?:으로|에|을)?$", "", _strip_tail(m))) for m in more))
+    days = sorted({d[2] for d in extract.find_dates(text, today)})
+    if not more and not end and len(days) > 1:   # '월요일, 수요일 3시 회의'
+        warn.append(f"날짜가 {len(days)}개 보여 {start.month}/{start.day} 하나만 담았습니다. 나머지 날은 따로 넣어 주세요.")
+    if not start and re.search(r"언제|며칠|몇\s*시", rest):   # '언제인지 찾아서 …' 를 제목으로 단 빈 카드 대신 AI 가 답하게
+        return None
     return {"kind": "event", "date": start.isoformat() if start else "", "end_date": end.isoformat() if end else "",
             "time": time or "", "event_kind": "deadline" if deadline else "event",
             "category": extract.classify_line(rest, deadline) or "참고", "text": rest[:300], "warn": warn}
