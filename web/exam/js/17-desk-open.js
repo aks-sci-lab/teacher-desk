@@ -38,7 +38,7 @@ window.addEventListener('hashchange',deskOpenWs);
 // 오래 걸리는 일(채점·전사, AI 채팅 답)이 도는지 데스크에 알림 → 도는 동안 다른 메뉴로 가도 데스크가 이 칸을 지우지 않음(12-28).
 // - 켜짐은 go() 가 켜는 그 자리에서: 시작할 때 화면 계산이 바빠 시계(0.4초)가 1~2초 밀리는 사이 다른 메뉴로 가면 끊겼음. 꺼짐은 이어지는 일이 있을 수 있어 두 번 보고
 // - ask: 답을 기다리는 창(물음·오류·이름 가림 확인·비밀번호)이 떠서 멈춰 있는지. 이 칸이 숨어 있으면 데스크가 알려 줌
-const deskAsk=()=>!!document.querySelector('dialog.appdlg[open],#nmkd[open],#xpwd[open]');
+const deskAsk=()=>!!document.querySelector('dialog.appdlg[open],#nmkd[open],#rd[open],#xpwd[open]');
 if(window.parent!==window){let told='',off=0;const run=()=>busy||GA.busy||XA.busy||QC.busy,tell=()=>{const on=!!run(),ask=on&&deskAsk();if(told===on+'|'+ask)return;told=on+'|'+ask;window.parent.postMessage({type:'td-exam-busy',busy:on,ask},'*')};
  setInterval(()=>{off=run()?0:off+1;if(!off||off>1)tell()},400);
  const _begin=RUN.begin;RUN.begin=function(...a){tell();return _begin.apply(this,a)}}

@@ -44,8 +44,17 @@ test('도는 중에 물음·가림 확인 창이 떠 있으면 알리고, 닫히
     assert.equal(c.last().busy, true);
 });
 
-test('쪽 그리기는 화면이 그려지는 때를 기다리지 않음(숨은 칸에서는 그 때가 오지 않아 변환이 멈췄음)', () => {
-    assert.match(read('exam', 'js', '01-core.js'), /const pdfDraw=\(g,x,v\)=>g\.render\(\{canvasContext:x,viewport:v,intent:'print'\}\)\.promise/);
+test('쪽 그리기는 화면이 그려지는 때를 기다리지 않고(숨은 칸에서는 그 때가 오지 않음), 덧쓴 필기도 빠뜨리지 않음', async () => {
+    const src = read('exam', 'js', '01-core.js'), a = src.indexOf('let PDN=0;'), b = src.indexOf('\nlet S=', a);
+    const c = vm.createContext({ setTimeout, performance, never: 0 });
+    c.window = { requestAnimationFrame: () => { c.never++; } };   // 숨은 칸: 부르지만 오지 않음
+    vm.runInContext(src.slice(a, b) + ';this.pdfDraw=pdfDraw', c);
+    let opt;
+    const page = { render(o) { opt = o; return { promise: new Promise(ok => c.window.requestAnimationFrame(() => c.window.requestAnimationFrame(ok))) }; } };
+    await Promise.all([c.pdfDraw(page, 1, 2), c.pdfDraw(page, 1, 2)]);
+    assert.equal(opt.intent, undefined, "'print' 는 인쇄 표시 없는 필기를 뺌");
+    c.window.requestAnimationFrame(() => {});
+    assert.equal(c.never, 1, '다 그린 뒤에는 브라우저 것 그대로');
     for (const f of fs.readdirSync(path.join(__dirname, '..', 'web', 'exam', 'js'))) if (f !== '01-core.js') assert.doesNotMatch(read('exam', 'js', f), /\.render\(\{canvasContext/, f);
 });
 
