@@ -881,7 +881,7 @@ for _m, _p, _fn in classroom.ROUTES + classvote.ROUTES + classrecords.ROUTES + c
 # ---- 검색·수집·쿨메신저 진단·파일 고르기 ----
 @api("GET", "/api/search")
 def get_search(app, q, body):
-    return queries.search(app.db, text_field(q.get("q"), "검색어", 100))
+    return queries.search(app.db, text_field(q.get("q"), "검색어", 100), limit=300 if q.get("all") == "1" else 30)
 
 
 @api("POST", "/api/collect")

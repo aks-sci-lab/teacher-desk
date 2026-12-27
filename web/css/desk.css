@@ -1603,6 +1603,12 @@ details.tt-periods > summary { cursor: pointer; } details.tt-periods[open] > sum
 .sr-results.sr-cols-2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); }
 .sr-results.sr-cols-many { grid-template-columns: repeat(auto-fit, minmax(min(100%, 400px), 1fr)); }
 .sr-results > .empty { grid-column: 1 / -1; }
+.sr-results li.key-on, .sr-results a.key-on { background: var(--accent-soft); outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r-sm); }   /* ↓↑ 로 고른 줄 (search-keys.js) */
+.sr-more { margin-top: var(--sp-2); }
+.sr-who { flex: none; font-weight: 600; color: var(--ink); }
+.sr-ev { display: flex; align-items: baseline; gap: 6px; }
+.sr-ev .ev { flex: 1; min-width: 0; }
+.cal .day.found { outline: 2px solid var(--accent); outline-offset: -2px; }
 .sr-group > h3 { display: flex; align-items: center; gap: 8px; }
 .sr-group-act { margin-left: auto; }
 .sr-group-links { display: inline-flex; align-items: center; gap: 10px; font-weight: 500; }
@@ -2245,6 +2251,7 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 
 /* 12-11 선생님 "폴더가 바로 표시될 필요 없이 마우스 오버하면 표시되어 클릭": 파일 줄의 폴더 칩은 줄에 마우스를 올리거나 키보드로 들어갔을 때만 보임 (12-28 안 보일 때는 자리도 안 차지함: 좁은 창에서 파일 이름이 네댓 글자로 잘렸음) */
 .fl-dir, .sr-dir { visibility: hidden; }
+.sr-row:not(:hover, :focus-within) .sr-dir:not(:last-child),   /* 12-28 S9: 요약 앞이 120px 비어 보였음 */
 .fl2-row:not(:hover, :focus-within, .selected) .fl-dir, .fx-relpop-row:not(:hover, :focus-within) .fl-dir { display: none; }
 .fl2-row:hover .fl-dir, .fl2-row:focus-within .fl-dir, .fl2-row.selected .fl-dir,
 .fx-relpop-row:hover .fl-dir, .fx-relpop-row:focus-within .fl-dir,

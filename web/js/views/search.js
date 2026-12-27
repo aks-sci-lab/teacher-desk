@@ -2,26 +2,28 @@
 // 위쪽 '찾기'를 누르거나 Ctrl+K 를 누르면 현재 화면을 바꾸지 않고 검색창에 커서만 들어가고,
 // 검색어를 입력하면 결과가 끌어서 옮길 수 있는 팝업으로 뜹니다.
 import { api } from '../api.js';
-import { el, clear, guarded, debounce, dayLabel, catBadge, srcBadge, eventLine, toast, makeDraggable, whenLabel } from '../ui.js';
+import { el, clear, guarded, debounce, dayLabel, catBadge, srcBadge, eventLine, toast, makeDraggable, whenLabel, todayIso } from '../ui.js';
 import { icon } from '../icons.js';
 import { registerView, openTab } from '../shell.js';
 import { store } from '../store.js';
 import { openItem } from './inbox.js';
 import { openPass, openRoster } from './passes.js';
-import { openCalendar } from './calendar.js';
+import { openCalendarAt } from './calendar.js';
 import { openDocuments } from './documents.js';
-import { openFolderWin } from '../lazyviews.js';   // 업무 폴더 창은 처음 열 때 받음 (12-11)
+import { openFolderWin, openSettings } from '../lazyviews.js';   // 업무 폴더 창은 처음 열 때 받음 (12-11)
 import { openDocument } from './fileview.js';
 import { showTodo } from './today-todofind.js';
 import { openDock } from '../aidock.js';
 import { fileRow } from '../filerow.js';   // 업무 폴더 파일 한 줄 (이름 우선, 단추는 올릴 때 — 모든 파일 목록이 같은 부품, 12-09)
 import { findActions, actionList, starterActions } from './search-actions.js';   // 맨 위 '할 수 있는 일'·설정 (12-08 사용성 점검 ①)
+import { moveSel, openSel } from './search-keys.js';
 
 let query = '';
 let kind = 'all';
 let aiBox = null;      // AI 답 (같은 검색어 동안 유지)
 let aiCard = null;
 let aiFor = '';
+let allFor = '';       // [더 보기] 를 누른 검색어 (그 말로는 30건 넘게도 받음)
 let searchCtrl = null;   // 0.6.99 진행 중인 찾기 요청 (새로 찾으면 취소)
 
 // ⋯ [숨기기]한 받은 자료는 찾기에 안 나옴. 12-11 선생님 '숨긴 것 다시 보기는 필요 없는 기능' → 찾기의 '숨긴 것' 칸은 없앰
@@ -163,7 +165,7 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
         let r, files, outs;
         try {
             [r, { files = [], outputs: outs = [] }] = await Promise.all([
-                api.get(`/api/search?q=${encodeURIComponent(q)}`, { signal: ctrl.signal }),
+                api.get(`/api/search?q=${encodeURIComponent(q)}${allFor === q ? '&all=1' : ''}`, { signal: ctrl.signal }),
                 api.get(`/api/folderdoc/search?q=${encodeURIComponent(q)}`, { signal: ctrl.signal }).catch(e => {
                     if (e && e.name === 'AbortError') throw e;
                     return {};
@@ -177,12 +179,16 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
         }
         if (ctrl.signal.aborted || query.trim() !== q) return;   // 그사이 더 쳤으면 버림
 
+        const n = k => r.totals?.[k] ?? (r[k] || []).length;   // 끊겨 왔으면 전체 수
+        const more = k => n(k) > r[k].length && (allFor === q
+            ? el('p.small.muted.sr-more', `${r[k].length}건까지 보였어요. 낱말을 더 쓰면 좁혀집니다.`)
+            : el('button.btn.small.sr-more', { type: 'button', onclick: () => { allFor = q; runNow(); } }, `나머지 ${n(k) - r[k].length}건 더 보기`));
         const counts = {
-            items: r.items.length,
-            events: r.events.length,
-            todos: (r.todos || []).length,
-            passes: r.passes.length,
-            students: r.students.length,
+            items: n('items'),
+            events: n('events'),
+            todos: n('todos'),
+            passes: n('passes'),
+            students: n('students'),
             files: files.length + outs.length,
         };
         counts.all = counts.items + counts.events + counts.todos + counts.passes + counts.students + counts.files;
@@ -190,18 +196,19 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
 
         const acts = kind === 'all' ? await findActions(q) : [];
         if (query.trim() !== q) return;   // 설정 목록을 받는 사이 더 쳤으면 버림
+        const thisYear = todayIso().slice(0, 4);
         const groups = [
             acts.length > 0 && el('div.sr-acts-group', group('할 수 있는 일', acts.length, actionList(acts, nav))),
-            want('items') && r.items.length > 0 && group('받은 자료', r.items.length,
+            want('items') && r.items.length > 0 && group('받은 자료', n('items'), [
                 el('ul.list.sr-list', r.items.map(it => {
                     const sum = itemSummaryLine(it.summary);
                     return el('li.sr-row', { onclick: nav(() => openItem(it.id)) },
                         el('div.sr-row-top',
                             el('span.ttl', hl(it.title, words)),
-                            el('span.sr-date', whenLabel((it.received_at || '').slice(0, 10)))),
-                        el('div.sr-row-meta', srcBadge(it.source), catBadge(it.category),
+                            el('span.sr-date', whenLabel((it.received_at || '').slice(0, 16)))),
+                        el('div.sr-row-meta', srcBadge(it.source), it.sender && el('b.sr-who', it.sender), catBadge(it.category),
                             sum && el('span.sr-row-sum', hl(sum, words))));
-                }))),
+                })), more('items')]),
             want('files') && files.length > 0 && group('업무 폴더 파일', files.length,
                 el('ul.list.sr-list', files.map(f => {
                     const { name, dir } = splitPath(f.path);
@@ -213,23 +220,25 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
             want('files') && outs.length > 0 && group('만든 문서', outs.length,
                 el('ul.list.sr-list', outs.map(o => el('li.sr-row', { title: `${o.name} — 눌러서 열기`, onclick: nav(guarded(async () => (await import('./hwpstart.js')).openOutput(o.name))) },
                     el('div.sr-row-top', el('span.ttl', hl(o.name, words)), el('span.sr-date', whenLabel(o.at.slice(0, 10)))))))),
-            want('events') && r.events.length > 0 && group('일정', r.events.length, el('div',
-                r.events.map(e => eventLine(e, nav(ev => (ev.item_id ? openItem(ev.item_id) : openCalendar())))))),
-            want('todos') && r.todos?.length > 0 && group('내 할 일', r.todos.length, el('ul.list.sr-list', r.todos.map(t => el('li.sr-row', { onclick: nav(() => showTodo(t)) },
+            want('events') && r.events.length > 0 && group('일정', n('events'), el('div',
+                r.events.map(e => el('div.sr-ev', e.date.slice(0, 4) !== thisYear && el('span.small.muted', `${e.date.slice(0, 4)}년`),
+                    eventLine(e, nav(ev => (ev.item_id ? openItem(ev.item_id) : openCalendarAt(ev.date)))))), more('events'))),
+            want('todos') && r.todos?.length > 0 && group('내 할 일', n('todos'), [el('ul.list.sr-list', r.todos.map(t => el('li.sr-row', { onclick: nav(() => showTodo(t)) },
                 el('div.sr-row-top', el('span.ttl', hl(t.text, words)), el('span.sr-date', t.done ? '끝냄' : t.date ? dayLabel(t.date) : '')),
-                t.note && el('div.sr-row-sum', hl(t.note, words)))))),
-            want('passes') && r.passes.length > 0 && group('조퇴·외출', r.passes.length, el('ul.list.sr-list', r.passes.map(p => el('li.sr-row', { onclick: nav(() => openPass(p)) },
+                t.note && el('div.sr-row-sum', hl(t.note, words))))), more('todos')]),
+            want('passes') && r.passes.length > 0 && group('조퇴·외출', n('passes'), [el('ul.list.sr-list', r.passes.map(p => el('li.sr-row', { onclick: nav(() => openPass(p)) },
                 el('div.sr-row-top', el('span.ttl', hl(`${p.student_name} ${p.kind === 'out' ? '외출' : '조퇴'}`, words)), el('span.sr-date', dayLabel(p.date))),
-                p.reason && el('div.sr-row-sum', hl(p.reason, words)))))),
+                p.reason && el('div.sr-row-sum', hl(p.reason, words))))), more('passes')]),
             want('students') && r.students.length > 0 && group('학생', r.students.length, el('ul.list.sr-list', r.students.map(st => el('li.sr-row', { onclick: nav(openRoster) },
                 el('div.sr-row-top', el('span.ttl', hl(`${st.number}번 ${st.name}`, words))))))),
         ].filter(Boolean);
 
-        const n = groups.length - (acts.length > 0 ? 1 : 0);   // 칸 나누기는 자료 묶음 수로 (할 수 있는 일은 늘 맨 위 한 줄)
+        const cols = groups.length - (acts.length > 0 ? 1 : 0);   // 칸 나누기는 자료 묶음 수로 (할 수 있는 일은 늘 맨 위 한 줄)
         results.className = popup
-            ? `sr-results ${n <= 1 ? 'sr-cols-1' : 'sr-cols-2'}`
-            : `sr-results ${n <= 1 ? 'sr-cols-1' : n === 2 ? 'sr-cols-2' : 'sr-cols-many'}`;
-        clear(results, groups.length ? groups : el('div.empty', '찾은 것이 없습니다. 낱말을 줄이거나 [AI 로 찾기]를 눌러 보세요.'));
+            ? `sr-results ${cols <= 1 ? 'sr-cols-1' : 'sr-cols-2'}`
+            : `sr-results ${cols <= 1 ? 'sr-cols-1' : cols === 2 ? 'sr-cols-2' : 'sr-cols-many'}`;
+        clear(results, groups.length ? groups : el('div.empty', '찾은 것이 없습니다. 낱말을 줄여 보세요.', store.settings?.ai_enabled ? ' [AI 로 찾기]를 눌러도 됩니다.'
+            : el('button.fx-link.small', { type: 'button', onclick: nav(() => openSettings('ai')) }, 'AI 를 켜면 뜻으로도 찾아요 ›')));
     });
     const run = debounce(runNow, 220);
     return { chips, aiBtn, aiCard: localAiCard, results, run, runNow };
@@ -358,7 +367,10 @@ export function initQuickSearch() {
     inp.addEventListener('keydown', e => {
         if (e.key === 'Enter' && !e.isComposing) {
             e.preventDefault();
-            if (inp.value.trim()) showAndSearch(true);
+            if (!openSel(quickPop) && inp.value.trim()) showAndSearch(true);
+        } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.isComposing && quickPop && !quickPop.hidden) {
+            e.preventDefault();
+            moveSel(quickPop, e.key === 'ArrowDown' ? 1 : -1);
         } else if (e.key === 'Escape') {
             e.preventDefault();   // 한 번에 결과도 칸도 접힘. 친 낱말은 남겨 두어 다시 열면 이어 봄 (12-25)
             closeQuickSearch();
