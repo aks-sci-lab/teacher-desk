@@ -586,7 +586,7 @@ FOLDER_KEYS = ("한 줄 요약", "업무 이름", "날짜·기한", "대상", "�
 COOL_INSTRUCTION = """아래 쿨메신저 쪽지 한 건을 이 여섯 줄 형식으로만 요약해 줘 (앞뒤 인사말 없이, 여섯 줄 모두 쓰기).
 
 보낸 사람: (쪽지에 적힌 이름·부서, 모르면 '모름')
-업무 내용: (교사가 할 일이나 알아 둘 내용만 60자 안쪽. 쪽지 첫 줄·인사말·보낸 사람을 되풀이하지 말 것)
+업무 내용: (교사가 할 일이나 알아 둘 내용만 60자 안쪽. 날짜가 바뀌었다는 쪽지면 바뀐 새 날짜·시각을 꼭. 쪽지 첫 줄·인사말·보낸 사람을 되풀이하지 말 것)
 마감 기한: (날짜·시간을 원문 그대로, 없으면 '없음')
 첨부파일: (쪽지에 적힌 파일 이름을 쉼표로, 없으면 '없음')
 긴급 여부: (긴급 또는 보통. '긴급'·'급함'·'즉시'·'오늘까지'처럼 서두르라는 말이 있거나 마감이 오늘·내일이면 긴급)
@@ -951,7 +951,7 @@ class ItemJob:
             self._run(item_id, forced)
 
     def _run(self, item_id, forced):
-        it = self.db.one("SELECT id, title, body, source, ai_summary, ai_summary_hash FROM items WHERE id = ?", (item_id,))
+        it = self.db.one("SELECT id, title, body, source, received_at, ai_summary, ai_summary_hash FROM items WHERE id = ?", (item_id,))
         if not it or (not forced and it["ai_summary"] and it["ai_summary_hash"] == body_hash(it["body"])):
             return
         try:
@@ -980,6 +980,8 @@ class ItemJob:
         text = summarize_item(self.config["ai_base"], model, it, body, names, chunk_size(self.config), db=self.db,
                               progress=lambda done, total: self._set_part(it["id"], done, total),
                               stop=self.stop_event.is_set)
+        from . import datemoved
+        text = datemoved.keep_new_date(text, it)   # 정정 쪽지의 새 날짜를 빠뜨리지 않게
         self._set_part(it["id"], None, None)
         self.db.execute("UPDATE items SET ai_summary = ?, ai_summary_hash = ?, ai_summary_at = ?, ai_summary_model = ? "
                         "WHERE id = ?", (text, body_hash(it["body"]), datetime.now().strftime("%Y-%m-%d %H:%M"), model, it["id"]))
