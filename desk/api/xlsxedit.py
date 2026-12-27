@@ -154,6 +154,7 @@ def _resolve_in_folder(app, rel):
     return root, p
 
 
+CHANGED = "그 사이 파일이 바뀌었어요(엑셀에서 고쳤거나 옛 판으로 되돌림). [다시 열기]나 [사본으로 저장]을 골라 주세요."
 GONE = "파일이 그 자리에 없어요 (지웠거나 앱 밖에서 옮김). [다른 폴더에](F12)나 [받기]를 누르면 고친 내용을 지킬 수 있어요"
 
 
@@ -364,7 +365,7 @@ def out_bytes(app, body, new_file=False):
         # 화면은 '마지막으로 저장한(연) 파일'과 비교한 차이만 보냄 → 그 사이 디스크 파일이 바뀌었으면(엑셀에서 고침·판 되돌리기) 덮지 않음
         base_sha = str(body.get("base_sha") or "")
         if base_sha and base_sha != _sha(orig_bytes) and not body.get("as_copy"):
-            raise ApiError(409, "그 사이 파일이 바뀌었어요(엑셀에서 고쳤거나 옛 판으로 되돌림). [다시 열기]나 [사본으로 저장]을 골라 주세요.")
+            raise ApiError(409, CHANGED)
         try:
             return xlsxpatch.patch(orig_bytes, diffs, _layouts(body), _ops(body))
         except xlsx.XlsxError as e:
@@ -410,7 +411,7 @@ def post_xlsxedit_save(app, q, body):
             asked = rel
             rel, target = _folder_at(app, rel, str(body.get("base_sha") or ""), saving=True)
             if str(body.get("base_sha") or "") != _sha(target.read_bytes()):
-                raise ApiError(409, "그 사이 파일이 바뀌었어요(엑셀에서 고쳤거나 옛 판으로 되돌림). [다시 열기]나 [사본으로 저장]을 골라 주세요.")
+                raise ApiError(409, CHANGED)
             _write_in_place(app, rel, target, data)
             return {"ok": True, "where": "folder", "saved_as": target.name, "path": rel, "target_path": rel, "in_place": True, "moved": rel != asked, "sha": _sha(data)}
 
@@ -423,6 +424,11 @@ def post_xlsxedit_save(app, q, body):
             return {"ok": True, "where": "output", "saved_as": own.name, "output": own.name, "target_output": own.name, "in_place": True, "sha": _sha(data)}
         if not body.get("as_copy") and target_out and "/" not in target_out and "\\" not in target_out and _is_created(app, "output", target_out):
             target = out_dir / target_out
+            if target.is_file():   # 새 엑셀을 저장한 탭에서 다시 저장: 다른 창이 고쳤으면 덮지 않고, 옛 내용은 판 기록에 (12-27)
+                if str(body.get("base_sha") or "") != _sha(target.read_bytes()):
+                    raise ApiError(409, CHANGED)
+                _write_in_place(app, None, target, data)
+                return {"ok": True, "where": "output", "saved_as": target.name, "output": target.name, "target_output": target.name, "in_place": True, "sha": _sha(data)}
         else:
             suffix_tag = "_고침" if source == "output" else ""
             target = _unique_path(out_dir, _clean_stem(name), suffix_tag)

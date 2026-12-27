@@ -180,14 +180,15 @@ export function inPlace(ed) {
     return ed.source === 'output' || ed.source === 'folder' && !String(ed.src.path || '').split('/').slice(0, -1).some(d => d === '양식' || d === '서식');
 }
 
-// 저장해서 '만든 문서' 것이 된 뒤 (내 PC 파일)
+// 저장해서 '만든 문서' 것이 된 뒤 (내 PC 파일·새 엑셀)
 export function syncOutput(ed, name) {
+    ed.verBtn.disabled = false;
+    ed.verBtn.title = ed.verBtn.dataset.tip = VER_TIP;
     if (ed.source !== 'output') return;   // 새 엑셀은 이름 칸을 계속 고칠 수 있게 그대로
+    ed.titleInp.readOnly = true;
     ed.titleInp.value = name.replace(/\.xlsx$/i, '');
     ed.titleInp.title = '저장하면 이 파일에 바로 저장돼요 (옛 판은 [판 기록])';
     ed.whereEl.textContent = '만든 문서 · 이 파일에 바로 저장';
-    ed.verBtn.disabled = false;
-    ed.verBtn.title = ed.verBtn.dataset.tip = VER_TIP;
 }
 
 // '다른 폴더에 저장' 한 뒤 막대 머리·판 기록을 새 파일 것으로
@@ -203,7 +204,7 @@ export function syncHead(ed, path) {
 }
 
 async function openVersions(ed) {
-    const at = ed.source === 'output' ? { output: ed.src.output } : { path: ed.src.path };
+    const at = ed.source === 'output' ? { output: ed.src.output } : ed.source === 'blank' && ed.targetOutput ? { output: ed.targetOutput } : { path: ed.src.path };
     const { versions } = await api.get(`/api/xlsxedit/versions?${new URLSearchParams(at)}`);
     const restore = async (v, m) => {
         if (ed.dirty && !(await askConfirm({ title: '저장 안 한 고침이 있어요', message: '되돌리면 지금 화면에서 저장하지 않은 고침은 사라져요.', ok: '되돌리기', cancel: '그만두기' }))) return;
