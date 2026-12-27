@@ -91,6 +91,9 @@ def today_summary(db, today=None):
     unread = f"FROM items i WHERE i.status = 'new' AND i.source NOT IN ('cool_sent', 'school')"
     new_items = [decode_item(r) for r in db.query(
         f"SELECT i.* {unread} AND i.received_at >= ? ORDER BY i.received_at DESC LIMIT 10", (old_cut,))]
+    # 칸에는 10개만, 나머지는 [더 보기]로 그 자리에서 폄 (12-28 점검 B19: 찾기만 열려 무엇이 왔는지 볼 길이 없었음)
+    more_items = db.query(f"SELECT i.id, i.source, i.title, i.received_at {unread} AND i.received_at >= ? "
+                          "ORDER BY i.received_at DESC LIMIT 100 OFFSET 10", (old_cut,))
     recent_unread = db.one(f"SELECT COUNT(*) AS n {unread} AND i.received_at >= ?", (old_cut,))["n"]
     old_items = db.query(f"SELECT i.id, i.source, i.title, i.received_at {unread} AND i.received_at < ? "
                          "ORDER BY i.received_at DESC LIMIT 20", (old_cut,))
@@ -102,7 +105,7 @@ def today_summary(db, today=None):
     last_run = db.one("SELECT * FROM runs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1")
     return {"date": today.isoformat(), "overdue": overdue, "due_today": due_today, "today": todays, "week_deadlines": week,
             "week_events": week_events,
-            "passes": passes, "new_items": new_items, "recent_unread": recent_unread, "old_items": old_items, "old_total": old_total,
+            "passes": passes, "new_items": new_items, "more_items": more_items, "recent_unread": recent_unread, "old_items": old_items, "old_total": old_total,
             "seen_today": seen_today, "new_total": inbox["total"], "new_memos": inbox["memos"], "inbox": inbox,
             "last_run": last_run, "todos": todos(db, today)}
 

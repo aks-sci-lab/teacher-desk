@@ -193,6 +193,7 @@ class App:
         self.fileorg.download_dir = self.attach_filer.download_dir
         # 0.6.43 새 파일 자동 정리: 업무 폴더 맨 위(+ 고른 하위 폴더)의 새 파일을 1분 안에 (desk.py 가 켬)
         from . import tidy
+        self.attach_filer.notify = bot.notify_collect if bot else None   # 정리가 넣은 새 공문도 텔레그램에 (12-28 점검 TG21)
         # F1(12-08): 쿨메신저 받은 파일 폴더가 업무 폴더 안이면 그 폴더도 감시 (첨부 자동 분류가 거기서 멈춰 있었음)
         self.auto_tidy = tidy.AutoTidy(db, config, self.fileorg, ask_factory=self.folderdoc.ask_factory,
                                        download_dir=lambda: coolsend.WinAttachUI().download_dir())
@@ -601,13 +602,23 @@ def is_cool_memo(it):
 
 @api("POST", r"/api/attach-files/(\d+)/open")
 def open_attach_folder(app, q, body, rec_id):
-    """분류된 첨부가 있는 폴더를 탐색기로 열고 그 파일을 골라 둠 (윈도우)."""
-    from . import attachfile
+    """분류된 첨부가 있는 폴더를 탐색기로 열고 그 파일을 골라 둠 (윈도우).
+    view: true 면 폴더 대신 그 파일을 앱에서 볼 준비(방금 옮겨 색인 전이어도 열리게 — 쪽지 첨부 열기와 같음) → 업무 폴더 경로."""
+    from . import attachfile, examlock, indexone
     attachfile.ensure_schema(app.db)
     r = app.db.one("SELECT path FROM attach_files WHERE id = ?", (int(rec_id),))
     need(r, "기록이 없습니다", 404)
     p = Path(r["path"])
     need(p.exists(), "파일이 그 자리에 없습니다 (옮겼거나 지웠을 수 있음)", 404)
+    if body.get("view") is True:
+        folder = app.config["folderdoc_folder"]
+        rel = indexone._rel(folder, p) if folder else None
+        need(rel and ".." not in rel.split("/"), "업무 폴더 안 파일만 앱에서 엽니다")
+        need(not examlock.is_locked(app.db, rel), examlock.BLOCKED)
+        viewable = indexone.add(app.db, folder, p)
+        if not viewable and hasattr(os, "startfile"):   # 그림·압축처럼 앱에서 못 보는 것은 이 PC 의 원래 프로그램으로
+            os.startfile(str(p))
+        return {"path": rel, "name": p.name, "ext": p.suffix.lower(), "viewable": viewable}
     need(os.name == "nt", "폴더에서 보기는 윈도우에서만 됩니다")
     import subprocess
     subprocess.Popen(["explorer", "/select,", str(p)])   # noqa: S603 S607 — 기록된 첨부 경로만

@@ -137,6 +137,7 @@ class ItemDoneTests(unittest.TestCase):
         s = self.req("GET", "/api/today")[1]
         self.assertEqual([x["id"] for x in s["new_items"]], [fresh])
         self.assertEqual((s["recent_unread"], s["old_total"], [x["id"] for x in s["old_items"]]), (1, 1, [old]))
+        self.assertEqual(s["more_items"], [])   # 10개가 안 되면 [더 보기] 없음 (12-28 B19)
         self.assertEqual([x["id"] for x in s["seen_today"]], [seen])
         self.assertEqual((s["new_total"], s["inbox"]["unread"]), (2, 2))   # 오래된 것도 안 읽었으면 셈
         self.assertEqual(s["new_total"], self.req("GET", "/api/state")[1]["counts"]["new_items"])

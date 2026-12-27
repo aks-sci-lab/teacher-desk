@@ -256,7 +256,8 @@ defineWidget('inbox', { title: '받은 자료 목록', hint: '안 읽은 쪽지�
     opts: [O('memo', '쪽지'), O('doc', '공문·파일'), O('ai', 'AI 한 줄 요약'), O('notes', '읽은 자료의 AI 메모')],
     render: ({ r, s, ai, st }, o) => {
         const pick = x => (x.item.source === 'cool' ? o.memo : o.doc) !== false;
-        const rr = { ...r, inbox: r.inbox.filter(pick).map(x => (o.ai === false ? { ...x, line: '', note: null } : x)),
+        const moreItems = (r.moreItems || []).filter(it => pick({ item: it }));
+        const rr = { ...r, inboxMore: r.inboxMore - ((r.moreItems || []).length - moreItems.length), inbox: r.inbox.filter(pick).map(x => (o.ai === false ? { ...x, line: '', note: null } : x)), moreItems,
             notes: o.notes === false ? [] : r.notes, noteGroups: o.notes === false ? [] : r.noteGroups };
         return inboxCard(rr, s.since_visit, o.notes === false ? null : aiFooter(st, ai, r.hiddenCount));
     } });

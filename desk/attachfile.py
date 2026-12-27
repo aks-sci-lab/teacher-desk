@@ -137,6 +137,7 @@ class Filer:
         self.db, self.config, self.org = db, config, org
         self.ask_factory = ask_factory          # () → ask(prompt, system, max_tokens) (업무자료 AI)
         self.download_dir = download_dir        # () → 쿨메신저 받은 파일 저장 폴더 (Path 또는 None)
+        self.notify = None                      # (stats, reason) → 새 공문 알림 (수집 Collector 와 같은 길, server.py 가 이음)
         self.lock = threading.Lock()
         self.stop_event = threading.Event()
         self.thread = None
@@ -404,11 +405,13 @@ class Filer:
                 if now - st.st_mtime < EDU_SETTLE_SECONDS:
                     young.add(key)   # 아직 받는 중: 같은 공문의 다른 파일도 기다림
                 groups.setdefault(key, []).append(p)
-        n = 0
+        n, fresh = 0, []
         for key, files in groups.items():
             if key in young:
                 continue
             item = self._edufine_item(files)
+            if item and item.get("new"):
+                fresh.append(item["new"])
             fixed = gongmun_dir(item["title"], item.get("when")) if item and item.get("title") else None
             n += len(self.file(files, item, label="에듀파인 공문 파일", on=True, fixed=fixed))
             if item and item.get("body_file"):
@@ -417,6 +420,12 @@ class Filer:
                 if moved:
                     self.db.execute("UPDATE items SET file_path = ? WHERE id = ? AND (file_path IS NULL OR file_path = ?)",
                                     (moved["path"], item["id"], str(item["body_file"])))
+        if fresh and self.notify:
+            stats = {"items": len(fresh), "new_ids": [r["id"] for r in fresh], "deadlines": sum(r["deadlines"] for r in fresh)}
+            try:
+                self.notify(stats, "watch")
+            except Exception as e:   # 알림 실패가 정리를 막지 않게
+                self.db.log(f"알림 실패: {e}", "warn")
         # 비어 버린 하위 폴더는 지움 (PC 저장이 공문마다 폴더를 만들 때)
         for dirpath, dirs, names in os.walk(folder, topdown=False):
             if Path(dirpath) != folder and not dirs and not names:
@@ -448,7 +457,7 @@ class Filer:
                             file_path=str(p))
         row = self.db.one("SELECT id, title, ai_summary FROM items WHERE id = ?", (res["id"],)) if res else \
             self.db.one("SELECT id, title, ai_summary FROM items WHERE content_hash = ?", (content_hash(text.strip()),))
-        return {**dict(row), "body_file": p, "when": datetime.fromtimestamp(p.stat().st_mtime)} if row else None
+        return {**dict(row), "new": res, "body_file": p, "when": datetime.fromtimestamp(p.stat().st_mtime)} if row else None
 
     def rescue_hidden(self):
         """쿨메신저 첨부를 받다 임시 이름으로 남아 숨은 예전 파일을 다시 보이게 (앱을 켤 때 한 번, 자료 정리를 꺼 두어도)."""

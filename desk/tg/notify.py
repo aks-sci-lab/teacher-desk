@@ -278,7 +278,7 @@ class NotifyMixin:
             for k in range(0, len(body), 3500):
                 text = (head + "\n\n" if k == 0 else "") + body[k:k + 3500]
                 if k + 3500 >= len(body):   # 소리·단추는 마지막 조각에만
-                    self.alert(level, "쪽지 원문", text, buttons=buttons, item_id=r["id"], why=why)
+                    self.alert(level, "쪽지 원문", text, buttons=buttons, item_id=r["id"], why=why, again=True)
                 else:
                     self.send(text, silent=True)
             sent += 1
@@ -400,7 +400,7 @@ class NotifyMixin:
         if not self.config["telegram_cool_text"]:
             text = self.mask(text)
         level, why = memo_level(self.db, item_id)
-        self.alert(level, "짧은 쪽지", f"{head}\n{text}", item_id=item_id, why=why,
+        self.alert(level, "짧은 쪽지", f"{head}\n{text}", item_id=item_id, why=why, again=True,
                    buttons=self.cool_buttons(item_id, it["body"], original=False, files=bool(coolmsg.files_in_text(it["body"]))))
         return 1
 
@@ -424,11 +424,11 @@ class NotifyMixin:
         if failed:
             reason = error or "요약을 만들지 못했습니다"
             self.alert(level, "쪽지 요약", f"{head}\n⚠ AI 요약 없음: {self.mask_always(reason)[:120]}"
-                       + (original or "\n원문은 아래 단추로 받을 수 있습니다."), buttons=buttons, item_id=item_id, why=why)
+                       + (original or "\n원문은 아래 단추로 받을 수 있습니다."), buttons=buttons, item_id=item_id, why=why, again=True)
             return 0
         if not fields:   # 모델이 다섯 칸 형식을 따르지 않음: 받은 요약을 그대로
             self.alert(level, "쪽지 요약", f"{head}\n{self.mask(it['ai_summary']).strip()[:900]}{original}",
-                       buttons=buttons, item_id=item_id, why=why)
+                       buttons=buttons, item_id=item_id, why=why, again=True)
             return 1
         # 다섯 칸이 읽히면 머리줄에 제목(=쪽지 첫 줄)을 다시 쓰지 않음: 업무 내용과 겹침 (0.6.16)
         lines = [f"🤖 쿨메신저 쪽지{' ' + str(n) + '번' if isinstance(n, int) else ''}"]
@@ -437,7 +437,7 @@ class NotifyMixin:
             if key == "urgent":
                 label = "🚨 긴급 여부" if value == "긴급" else "✅ 긴급 여부"
             lines.append(f"{label}: {cut(self.mask(value), 200)}")
-        self.alert(level, "쪽지 요약", "\n".join(lines) + original, buttons=buttons, item_id=item_id, why=why)
+        self.alert(level, "쪽지 요약", "\n".join(lines) + original, buttons=buttons, item_id=item_id, why=why, again=True)
         return 1
 
     def notify_collect(self, stats, reason):
@@ -460,7 +460,7 @@ class NotifyMixin:
                 shown = [i for i in ids if i not in skip]   # 요약 글에 단추가 따로 붙음
                 buttons = self.item_buttons(shown, ids) if self.config["telegram_detail"] != "counts" else None
                 level, red_id, why = self.list_level(shown)
-                self.alert(level, "새 자료 목록", msg, buttons=buttons, item_id=red_id, why=why)
+                self.alert(level, "새 자료 목록", msg, buttons=buttons, item_id=red_id, why=why, again=True)
         try:
             self.send_cool_summaries(stats)   # 알림 뒤에 뒤에서 (요약이 늦어도 알림은 먼저)
         except Exception as e:

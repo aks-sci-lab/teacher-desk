@@ -62,7 +62,7 @@ function noteGroup(g) {
 }
 
 // 12-09 흐름 검토 A1 (공문 카 답): 오늘 연 자료는 '오늘 본 것 N', 14일 넘게 안 읽은 것은 '오래된 N' 으로 접어 둠 (화면을 연 동안만 펼침 기억)
-const folds = { old: false, seen: false };
+const folds = { more: false, old: false, seen: false };
 function foldBox(key, label, rows, total, hint) {
     if (!total) return null;
     const open = folds[key];
@@ -90,8 +90,7 @@ export function inboxCard(r, sv, footer) {
     // 12-08 수신함 화면 길을 끊어 지난 쪽지·공문은 찾기로 (예전 [전체 보기 ›] → showView('inbox'))
     const all = el('button.card-more', { type: 'button', title: '지난 쪽지·공문은 찾기(Ctrl+K)의 [받은 자료]에서 찾아요', onclick: () => import('./search.js').then(m => m.searchItems()) }, '지난 자료 찾기 ›');
     // 12-09 브리핑엔 최근 10개만, 수는 안 읽은 것 전체 (예전: 12개 안 읽었는데 10)
-    const more = r.inboxMore ? el('button.inb-more', { type: 'button', title: '찾기(Ctrl+K)의 [받은 자료]에서 모두 봐요', onclick: () => import('./search.js').then(m => m.searchItems()) },
-        `안 읽은 자료 ${r.inboxMore}개 더 보기 ›`) : null;
+    const more = foldBox('more', '안 읽은 자료 더 보기', r.moreItems || [], r.inboxMore, '');
     // 12-09 흐름 검토 규칙 11: 칸 숫자 = 받은 자료(안 읽은 것 + 할 일이 남은 것). 아래 상태 줄·메신저 띠(쪽지만)와 같은 셈.
     // 할 일이 남은 자료는 '할 일' 칸에 [받은 자료] 칩을 달고 보이므로 여기 줄로는 안 나옴 → 숫자가 줄 수보다 큰 까닭을 한 줄로
     const u = r.unread || { total: r.inbox.length + (r.inboxMore || 0), memos: null };

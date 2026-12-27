@@ -105,7 +105,8 @@ def long_path(path):
 
 def item_file(config, file_path, db=None):
     """항목의 원본 파일 (에듀파인·받은 파일 폴더 안에 아직 있는 문서), 없으면 None. 화면·텔레그램 공용.
-    12-10 점검 고-4: 자료 정리가 업무 폴더로 옮겼으면 옮긴 기록(attach_files)을 따라감 — 업무 폴더 안만."""
+    12-10 점검 고-4: 자료 정리가 업무 폴더로 옮겼으면 옮긴 기록(attach_files)을 따라감 — 업무 폴더 안만.
+    12-28 점검 G12: 정리가 넣은 공문은 처음부터 옮긴 자리가 적혀 있음 → 그 자리, 또 옮겼으면 그 자료의 같은 이름 기록의 지금 자리."""
     fp = file_path or ""
     if not fp or "#" in fp:
         return None
@@ -114,10 +115,13 @@ def item_file(config, file_path, db=None):
     if got or db is None or not config.get("folderdoc_folder"):
         return got
     try:
-        r = db.one("SELECT path FROM attach_files WHERE src = ? AND how != '되돌림' ORDER BY id DESC LIMIT 1", (fp,))
+        rows = db.query("SELECT path FROM attach_files WHERE src = ? AND how != '되돌림' ORDER BY id DESC LIMIT 1", (fp,)) \
+            + db.query("SELECT path FROM attach_files WHERE path = ? AND how != '되돌림' LIMIT 1", (fp,)) \
+            + db.query("SELECT a.path FROM attach_files a JOIN items i ON i.id = a.item_id WHERE i.file_path = ? AND a.name = ? "
+                       "ORDER BY a.id DESC LIMIT 1", (fp, re.split(r"[\\/]", fp)[-1]))
     except Exception:   # 표가 없는 옛 DB
         return None
-    return _inside(r["path"], [config["folderdoc_folder"]]) if r else None
+    return next((p for p in (_inside(r["path"], [config["folderdoc_folder"]]) for r in rows) if p), None)
 
 
 def _inside(fp, roots):
