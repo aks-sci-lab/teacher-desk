@@ -177,3 +177,9 @@ test('쉬는 날 수업은 지금·다음으로 안 나오고 까닭을 말함 (
     assert.equal(restWord(some), '오늘 수업 끝');
     assert.equal(restWord([]), '오늘 수업 없음');
 });
+
+test('기간으로 적힌 할 일은 끝나는 날이 마감, 일정은 시작하는 날 (12-28 점검 B6)', () => {
+    assert.equal(whenToDate('12/7(월)~12/16(수)', TODAY, true).date.slice(5), '12-16');
+    assert.equal(whenToDate('12/7(월)~12/16(수)', TODAY).date.slice(5), '12-07');
+    assert.equal(whenToDate('12/7(월) 16:30', TODAY, true).time, '16:30');
+});

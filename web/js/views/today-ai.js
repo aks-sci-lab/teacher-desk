@@ -29,9 +29,11 @@ function popMenu(anchor, rows) {
     const up = r.bottom + 4 + box.offsetHeight > window.innerHeight && r.top - 4 - box.offsetHeight >= 0;
     box.style.top = `${(up ? r.top - 4 - box.offsetHeight : r.bottom + 4) + window.scrollY}px`;
     box.style.left = `${Math.max(8, r.right - box.offsetWidth + window.scrollX)}px`;
-    const close = e => { if (!box.contains(e.target) && e.target !== anchor) { box.remove(); document.removeEventListener('mousedown', close, true); } };
-    setTimeout(() => document.addEventListener('mousedown', close, true), 0);
-    box.addEventListener('click', e => { if (e.target.closest('button')) box.remove(); });
+    const off = () => { box.remove(); document.removeEventListener('mousedown', close, true); document.removeEventListener('keydown', esc, true); };
+    const close = e => { if (!box.contains(e.target) && e.target !== anchor) off(); };
+    const esc = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); off(); } };
+    setTimeout(() => { document.addEventListener('mousedown', close, true); document.addEventListener('keydown', esc, true); }, 0);
+    box.addEventListener('click', e => { if (e.target.closest('button')) off(); });
     return box;
 }
 

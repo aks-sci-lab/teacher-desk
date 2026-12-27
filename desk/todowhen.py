@@ -1,6 +1,6 @@
 """직접 쓴 할 일에서 마감 말 알아듣기 (12-15 전체 점검 어색 6: '가정통신문 나눠주기 내일까지' 가 마감 없이 들어가던 것).
 
-글 끝(또는 앞)의 '오늘까지·내일까지·모레까지·금요일까지·다음 주 월요일까지·12/17까지·12월 17일까지' 를 날짜로 바꾸고 그 말은 글에서 뺌.
+글 끝(또는 앞)의 '오늘까지·내일까지·모레까지·금요일까지·다음 주 월요일까지·12/17까지·12월 17일까지·25일까지·내일 3시까지' 를 날짜로 바꾸고 그 말은 글에서 뺌.
 '까지' 가 붙은 말만 마감으로 봄('내일 회의 자료' 처럼 그냥 '내일' 은 그대로 둠). 날짜를 알아듣지 못하면 글을 그대로 둠.
 """
 
@@ -10,7 +10,9 @@ from datetime import date, timedelta
 DAYS = "월화수목금토일"
 _DUE = re.compile(
     r"(?:^|\s)(?P<w>(?:오늘|내일|모레)|(?:(?P<next>다음\s*주|담주|차주|이번\s*주)\s*)?(?P<wd>[월화수목금토일])요일|"
-    r"(?P<m>\d{1,2})\s*(?:/|월\s*)(?P<d>\d{1,2})\s*일?)\s*까지(?=\s|$|[.,!])")
+    r"(?P<m>\d{1,2})\s*(?:/|월\s*)(?P<d>\d{1,2})\s*일?|(?P<only>\d{1,2})\s*일)"
+    r"(?P<at>\s*(?:(?:오전|오후|낮|저녁)\s*)?\d{1,2}(?::\d{2}|\s*시(?:\s*(?:\d{1,2}\s*분|반))?)|\s*(?:오전|오후|점심|퇴근\s*전))?"
+    r"\s*까지(?=\s|$|[.,!])")
 
 
 def split_due(text, today=None):
@@ -27,10 +29,21 @@ def split_due(text, today=None):
     elif m.group("wd"):
         gap = (DAYS.index(m.group("wd")) - today.weekday()) % 7
         nxt = m.group("next") or ""
-        if nxt and not nxt.startswith("이번"):
-            day = today + timedelta(days=7 - today.weekday() + DAYS.index(m.group("wd")))
+        if nxt:
+            week = 0 if nxt.startswith("이번") else 7   # '이번 주 월요일' 은 지났어도 이번 주
+            day = today + timedelta(days=week - today.weekday() + DAYS.index(m.group("wd")))
         else:
             day = today + timedelta(days=gap)
+    elif m.group("only"):   # '25일까지' = 이번 달, 지났으면 다음 달
+        d = int(m.group("only"))
+        for y, mo in ((today.year, today.month), (today.year + today.month // 12, today.month % 12 + 1)):
+            try:
+                cand = date(y, mo, d)
+            except ValueError:
+                continue
+            if cand >= today:
+                day = cand
+                break
     else:
         mo, d = int(m.group("m")), int(m.group("d"))
         for y in (today.year, today.year + 1):   # 지난 날이면 다음 해(12월에 '1/5까지')
@@ -43,6 +56,7 @@ def split_due(text, today=None):
                 break
     if not day:
         return t, None
-    rest = (t[:m.start()] + " " + t[m.end():]).strip()
+    at = f"{m.group('at').strip()}까지" if m.group("at") else ""   # 시각은 글에 남김 ('내일 3시까지' → 내일, '… 3시까지')
+    rest = f"{t[:m.start()]} {at} {t[m.end():]}".strip()
     rest = re.sub(r"\s{2,}", " ", rest).strip(" ,.")
     return (rest or t), day.isoformat()

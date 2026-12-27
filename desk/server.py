@@ -43,6 +43,7 @@ from . import (  # 첫 글자별 한 줄, abc 차례(뼈대 S2a: 새 모듈을 �
     visits,
     webhost, weekplan, window as window_mod,
 )
+from .josa import josa
 from .collect import SOURCES, add_text_item, cool_me, diagnose, item_file
 from .config import APP_DIR, folder_on, folder_off_text, tidy_on
 from .db import now_str
@@ -78,10 +79,10 @@ def check_time(v, name="시각"):
 def text_field(v, name, limit, required=False):
     if v is None:
         v = ""
-    need(isinstance(v, str), f"{name}은(는) 글자여야 합니다")
+    need(isinstance(v, str), f"{josa(name, '은/는')} 글자여야 합니다")
     v = v.strip()
-    need(v or not required, f"{name}을(를) 입력하세요")
-    need(len(v) <= limit, f"{name}이(가) 너무 깁니다 ({limit}자 이하)")
+    need(v or not required, f"{josa(name, '을/를')} 입력하세요")
+    need(len(v) <= limit, f"{josa(name, '이/가')} 너무 깁니다 ({limit}자 이하)")
     return v
 
 

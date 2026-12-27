@@ -89,13 +89,17 @@ function mustRow(m) {
         m.type === 'ai' ? chip : dueButton(m.type === 'ev' ? evDue(m.ev) : m.todo, chip, redo, '날짜'));   // 상자 이름이 '오늘까지'라 오늘 것은 시각만
 }
 
+// 두 주 넘게 지난 마감: 말없이 사라지지 않게 한 줄로 접어 둠 (12-28 점검 B18). 체크하면 끝냄
+const oldBox = list => (list?.length ? el('details.must-old', el('summary', `두 주 넘게 지난 마감 ${list.length}`),
+    el('ul.must-list', list.map(e => mustRow({ type: 'ev', ev: e, over: true, date: e.end_date || e.date, time: e.time })))) : null);
+
 function mustBox(r) {
-    if (!r.must.length) return el('div.must-none', '✓ 오늘까지 할 일 없음');
+    if (!r.must.length) return el('div.must-none', '✓ 오늘까지 할 일 없음', oldBox(r.oldOver));
     const over = r.must.filter(m => m.over).length;
     return el('div.must-box',
         el('div.must-head', el('span', '오늘까지 할 일'), el('b.must-n', r.must.length),
             over ? el('span.must-over', `기한 지남 ${over}`) : null, el('span.must-hint', '체크하면 끝')),
-        el('ul.must-list', r.must.map(mustRow)));
+        el('ul.must-list', r.must.map(mustRow)), oldBox(r.oldOver));
 }
 
 function tlRow(x) {
@@ -205,7 +209,7 @@ defineWidget('must', { title: '오늘까지 할 일', hint: '기한이 오늘이
         const must = r.must.filter(m => o[m.type] !== false);
         const over = must.filter(m => m.over).length;
         return card('오늘까지 할 일', must.length || null, over ? el('span.must-over', `기한 지남 ${over}`) : '체크하면 끝',
-            must.length ? el('ul.must-list', must.map(mustRow)) : el('div.wg-none', '✓ 오늘까지 할 일 없음'), `must-card${must.length ? ' must-on' : ''}`);
+            el('div', must.length ? el('ul.must-list', must.map(mustRow)) : el('div.wg-none', '✓ 오늘까지 할 일 없음'), o.ev !== false ? oldBox(r.oldOver) : null), `must-card${must.length ? ' must-on' : ''}`);
     } });
 // 12-09 흐름 검토 규칙 11: 숫자 = 받은 자료(안 읽은 것 + 할 일 남은 것) — 아래 상태 줄·메신저 띠와 같은 셈. 위젯 이름(id)은 저장된 배치 때문에 그대로
 defineWidget('unread', { title: '받은 자료 숫자', hint: '안 읽은 것 + 할 일 남은 것 (숫자 칸)', min: [1, 1], max: [2, 2], opts: [O('memo', '쪽지'), O('doc', '공문·파일')],
@@ -221,10 +225,10 @@ defineWidget('unread', { title: '받은 자료 숫자', hint: '안 읽은 것 + 
 const allInbox = () => import('./search.js').then(m => m.searchItems());
 const mustPop = (a, r) => openPopover(a, { title: '오늘까지 할 일',
     body: r.must.length ? el('ul.must-list.left-must', r.must.map(mustRow)) : el('p.wg-none', '✓ 오늘까지 할 일 없음'), width: 380 });
-// 12-21 B5 퇴근 전 '오늘 남은 것' (흐름 검토 5. 퇴근 전): 받은 자료 N · 오늘 마감 할 일 N · 체크 안 한 수업 N, 줄마다 그 일을 하는 창.
+// 12-21 B5 퇴근 전 '오늘 남은 것' (흐름 검토 5. 퇴근 전): 받은 자료 N · 오늘까지 할 일 N · 체크 안 한 수업 N, 줄마다 그 일을 하는 창.
 // 숫자 셈은 다른 위젯과 같음(받은 자료 = '받은 자료 숫자' 위젯·상태 줄, 할 일 = '오늘까지 할 일'). 텔레그램 퇴근 한 통(T3b)도 이 세 줄을 씀
-defineWidget('left', { title: '오늘 남은 것', hint: '퇴근 전에: 받은 자료·오늘 마감·체크 안 한 수업', min: [1, 1], max: [3, 2],
-    opts: [O('inbox', '받은 자료'), O('must', '오늘 마감 할 일'), O('lesson', '체크 안 한 수업')],
+defineWidget('left', { title: '오늘 남은 것', hint: '퇴근 전에: 받은 자료·오늘까지 할 일·체크 안 한 수업', min: [1, 1], max: [3, 2],
+    opts: [O('inbox', '받은 자료'), O('must', '오늘까지 할 일'), O('lesson', '체크 안 한 수업')],
     render: ({ r }, o) => {
         if (leftIsWide(r)) return card('오늘 수업', null, null, lessonsDone(r, redraw), 'left-card');
         const row = (label, n, open, why) => el('button.left-row', { type: 'button', className: `left-row${n ? '' : ' zero'}`, title: why,
@@ -233,7 +237,7 @@ defineWidget('left', { title: '오늘 남은 것', hint: '퇴근 전에: 받은 
         const lessonRow = row('체크 안 한 수업', null, a => openPopover(a, { title: '체크 안 한 수업', body: uncheckedList(r, redraw), width: 360 }), '오늘 끝난 수업 가운데 진도를 체크 안 한 것');
         const rows = [
             o.inbox !== false && row('받은 자료', u.total, allInbox, '안 읽은 것 + 할 일 남은 것'),
-            o.must !== false && row('오늘 마감 할 일', r.must.length, a => mustPop(a, r), '기한이 오늘이거나 지난 것'),
+            o.must !== false && row('오늘까지 할 일', r.must.length, a => mustPop(a, r), '기한이 오늘이거나 지난 것'),
             o.lesson !== false && lessonRow].filter(Boolean);
         if (o.lesson !== false) whenSlots(() => { const n = uncheckedLessons(r).length; lessonRow.classList.toggle('zero', !n); lessonRow.lastChild.textContent = n ? String(n) : '✓'; });
         return card('오늘 남은 것', null, null, el('div.wg-left', rows), 'left-card');
@@ -374,7 +378,7 @@ function refreshToday(soft) {
     const board = document.querySelector('.wg-board');
     if (!t || document.visibilityState !== 'visible' || !board || board.offsetParent === null || touching()) return;
     const a = document.activeElement;
-    if (a?.closest?.('.wg-board')) {
+    if (a?.closest?.('.wg-board') && a.matches('input:not([type=checkbox]), textarea, select, [contenteditable=true]')) {   // 단추에 초점만 남은 것은 기다리지 않음 (12-28 점검 B4)
         if (!(a.matches('.todo-add input') && !a.value)) return;   // 쓰는 중이면 기다림
         holdFocus('todo-add');   // 빈 '할 일 쓰기' 칸에 커서만 있으면 그려도 커서는 그대로
     }

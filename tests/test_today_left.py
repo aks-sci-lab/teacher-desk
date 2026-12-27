@@ -1,7 +1,7 @@
 """브리핑 '오늘 남은 것' 위젯·'방금 끝난 수업 ✓' 칩 (12-21 디자인 B5, 흐름 검토 '5. 퇴근 전') 지킴이.
 
 - 진도표 칸(slot_map)이 '오늘 그 반 진도를 체크했나'(done_today)를 알려 주는지 — 지난날 체크는 오늘로 세지 않음
-- 위젯이 세 줄(받은 자료·오늘 마감 할 일·체크 안 한 수업)을 갖고 처음 배치에 들어 있는지
+- 위젯이 세 줄(받은 자료·오늘까지 할 일·체크 안 한 수업)을 갖고 처음 배치에 들어 있는지
 - 칩은 끝나고 10분 동안만, 나타나기 효과 없음(브리핑은 1분마다 다시 그림)
 """
 import re
@@ -60,7 +60,7 @@ class LeftWidget(unittest.TestCase):
 
     def test_three_rows(self):
         block = self.today.split("defineWidget('left'", 1)[1].split("defineWidget(", 1)[0]
-        for label in ("받은 자료", "오늘 마감 할 일", "체크 안 한 수업"):
+        for label in ("받은 자료", "오늘까지 할 일", "체크 안 한 수업"):
             self.assertIn(f"'{label}'", block)
         self.assertIn("r.must.length", block, "오늘 마감 수는 '오늘까지 할 일' 위젯과 같은 셈")
         self.assertIn("u.total", block, "받은 자료 수는 '받은 자료 숫자' 위젯·상태 줄과 같은 셈")
@@ -68,7 +68,7 @@ class LeftWidget(unittest.TestCase):
     def test_after_last_lesson(self):
         """수업이 다 끝나면 넓은 '오늘 수업' 이 '오늘 남은 것' 으로, 작은 위젯은 수업 요약으로 (같은 것이 두 번 나오지 않게, 12-25)."""
         left = read("web/js/views/today-left.js")
-        for label in ("체크 안 한 수업", "오늘 마감 할 일", "안 읽은 자료"):
+        for label in ("체크 안 한 수업", "오늘까지 할 일", "안 읽은 자료"):
             self.assertIn(f"'{label}'", left)
         self.assertIn("list.length > 0 && list.every(x => x.past)", left, "수업이 없는 날은 그대로")
         block = self.today.split("defineWidget('left'", 1)[1].split("defineWidget(", 1)[0]

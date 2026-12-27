@@ -15,7 +15,8 @@ P_TIME = re.compile(r"(\d{1,2}):(\d{2})")
 
 
 def _day(when, today):
-    m = P_MD.search(when or "")
+    days = list(P_MD.finditer(when or ""))   # '12/7(월)~12/16(수)' 는 끝나는 날 (12-28 점검 B6: 첫날이 지나면 '지남' 으로 나왔음)
+    m = days[-1] if len(days) > 1 and "~" in when[days[0].end():days[-1].start()] else days[0] if days else None
     if not m:
         return None, ""
     d = ai.md_date(int(m.group(1)), int(m.group(2)), today)   # 해 붙이기는 AI 요약과 같은 한 곳 (2월 29일도 멈추지 않음)
