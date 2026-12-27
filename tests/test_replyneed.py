@@ -16,6 +16,15 @@ class RuleTests(unittest.TestCase):
         self.assertFalse(replyneed.rule_says("협의회 자료 보내 드립니다.\n\n(보낸 사람: 이하늘)"))
         self.assertFalse(replyneed.rule_says("안내드립니다. 회신은 안 하셔도 됩니다."))
 
+    def test_thanks_and_tell_others_are_not_asking(self):
+        """12-28 점검 TG20: 흔한 안내에 답장 표시·소리가 나던 것."""
+        for text in ("바뀐 급식 순서를 학생들에게 꼭 알려 주세요", "문의는 행정실로 연락 바랍니다", "회신 주신 선생님들 고맙습니다",
+                     "답장 감사합니다", "알려 주신 대로 처리했습니다", "문의 사항은 연구부 김가온에게 연락 주세요"):
+            self.assertFalse(replyneed.rule_says(text), text)
+        for text in ("참석 여부 회신해 주시면 감사하겠습니다", "빠른 회신 고맙겠습니다", "변동이 있으면 저에게 알려 주세요",
+                     "회신 주신 분들 고맙습니다. 안 하신 분은 오늘 회신 부탁드립니다", "학생들에게 안내하시고 결과를 알려 주세요"):
+            self.assertTrue(replyneed.rule_says(text), text)
+
     def test_only_new_text_counts(self):
         """답장 아래 따라 붙은 예전 글·인터넷 주소·첨부 줄의 물음표는 세지 않음."""
         body = ("고맙습니다 잘 받았습니다.\n이하늘님이 보낸글 >>2026/11/30 15:35:49 (월)\n참석 가능하신가요?\n"

@@ -2,7 +2,8 @@
 
 - 언제 모으나 (alert 가 digest_wait 로 물음. '예전처럼 받기'를 켰거나 desk.py 가 켜지 않았으면 안 모음):
   · 수업 중: 모든 알림 → 수업이 끝나면(쉬는 시간) 한 통. 그 안에 🔴 가 있으면 그 한 통만 소리.
-  · 학교 안 가는 때(21~7시·주말·공휴일·방학): ⚪·📦 → 다음 학교 날 아침 한 통. 🔴 는 모으지 않고 소리 없이 바로(T1).
+  · 학교 안 가는 때(21~7시·주말·공휴일·방학): ⚪·📦 → 다음 학교 날 아침 한 통. 🔴 는 소리 없이 바로(T1) 보내고,
+    아직 안 봤으면 그 아침 한 통에 한 번 더 넣어 소리 냄(12-28 점검 TG19: 급한 것은 늦어도 한 번은 울림).
   · 학교 시간에 수업 밖: 📦(새 자료 목록·새 버전) → 다음 한 통(수업이 끝날 때·퇴근 16:40), 퇴근 뒤면 아침. ⚪·🔴 는 바로(T1).
   · 시간표·교시 시각이 없거나 시험·행사 날(학사일정 '확인 필요'): 수업 중도 📦 모으기도 없음 → 단계대로 바로(놓치지 않는 쪽).
 - 한 통: 줄마다 번호 단추 [1] [2] …, 누르면 그 메시지가 그 알림(쪽지 카드 등)으로 바뀌고 [← 목록]으로 돌아옴.
@@ -57,6 +58,14 @@ class DigestMixin:
             self.db.set_meta("telegram_digest", box[-DIGEST_MAX * 2:])
         applog.event("tg.alert", kind, step=LEVEL_NAMES.get(level, level), where=wait, sound="모음", why=why)
         return True
+
+    def digest_forget(self, item_id):
+        """그 쪽지를 아침 한 통에서 뺌 (텔레그램에서 단추를 눌렀거나, 더 새 글이 감). 수업 중에 모은 것은 그대로."""
+        with self.digest_lock():
+            box = self.db.get_meta("telegram_digest") or []
+            left = [b for b in box if not (b.get("item") == item_id and b["wait"] == "morning")]
+            if len(left) != len(box):
+                self.db.set_meta("telegram_digest", left)
 
     def digest_label(self, item_id, text):
         """목록 한 줄: 쪽지면 '보낸 사람 · 제목', 아니면 글 첫 줄."""
@@ -134,7 +143,7 @@ class DigestMixin:
             next_key, line = self.digest_next_lesson(now)
             if line:
                 extra.append(line)
-        if not entries and (reason != "morning" or not extra):   # 모은 것이 모두 PC 에서 본 것: 보내지 않음 (수업 알림은 따로 감)
+        if not entries and (reason != "morning" or not head):   # 모은 것이 모두 PC 에서 본 것: 보내지 않음 (수업 알림은 따로 감)
             self.digest_take(taken, now)
             return 0
         title = {"class": f"🔔 수업 중에 온 것 {len(entries)}", "leave": f"🏁 퇴근 전 한 통 · 모아 둔 것 {len(entries)}",
@@ -142,7 +151,8 @@ class DigestMixin:
                  "now": f"🔔 모아 둔 것 {len(entries)}", "bell": f"🔔 모아 둔 것 {len(entries)}"}[reason]
         lines = [title]
         if reds:
-            lines.append(f"🔴 답장할 쪽지·급한 것 {len(reds)}통이 있습니다." if len(reds) > 1 else "🔴 답장할 쪽지·급한 것이 있습니다.")
+            when = "밤·쉬는 날에 온 " if reason == "morning" else ""
+            lines.append(f"🔴 {when}답장할 쪽지·급한 것 {len(reds)}통이 있습니다." if len(reds) > 1 else f"🔴 {when}답장할 쪽지·급한 것이 있습니다.")
         if reason == "morning" and extra:
             lines += extra
             extra = []
