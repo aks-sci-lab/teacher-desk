@@ -14,6 +14,8 @@ function rightEdge(minW, margin) {
     const x = window.innerWidth - dock.offsetWidth;
     return x >= minW + 2 * margin ? x : window.innerWidth;
 }
+// 아래 상태 줄(#statusbar) 위까지만: 크게 펼치면 [보내기] 아랫부분이 가려졌음 (12-28 점검 M17)
+const bottomEdge = () => window.innerHeight - (document.getElementById('statusbar')?.offsetHeight || 0);
 const EDGE = 7;   // 가장자리에서 이만큼 안쪽까지 '크기 바꾸기' 자리
 const EDGE_CLASSES = ['fn-rs-e', 'fn-rs-w', 'fn-rs-s', 'fn-rs-se', 'fn-rs-sw'];
 
@@ -53,7 +55,7 @@ export function floatNote(box, { key, handle = '.mcol-head', margin = 8, default
         const minW = resize?.minW || 320;
         const minH = resize?.minH || 220;
         box.style.width = `${Math.round(Math.min(Math.max(size.w, minW), right() - 2 * margin))}px`;
-        box.style.height = size.h ? `${Math.round(Math.min(Math.max(size.h, minH), window.innerHeight - y - margin))}px` : '';
+        box.style.height = size.h ? `${Math.round(Math.min(Math.max(size.h, minH), bottomEdge() - y - margin))}px` : '';
         box.classList.toggle('sized', !!size.h);
     }
     function place() {
@@ -70,7 +72,7 @@ export function floatNote(box, { key, handle = '.mcol-head', margin = 8, default
         const x = Math.min(Math.max(at.x, margin), Math.max(margin, right() - w - margin));
         box.style.left = `${Math.round(x)}px`;
         box.style.top = `${Math.round(y)}px`;
-        box.style.maxHeight = `${Math.round(window.innerHeight - y - margin)}px`;
+        box.style.maxHeight = `${Math.round(bottomEdge() - y - margin)}px`;
     }
 
     // 가장자리 찾기 (오른쪽 e, 왼쪽 w, 아래 s, 아래 모서리 se·sw). 위쪽은 머리 끌어 옮기기 자리라 뺌
@@ -123,7 +125,7 @@ export function floatNote(box, { key, handle = '.mcol-head', margin = 8, default
                 w = r.right - nx;
                 x = nx;
             }
-            if (edge.includes('s')) h = Math.max(minH, Math.min(ev.clientY - r.top, window.innerHeight - r.top - margin));
+            if (edge.includes('s')) h = Math.max(minH, Math.min(ev.clientY - r.top, bottomEdge() - r.top - margin));
             size = { w, h: edge.includes('s') || curSize()?.h ? h : null };
             pos = { x, y: r.top };
             place();
@@ -155,7 +157,7 @@ export function floatNote(box, { key, handle = '.mcol-head', margin = 8, default
             const w = Math.min(resize.bigW || 980, window.innerWidth - 2 * margin);
             const x = Math.min(r.left, window.innerWidth - w - margin);
             pos = { x: Math.max(margin, x), y: topLimit() };
-            size = { w, h: window.innerHeight - 2 * margin };
+            size = { w, h: bottomEdge() - 2 * margin };
         }
         box.classList.toggle('big', !!before);
         place();

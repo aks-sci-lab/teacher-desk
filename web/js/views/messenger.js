@@ -12,6 +12,7 @@ import { el, clear, toast, guarded, dayLabel, ddayInfo, debounce, whenLabel } fr
 import { composer, fileMark, PERSON_TYPE, personKey } from './msgcompose.js';
 import { newDraft, isBlank, holding, waitingOf, idle, dropIdle, fillDraft } from './msgdraft.js';
 import { keepDrafts } from './msgkeep.js';
+import { reloadKeeping } from './msgsame.js';
 import { pickPeople } from './msgwho.js';
 import { on } from '../shell.js';
 import { itemActs, madeLine, finishItem } from './itemacts.js';
@@ -322,9 +323,7 @@ async function renderDetail(box) {
     const id = state.pick;
     box.dataset.item = id || '';   // AI 채팅창이 '이 쪽지'를 알게 (aidock-screen.js frontMemo)
     if (!id) {
-        clear(box, el('div.empty.md-empty', '왼쪽 목록에서 쪽지를 누르면 여기에 보입니다.',
-            el('br'), '사람을 누르면 여기서 새 쪽지를 씁니다.'));
-        return;
+        return void clear(box, el('div.empty.md-empty', '왼쪽 목록에서 쪽지를 누르면 여기에 보입니다.', el('br'), '사람을 누르면 여기서 새 쪽지를 씁니다.'));
     }
     if (state.detail?.id !== id) {
         clear(box, el('p.muted', '불러오는 중…'));
@@ -446,6 +445,7 @@ function showPop(section) {
         if (!pop.hidden) { pop.hidden = true; clear(pop); stack.closed(); }
         return;
     }
+    if (section.parentElement === pop && !pop.hidden) return;   // 그대로 둔 쪽지 칸
     clear(pop, section);
     pop.hidden = false;
     toFront();
@@ -584,25 +584,26 @@ msgDock.setHandlers({
 function afterSent(write, draft) {
     if (write.node.isConnected && isBlank(draft)) render(); else renderKeepingWrite();
 }
-function renderKeepingWrite() {
-    if (!document.activeElement?.closest?.('.msgr .mc')) return render();
+function renderKeepingWrite(still = null) {
+    if (!document.activeElement?.closest?.('.msgr .mc')) return render(false, still);
     const list = root.querySelector('.mcol-list');
     if (list) renderList(list);
 }
 
-function render(keepFocus = false) {
+function render(keepFocus = false, still = null) {   // still: 그대로 둘 쪽지 칸 (msgsame.js)
     if (!root.isConnected) return;
     if (!state.loaded) { clear(root, el('p.muted.mload', '불러오는 중…')); return; }
     const mode = root.dataset.mode || 'three';
     const inDetail = !!(state.writing || state.pick);
     const people = el('section.mcol.mcol-people');
     const list = el('section.mcol.mcol-list');
-    const detail = el('section.mcol.mcol-detail');
+    const detail = still || el('section.mcol.mcol-detail');
     const search = mode !== 'one' || state.side === 'people' ? renderPeople(people) : null;   // 한 칸에서 안 보이는 쪽은 그리지 않음 (조직도는 수백 줄)
     if (mode !== 'one' || state.side !== 'people') renderList(list);
-    if (mode !== 'one' || inDetail) guarded(() => renderDetail(detail))();
+    if (!still && (mode !== 'one' || inDetail)) guarded(() => renderDetail(detail))();
     // 다시 그려도 사람·쪽지 목록이 보던 자리에 머물게 (끝냄·새로 읽기·자료 바뀜·한 칸에서 쪽지를 보고 돌아온 뒤에도)
-    for (const sel of ['.mp-list', '.mm-list']) {
+    const spots = ['.mp-list', '.mm-list', ...(still ? ['.md-scroll:not([hidden])'] : [])];
+    for (const sel of spots) {
         const box = root.querySelector(sel);
         if (box) state.scroll[sel] = box.scrollTop;
     }
@@ -615,7 +616,7 @@ function render(keepFocus = false) {
     const cols = mode === 'one' ? [stack()] : mode === 'two' ? [stack(), detail] : [people, list, detail];
     clear(root, ...cols);
     showPop(mode === 'one' && inDetail ? detail : null);   // 한 칸 모양: 쪽지·쓰기는 옆 팝업
-    for (const sel of ['.mp-list', '.mm-list']) {
+    for (const sel of spots) {
         const box = root.querySelector(sel);
         if (box && state.scroll[sel]) box.scrollTop = state.scroll[sel];
     }
@@ -644,7 +645,6 @@ on('attach-saved', r => {
 // 수집이 끝나 쪽지가 바뀌면 목록을 새로 (답장을 쓰는 중이면 쓰는 칸은 그대로 두고 목록만)
 on('data-changed', guarded(async () => {
     if (!state.loaded) return;
-    await loadMemos();
-    if (!root.isConnected) return;
-    renderKeepingWrite();
+    const still = await reloadKeeping(state, loadMemos, detailEl);
+    if (root.isConnected) renderKeepingWrite(still);
 }));

@@ -2,7 +2,7 @@
 import unittest
 from datetime import date, timedelta
 
-from desk import collect, coolmsg, folderdoc, queries, weekplan, wordfiles
+from desk import collect, coolmsg, folderdoc, memodates, queries, weekplan, wordfiles
 from desk.telegram import Bot
 from desk.tg.common import fmt_event
 from tests.test_collect import Env
@@ -107,6 +107,18 @@ class FindTodoDaysTests(unittest.TestCase):
         text = bot.answer("today", TODAY)
         self.assertIn("✅ 내 할 일 1건", text)
         self.assertNotIn("협의록 제출", text)
+
+    def test_long_memo_line_makes_short_title(self):
+        """M20: 한 줄로 길게 쓴 쪽지는 그 날짜가 든 마디만 일정 제목으로."""
+        line = ("선생님들 기말고사 문항 출제 관련하여 안내드립니다 원안지는 12/15(화) 16시까지 평가계에 직접 제출해 주시고, "
+                "교차 검토는 12/17(목)에 과별로 진행하겠습니다")
+        got = memodates.memo_dates(self.db, {"id": 0, "title": "안내", "body": line, "received_at": "2026-12-09 10:00:00", "source": "cool"})
+        self.assertEqual([(d["date"], d["text"]) for d in got],
+                         [("2026-12-15", "원안지는 평가계에 직접 제출"), ("2026-12-17", "교차 검토는 과별로 진행하겠습니다")])
+        long = "수업 나눔 자료집 " * 12 + "12/20 제출"
+        s = long.index("12/20")
+        title = memodates.short_title(long, s, s + 5, TODAY)
+        self.assertTrue(title.endswith("…") and len(title) <= 31, title)
 
     def test_file_names_with_commas(self):
         names = ["1, 2학년 고사 시간표.hwp", "고사장 배치, 최종.xlsx", "자료.7z"]
