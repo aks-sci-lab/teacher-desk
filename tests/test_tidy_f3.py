@@ -144,6 +144,14 @@ class DecidedTests(Waiting):
         self.auto.move(rid, "")                                         # 업무 폴더 맨 위로 끌기
         self.assertTrue((self.work / "명단.hwp").exists())
 
+    def test_approve_keeps_rule_name(self):
+        """12-28 점검 60: 규칙으로 고른 자리를 승인하면 'AI(승인)'이 아니라 그 규칙 이름으로 남음."""
+        self.start()
+        a, b = self._ask("가.hwp", "회의"), self._ask("나.hwp", "회의")
+        self.db.execute("UPDATE auto_tidy SET how = '낱말' WHERE id = ?", (a,))
+        self.auto.approve([a, b])
+        self.assertEqual([self.db.one("SELECT how FROM auto_tidy WHERE id = ?", (i,))["how"] for i in (a, b)], ["낱말(승인)", "AI(승인)"])
+
     def test_approve_gives_undo_numbers(self):
         """[추천대로 모두 옮기기] 알림의 [되돌리기]가 묻는 파일도 되돌리게 번호를 돌려줌 (61)."""
         self.start()

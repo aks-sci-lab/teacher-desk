@@ -5,7 +5,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from . import fileorg, tidycool
+from . import fileorg, indexone, tidycool
 from .tidybase import (
     QUARANTINE_DIR, QUAR_LIST_MAX, TRASH_DIR, TidyError, _DAY, _clean_name, _dir, _free, _name, _root,
     _summary_cache,
@@ -53,12 +53,11 @@ class TidyFileOps:
             except TidyError:
                 skipped += 1
                 continue
-            self._record(root, rel, new, st.st_size, st.st_mtime, "삭제", "moved", at)
-            moved.append(rel)
+            moved.append(self._record(root, rel, new, st.st_size, st.st_mtime, "삭제", "moved", at))
         if moved:
             self.db.execute("DELETE FROM folder_files WHERE path LIKE ?", (QUARANTINE_DIR + "/%",))   # 색인에서도 뺌
         _summary_cache.clear()
-        return {"ok": True, "done": len(moved), "skipped": skipped}
+        return {"ok": True, "done": len(moved), "skipped": skipped, "undo": [f"auto:{i}" for i in moved]}
 
     # ---- 0.6.94 오른쪽 클릭: 이름 바꾸기 · 다른 폴더로 옮기기 (둘 다 정리 기록에 남아 [되돌리기] 됨)
     def rename_file(self, rel, new_name):
@@ -81,9 +80,9 @@ class TidyFileOps:
                 st = (root / rel).stat()
                 self._rename(root, rel, dst)
                 at = datetime.now().strftime("%Y-%m-%d %H:%M")
-                self._record(root, rel, dst, st.st_size, st.st_mtime, "이름변경", "moved", at)
+                rid = self._record(root, rel, dst, st.st_size, st.st_mtime, "이름변경", "moved", at)
                 self._keep(root, dst, at, "이름변경")
-                return {"ok": True, "path": dst, "name": name, "suggest": self._suggest(root, dst)}
+                return {"ok": True, "path": dst, "name": name, "undo": f"auto:{rid}", "suggest": self._suggest(root, dst)}
             finally:
                 self._release()
 
@@ -343,6 +342,8 @@ class TidyFileOps:
         except OSError as e:
             raise TidyError(f"옮기지 못했습니다 ({e.strerror or type(e).__name__})")
         self.org._moved(root, [(a, b)])
+        if a.split("/")[0] == QUARANTINE_DIR and b.split("/")[0] != QUARANTINE_DIR:
+            indexone.saved(self.db, self.config, b)   # 격리할 때 색인에서 뺐으므로 꺼내면 다시 넣음 (12-28: 되돌려도 업무 폴더 창에 안 보였음)
         _summary_cache.clear()
 
     def _manual(self):
