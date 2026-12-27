@@ -71,6 +71,7 @@
 .must-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .must-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid color-mix(in srgb, var(--danger) 14%, var(--danger-soft)); font-weight: 700; font-size: 1.03em; }
 .must-row:first-child { border-top: 0; }
+.must-row.found, .todo.found { background: var(--accent-soft); outline: 2px solid var(--accent); outline-offset: -1px; border-radius: var(--r-sm); }   /* 찾기에서 고른 할 일 (today-todofind.js) */
 .must-row input { flex: none; margin: 0; width: 18px; height: 18px; cursor: pointer; }
 .must-txt { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .must-none { margin: 0 -16px 8px; padding: 6px 16px; background: var(--ok-soft); color: var(--ok); font-size: var(--b-meta); font-weight: 700; }

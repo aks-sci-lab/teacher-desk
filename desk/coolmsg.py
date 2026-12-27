@@ -22,6 +22,7 @@ import zlib
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from .attachnames import split_names
 from .docs import html_text, tidy
 
 SQLITE_MAGIC = b"SQLite format 3\x00"
@@ -203,7 +204,7 @@ P_FILES_LINE = re.compile(r"^\(첨부 파일:\s*(.+?)\)\s*$", re.M)
 def files_in_text(body):
     """수신함 쪽지 글의 '(첨부 파일: …)' 줄에 적힌 이름들 (쿨메신저가 실제로 붙인 파일, 0.6.17). 없으면 []."""
     m = P_FILES_LINE.search(body or "")
-    return [f.strip() for f in m.group(1).split(", ") if f.strip()] if m else []
+    return split_names(m.group(1)) if m else []
 
 
 def file_paths(v):

@@ -45,7 +45,7 @@ class TodoApiTests(unittest.TestCase):
         # 텔레그램 브리핑에도
         from desk.telegram import Bot
         text = Bot(db, self.env.config).brief_text(date.today())
-        self.assertIn("■ 꼭 할 일 (직접 넣은 것 1)", text)
+        self.assertEqual(text.count("내 할 일 1건"), 1)
         self.assertIn("학부모 상담 일지 정리", text)
 
     def test_typed_due_words_become_date(self):

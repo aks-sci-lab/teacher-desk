@@ -561,7 +561,7 @@ ul.summary li { margin: 2px 0; }
 .dock-rail-lbl { font-size: var(--t-sm); font-weight: 800; letter-spacing: 0; line-height: 1.1; white-space: nowrap; }
 #app.dock-float { --dock-slide-w: max(300px, min(var(--dock-w), 40vw)); }
 #app.dock-float #dock {
-    position: fixed; top: var(--top-h, 0px); right: 0; bottom: 0; z-index: 40;
+    position: fixed; top: var(--top-h, 0px); right: 0; bottom: 0; z-index: 42;   /* 공문·쪽지 창(41)보다 앞. 그 창들은 옆으로 비킴 (floatnote.js) */
     width: var(--dock-slide-w); min-width: 300px;
     border-left: 1px solid var(--line-strong, var(--line));
     box-shadow: -14px 0 36px rgba(25, 31, 40, .16);
