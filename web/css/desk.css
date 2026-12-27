@@ -2189,10 +2189,11 @@ body.desk-file-dragging #app.dock-float #dock-rail .dock-rail-tab { background: 
 .ecl-rules[data-st="old"] { background: var(--warn-soft); color: var(--warn); }
 
 /* 0.6.178 업데이트 뒤 '새로 바뀐 것' 팝업 (whatsnew.js) */
-.whatsnew { width: min(520px, 86vw); padding: 12px 20px 16px; }
+.whatsnew { padding: 12px 20px 16px; }
 .whatsnew-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.whatsnew-rest { margin-top: 10px; }
 .whatsnew-list li { display: flex; gap: 8px; align-items: baseline; line-height: 1.5; }
-.whatsnew-v { flex: none; font-size: var(--t-sm); color: var(--accent); font-weight: 600; min-width: 44px; }
+.whatsnew-v { flex: none; font-size: var(--t-sm); color: var(--accent); font-weight: 600; min-width: 56px; }
 .whatsnew-foot { display: flex; justify-content: flex-end; margin-top: 12px; }
 /* 단추 옆 작은 창 (0.6.181 popover.js): 폴더 고르기 · 누구에게 보낼까요 · 올릴 파일 추천 */
 .pop-card { position: fixed; z-index: 3200; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: var(--sp-3) var(--sp-4) var(--sp-4); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-float); font-size: var(--t-sm); }

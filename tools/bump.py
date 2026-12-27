@@ -236,7 +236,7 @@ def plan(root=ROOT, version=None, note=None, today=None):
         cl_add.append(f"- {day}: {new} 판 올리기(바뀐 점 조각 없음) — tools/bump.py")
     changelog = _append_lines("\n".join(cl_lines), cl_add)
 
-    # WHATSNEW: 옛 자리표 줄을 걷어 내고, 조각 줄과 합쳐 '- 판: …' 한 줄
+    # WHATSNEW: 옛 자리표 줄을 걷어 내고, 조각 줄과 함께 고침마다 '- 판: …' 한 줄씩 (12-28: 한 덩어리로 붙어 못 읽던 것)
     wn_keep, wn_texts = [], []
     for ln in (docs / "WHATSNEW.md").read_text(encoding="utf-8").rstrip("\n").split("\n"):
         mm = OLD_WHATSNEW.match(ln)
@@ -245,14 +245,10 @@ def plan(root=ROOT, version=None, note=None, today=None):
         else:
             wn_keep.append(ln)
     wn_texts += [t for f in frags for t in f["whatsnew"]]
-    same = re.compile(r"^-\s*" + re.escape(new) + r"\s*[:：]\s*(.+?)\s*$")
-    hit = next((i for i, ln in enumerate(wn_keep) if same.match(ln)), None)
-    if hit is not None:  # 머지 스레드가 미리 적어 둔 그 판 줄이 있으면 그 뒤에 이어 씀
-        if wn_texts:
-            wn_keep[hit] = f"{wn_keep[hit].rstrip()} {' '.join(wn_texts)}"
-        whatsnew = "\n".join(wn_keep) + "\n"
-    else:
-        whatsnew = _append_lines("\n".join(wn_keep), [f"- {new}: {' '.join(wn_texts) or DEFAULT_WHATSNEW}"])
+    same = re.compile(r"^-\s*" + re.escape(new) + r"\s*[:：]")
+    if not wn_texts and not any(same.match(ln) for ln in wn_keep):   # 지금 판 줄은 꼭 하나는 있게
+        wn_texts = [DEFAULT_WHATSNEW]
+    whatsnew = _append_lines("\n".join(wn_keep), [f"- {new}: {t}" for t in wn_texts])
 
     pc_new, pc_added, pc_skipped = _add_pc_lines(pc_text, [a for f in frags for a in f["pc"]])
 

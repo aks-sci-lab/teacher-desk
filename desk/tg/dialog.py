@@ -18,7 +18,7 @@ class DialogMixin(EventLineMixin):
             self.dialog["step"] = "question"
         prompt = (DIALOG_PROMPTS[kind].format(**extra) if kind in DIALOG_PROMPTS else
                   "찾을 낱말을 보내세요. 예: 연수 신청\n자료만 검색하며 AI는 실행하지 않습니다." if kind == "search" else
-                  "🤖 AI 로 찾을 질문을 보내세요. 이 PC 의 자료를 이 PC 의 AI 가 읽고 답합니다." if kind == "aisearch" else
+                  "🤖 AI 로 찾을 질문을 보내세요. 이 PC 의 자료를 AI 가 읽고 답합니다." if kind == "aisearch" else
                   "🤖 질문을 보내세요. 일반 질문 AI 로 답하며 업무자료는 붙이지 않습니다.\n학생 정보·비공개 자료는 쓰지 마세요."
                   if kind == "general" else "학생 번호를 함께 보내세요. 예: 7\n명단에 있는 번호만 쓸 수 있습니다.")
         self.send(prompt + "\n10분 안에 입력하세요. 그만하려면 '취소'.", cid, keyboard=True)

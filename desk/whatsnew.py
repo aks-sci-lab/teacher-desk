@@ -10,7 +10,8 @@ from . import VERSION
 
 FILE = Path(__file__).resolve().parents[1] / "docs" / "WHATSNEW.md"
 LINE = re.compile(r"^-\s*(\d+(?:\.\d+)*)\s*[:：]\s*(.+?)\s*$")
-MAX_ITEMS = 8
+MAX_ITEMS = 60   # 고침마다 한 줄 (12-28). 화면은 처음 다섯 줄만 보이고 [더 보기]
+DEV_ONLY = "(개발자 모드)"
 
 
 def _key(v):
@@ -30,14 +31,15 @@ def entries(path=None):
     return out
 
 
-def pending(db, version=VERSION, path=None):
-    """{version, items:[{v,text}]} — items 가 비면 팝업 없음. 새 것부터, 최대 MAX_ITEMS."""
+def pending(db, version=VERSION, path=None, dev=False):
+    """{version, items:[{v,text}]} — items 가 비면 팝업 없음. 새 것부터, 최대 MAX_ITEMS.
+    dev: 개발자 모드를 켠 PC 만 '(개발자 모드)' 줄도 봄."""
     seen = db.get_meta("whatsnew_seen")
     if not seen:
         db.set_meta("whatsnew_seen", version)
         return {"version": version, "items": []}
     items = [{"v": v, "text": t} for v, t in entries(path)
-             if _key(seen) < _key(v) <= _key(version)]
+             if _key(seen) < _key(v) <= _key(version) and (dev or not t.startswith(DEV_ONLY))]
     items.sort(key=lambda x: _key(x["v"]), reverse=True)
     return {"version": version, "items": items[:MAX_ITEMS], "more": max(0, len(items) - MAX_ITEMS)}
 

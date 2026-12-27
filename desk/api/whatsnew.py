@@ -7,7 +7,7 @@ from .. import whatsnew
 
 @api("GET", "/api/whatsnew")
 def whatsnew_get(app, q, body):
-    return whatsnew.pending(app.db)
+    return whatsnew.pending(app.db, dev=bool(app.config["dev_mode"]))
 
 
 @api("POST", "/api/whatsnew/seen")
