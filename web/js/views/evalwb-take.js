@@ -87,7 +87,7 @@ export async function gradeStep(wb, side, body) {
         showApp();
         side.setTake(info && !blocked(info) ? takeButton(wb, side, { primary: info.fresh > 0,
             label: info.fresh ? `📥 새 답 ${info.fresh}명 넘기기` : '📥 다시 넘기기' }) : null);
-        side.load(ws || '', wb.takeCls?.());
+        side.load(ws || '', wb.takeCls?.(), wb.cur.sheet?.mode === 'paper' ? { draft: id, area: wb.cur.area_id } : null);
         return;
     }
     clear(body, panel(wb, side, info));

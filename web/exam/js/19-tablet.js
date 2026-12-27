@@ -56,6 +56,10 @@ var TK={
    if(TK.urls.size>80){const[a,u]=TK.urls.entries().next().value;TK.urls.delete(a);u.then(x=>URL.revokeObjectURL(x)).catch(()=>{})}}
   im.src=await TK.urls.get(k)}catch(e){TK.urls.delete(k);const s=document.createElement('small');s.textContent=im.alt+'을 불러오지 못했어요';s.title=e.message;im.replaceWith(s)}},
  /* 쪽 표시: 목록 옆 꼬리표(글자만, 부르는 쪽에서 esc) */
+ all(){const L=typeof S==='undefined'?[]:S.pages.filter(p=>!p.skip);return L.length>0&&L.every(p=>p.tk)},
+ /* 태블릿 답만 있는 평가의 첫 단계: 스캔용 칸(파일 올리기·활동지 양식·명렬)은 안 보임(점검 39). 08-perf.js html() 이 부름 */
+ perf({fin,run,prog,ab,res,nt,c1,I,N,box,done1}){const left=I.gn&&I.g<I.gn;
+  return`<div class="spn pfw"><div class="h"><div class="step-title"><span class="step-label">수행평가 · 태블릿 답</span><h2 id="stepTitle">${fin?'채점 결과':run||busy?'채점하는 중':'태블릿 답을 받았습니다'}</h2></div></div>${prog}${ab}${res}${nt}<div class="pfgrid">${c1}${box(2,'태블릿 답 → 자동 채점',`${classes().length}개 학급 · 학생 ${N}명${I.gn?` · 채점 ${I.g}/${I.gn}`:''}`,`<div class="acts">${run?'':`<button class="btn vio sm" onclick="agentGo()">🤖 ${left?'채점 이어서':'다시 확인·채점'}</button>`}</div><p class="hint">파일이나 명렬을 올릴 필요가 없습니다. 답을 더 받으려면 업무 데스크의 [📥 넘기기]를 누르세요.</p>`,done1,I.gn>0&&I.g>=I.gn)}</div></div>`},
  note(p){if(!p||!p.tk)return'';const t=p.tk;return t.state==='absent'?'결시 후보(입장 안 함)':t.state==='none'?'미제출(답 없음)':(t.sub?'':'제출 안 누름')+(t.checks?.length?(t.sub?'':' · ')+'확인할 것: '+t.checks.join(', '):'')},
  /* 답 카드 그림 — 반·일련번호만(이름 없음), 답 글은 fillText 로만 */
  wrap(x,t,w){const out=[];for(const para of String(t).split('\n')){let line='';for(const ch of para){if(x.measureText(line+ch).width>w&&line){out.push(line);line=ch}else line+=ch}out.push(line)}return out},

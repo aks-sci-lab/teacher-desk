@@ -132,7 +132,7 @@ async function llm0(content,role,raw,o={}){const n=role=='think'&&sep2()?2:1,M=o
   if(cl)({r,d,http,err}=await clCall(n,M,content,o,mt,role));
   else try{r=await post(base(n)+'/chat/completions',{method:'POST',headers:hdr(n),body:JSON.stringify(B)});http=r.status;
    d=await r.json().catch(()=>null);const eo=(Array.isArray(d)?d[0]:d)?.error;/* Gemini는 오류를 [{error:…}] 배열로 보내기도 함 */
-   if(!r.ok||eo){const em=typeof eo=='string'?eo:eo?.message||'';err=FATAL[http]?FATAL[http]+(em?' (서버: '+em.slice(0,120)+')':''):`HTTP ${http}${em?': '+em:''}`;if(http==401&&deskCx(n))err='프로그램(EvalAI)이 다시 켜져 연결 암호가 바뀌었습니다. 화면을 새로 고친 뒤(F5) 다시 하세요 — 자료는 그대로입니다.'}}catch(e){err=e.message||String(e)}
+   if(!r.ok||eo){const em=typeof eo=='string'?eo:eo?.message||'';err=deskCx(n)&&em?em:/* 데스크 안에서는 데스크가 한 말 그대로(동의 전에 '결제를 확인하세요'가 앞에 붙던 것, 점검 115) */FATAL[http]?FATAL[http]+(em?' (서버: '+em.slice(0,120)+')':''):`HTTP ${http}${em?': '+em:''}`;if(http==401&&deskCx(n))err='프로그램(EvalAI)이 다시 켜져 연결 암호가 바뀌었습니다. 화면을 새로 고친 뒤(F5) 다시 하세요 — 자료는 그대로입니다.'}}catch(e){err=e.message||String(e)}
   {const lk=deskCx(n)&&cliNoLogin(err,M);if(lk){logCall({n,M,content,d,ms:Date.now()-t0,tries:r?._tries||0,status:http,err,fr:'',role});const e=new Error(`${CX.LAB[lk]}에 로그인되어 있지 않습니다. 업무 데스크 ⚙ 설정 → AI 에서 다시 연결하세요.`);e.fatal=true;loginOffer(lk);throw e}}
   if(Array.isArray(d))d=null;
   const ch=d?.choices?.[0],m=ch?.message||{},fr=String(ch?.finish_reason||'');let t=m.content;if(Array.isArray(t))t=t.map(x=>x?.text||'').join('');t=String(t??'');
@@ -288,7 +288,7 @@ function rng(t,n){const o=new Set();for(const m of String(t).matchAll(/(\d+)\s*(
 /* 파일 하나씩 변환 → 바로 등록·저장 (학급 메뉴가 파일마다 즉시 생기고, 메모리를 적게 씀) */
 async function upPages(fs){if(multiUp())return upPagesMulti(fs);const sc=+$('#scale').value||2,base=f=>f.name.replace(/\.[^.]+$/,'');let n=0,oneCls=null;const C=[],SK=[],P0=S.pages.length;
  for(const[k,f]of fs.entries()){if(stop){msg('업로드를 중지했습니다(앞의 파일은 등록됨).');break}
-  const pre=fs.length>1?`[파일 ${k+1}/${fs.length}] `:'',im=await toImgs(f,sc,0,pre,true);let cls=base(f);
+  const pre=fs.length>1?`[파일 ${k+1}/${fs.length}] `:'',im=await toImgs(f,sc,0,pre,true);let cls=clsGuess(f)||base(f);/* '1학년 1반 중화 반응 스캔.pdf' → '1-1반'(점검 63·65: 파일 이름 통째가 학급 이름이 됐음) */
   if(im.length==1&&(clsGuess(f)||S.kind=='perf'))cls=clsGuess(f)||(oneCls=oneCls??(S.cur||'1반'));
   else if(im.length==1){if(oneCls===null){const d=S.cur||(fs.length==1?base(f):'학급'+(classes().length+1)),a=await appPrompt('한 장짜리 파일(학생별 이미지·PDF)을 넣을 학급 이름\n(여러 쪽짜리 PDF는 파일 이름이 학급 이름이 됩니다)',d);
     if(a===null){msg('나머지 업로드를 취소했습니다(앞의 파일은 등록됨).');break}oneCls=a.trim()||d}cls=oneCls}

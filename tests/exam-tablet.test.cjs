@@ -172,3 +172,18 @@ test('지운 반을 다시 더한 학생(점검 144): 답안지가 둘로 늘지
     TK.merge(S, pack([{ ...STU('B', '1학년 1반', 2, '이하늘', 'ok'), was: [['ev9', 'M']] }]));
     assert.deepEqual(plain(S.pages.map(p => p.skip)), [false, false, true]);
 });
+
+test('종이 평가에서 들어와 새로 만든 채점은 그 평가에 이어짐(점검 66)', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'web', 'exam', 'js', '17-desk-open.js'), 'utf8');
+    const re = new RegExp(src.match(/fr=\/(\^#from=.*?\$)\/\.exec/)[1]);
+    assert.deepEqual([...re.exec('#from=12.34&n=ab')].slice(1), ['12', '34']);
+    assert.ok(!re.test('#from=12;x'));
+    const c = vm.createContext({ WS: { list: [] }, deskOpenWs: { from: { draft: 12, area: 34 } } });
+    vm.runInContext(src.match(/^function deskFrom[\s\S]*?return w\}/m)[0], c);
+    const w = vm.runInContext("deskFrom({ kind: 'perf' })", c);
+    assert.deepEqual(plain(w), { kind: 'perf', draft: 12, area: 34 });
+    assert.deepEqual(plain(vm.runInContext("deskFrom({ kind: 'perf' })", c)), { kind: 'perf' }, '한 번만');
+    c.deskOpenWs.from = { draft: 12, area: 34 };
+    c.WS.list.push(w);
+    assert.deepEqual(plain(vm.runInContext("deskFrom({ kind: 'perf' })", c)), { kind: 'perf' }, '이은 채점이 이미 있음');
+});

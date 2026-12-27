@@ -133,8 +133,11 @@ def make_handler(desk_port, config=None, token=None, db=None, data_dir=None):
                 if not self.authed():
                     return
                 from . import examai
-                return self.send_json(200, {"object": "list", "data": [
-                    {"id": m, "object": "model", "owned_by": "teacher-desk"} for m in examai.models(config)]})
+                try:
+                    ids = examai.models(config)
+                except examai.ExamAIError as e:
+                    return self.send_json(e.status, {"error": {"message": str(e)}})
+                return self.send_json(200, {"object": "list", "data": [{"id": m, "object": "model", "owned_by": "teacher-desk"} for m in ids]})
             if path == "/store/blob" and store_on:   # 그림 하나(바이트 그대로)
                 if not self.authed():
                     return

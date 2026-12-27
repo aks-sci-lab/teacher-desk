@@ -14,8 +14,8 @@ var CX={info:null,
  async desk(){const E=window.EVALAI_DESKTOP;if(!E){CX.say('업무 데스크 화면 안에서 열어야 AI 를 쓸 수 있어요.');return}document.body.classList.add('desk');
   if($('#prov').value!='cx'){$('#prov').value='cx';provVis()}if($('#prov2').value!='same'){$('#prov2').value='same';PVK[2]='same';prov2Vis()}
   $('#url').value=E.base;$('#key').value=E.token;kSet('cx',E.token);PVK[1]='cx';
-  let ids=[];try{const r=await fetch(E.base.replace(/\/+$/,'')+'/models',{headers:{Authorization:'Bearer '+E.token}});const d=await r.json();ids=(d.data||[]).map(m=>String(m.id)).filter(v=>/^desk-cli\//.test(v))}catch{}
-  CX.ids=ids;if(!ids.length){CX.say('업무 데스크에 연결된 AI 가 없어요 — 업무 데스크 ⚙ 설정 → AI 에서 연결해 주세요.',true);setSum();return}
+  let ids=[],why='';try{const r=await fetch(E.base.replace(/\/+$/,'')+'/models',{headers:{Authorization:'Bearer '+E.token}});const d=await r.json();why=d.error?.message||'';ids=(d.data||[]).map(m=>String(m.id)).filter(v=>/^desk-cli\//.test(v))}catch{}
+  CX.ids=ids;if(!ids.length){CX.say(why||'업무 데스크에 연결된 AI 가 없어요 — 업무 데스크 ⚙ 설정 → AI 에서 연결해 주세요.',true);setSum();return}
   const opt=ids.map(v=>`<option value="${esc(v)}">${esc(CX.lab(v))}</option>`).join('');
   $('#model').innerHTML=opt;$('#model2').innerHTML='<option value="">(글자 읽기 모델과 같게)</option>'+opt;$('#modelX').innerHTML=opt;
   const pv=ids[0].split('.')[0];setModel(ids[0]);setModel('','model2');$('#modelX').value=ids.find(v=>v!==ids[0]&&v.split('.')[0]===pv)||ids[0];
