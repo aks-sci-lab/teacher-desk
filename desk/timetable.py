@@ -220,8 +220,8 @@ def slot_date(key, mon):
     return mon + timedelta(days=int(key.split("-")[0]))
 
 
-def week_state(tt, mon, swaps=()):
-    """그 주의 교사별 수업 {tid: {key: 수업}} — 정해 둔 교체(날짜가 그 주인 것)를 반영."""
+def week_state(tt, mon, swaps=(), skipped=None):
+    """그 주의 교사별 수업 {tid: {key: 수업}} — 정해 둔 교체(날짜가 그 주인 것)를 반영. skipped(목록)를 주면 못 넣은 교체의 번호를 더함."""
     cur = {t["id"]: dict(t["lessons"]) for t in tt["teachers"]}
     lessons = {l["id"]: l for t in tt["teachers"] for l in t["lessons"].values()}
     end = mon + timedelta(days=6)
@@ -230,7 +230,12 @@ def week_state(tt, mon, swaps=()):
             continue
         moves = [m for m in sw["moves"] if mon.isoformat() <= m["from_date"] <= end.isoformat()]
         # 옮길 수업이 그 자리에 없으면(이어서 바꾼 것의 앞 기록을 지움) 통째로 넘어감. 넣기만 하면 같은 수업이 두 칸에 나옴 (12-28)
-        if any(cur.get(m["tid"], {}).get(m["from"], {}).get("id") != m["lesson"] for m in moves):
+        # 옮겨 갈 자리에 다른 수업이 남아 있을 때도(비운 자리에 또 바꿔 넣은 뒤 앞 기록을 지움): 덮으면 그 수업이 안 보였음
+        gone = {(m["tid"], m["from"]) for m in moves}
+        if any(cur.get(m["tid"], {}).get(m["from"], {}).get("id") != m["lesson"]
+               or (m["to"] in cur.get(m["tid"], {}) and (m["tid"], m["to"]) not in gone) for m in moves):
+            if skipped is not None:
+                skipped.append(sw.get("id"))
             continue
         for m in moves:
             cur[m["tid"]].pop(m["from"], None)
@@ -238,6 +243,14 @@ def week_state(tt, mon, swaps=()):
             if m["lesson"] in lessons:
                 cur[m["tid"]][m["to"]] = {**lessons[m["lesson"]], "moved": True}
     return cur
+
+
+def idle_swaps(tt, swaps):
+    """기록은 있지만 앞 교체를 지워 시간표에 못 들어간 교체의 번호들."""
+    out = []
+    for mon in {monday(date.fromisoformat(m["from_date"])) for sw in swaps for m in sw["moves"]}:
+        week_state(tt, mon, swaps, out)
+    return set(out)
 
 
 def grade_of(cls):

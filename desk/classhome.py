@@ -15,7 +15,7 @@ MEMO_MAX = 60
 
 
 def _today_status(db, today, now=None):
-    """번호 → 오늘 출결 한 가지 (결석 > 조퇴 > 외출 > 지각·결과). now 'HH:MM' 보다 늦은 외출은 '외출 예정'."""
+    """번호 → 오늘 출결 한 가지 (결석 > 조퇴 > 외출 > 지각·결과, 아직 안 된 조퇴는 외출 중 뒤). now 'HH:MM' 보다 늦은 외출은 '외출 예정'."""
     d = today.isoformat()
     forms = db.query("SELECT student_number, student_name, absence_type FROM absences WHERE start_date <= ? AND end_date >= ?", (d, d))
     passes = db.query("SELECT student_number, student_name, kind, time_out, status FROM passes WHERE date = ? AND status != 'cancelled'", (d,))
@@ -33,7 +33,12 @@ def _today_status(db, today, now=None):
         if n is not None:
             out[n] = {"kind": "absent", "label": f"결석 {r['absence_type']}".strip(),
                       "mark": "absent", "type": r["absence_type"], "undecided": r["absence_type"] == "미정"}
-    for r in sorted(passes, key=lambda r: r["kind"] != "early"):   # 외출했다 돌아와 조퇴한 날은 조퇴 (12-28 점검 30)
+
+    def order(r):   # 외출했다 돌아와 조퇴한 날은 조퇴 (12-28 점검 30). 미리 쓴 조퇴증은 그 시각 전까지 지금 나가 있는 외출보다 뒤
+        later = bool(now) and (r["time_out"] or "") > now
+        return (1 if later else 0) if r["kind"] == "early" else 2 if later or r["status"] == "returned" else 0.5
+
+    for r in sorted(passes, key=order):
         n = number(r)
         if n is None or n in out:
             continue

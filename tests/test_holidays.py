@@ -100,6 +100,16 @@ class HolidayTests(unittest.TestCase):
         )
         self.assertIsNone(holidays.holiday_name(date(2026, 3, 3)))
 
+    def test_school_days_that_mention_a_break(self):
+        """방학·연휴 낱말이 있어도 안내·제출 같은 일은 수업일 (12-28 3차 확인)."""
+        for text in ("방학 과제 안내", "겨울방학 생활 안내", "방학 계획서 제출", "방학 숙제 제출", "겨울방학 캠프 안내", "겨울방학 방과후 수요 조사",
+                     "재량휴업일 안내", "추석 연휴 전날 단축수업", "방학 전 안전교육", "한글날 기념 백일장", "여름방학 방과후 신청"):
+            with self.subTest(text=text):
+                self.assertFalse(holidays.is_closed(text))
+        for text in ("겨울방학", "여름방학 시작", "재량휴업일", "추석 연휴", "개교기념일", "한글날", "겨울방학(12.31.~3.1.)", "재량휴업일, 과제 제출"):
+            with self.subTest(text=text):
+                self.assertTrue(holidays.is_closed(text))
+
     def test_maximum_date_range(self):
         self.assertEqual(holidays.holidays_between(date.max, date.max), {})
         self.assertEqual(holidays.holidays_between(date(9999, 12, 30), date.max), {})

@@ -64,6 +64,17 @@ class ClassHomeApiTests(ApiBase):
         self.req("POST", "/api/passes", {"kind": "early", "student_number": 4, "student_name": "가짜4", "date": today, "time_out": "11:30"})
         self.assertEqual(self.req("GET", "/api/class/home")[1]["status"]["4"]["label"], "조퇴 11:30")
 
+    def test_out_now_wins_over_later_early(self):
+        """미리 쓴 조퇴증은 그 시각 전까지 지금 나가 있는 외출을 가리지 않음 (12-28)."""
+        today = date.today()
+        base = {"student_number": 4, "student_name": "가짜4", "date": today.isoformat()}
+        self.req("POST", "/api/passes", {**base, "kind": "early", "time_out": "15:00"})
+        st, p = self.req("POST", "/api/passes", {**base, "kind": "out", "time_out": "10:00", "time_return": "11:00"})
+        say = lambda now: classhome._today_status(self.env.db, today, now)[4]["label"]   # noqa: E731
+        self.assertEqual((say("09:00"), say("10:30"), say("15:10")), ("조퇴 15:00", "외출 중", "조퇴 15:00"))
+        self.req("PATCH", f"/api/passes/{p['id']}", {"status": "returned"})
+        self.assertEqual(say("10:30"), "조퇴 15:00")
+
     def test_out_pass_must_return_later(self):
         body = {"kind": "out", "student_number": 4, "student_name": "가짜4", "date": "2099-03-02", "time_out": "10:20", "time_return": "09:00"}
         self.assertEqual(self.req("POST", "/api/passes", body)[0], 400)

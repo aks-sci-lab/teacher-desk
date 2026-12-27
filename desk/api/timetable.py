@@ -60,13 +60,15 @@ def timetable_get(app, q, body):
     tt = app.db.get_meta("timetable")
     if not tt:
         return {"loaded": False}
+    swaps = app.db.get_meta("timetable_swaps") or []
+    idle = timetable.idle_swaps(tt, swaps)
     return {
         "loaded": True, "file": tt.get("file"), "sheet": tt.get("sheet"), "sheets": tt.get("sheets") or [], "at": tt.get("at"),
         "days": tt["days"], "slots": tt["slots"], "lock_words": tt.get("lock_words") or [],
         "teachers": [teacher_brief(t) for t in tt["teachers"]],
         "classes": timetable.class_list(tt), "default_class": _default_class(app, tt),
         "me": app.db.get_meta("timetable_me"),
-        "swaps": app.db.get_meta("timetable_swaps") or [],
+        "swaps": [{**sw, "idle": True} if sw.get("id") in idle else sw for sw in swaps],
         "periods": app.db.get_meta("timetable_periods"), "default_periods": bell.DEFAULT_PERIODS,
         "bell": app.db.get_meta("timetable_bell") or {"enabled": False, "lead": 5},
         "lessons": sum(len(t["lessons"]) for t in tt["teachers"]),

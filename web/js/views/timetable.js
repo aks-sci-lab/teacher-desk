@@ -571,7 +571,7 @@ function swapsPop(anchor) {
                     await api.del(`/api/timetable/swaps/${sw.id}`);
                     await swapsChanged();
                 }) }, '지우기')),
-            sw.off && el('span.hint', `시간표에는 안 들어가요: ${sw.off}`)));
+            (sw.off || sw.idle) && el('span.hint', `시간표에는 안 들어가요: ${sw.off || '이어서 바꾼 앞 교체가 지워졌어요'}`)));
     }
     openPopover(anchor, { title: `교체 기록 ${swaps.length}`, body: list, width: 380 });
 }

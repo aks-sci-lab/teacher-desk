@@ -553,7 +553,10 @@ def view(db, config, step):
         plan = {k: v for k, v in plan.items() if k not in ("levels", "cuts")}
     levels, nos, out["cuts"] = plan.get("levels", {}), book["nos"], plan.get("cuts", [])
     out.update(picked=pick["pages"], homes=homes(deck["doc"], pick["book"], pick["pages"]) if deck else {})
-    for u in units(pick["pages"], book, out["cuts"]):
+    # 이미 쓴 묶음의 첫 쪽에서도 나눔: 앞쪽 한 쪽을 빼면 똑같이 나누는 자리가 밀려 같은 쪽이 두 묶음에 들어갔음 (12-28)
+    wrote = units_of(deck["doc"]).values() if deck else ()
+    begins = {next((p for p in sorted(u["pages"]) if p in pick["pages"]), None) for u in wrote if u["book"] in (None, pick["book"])}
+    for u in units(pick["pages"], book, {*out["cuts"], *begins}):
         out["units"].append({**u, "nos": [nos[p - 1] or f"PDF {p}" for p in u["pages"]], "level": levels.get(u["key"], "same"),
                              "done": sum(1 for p in out["homes"].values() if p in u["pages"])})
     for c in plan.get("covers", []):
