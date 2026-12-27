@@ -817,7 +817,7 @@ ul.item-summary li::before { content: ""; position: absolute; left: 4px; top: 1e
 .evc-ctx .c-from { margin-right: 6px; padding: 0 5px; border-radius: 4px; background: var(--surface-2); font-size: var(--t-md); }
 .evc-ctx .dt { font-weight: 700; color: inherit; }
 .evc-tools { display: flex; gap: 2px; align-items: center; }
-.dday { display: inline-block; padding: 0 7px; border-radius: var(--r-sm); font-size: var(--t-sm); font-weight: 700; background: var(--surface-2); color: var(--muted); }
+.dday { display: inline-block; white-space: nowrap; padding: 0 7px; border-radius: var(--r-sm); font-size: var(--t-sm); font-weight: 700; background: var(--surface-2); color: var(--muted); }
 .dday.soon { background: var(--danger-soft); color: var(--danger); }
 .dday.past { text-decoration: line-through; }
 .kind { font-size: var(--t-sm); font-weight: 800; padding: 0 7px; border-radius: 4px; line-height: 1.7; }
@@ -888,7 +888,7 @@ ul.lessons li.moved b { color: var(--warn); }
 .tt-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 8px; }
 table.tt { border-collapse: separate; border-spacing: 4px; width: 100%; min-width: 560px; table-layout: fixed; }
 .tt th { font-size: var(--t-sm); font-weight: 700; color: var(--muted); padding: 2px 0; vertical-align: top; }
-.tt th.p { width: 34px; font-variant-numeric: tabular-nums; vertical-align: middle; }
+.tt th.p { width: 44px; font-variant-numeric: tabular-nums; vertical-align: middle; }
 .tt th small { display: block; font-weight: 500; font-variant-numeric: tabular-nums; }
 .tt th em { display: block; font-style: normal; font-size: var(--t-sm); color: var(--danger); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tt th.today { color: var(--accent); }

@@ -2,6 +2,7 @@ import unittest
 from datetime import date, datetime
 
 from desk import bell, queries
+from desk.holidays import is_closed
 from desk import timetable as T
 from desk.telegram import Bot
 from tests.test_bell import FakeBot, PERIODS
@@ -35,6 +36,13 @@ class DayNoteTests(unittest.TestCase):
         for text in ("겨울방학식", "학생회장 선거", "추석 맞이 행사", "크리스마스 행사"):
             self.assertEqual(note(text), "maybe", text)
         self.assertIsNone(note("서울신정고 방문"))
+        # 쉬는 날 낱말이 들어 있어도 수업하는 날 (12-28 점검 N3)
+        for text in ("수능 모의평가", "고3 수능 모의평가", "모의 수능", "방학 전 안전교육", "여름방학 방과후 신청", "한글날 기념 백일장", "광복절 계기교육",
+                     "제헌절 계기교육", "성탄절 맞이 음악회", "수능 예비소집"):
+            self.assertNotEqual(note(text), "off", text)
+            self.assertFalse(is_closed(text), text)
+        for text in ("여름방학", "겨울방학 시작", "재량휴업일", "대학수학능력시험", "수능", "2027학년도 수능시험일", "추석 연휴", "방학 전 안전교육, 재량휴업일"):
+            self.assertEqual(note(text), "off", text)
         for d in (date(2026, 9, 24), date(2027, 3, 1), date(2027, 1, 1)):
             self.assertEqual(T.day_note({}, d, 2)["level"], "off")
             self.assertEqual(T.day_note({d.isoformat(): ["체육대회", "1학년 진단검사"]}, d, 2)["level"], "off")

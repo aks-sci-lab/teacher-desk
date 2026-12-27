@@ -135,6 +135,11 @@ class CandidateTests(unittest.TestCase):
         # 다음 주에는 교체가 없음
         self.assertEqual([l["p"] for l in T.lessons_on(self.tt, 0, date(2026, 11, 9), swaps)], [1, 2])
         self.assertEqual(T.lessons_on(self.tt, 0, date(2026, 11, 7), swaps), [])   # 토요일
+        # 이어서 한 번 더 바꾼 뒤 앞 기록만 지우면: 같은 수업이 두 칸에 나오지 않고 원래 자리 하나 (12-28 점검 11)
+        move = cand["moves"][0]
+        again = [{"moves": [{**move, "from": move["to"], "from_date": move["to_date"], "to": "3-5", "to_date": "2026-11-05"}]}]
+        spots = lambda sw: [k for k, l in T.week_state(self.tt, self.mon, sw)[move["tid"]].items() if l["id"] == move["lesson"]]   # noqa: E731
+        self.assertEqual((spots(swaps + again), spots(again)), (["3-5"], [move["from"]]))
 
 
 if __name__ == "__main__":

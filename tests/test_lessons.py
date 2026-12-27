@@ -126,6 +126,16 @@ class LessonsCore(unittest.TestCase):
         self.assertEqual(st[1]["links"][0]["title"], "구글 슬라이드")
         self.assertIn(st[1]["id"], lessons.course(self.db, cid)["done"]["2-1"])
 
+    def test_rename_unit_together(self):
+        """단원 첫 줄의 이름을 고치면 이어진 차시까지, [되돌리기]는 그 차시들만 (12-28 점검 37)."""
+        units = lambda: [r["unit"] for r in self.db.query("SELECT unit FROM lesson_steps WHERE course_id = ? ORDER BY ord", (cid,))]   # noqa: E731
+        cid = lessons.add_course(self.db, "가짜과목", ["1-1"])
+        ids = lessons.add_steps(self.db, cid, [("힘", "가"), ("힘", "나"), ("열", "다"), ("힘", "라")])
+        self.assertEqual(lessons.rename_unit(self.db, ids[0], " 힘과 운동 "), ids[:2])
+        self.assertEqual(units(), ["힘과 운동", "힘과 운동", "열", "힘"])
+        self.assertEqual(lessons.rename_unit(self.db, ids[0], "힘", [ids[0], ids[1], 9999]), ids[:2])
+        self.assertEqual(units(), ["힘", "힘", "열", "힘"])
+
     def test_restore_keeps_folder_file(self):
         # 12-23 고침: 지웠다 되돌리면 업무 폴더 파일이 말없이 사라지던 것
         cid = lessons.add_course(self.db, "물리", [])

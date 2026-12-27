@@ -113,7 +113,7 @@ def attach(db, courses):
 
 
 def attach_slots(db, slots, courses):
-    """시간표 칸·브리핑: 다음 수업이 수행평가면 eval, 오늘 평가를 봤으면 done_today."""
+    """시간표 칸·브리핑: 다음 수업이 수행평가면 eval, 오늘 본 평가도 done_today 에 셈."""
     attach(db, courses)
     today = date.today().isoformat()
     for c in courses:
@@ -121,7 +121,7 @@ def attach_slots(db, slots, courses):
             s = slots[f"{c['subj']}|{cls}"]
             e = next((x for x in c["evals"] if x["area_id"] == c["due"].get(cls)), None)
             s["eval"] = {"area": e["area_id"], "name": e["name"], "title": e["title"], "key": e["cells"][cls]["key"]} if e else None
-            s["done_today"] = s["done_today"] or any(x["cells"][cls]["done"] == today for x in c["evals"] if x["kind"] == "perf")
+            s["done_today"] += sum(x["cells"][cls]["done"] == today for x in c["evals"] if x["kind"] == "perf")
     return slots
 
 
@@ -152,10 +152,8 @@ def place(db, cid, area_id, before=None, ahead=None):
     # 아직 자리를 안 정한 평가(표 끝에 저절로 보이는 것)는, 옮긴 평가보다 뒤에 있으면 그대로 둠
     spots = {r["area_id"] for r in db.query("SELECT area_id FROM lesson_evals WHERE course_id = ?", (cid,))}
     ids = [a for i, a in enumerate(ids) if i <= ids.index(area_id) or a in spots]
-    with db.lock, db.conn:
-        db.conn.executemany("INSERT INTO lesson_evals(course_id, area_id, before_step, ord, hidden) VALUES(?, ?, ?, ?, 0) "
-                            "ON CONFLICT(course_id, area_id) DO UPDATE SET before_step = excluded.before_step, ord = excluded.ord, hidden = 0",
-                            [(cid, a, before, i) for i, a in enumerate(ids)])
+    _spot(db, cid, before, ids)
+    db.execute("UPDATE lesson_evals SET hidden = 0 WHERE course_id = ? AND area_id = ?", (cid, area_id))
 
 
 def hide(db, cid, area_id, off=True):
@@ -172,18 +170,29 @@ def hide(db, cid, area_id, off=True):
 
 def shift(db, cid, step_id, to):
     """step_id 앞에 있던 평가 줄을 to 차시 앞으로(차시를 지우거나 옮기기 직전). 옮긴 평가 번호 목록을 돌려줌."""
-    ids = [r["area_id"] for r in db.query("SELECT area_id FROM lesson_evals WHERE course_id = ? AND before_step = ? ORDER BY ord", (cid, step_id))]
-    # 옮겨 간 자리에 원래 있던 평가보다 앞에 서게 순서를 당김
-    db.execute("UPDATE lesson_evals SET before_step = ?, ord = ord - 100 WHERE course_id = ? AND before_step = ?", (to, cid, step_id))
+    rows = db.query("SELECT area_id, before_step AS at FROM lesson_evals WHERE course_id = ? AND NOT (hidden = 1 AND ord = -1) ORDER BY ord", (cid,))
+    ids = [r["area_id"] for r in rows if r["at"] == step_id]
+    if ids:   # 옮겨 간 자리에 원래 있던 평가보다 앞에. 차례 번호는 늘 0부터 다시 매김 (빼기를 쌓으면 앞뒤가 바뀌었음, 12-28)
+        _spot(db, cid, to, ids + [r["area_id"] for r in rows if r["at"] == to])
     return ids
 
 
+def _spot(db, cid, before, ids):
+    """평가들을 before 차시 앞에 이 차례로. 아직 자리 줄이 없던 평가는 새로 만듦."""
+    with db.lock, db.conn:
+        db.conn.executemany("INSERT INTO lesson_evals(course_id, area_id, before_step, ord, hidden) VALUES(?, ?, ?, ?, 0) "
+                            "ON CONFLICT(course_id, area_id) DO UPDATE SET before_step = excluded.before_step, ord = excluded.ord",
+                            [(cid, a, before, i) for i, a in enumerate(ids)])
+
+
 def anchor(db, cid, step_id, area_ids):
-    """이 평가들을 step_id 차시 앞에 놓음(지운 차시 되살리기, 평가와 차시 사이로 끌어 놓기)."""
-    if isinstance(area_ids, list):
-        for a in area_ids[:evalplan.MAX_AREAS]:
-            if isinstance(a, int) and not isinstance(a, bool):
-                db.execute("UPDATE lesson_evals SET before_step = ? WHERE course_id = ? AND area_id = ?", (step_id, cid, a))
+    """이 평가들을 step_id 차시 앞에 놓음(지운 차시 되살리기, 평가와 차시 사이로 끌어 놓기).
+    자리를 정한 적 없이 맨 끝에 보이던 평가(지필고사)도 놓은 자리에 붙음."""
+    if not isinstance(area_ids, list):
+        return
+    rows, off = evals(db, lessons.course(db, cid))
+    known = {e["area_id"] for e in rows + off}
+    _spot(db, cid, step_id, [a for a in area_ids[:evalplan.MAX_AREAS] if not isinstance(a, bool) and a in known])
 
 
 def pin_end(db, cid, step_id):
