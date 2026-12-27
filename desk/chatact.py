@@ -11,7 +11,7 @@
 import re
 from datetime import date, datetime, timedelta
 
-from . import absence, assist, callname, coolto, extract, holidays, passtext
+from . import absence, assist, callname, coolto, eventsay, extract, holidays, passtext
 from .config import folder_on, folder_off_text, tidy_on
 
 # 끝이 '해 줘·넣어 줘·보내 줘' 처럼 시키는 말 (묻는 말은 빼기)
@@ -179,7 +179,11 @@ def plan_event(text, today):
     if more:   # 카드는 한 장이라 첫 일정만 넣고 나머지는 알려 줌(여러 장은 에이전트가 만듦)
         text = f"{text[:text.index(more[0])]} 일정"
         text = re.sub(r"(?:이랑|랑|하고|과|와|및|그리고|넣고|[,·/+&])\s*일정$", " 일정", text)
+    text, until = eventsay.clock_range(text)   # '2시부터 4시까지' 는 마감이 아니라 일정
+    text, rep, unsure = eventsay.repeat(text, today)
     start, end, time, rest = _cut_dates_times(text, today)
+    if rep and rep["days"] == 1 and not start:   # '매일 8시 …' 는 오늘부터
+        start = today
     rest = _strip_tail(P_EVENT_WORDS.sub(" ", _strip_tail(rest)))
     deadline = bool(re.search(r"마감|제출|기한|회신" if end else r"마감|제출|까지|기한|회신", text))   # '15일부터 17일까지 기말고사' 는 기간 일정
     rest = _josa_end(re.sub(r"(?:^|\s)(?:마감|까지)(?=\s|$)", " ", rest))
@@ -190,6 +194,12 @@ def plan_event(text, today):
         warn.append("지난 날짜입니다.")
     if start and holidays.day_off(start):
         warn.append(f"{holidays.day_off(start)}입니다.")
+    if rep and not end:
+        warn.append(f"{rep['name']} 되풀이로 들었습니다. 언제까지 할지 골라 주세요(비우면 첫날 하루만 넣습니다).")
+    elif unsure or rep:
+        warn.append(f"'{unsure or rep['name']}' 되풀이는 알아서 넣지 못해 첫 일정만 담았습니다.")
+    if until and rest:
+        rest = f"{rest[:290]} (~{until})"
     if more:
         warn.append("일정이 둘 이상이라 첫 일정만 담았습니다. 따로 넣어 주세요: " + " / ".join(_josa_end(re.sub(r"\s*일정(?:으로|에|을)?$", "", _strip_tail(m))) for m in more))
     days = sorted({d[2] for d in extract.find_dates(text, today)})
@@ -199,7 +209,8 @@ def plan_event(text, today):
         return None
     return {"kind": "event", "date": start.isoformat() if start else "", "end_date": end.isoformat() if end else "",
             "time": time or "", "event_kind": "deadline" if deadline else "event",
-            "category": extract.classify_line(rest, deadline) or "참고", "text": rest[:300], "warn": warn}
+            "category": extract.classify_line(rest, deadline) or "참고", "text": rest[:300], "warn": warn,
+            **({"repeat": rep} if rep and not end else {})}
 
 
 def plan_todo(text, today):

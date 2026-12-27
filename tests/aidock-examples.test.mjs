@@ -17,13 +17,14 @@ const FOUND = { match: true, form: true, year: null, indexed: 1, can_open: true,
 
 let to = 'ai';          // 지금 보내는 문장을 서버가 어떻게 알아들었다고 할지
 let found = FOUND;
+let reply = null;         // 일정을 넣을 때 서버가 다르게 답하게 (되풀이·이미 있음)
 const posts = [];       // 일정에 넣은·고친·지운 요청
 const errors = [];      // 사용 기록으로 간 화면 오류
 const dom = installDom((method, path, body) => {
     if (path === '/api/ai/chat/plan') return PLANS[to] ? { match: true, plan: PLANS[to] } : { match: false };
     if (path === '/api/filetags/find') return to === 'find' ? found : { match: false };
     if (path === '/api/ai/chat' || path === '/api/ai/question') return { text: '가짜 AI 답', model: 'fake', sources: [] };
-    if (path.startsWith('/api/events') && method !== 'GET') { posts.push({ method, path, body }); return { id: 31, ...body }; }
+    if (path.startsWith('/api/events') && method !== 'GET') { posts.push({ method, path, body }); return { id: 31, ...body, ...(method === 'POST' ? reply : null) }; }
     if (path === '/api/log/client') errors.push(...body.events.filter(e => e.kind === 'error'));
     return {};
 });
@@ -94,6 +95,36 @@ test('날짜와 내용이 분명한 일정은 바로 넣고 [되돌리기]·[고
     assert.equal(posts.length, 3);
     assert.ok(!card(unsure).querySelector('.dock-card-form').hidden);
     assert.ok(btn(unsure, '넣기'));
+});
+
+test('이미 있는 일정은 알려 주기만, 매주는 묻고 되돌리면 넣은 날 모두 지움 (12-28 점검 A31·A32)', async () => {
+    const btn = (m, t) => m.querySelectorAll('button').find(b => b.textContent === t);
+    const until = async ok => { for (let i = 0; i < 100 && !ok(); i++) await wait(10); assert.ok(ok()); };
+    to = 'event';
+    posts.length = 0;
+    reply = { id: 7, already: true };
+    const twice = (await sendText('내일 3시 학년 협의회 일정 넣어 줘')).last;
+    await until(() => /이미 달력에 있어요/.test(twice.textContent));
+    assert.equal(posts[0].body.same_ok, false);
+    assert.ok(!btn(twice, '되돌리기') && btn(twice, '달력 열기'));
+    assert.ok(twice.querySelector('.dock-card-form').hidden);
+
+    posts.length = 0;
+    PLANS.event.repeat = { days: 7, name: '매주', until: '2027-01-06' };
+    reply = { ids: [31, 32, 33], last: '2027-01-06', skipped: 0 };
+    const weekly = (await sendText('매주 수요일 3시 학년 협의회 일정 넣어 줘')).last;
+    await wait(60);
+    assert.equal(posts.length, 0);   // 바로 넣지 않고 여쭘
+    assert.match(weekly.textContent, /매주 · 언제까지 되풀이/);
+    btn(weekly, '넣기').click();
+    await until(() => btn(weekly, '되돌리기'));
+    assert.deepEqual(posts[0].body.repeat, { days: 7, until: '2027-01-06' });
+    assert.match(weekly.textContent, /3번\(1\/6\(수\)까지\) 일정에 넣었습니다/);
+    btn(weekly, '되돌리기').click();
+    await until(() => posts.length === 4);
+    assert.deepEqual(posts.slice(1).map(p => p.path), ['/api/events/31', '/api/events/32', '/api/events/33']);
+    delete PLANS.event.repeat;
+    reply = null;
 });
 
 test('"찾아줘" 는 맞는 파일이 없거나 업무 폴더를 안 읽었어도 까닭을 말한다', async () => {

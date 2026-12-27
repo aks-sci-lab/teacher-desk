@@ -4,6 +4,7 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·check_date·api 등)와 기능 모듈
+from .. import eventsay
 
 # ---- 일정 ----
 def event_fields(body, partial=False):
@@ -55,9 +56,26 @@ def create_event(app, q, body):
                            (body["item_id"], f.get("date")))
         # 2026-12-25: 자료 전체를 '등록'으로 바꾸지 않음 — 넣은 이 날짜만 달력에 보이고(insert_event 가 picked=1),
         # 같은 자료의 다른 날짜 후보는 그대로 후보 (예전에는 날짜 하나만 넣어도 다른 후보까지 달력에 떴음)
-    ev = queries.insert_event(app.db, f)
+    days, skipped = [date.fromisoformat(f["date"])], 0
+    rep = body.get("repeat")
+    if rep is not None:   # AI 채팅 '매주 월요일 3시 동아리' (eventsay.py)
+        need(isinstance(rep, dict) and rep.get("days") in (1, 7, 14) and not f.get("end_date"), "되풀이 값이 잘못되었습니다")
+        until = date.fromisoformat(check_date(rep.get("until"), "되풀이 끝 날짜"))
+        need(days[0] <= until <= days[0] + timedelta(days=400), "되풀이 끝 날짜는 첫날부터 1년 안이어야 합니다")
+        days, skipped = eventsay.days_of(days[0], rep["days"], until)
+        need(len(days) <= eventsay.MOST, f"한 번에 {eventsay.MOST}개까지 넣을 수 있습니다. 끝 날짜를 앞당겨 주세요")
+    made, old = [], None
+    for d in days:
+        one = {**f, "date": d.isoformat()}
+        hit = eventsay.same(app.db, one) if body.get("same_ok") is False else None
+        if hit:
+            old = old or hit
+        else:
+            made.append(queries.insert_event(app.db, one))
+    if not made:
+        return {**old, "already": True}   # 이미 달력에 있음: 넣지 않음
     app.gcal.poke()
-    return ev
+    return made[0] if rep is None else {**made[0], "ids": [m["id"] for m in made], "last": made[-1]["date"], "skipped": skipped}
 
 
 @api("PATCH", r"/api/events/(\d+)")

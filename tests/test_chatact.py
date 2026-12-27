@@ -55,6 +55,25 @@ class PlanTests(unittest.TestCase):
         self.assertIn("토요일입니다.", p["warn"])
         self.assertIn("날짜", plan("학년 협의회 일정 넣어줘")["warn"][0])
 
+    def test_hours_and_repeat(self):
+        """12-28 점검 A30·A31: '2시부터 4시까지' 를 마감으로, '매주' 를 한 번만 넣던 것."""
+        for text, time, name in (("내일 2시부터 4시까지 원격 연수 일정 넣어 줘", "14:00", "원격 연수 (~16:00)"),
+                                 ("내일 오전 10시~12시 교과 회의 일정 넣어 줘", "10:00", "교과 회의 (~12:00)"),
+                                 ("내일 11시 30분부터 1시까지 학년 회의 일정 넣어 줘", "11:30", "학년 회의 (~13:00)"),
+                                 ("내일 14:00~16:00 협의회 일정 넣어 줘", "14:00", "협의회 (~16:00)")):
+            p = plan(text)
+            self.assertEqual((p["date"], p["event_kind"], p["time"], p["text"], p["warn"]), ("2026-12-02", "event", time, name, []), text)
+        self.assertEqual(plan("내일 4시까지 성적 확인 마감 넣어 줘")["event_kind"], "deadline")
+        p = plan("매주 월요일 3시 동아리 일정 넣어 줘")
+        self.assertEqual((p["date"], p["time"], p["text"], p["repeat"]), ("2026-12-07", "15:00", "동아리", {"days": 7, "name": "매주", "until": ""}))
+        self.assertIn("언제까지", p["warn"][0])
+        p = plan("12월 28일까지 격주 월요일 3시 동아리 일정 넣어 줘")
+        self.assertEqual((p["date"], p["event_kind"], p["text"], p["repeat"]["days"], p["repeat"]["until"]), ("2026-12-07", "event", "동아리", 14, "2026-12-28"))
+        self.assertEqual(plan("매일 8시 교문 지도 일정 넣어 줘")["date"], "2026-12-01")
+        p = plan("매달 5일 3시 부장 회의 일정 넣어 줘")
+        self.assertNotIn("repeat", p)
+        self.assertIn("'매달' 되풀이", " ".join(p["warn"]))
+
     def test_time_colon_and_missing_date(self):
         """리뷰 반영: '15:00' 의 ':' 를 내용 구분으로 자르지 않음, 날짜 없는 결석계도 카드로."""
         p = plan("내일 15:00 협의회 일정 넣어 줘")
