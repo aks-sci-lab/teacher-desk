@@ -18,7 +18,7 @@ import hashlib
 import urllib.request
 from datetime import date, datetime, timedelta
 
-from . import aicarry, applog, coolmsg, extract, shortmemo, visits
+from . import aicarry, applog, coolmsg, datelines, extract, privacy_josa, shortmemo, visits
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 DAYS = 7
@@ -27,6 +27,7 @@ PER_ITEM_CHARS = 700      # 한 건에서 보내는 글자 수 (앞부분)
 TOTAL_CHARS = 14000       # 한 번에 보내는 글자 수 (작은 모델의 기억 길이에 맞춤)
 # 설정의 '보내는 양': 짧게 하면 LM Studio 가 읽는 시간이 크게 줄어듦 (8845HS 내장 그래픽 12B 모델 약 70토큰/초)
 SIZES = {"normal": (700, 14000), "short": (400, 6000)}
+TAIL_CHARS, TAIL_TOTAL = 300, 0.3   # 12-28 잘린 뒤쪽의 날짜 둘레: 한 건에서 보내는 글자, 전체의 몇 배까지 더
 TIMEOUT = 900             # LM Studio 답을 기다리는 최대 시간 (15분)
 IDLE_TTL = 300            # 작업 중이 아닌 모델을 메모리에서 내리기까지의 시간
 SOURCE_NAMES = {"cool": "쿨메신저", "edufine": "업무포털"}
@@ -50,7 +51,8 @@ INSTRUCTION = """오늘은 {today}이다. 아래 자료를 다음 형식으로�
 - 꼭 할 일은 최대 10개, 행사·회의는 최대 6개, 알아 둘 내용은 중요한 것만 최대 8개
 - 같은 일은 한 줄로 합치고 자료 번호를 [3, 31] 처럼 함께 적기
 - '오늘·내일·이번 주' 같은 말 대신 날짜로 적기 (자료를 받은 날 기준)
-- 이미 지난 마감은 빼기
+- '이번 주 안·이번 주까지' 는 그 주 금요일, 제출·회신·신청·등록처럼 내가 해서 내야 하는 것은 '알아 둘 내용' 이 아니라 '꼭 할 일'
+- 이미 지난 마감과 취소된 일정은 빼기. '(뒤는 줄임 …)' 다음에 뽑아 둔 날짜도 빠뜨리지 말 것
 
 자료:
 """
@@ -124,14 +126,14 @@ def mask_names(text, names):
     return text
 
 
-P_STUDENT = re.compile(r"\[학생\s?(\d+)\]")
+P_STUDENT = re.compile(r"\[학생\s?(\d+)\]" + privacy_josa.TAIL)
 
 
 def unmask_names(text, names):
     """[학생N] → 원래 이름 (이 PC 의 화면·저장용. 외부로는 안 나감)."""
     roster = _roster(names)
-    return P_STUDENT.sub(lambda m: roster[int(m.group(1)) - 1] if 0 < int(m.group(1)) <= len(roster) else m.group(0),
-                         text or "")
+    return P_STUDENT.sub(lambda m: privacy_josa.join(roster[int(m.group(1)) - 1], m.group(2)) if 0 < int(m.group(1)) <= len(roster)
+                         else m.group(0), text or "")
 
 
 def blank_names(text, names):
@@ -159,15 +161,16 @@ MAX_NEW_ITEMS = 30
 def build_prompt(items, student_names=(), size="normal", today=None, new=False):
     """자료 목록 → (보낼 글, 실제로 넣은 개수)."""
     per_item, limit = SIZES.get(size, SIZES["normal"])
-    parts, used, total = [], 0, 0
+    parts, used, total, tails = [], 0, 0, 0
     for n, it in enumerate(items, 1):
-        body = re.sub(r"\s+", " ", it["body"]).strip()[:per_item]
+        body = datelines.clip(it["body"], per_item, it["received_at"], today or date.today(), min(TAIL_CHARS, int(limit * TAIL_TOTAL) - tails))
+        tails += max(0, len(body) - per_item)
         part = (f"[{n}] {SOURCE_NAMES.get(it['source'], it['source'])} · {it['received_at'][:16]} · "
                 f"{it['title']}\n{body}\n")
-        if total + len(part) > limit and parts:
+        if total + len(part) - max(0, len(body) - per_item) > limit and parts:
             break
         parts.append(part)
-        total += len(part)
+        total += len(part) - max(0, len(body) - per_item)
         used += 1
     d = today or date.today()
     head = INSTRUCTION.replace("{today}", f"{d.isoformat()}({WEEKDAYS[d.weekday()]})")

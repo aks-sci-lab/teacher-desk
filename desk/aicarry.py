@@ -21,7 +21,7 @@ HEADS = {"todo": "## 꼭 할 일 (이어 온 것)", "event": "## 다가오는 �
 P_DAY = re.compile(r"(?<![가-힣])" + extract.P_REL_DAY.pattern + r"(\s*까지)?")
 P_WEEKDAY = re.compile(r"(?<![가-힣])(이번\s*주|금주|다음\s*주|차주|다다음\s*주)\s*([월화수목금토일])(?:요일|(?![가-힣]))(\s*까지)?")
 P_BARE = re.compile(r"(?<!매주)(?<!매주\s)(?<![가-힣])([월화수목금토일])요일(\s*까지)")
-P_WEEK = re.compile(r"(?<![가-힣])(이번\s*주|금주|다음\s*주|차주|다다음\s*주)(\s*(?:까지|안에|중에|내로|내에))?(?![가-힣])")
+P_WEEK = re.compile(r"(?<![가-힣])(이번\s*주|금주|다음\s*주|차주|다다음\s*주)(\s*(?:까지|안에|안으로|안|중에|내로|내에))?(?![가-힣])")
 P_MONTH = re.compile(r"(?<![가-힣])(이번\s*달|이달|금월|다음\s*달|내달)(?![가-힣])")
 P_END_DAY = re.compile(r"(\d{1,2})\s*[/.월]\s*\d{1,2}[^~]*~\s*(\d{1,2})(?!\s*[/.월:\d])")
 OFFSET = {"오늘": 0, "금일": 0, "내일": 1, "명일": 1, "모레": 2}
@@ -62,7 +62,7 @@ def _pin_row(kind, when, what, base, today):
     if when:
         w = P_WEEK.fullmatch(when)
         if w and kind == "todo":
-            new_when = _pin_part(re.sub(r"\s*(까지|안에|중에|내로|내에)$", "", when) + "까지", base, kind, [])[:-2]
+            new_when = _pin_part(re.sub(r"\s*(까지|안에|안으로|안|중에|내로|내에)$", "", when) + "까지", base, kind, [])[:-2]
         elif w:                                        # '이번 주 · 연수' 는 날짜를 지어내지 않고 어느 주인지만 글에
             new_when, what = "", f"{what} ({_pin_part(when, base, kind, [])})"
         else:

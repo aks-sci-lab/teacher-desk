@@ -15,7 +15,7 @@ import re
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from . import ai, chatctx, chatinbox, chatmem, chatrelay, chatsum
+from . import ai, chatctx, chatinbox, chatmem, chatrelay, chatsum, duelist
 from .chatattach import (  # noqa: F401  (2026-12-09 나눔, api/ai.py·evalwb·evalplan_src 가 sidechat.extract_attachment 로 씀)
     ATTACH_CHARS, ATTACH_IMAGE_EXTS, ATTACH_KIND, ATTACH_MAX_EXTRACT, ATTACH_MAX_FILES, _clip, _select_lines, attach_blocks, attach_context,
     extract_attachment)
@@ -126,7 +126,7 @@ def shared_context(db, convs, budget=SHARED_CHARS):
 
 
 def build_prompt(question, screen="", view="", history=(), today=None, folder="", lim=None, shared="", attached="", form_meta=None,
-                 cross="", memory="", summary=None, news="", relay="", listed="", inbox=""):
+                 cross="", memory="", summary=None, news="", relay="", listed="", inbox="", due=""):
     today = today or date.today()
     lim = lim or {"screen": MAX_SCREEN, "turns": MAX_TURNS, "turn_chars": MAX_TURN_CHARS,
                   "folder_chars": FOLDER_CHARS, "shared_chars": SHARED_CHARS, "attach_chars": ATTACH_CHARS}
@@ -161,7 +161,11 @@ def build_prompt(question, screen="", view="", history=(), today=None, folder=""
                      "(쓰지 않았으면 '참고' 줄을 쓰지 말 것)]\n"
                      + _clip(folder, lim["folder_chars"] + lim.get("table_chars", TABLE_CHARS) + 600))
     if inbox:   # 2026-12-09 받은 쪽지·공문 중 질문 낱말이 맞는 것 (chatinbox)
-        parts.append("[받은 쪽지·공문에서 찾은 것 — 질문과 관계없으면 쓰지 말 것. 썼으면 답 끝에 '참고: 받은 자료 제목']\n" + inbox)
+        parts.append("[받은 쪽지·공문에서 찾은 것 — 질문과 관계없으면 쓰지 말 것. 썼으면 답 끝에 '참고: [받은 자료 번호] 제목'. "
+                     "받은 자료 전부가 아니라 질문 낱말이 맞는 몇 건뿐이므로 '모두 1건'처럼 단정하지 말고, 여러 건을 묻는 말이면 찾은 자료만 보고 답했다고 밝힐 것]\n" + inbox)
+    if due:     # 12-28 '내야 하는 것' 물음에 앱이 가진 마감·할 일 (duelist)
+        parts.append("[앱이 모은 마감·할 일 — '내야 하는 것·할 일'은 이 목록을 빠짐없이 보고 답할 것. 다른 학년·다른 담당 것과 취소된 것은 빼고, "
+                     "같은 일은 한 번만. 규칙과 AI 로 모은 것이라 빠진 것이 있을 수 있다고 한 줄로 밝힐 것]\n" + due)
     # 0.6.142 앞 대화는 글자 예산 안에서 (최근 두 번은 넉넉히, 그 앞은 첫 문장만, 넘치면 오래된 것부터 뺌)
     hist_budget, _ = chatctx.budgets(lim, len(screen), len(attached or ""))
     if summary:   # 0.6.154 넘친 앞 대화를 AI 가 줄여 둔 것 (chatsum.fold)
@@ -200,7 +204,14 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
         got = [] if form_meta else chatinbox.pick(db, question)
     except Exception:
         got = []
-    inbox = chatinbox.context(got, chatinbox.CHARS_LOCAL if ai.work_provider(config) == "local" else chatinbox.CHARS_CLI)
+    try:
+        gone = chatinbox.gone_notes(db, got, today)
+        due, more = ("", []) if form_meta else duelist.context(db, question, today, got)
+    except Exception:
+        gone, due, more = {}, "", []
+    inbox = chatinbox.context(got, chatinbox.CHARS_LOCAL if ai.work_provider(config) == "local" else chatinbox.CHARS_CLI, question,
+                              today, gone)
+    got = got + more
     shared = shared_context(db, shared_convs, lim.get("shared_chars", SHARED_CHARS)) if shared_convs else ""
     attached, sent = attach_blocks(attachments, question, lim.get("attach_chars", ATTACH_CHARS)) if attachments else ("", [])
     if info is not None and sent:   # 12-22 답 아래 '참고한 파일'에 얼마나 보냈는지
@@ -233,7 +244,7 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
             info["summary"] = chatsum.brief(summary)
     prompt = ai.mask_names(build_prompt(question, screen, view, history, today, folder, lim, shared=shared, attached=attached,
                                         form_meta=form_meta, cross=cross, memory=memory, summary=summary, news=news, relay=relay,
-                                        listed=listed_text, inbox=inbox), names)
+                                        listed=listed_text, inbox=inbox, due=due), names)
     model = ai.pick_model(config)
     text = ai.ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM_CHAT + (BLANK_DOC if blank_doc else "") + (chatmem.GUIDE if auto else ""),
                   max_tokens=1600 if form_meta else 1200, db=db)
@@ -246,6 +257,7 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
                           "year": found.get("year"), "missing": found.get("missing", "")}
     if info is not None and got:
         info["inbox"] = chatinbox.cited(text, got)
+    text = chatinbox.tidy(text, got)
     if auto and facts:
         try:
             saved = chatmem.save_auto(db, facts, menu or "", conv, names)

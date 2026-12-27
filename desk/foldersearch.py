@@ -13,6 +13,7 @@
 
 import re
 from collections import Counter
+from itertools import zip_longest
 from pathlib import Path
 
 from . import ai, fileorg, folderdoc
@@ -42,6 +43,7 @@ HIDDEN_STUDENT = re.compile(r"[○◯〇●*]{1,3}\s?(?:학생|군|양)(?![가-�
 STORY = re.compile(r"호소|힘들|갈등|다툼|따돌림|교우|우울|불안|자해|자살|가정\s*(?:형편|불화|폭력)|이혼|친구\s*(?:문제|관계)|진로\s*고민|성적\s*고민|상담(?:함|했|하였|받)")
 ALL_YEARS = re.compile(r"모든\s*(해|학년도)|전체\s*학년도|지난\s*(해|학년도)\s*(자료|것)?도|예전\s*(자료|것)|작년\s*(자료|것)?도|"
                        r"(해|학년도|연도)\s*(상관|관계)\s*없이")
+COMPARE = re.compile(r"비교|대비|견주|달라졌|달라진|다른\s*점|차이|늘었|줄었|보다\s*(?:얼마|많|적|늘|줄)")
 STUDENT_ID = re.compile(r"(?<!\d)[1-3]\d{4}(?!\d)")   # 학번 10101 ~ 31035 모양
 SUBJECTS = {
     "과학": ("과학", "물리", "화학", "생명", "생물", "지구과학", "통합과학", "과학탐구"),
@@ -59,6 +61,22 @@ NAME_STOP = {"담임", "부장", "교사", "기간제", "시간강사", "강사"
 
 
 # ---------------- 학년도 ----------------
+def named_years(question, this_year):
+    """질문에 나온 학년도 모두 ('작년이랑 올해 비교' → [2026, 2025], 새것부터). '작년 대비' 처럼 견주는 말이면 올해도."""
+    q = question or ""
+    years = {int(m.group(1)) for m in HAKNYEON.finditer(q)}
+    years |= {int(m.group(1)) for m in BARE_YEAR.finditer(q) if abs(int(m.group(1)) - this_year) <= 5}
+    if "재작년" in q:
+        years.add(this_year - 2)
+    if re.search(r"(?<!재)작년|지난해", q):
+        years.add(this_year - 1)
+    if "내년" in q or re.search(r"다음\s*학년도", q):
+        years.add(this_year + 1)
+    if re.search(r"올해|금년|이번\s*(?:학년도|해)", q) or (len(years) == 1 and COMPARE.search(q)):
+        years.add(this_year)
+    return sorted(years, reverse=True)
+
+
 def target_year(question, this_year):
     """질문 → 찾을 학년도 (None 이면 모든 해)."""
     q = question or ""
@@ -277,6 +295,9 @@ WRITE_ASK = re.compile(r"참고|본떠|바탕|써\s*줘|만들어|작성|초안|
 def also_year(question, year, this_year):
     """찾는 학년도와 같이 볼 올해 (12-10 점검 부장 어-2·정할 것 나, 담임 어-26):
     내년 문서는 늘 올해 것을 고쳐 쓰므로 올해도, '작년 것 참고해서 써 줘' 는 올해 양식·자료도. 그냥 묻는 '2025학년도 명단' 은 그 해만."""
+    named = named_years(question, this_year)
+    if year and len(named) > 1:   # 12-28 '작년이랑 올해 예산 비교': 말한 두 해를 모두
+        return next((y for y in named if y != year), None)
     if not year or year == this_year:
         return None
     if year == this_year + 1 or (year < this_year and WRITE_ASK.search(question or "")):
@@ -347,8 +368,11 @@ def gather(db, question, folder, files=5, budget=2400, table_budget=4000, this_y
     top = max((k["raw"] for k in kept if not pinned(k)), default=0)
     kept = [k for k in kept if pinned(k) or (top and k["raw"] >= MIN_SCORE * top)]
     kept.sort(key=lambda k: (-pinned(k), -k["score"], -(k["row"]["mtime"] or 0)))
+    if also and len(named_years(question, this_year)) > 1:   # 견주는 두 해가 고르게 들게 번갈아
+        first, rest = [k for k in kept if k["year"] == year], [k for k in kept if k["year"] != year]
+        kept = [k for pair in zip_longest(first, rest) for k in pair if k]
     kept = kept[:files]
-    out = dict(empty, year=year, also=also, excluded={"old": excluded["old"], "personal": excluded["personal"], "ancient": excluded["ancient"]})
+    out = dict(empty, year=year, also=also, both=bool(also and len(named_years(question, this_year)) > 1), excluded={"old": excluded["old"], "personal": excluded["personal"], "ancient": excluded["ancient"]})
     missing = ""
     if people and subj and not any(k["table"] for k in kept):
         missing = f"{year or this_year}학년도 시수표·시간표(교과 담당표)"
@@ -412,7 +436,9 @@ def _notes(year, excluded, missing, n, also=None):
 def prompt_block(found):
     """AI 에게 줄 '찾기 결과' 머리 (학년도·뺀 것·모자란 파일)."""
     lines = []
-    if found.get("year") and found.get("also"):
+    if found.get("both"):
+        lines.append(f"- {found['year']}학년도와 {found['also']}학년도 자료를 함께 골랐다. 두 해를 견줘 답하고, 한쪽 해의 자료가 없으면 어느 해가 없는지 말할 것.")
+    elif found.get("year") and found.get("also"):
         lines.append(f"- {found['year']}학년도 문서를 쓰려고 {found['also']}학년도(올해) 자료도 같이 골랐다. 올해 양식·내용을 바탕으로 "
                      f"{found['year']}학년도에 맞게 쓰고, 날짜·학년도 숫자는 그대로 옮기지 말 것.")
     elif found.get("year"):
