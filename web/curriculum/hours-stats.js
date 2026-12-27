@@ -154,7 +154,10 @@ function hoursDefaultDepartment(subject, area = "") {
   if (/기술.?가정|가정과학|생활과학|로봇|공학|창의.?공학|지식재산/.test(name)) return "기술가정";
   if (/인공지능수학/.test(name)) return "수학"; // '인공지능' 때문에 정보로 가지 않게 (점검 90)
   if (/정보|인공지능|데이터|소프트웨어|프로그래밍|컴퓨터/.test(name)) return "정보";
-  if (/국어/.test(field)) return "국어";
+  // 교과(군)이 '기술·가정/정보/제2외국어/한문/교양' 한 칸인 학교: 묶은 이름으로는 못 나누므로 제2외국어·교양도 과목명으로 (2026-12-28 점검 146)
+  if (/(독일|프랑스|스페인|중국|일본|러시아|아랍|베트남)(어권)?문화|언어생활과한자/.test(name)) return "제2외국어";
+  if (/교양/.test(field) && /철학|논리|심리|교육|종교|보건|환경|경제|논술/.test(name)) return "교양";
+  if (/(^|[^외])국어/.test(field)) return "국어"; // '제2외국어/한문'에도 '국어'가 들어 있음 (점검 146)
   if (/수학/.test(field)) return "수학";
   if (/영어/.test(field)) return "영어";
   if (/한국사/.test(field)) return "사회-한국사";

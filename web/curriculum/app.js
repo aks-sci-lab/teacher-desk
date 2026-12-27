@@ -205,7 +205,7 @@
 
     function isCoreCourse(course) {
       const area = String(course?.area || course?.category || "").replace(/\s+/g, "");
-      if (/국어|영어|수학/.test(area)) return true;
+      if (/(^|[^외])국어|영어|수학/.test(area)) return true;
       const subject = String(course?.subject || course?.name || "").replace(/\s+/g, "");
       return /^(국어|화법과작문|독서와작문|문학|언어와매체|영어|영어회화|영어독해와작문|수학|대수|미적분|확률과통계|기하|경제수학|인공지능수학)/.test(subject);
     }
@@ -6123,7 +6123,7 @@
         `var COURSES = ${dataJson};`,
         "var gradeSel=document.getElementById('grade');",
         "function targetGrade(){return String(Number(gradeSel.value)+1);}",
-        "function isCore(c){var a=String(c.area||c.category||'').replace(/\\s+/g,'');if(/국어|영어|수학/.test(a))return true;return /^(국어|화법과작문|독서와작문|문학|언어와매체|영어|영어회화|영어독해와작문|수학|대수|미적분|확률과통계|기하|경제수학|인공지능수학)/.test(String(c.subject||'').replace(/\\s+/g,''));}",
+        "function isCore(c){var a=String(c.area||c.category||'').replace(/\\s+/g,'');if(/(^|[^외])국어|영어|수학/.test(a))return true;return /^(국어|화법과작문|독서와작문|문학|언어와매체|영어|영어회화|영어독해와작문|수학|대수|미적분|확률과통계|기하|경제수학|인공지능수학)/.test(String(c.subject||'').replace(/\\s+/g,''));}",
         "function esc(v){return String(v==null?'':v).replace(/[&<>\"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c];});}",
         "function render(){",
         "var tg=targetGrade();var list=COURSES[tg]||[];",

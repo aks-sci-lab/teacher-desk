@@ -1343,6 +1343,15 @@ test("5단계 담당 교과: 교과(군) '기술·가정/정보'는 과목명으
   assert.equal(ctx.hoursDefaultDepartment("국제 관계의 이해", "사회(역사/도덕 포함)"), "사회-일사");
   assert.equal(ctx.hoursDefaultDepartment("동아시아 역사 기행", "사회(역사/도덕 포함)"), "사회-한국사");
   assert.equal(ctx.hoursDefaultDepartment("연극", "예술"), "음악");
+  // 2026-12-28 점검 146: '제2외국어/한문'에 든 '국어' 때문에 국어 시수로 들어가던 것
+  for (const name of ["일본 문화", "아랍 문화*", "언어생활과 한자"]) assert.equal(ctx.hoursDefaultDepartment(name, "제2외국어/한문"), "제2외국어", name);
+  assert.equal(ctx.hoursDefaultDepartment("심화 영어Ⅰ", "외국어‧국제계열(영어)"), "영어");
+  assert.equal(ctx.hoursDefaultDepartment("국제 정치", "외국어‧국제계열(사회(역사/도덕 포함)"), "사회-일사");
+  assert.equal(ctx.hoursDefaultDepartment("화법과 언어", "국어"), "국어");
+  const one = "기술·가정/정보/제2외국어/한문/교양"; // 교과(군)이 한 칸인 학교
+  assert.equal(ctx.hoursDefaultDepartment("일본 문화", one), "제2외국어");
+  for (const name of ["논리와 사고", "교육의 이해", "보건", "생태와 환경"]) assert.equal(ctx.hoursDefaultDepartment(name, one), "교양", name);
+  assert.equal(ctx.hoursDefaultDepartment("아동발달과 부모", one), "기술가정");
 });
 
 test("4단계 개설/폐강 결정은 차수마다 따로: 앞 차수 결정은 이어받지 않는다(새 차수를 만들 때 복사 · round-copy.js)", () => {
@@ -1594,4 +1603,13 @@ test("4단계 '개설 학기 바꾸기'(changeCourseOpeningSemester): 한 학기
   ctx.isRoundLocked = () => true;
   assert.equal(await ctx.changeCourseOpeningSemester("2", once.column, "1"), false, "확정된 차수는 잠금");
   assert.equal(ctx.state.courses.find((course) => course.column === once.column).semesterKey, "2");
+});
+
+test("확인서의 국어·영어·수학 비율: '제2외국어/한문'은 국어가 아님(2026-12-28 점검 146)", () => {
+  const src = fs.readFileSync(path.join(__dirname, "../../web/curriculum/app.js"), "utf8");
+  const ctx = vm.createContext({});
+  vm.runInContext(src.slice(src.indexOf("function isCoreCourse("), src.indexOf("let toastTimer")), ctx);
+  assert.equal(ctx.isCoreCourse({ subject: "일본어", area: "제2외국어/한문" }), false);
+  for (const area of ["국어", "영어", "수학"]) assert.equal(ctx.isCoreCourse({ subject: "과목", area }), true, area);
+  assert.equal(/\/국어\|영어\|수학\/\.test/.test(src), false, "저장한 확인서 파일 안의 같은 셈도");
 });
