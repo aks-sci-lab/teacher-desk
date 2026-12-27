@@ -40,15 +40,28 @@ export function currentRegion(sh, r, c) {
 }
 
 // 맨 아래 '평균'·'합계' 줄은 정렬에서 뺌 (12-25 기능 검증: 평균 줄이 학생 사이로 섞이고 수식이 #REF! 로 깨짐). 엑셀은 이어진 줄이면 섞지만 여기서는 지킴
-const TAIL = /^(?:[가-힣\d]+\s+)?(?:합\s*계|총\s*계|소\s*계|누\s*계|총\s*합|총\s*합계|계|평\s*균|총\s*평균|총\s*점|최\s*고점?|최\s*저점?|최댓값|최솟값|표준\s*편차|중앙값)\s*(?:\(.*\))?$/;
+// 끝줄로 보는 것: ① 이름이 합계·평균·최고점·인원 같은 말(12-28 '학급평균'처럼 붙여 쓴 것, '평균:' 도) ② 이름이 무엇이든 위 줄들을 묶어 셈하는 수식이 있는 줄
+const TAIL = /^(?:(?:[가-힣\d]+\s+)?계|[가-힣\d\s]*?(?:합\s*계|총\s*계|소\s*계|누\s*계|총\s*합|평\s*균(?:\s*점수?)?|총\s*점|최\s*[고저]\s*(?:점수?)?|최댓값|최솟값|표준\s*편차|중앙값)|(?:(?:총|전체|응시|결시|학생|재적)\s*)?(?:인원|(?:학생|응시자|결시자)\s*수)(?:\s*수)?)\s*(?:\(.*\))?\s*[:：]?$/;
+const AGG = /\b(?:SUM|AVERAGE|MAX|MIN|COUNT|MEDIAN|STDEV|VAR|SUBTOTAL|AGGREGATE)[A-Z.]*\(/i;
+
+// 이 줄보다 위에 있는 표 안의 줄 여럿을 묶어 셈하는 수식인지 (제 줄이 든 누계·석차, 다른 시트는 아님)
+function sumsAbove(v, r, b) {
+    if (!v.startsWith('=') || !AGG.test(v)) return false;
+    return [...v.matchAll(/(^|[^!A-Za-z가-힣'])\$?[A-Z]{1,3}\$?(\d+):\$?[A-Z]{1,3}\$?(\d+)/gi)]
+        .some(([, , from, to]) => from - 1 >= b.r1 && to - 1 < r && to - from >= 1);
+}
+
+function isTail(sh, r, b) {
+    const cells = (sh.rows[r] || []).slice(b.c1, b.c2 + 1).map(v => String(v ?? '').trim()), first = cells.findIndex(Boolean);
+    if (first < 0 || isNumericText(cells[first])) return false;   // 번호로 시작하면 자료 줄
+    if (cells.some(v => sumsAbove(v, r, b))) return true;
+    return TAIL.test(cells[first]) && cells.slice(first + 1).some(v => v.startsWith('=') || isNumericText(v));
+}
+
 export function dropTail(sh, b) {
     let r2 = b.r2;
-    while (r2 > b.r1 + 1) {
-        const cells = (sh.rows[r2] || []).slice(b.c1, b.c2 + 1).map(v => String(v ?? '').trim()), first = cells.findIndex(Boolean);
-        if (first < 0 || !TAIL.test(cells[first]) || !cells.slice(first + 1).some(v => v.startsWith('=') || isNumericText(v))) break;
-        r2--;
-    }
-    return { ...b, r2 };
+    while (r2 > b.r1 && isTail(sh, r2, b)) r2--;
+    return r2 > b.r1 ? { ...b, r2 } : b;   // 모든 줄이 그렇게 보이면('국어평균'·'수학평균' 목록) 끝줄이 아니라 자료
 }
 
 // 첫 줄이 머리글처럼 보이는지: 첫 줄은 모두 글, 둘째 줄에 숫자가 하나라도 있으면
