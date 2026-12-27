@@ -19,6 +19,7 @@ import urllib.request
 from datetime import date, datetime, timedelta
 
 from . import aicarry, applog, coolmsg, datelines, extract, privacy_josa, shortmemo, visits
+from .aiparse import P_HEAD, P_MD, apply_summary, md_date, parse_summary, row_date  # noqa: F401  요약 글 읽기 (옮긴 이름 그대로 씀)
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 DAYS = 7
@@ -143,19 +144,21 @@ def blank_names(text, names):
     return text
 
 
-def week_items(db, today=None, days=DAYS, since=None):
+def week_items(db, today=None, days=DAYS, since=None, limit=MAX_ITEMS):
     """요약할 자료: since('YYYY-MM-DD HH:MM', 마지막으로 닫은 이후)가 있으면 그 뒤, 없으면 지난 days 일."""
     today = today or date.today()
     since = since or (today - timedelta(days=days - 1)).isoformat()
     return db.query(
         "SELECT id, source, title, body, received_at FROM items "
         f"WHERE source IN ('cool', 'edufine') AND received_at >= ? AND status != 'archived' AND {NOT_COOL_FILE} "
-        "ORDER BY received_at DESC LIMIT ?", (since, MAX_ITEMS))
+        "ORDER BY received_at DESC LIMIT ?", (since, limit))
 
 
 NEW_INTRO = "아래는 마지막 요약 뒤에 새로 들어온 자료뿐이다. 이것만 요약해 줘."
 MAX_UPDATES = 10          # 하루 동안 덧붙인 '새로 들어온 것' 요약 (전체 다시 요약하면 비움)
-MAX_NEW_ITEMS = 30
+MAX_NEW_ITEMS = 30        # AI 에 한 번에 보내는 새 자료
+MAX_LEFT = 300            # 못 읽고 남은 자료(result['rest'])를 기억하는 수 — 12-28 점검 B17: 30건 넘으면 말없이 빠졌음
+MAX_ROUNDS = 6            # 한 번 요약할 때 남은 것을 이어서 읽는 횟수
 
 
 def build_prompt(items, student_names=(), size="normal", today=None, new=False):
@@ -196,14 +199,15 @@ def seen_id(db, result):
     return row["n"] or 0
 
 
-def new_items(db, result, limit=MAX_NEW_ITEMS):
-    """요약 뒤에 새로 들어온 쿨메신저·업무포털 자료 (보관한 것 빼고)."""
+def new_items(db, result, limit=MAX_LEFT):
+    """요약 뒤에 새로 들어온 쿨메신저·업무포털 자료와 지난번에 다 못 읽은 것(rest) (보관한 것 빼고, 새것부터)."""
     since = seen_id(db, result)
     if since is None:
         return []
+    rest = ",".join(str(int(i)) for i in result.get("rest") or []) or "0"
     return db.query(
         "SELECT id, source, title, body, received_at FROM items "
-        f"WHERE source IN ('cool', 'edufine') AND id > ? AND status != 'archived' AND {NOT_COOL_FILE} ORDER BY id DESC LIMIT ?",
+        f"WHERE source IN ('cool', 'edufine') AND (id > ? OR id IN ({rest})) AND status != 'archived' AND {NOT_COOL_FILE} ORDER BY id DESC LIMIT ?",
         (since, limit))
 
 
@@ -270,7 +274,7 @@ def weekly_summary(db, config, today=None, timeout=TIMEOUT, since=None):
     base = config["ai_base"]
     check_local(base)
     top = last_item_id(db)
-    items = week_items(db, today, since=since)
+    items = week_items(db, today, since=since, limit=MAX_LEFT)
     result = {"at": datetime.now().strftime("%Y-%m-%d %H:%M"), "count": len(items), "used": 0,
               "model": "", "days": DAYS, "text": "", "seen_id": top, "updates": [],
               "range": "visit" if since else "week", "since": since}
@@ -285,11 +289,13 @@ def weekly_summary(db, config, today=None, timeout=TIMEOUT, since=None):
         db.set_meta("ai_weekly", result)
         return result
     model = pick_model(config)
-    prompt, used = build_prompt(items, [s["name"] for s in db.students()], config["ai_input_size"], today)
+    prompt, used = build_prompt(items[:MAX_ITEMS], [s["name"] for s in db.students()], config["ai_input_size"], today)
     ids = [it["id"] for it in items[:used]]
     text = _read_reply(db, ask(base, model, prompt, timeout, db=db), ids, today, prev)
     result.update(text=text, used=used, model=model, ids=ids)
     result["seen_id"] = max([top] + [it["id"] for it in items])   # 번호를 잰 뒤 바로 들어온 자료를 다음 '새 것만 요약'에서 또 요약하지 않게
+    left = [it["id"] for it in items[used:]]
+    result["rest"] = (left + [i for i in prev.get("rest") or [] if i not in ids and i not in left])[:MAX_LEFT]
     result["applied"] = apply_summary(db, text, ids, today)
     aicarry.carry_over(db, result, prev, today)   # 12-24: 앞 요약의 안 지난 마감·날짜 없는 할 일은 이어 가짐
     db.set_meta("ai_weekly", result)
@@ -311,8 +317,10 @@ def update_summary(db, config, today=None, timeout=TIMEOUT, since=None):
     if not result or not result.get("text"):
         return weekly_summary(db, config, today, timeout)
     top = last_item_id(db)
-    items = new_items(db, result)
+    waiting = new_items(db, result)
+    items = waiting[:MAX_NEW_ITEMS]
     if not items:
+        result["rest"] = []
         result["checked"] = {"at": datetime.now().strftime("%Y-%m-%d %H:%M"), "since": since, "range": "visit" if since else "week"}
         db.set_meta("ai_weekly", result)
         return result
@@ -327,110 +335,11 @@ def update_summary(db, config, today=None, timeout=TIMEOUT, since=None):
     result["updates"] = updates[:MAX_UPDATES]
     aicarry.carry(db, result, updates[MAX_UPDATES:], result.get("first"), today)   # 넘쳐서 빠지는 덩이의 할 일은 본 요약으로
     result["seen_id"] = max([top] + [it["id"] for it in items])
+    result["rest"] = [it["id"] for it in waiting[used:]]
     result["checked"] = {"at": update["at"], "since": since, "range": "visit" if since else "week", "added": used}
     db.set_meta("ai_weekly", result)
     db.log(f"AI 요약: 새로 들어온 자료 {used}건 덧붙임 ({model})")
     return result
-
-
-# ---------------------------------------------------------------- 요약으로 분류하기
-# 요약 줄 '- 10/30(금) · 할 일 [3, 7]' 을 읽어, 그 자료(메시지·공문)의 분류와 일정 후보를 고침.
-# AI 에게 따로 묻지 않으므로 시간이 더 들지 않음. 달력에 넣은(체크한) 항목은 건드리지 않음.
-P_HEAD = re.compile(r"^#{1,4}\s*(.+)")
-P_ROW = re.compile(r"^[-*•·]\s*(.+)$")
-P_REFS = re.compile(r"\[(\d+(?:\s*[,，]\s*\d+)*)\]")
-P_MD = re.compile(r"(\d{1,2})\s*[/.월]\s*(\d{1,2})")
-
-
-def parse_summary(text):
-    """요약 글 → [(칸, 날짜 글, 내용, [자료 번호])]. 칸: todo / event / note."""
-    rows, kind = [], None
-    for raw in text.splitlines():
-        line = raw.replace("**", "").strip()
-        head = P_HEAD.match(line)
-        if head:
-            h = head.group(1)
-            kind = "todo" if re.search(r"할\s*일|마감", h) else "event" if re.search(r"행사|회의|일정", h) else "note"
-            continue
-        m = P_ROW.match(line)
-        if not m or not kind:
-            continue
-        body = m.group(1)
-        refs = [int(n) for g in P_REFS.findall(body) for n in re.split(r"[,，]", g)]
-        body = P_REFS.sub("", body).strip()
-        when, _, what = body.partition(" · ")
-        if not what:
-            when, what = "", body
-        rows.append((kind, when.strip(), what.strip(), refs))
-    return rows
-
-
-def md_date(month, day, today, ahead=None):
-    """'월/일'만 적힌 날짜에 해를 붙임 (AI 요약 줄·텔레그램 할 일이 같이 씀). 올해 날짜가 180일 넘게 지났으면 다음 해
-    (12월에 받은 '1/5'), ahead 일보다 멀면 지난해. 그 해에 없는 날(13월, 평년의 2월 29일)은 None — 날짜를 지어내지
-    않는다. 전에는 2월 29일의 해를 바꿔 붙이다 오류(ValueError)가 나 그 글의 처리가 통째로 멈췄음."""
-    def on(year):
-        try:
-            return date(year, month, day)
-        except ValueError:
-            return None
-    near = on(today.year) or (date(today.year, 2, 28) if (month, day) == (2, 29) else None)   # 해를 고를 때만 쓰는 가늠 날짜
-    if not near:
-        return None
-    if (near - today).days < -180:
-        return on(today.year + 1)
-    if ahead and (near - today).days > ahead:
-        return on(today.year - 1)
-    return on(today.year)
-
-
-def row_date(when, today):
-    m = P_MD.search(when)
-    return md_date(int(m.group(1)), int(m.group(2)), today, ahead=185) if m else None
-
-
-def apply_summary(db, text, ids, today=None):
-    """요약에 나온 날짜·칸으로 자료의 분류와 일정 후보를 맞춤 → {'added', 'changed', 'items'}."""
-    today = today or date.today()
-    added = changed = 0
-    touched = set()
-    for kind, when, what, refs in parse_summary(text):
-        if kind == "note":
-            continue
-        d = row_date(when, today)
-        ev_kind = "deadline" if kind == "todo" else "event"
-        category = "제출·마감" if kind == "todo" else (extract.classify_line(what, False) or "행사")
-        for n in refs:
-            if not (1 <= n <= len(ids)):
-                continue
-            item = db.one("SELECT id, registered FROM items WHERE id = ?", (ids[n - 1],))
-            if not item or item["registered"]:
-                continue   # 달력에 넣은 항목은 선생님이 확인한 것이므로 그대로
-            if item["id"] not in touched:
-                db.execute("UPDATE items SET category = ? WHERE id = ?", (category, item["id"]))
-                touched.add(item["id"])
-            if not d:
-                continue
-            t = extract.find_time(when + " " + what)
-            same = db.one("SELECT id, kind, time, picked FROM events WHERE item_id = ? AND date = ? ORDER BY picked DESC, id LIMIT 1",
-                          (item["id"], d.isoformat()))
-            if same and same["picked"]:
-                continue   # 선생님이 골라 넣은 날짜는 그대로 (2026-12-25)
-            if same:
-                # 마감은 일정으로 낮추지 않음 (같은 일이 '할 일'과 '행사'에 함께 나오기도 함)
-                to_deadline = ev_kind == "deadline" and same["kind"] != "deadline"
-                if to_deadline:
-                    db.execute("UPDATE events SET kind = 'deadline', category = ?, time = COALESCE(time, ?) WHERE id = ?",
-                               (category, t, same["id"]))
-                    changed += 1
-                elif t and not same["time"]:
-                    db.execute("UPDATE events SET time = ? WHERE id = ?", (t, same["id"]))
-                    changed += 1
-            else:
-                db.execute("INSERT INTO events(item_id, date, time, kind, category, text, source) "
-                           "VALUES(?, ?, ?, ?, ?, ?, 'ai')", (item["id"], d.isoformat(), t, ev_kind, category, what[:160]))
-                added += 1
-    return {"added": added, "changed": changed, "items": len(touched)}
 
 
 _ttl_refused = set()   # 이번 실행 중 '자동 해제(ttl)'를 거부한 서버 주소 (db 가 없는 호출용)
@@ -615,9 +524,13 @@ class Job:
     def _run(self):
         try:
             if self.kind == "new":
-                update_summary(self.db, self.config, since=self.since)
+                done = update_summary(self.db, self.config, since=self.since)
             else:
-                weekly_summary(self.db, self.config, since=self.since)
+                done = weekly_summary(self.db, self.config, since=self.since)
+            for _ in range(MAX_ROUNDS - 1):   # 자료가 많아 다 못 읽었으면 이어서 (그래도 남으면 화면에 '새 자료 n건')
+                if not done.get("rest"):
+                    break
+                done = update_summary(self.db, self.config, since=self.since)
         except AIError as e:
             self.error = str(e)
         except Exception as e:  # 뒤에서 도는 일이 조용히 죽지 않게

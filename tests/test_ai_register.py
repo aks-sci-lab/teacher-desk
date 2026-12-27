@@ -147,6 +147,33 @@ class AITests(unittest.TestCase):
         self.assertEqual(len(self.fake.requests), n)
         self.assertEqual(ai.weekly_summary(db, self.env.config)["updates"], [])  # 전체 다시 → 덧붙인 것 비움
 
+    def test_more_than_thirty_new_items_are_all_read(self):
+        """12-28 점검 B17: 쪽지 65통이 밀리면 30통만 읽고 나머지는 본 것으로 넘어갔음."""
+        db = self.env.db
+        add_text_item(db, "cool", "회의 11월 5일", title="회의", received_at=recent())
+        full = ai.weekly_summary(db, self.env.config)
+        ids = {add_text_item(db, "cool", f"밀린 쪽지 {n}번 확인 부탁드립니다", title=f"밀린 {n}", received_at=recent(1))["id"] for n in range(65)}
+        job = ai.Job(db, self.env.config)
+        self.assertEqual(job.state()["new_count"], 65)
+        r = ai.update_summary(db, self.env.config)
+        self.assertEqual((r["updates"][0]["used"], len(ai.new_items(db, r))), (30, 35))   # 남은 것을 잊지 않음
+        job.kind = "new"
+        job._run()
+        r = db.get_meta("ai_weekly")
+        self.assertEqual({i for u in r["updates"] for i in u["ids"]}, ids)
+        self.assertEqual((r["rest"], job.state()["new_count"]), ([], 0))
+        self.assertEqual(r["text"], full["text"])
+
+    def test_full_summary_reads_the_rest_too(self):
+        db = self.env.db
+        ids = {add_text_item(db, "cool", f"밀린 쪽지 {n}번 " + "확인 부탁드립니다 " * 60, title=f"밀린 {n}", received_at=recent())["id"] for n in range(50)}
+        job = ai.Job(db, self.env.config)
+        job.kind = "full"
+        job._run()
+        r = db.get_meta("ai_weekly")
+        self.assertLess(r["used"], 50)                                        # 글자 한도라 한 번에는 못 읽음
+        self.assertEqual({i for b in [r, *r["updates"]] for i in b["ids"]} & ids, ids)
+
     def test_item_arriving_while_counting_is_not_summarized_twice(self):
         """번호를 잰 바로 뒤 들어온 쪽지가 이번 요약에 들고 다음 '새 것만 요약'에 또 들어가던 틈 (0.6.21)."""
         from unittest import mock
