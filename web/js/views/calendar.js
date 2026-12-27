@@ -12,6 +12,7 @@ import { openEventPop } from '../eventpop.js';
 const MODE_KEY = 'desk.cal.mode';
 let calMode = (() => { try { return localStorage.getItem(MODE_KEY) === 'week' ? 'week' : 'month'; } catch { return 'month'; } })();
 let month = todayIso().slice(0, 7);  // 'YYYY-MM'
+let markDay = '';   // 찾기에서 고른 일정의 날 (그 칸에 테두리)
 
 function setCalMode(m, tab) {
     calMode = m === 'week' ? 'week' : 'month';
@@ -46,7 +47,7 @@ export function eventMenu(node, e) {
     const items = () => [
         { label: '고치기', onclick: () => openEventForm(e.item_source === 'school' ? { ...e, school: true } : e) },
         copyItem(() => copyEvent(e), '같은 내용으로 새 일정 창을 열어요 (날짜만 바꿔 저장)'),
-        e.item_id && { label: '📨 쪽지 보기', onclick: () => openItem(e.item_id) },
+        e.item_id && { label: '📨 쪽지 보기', onclick: () => { findPopup('calendar')?.close(); openItem(e.item_id); } },
     ];
     return rowMenu(el('div.ev-row', node, moreButton(items, '고치기·복사')), items);
 }
@@ -121,7 +122,7 @@ function renderMonth(pane, tab) {
     for (const d of days) {
         const dt = parseIso(d);
         const cell = el('div', {
-            className: ['day', d.slice(0, 7) !== month && 'other', d === todayIso() && 'today',
+            className: ['day', d.slice(0, 7) !== month && 'other', d === todayIso() && 'today', d === markDay && 'found',
                 dt.getDay() === 0 && 'sun', dt.getDay() === 6 && 'sat'].filter(Boolean).join(' '),
             // 새 일정은 어디서나 같은 일정 창 (그 칸 옆에 작게). 넣은 일정 고치기는 원래 창
             ondblclick: ev => { if (!ev.target.closest('.ev, button')) openEventPop(cell, { date: d }); },
@@ -207,7 +208,16 @@ export function openCalendar(mode) {
         calMode = mode;
         try { localStorage.setItem(MODE_KEY, calMode); } catch { /* 무시 */ }
     }
+    markDay = '';
     openPopup({ id: 'calendar', title: '달력', size: 'big', refresh: !!mode, render: renderCalendar });   // [+ 일정] 은 달력 안 단추 줄에 이미 있음
+}
+
+// 찾기에서 고른 일정: 그 달을 펴고 그 날 칸에 테두리 (전에는 늘 이번 달이 열려 못 찾았음, 12-28 점검 S7)
+export function openCalendarAt(iso) {
+    month = iso.slice(0, 7);
+    markDay = iso;
+    calMode = 'month';
+    openPopup({ id: 'calendar', title: '달력', size: 'big', refresh: true, render: renderCalendar });
 }
 
 // 12-09 학사: 메뉴 대신 큰 판 팝업 (학사 [달력] 단추·브리핑·쪽지 날짜·찾기에서 엶). 30일 일정 목록은 브리핑 '다가오는 일정' 위젯이 맡음

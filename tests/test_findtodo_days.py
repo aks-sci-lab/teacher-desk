@@ -1,8 +1,8 @@
-"""받은 자료·메신저 점검(12-28): 찾기에 내 할 일(S2)·여러 날 일정 날짜(TG3)·오늘 할 일(A10)·쉼표 든 첨부 이름(M6)."""
+"""받은 자료·메신저 점검(12-28): 찾기(S2~S5·S8·MN2)·여러 날 일정 날짜(TG3)·오늘 할 일(A10)·쉼표 든 첨부 이름(M6)."""
 import unittest
 from datetime import date, timedelta
 
-from desk import collect, coolmsg, queries, weekplan
+from desk import collect, coolmsg, folderdoc, queries, weekplan, wordfiles
 from desk.telegram import Bot
 from desk.tg.common import fmt_event
 from tests.test_collect import Env
@@ -33,6 +33,54 @@ class FindTodoDaysTests(unittest.TestCase):
         self.assertEqual(got[1]["note"], "협의록 도장은 누가?")
         self.assertEqual(queries.search(self.db, "없는말")["todos"], [])
         self.assertEqual(queries.search(self.db, " ")["todos"], [])
+
+    def item(self, title, body="", source="cool", n=1):
+        for i in range(n):
+            self.db.execute("INSERT INTO items(source, title, body, received_at, created_at, status, summary) VALUES(?, ?, ?, ?, ?, 'new', '[]')",
+                            (source, title, body, f"2026-12-{i % 28 + 1:02d} 09:00:00", "2026-12-01 09:00:00"))
+
+    def test_search_joined_words(self):
+        self.item("기말고사 감독 배정")
+        self.assertEqual(len(queries.search(self.db, "기말고사감독")["items"]), 1)
+        self.assertEqual(len(queries.search(self.db, "기말고사감독표")["items"]), 0)
+
+    def test_search_day(self):
+        this = date.today().year
+        queries.insert_event(self.db, {"date": f"{this}-06-20", "end_date": f"{this}-06-24", "kind": "event", "text": "현장 체험"})
+        queries.insert_event(self.db, {"date": f"{this}-06-22", "kind": "event", "text": "협의회"})
+        queries.insert_event(self.db, {"date": f"{this}-07-22", "kind": "event", "text": "다른 달"})
+        for q in ("6/22", "6월 22일", "6월22일", "06/22"):
+            self.assertTrue({"협의회"} <= {e["text"] for e in queries.search(self.db, q)["events"]} <= {"현장 체험", "협의회"}, q)
+        self.assertEqual([e["text"] for e in queries.search(self.db, "6/22 협의회")["events"]], ["협의회"])
+        self.assertEqual(queries.search(self.db, "13/45")["events"], [])
+
+    def test_search_day_inside_long_event(self):
+        near = date.today() + timedelta(days=10)
+        queries.insert_event(self.db, {"date": (near - timedelta(days=2)).isoformat(), "end_date": (near + timedelta(days=2)).isoformat(),
+                                       "kind": "event", "text": "현장 체험"})
+        self.assertEqual([e["text"] for e in queries.search(self.db, f"{near.month}/{near.day}")["events"]], ["현장 체험"])
+
+    def test_search_total_and_sender(self):
+        self.item("안내", "내용\n\n(보낸 사람: 이하늘(이하늘))", n=35)
+        r = queries.search(self.db, "안내")
+        self.assertEqual((len(r["items"]), r["totals"]["items"]), (30, 35))
+        self.assertEqual(r["items"][0]["sender"], "이하늘")
+        self.assertNotIn("tail", r["items"][0])
+        r = queries.search(self.db, "안내", limit=300)
+        self.assertEqual((len(r["items"]), r["totals"]), (35, {}))
+        self.item("보낸 것", "내용\n\n(받는 사람: 김가온(김가온))", source="cool_sent")
+        self.assertEqual(queries.search(self.db, "보낸 것")["items"][0]["sender"], "→ 김가온")
+
+    def test_files_must_have_the_word(self):
+        folderdoc.ensure_schema(self.db)
+        for path, text in (("가/감독 배정.hwp", "12/22 기말 고사"), ("가/예산.xlsx", "1222 원, 100 명"), ("가/달성률.hwp", "달성 100% 목표")):
+            self.db.execute("INSERT INTO folder_files(folder, path, mtime, size, text, summary) VALUES('x', ?, 0, 0, ?, '')", (path, text))
+        files = [{"path": p} for p in ("가/감독 배정.hwp", "가/예산.xlsx", "가/달성률.hwp")]
+        find = lambda q: [f["path"] for f in wordfiles.having_word(self.db, q, files)]
+        self.assertEqual(find("12/22"), ["가/감독 배정.hwp"])
+        self.assertEqual(find("100%"), ["가/달성률.hwp"])
+        self.assertEqual(find("기말고사"), ["가/감독 배정.hwp"])   # 띄어쓰기는 달라도
+        self.assertEqual(find("예산을"), ["가/예산.xlsx"])
 
     def test_many_day_dates(self):
         e = {"date": "2026-12-07", "end_date": "2026-12-16", "time": None, "category": "", "text": "원서 접수", "item_title": None}

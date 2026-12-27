@@ -1,8 +1,11 @@
 """화면(대시보드·검색)과 텔레그램이 함께 쓰는 조회."""
 
+import re
 from datetime import date, timedelta
 
+from .aiparse import md_date
 from .db import decode_item, now_str
+from .extract import sender_info
 
 EVENT_COLS = ("e.id, e.item_id, e.date, e.end_date, e.time, e.kind, e.category, e.text, e.done, "
               # 학사일정은 묶음 제목 대신 행사 이름(e.text)이 보이게
@@ -217,38 +220,87 @@ def issue_pass(db, f):
     return db.one("SELECT * FROM passes WHERE id = ?", (pid,))
 
 
-def _terms_where(fields, terms):
-    """검색어를 띄어쓰기로 나눠, 낱말마다 어느 칸에든 들어 있으면 (모든 낱말 AND)."""
+P_DAY_TERM = re.compile(r"(\d{1,2})(?:/(\d{1,2})|월(\d{1,2})일)")
+
+
+def _find_terms(q):
+    """찾을 말 → 낱말 다섯까지. '12월 22일' 은 날짜 한 낱말로 붙임."""
+    return re.sub(r"(\d{1,2})월\s+(\d{1,2})일", r"\1월\2일", q).split()[:5]
+
+
+def _day_of(term):
+    """'12/22'·'12월22일' → (12, 22). 날짜 모양이 아니면 None."""
+    m = P_DAY_TERM.fullmatch(term)
+    if not m:
+        return None
+    month, day = int(m.group(1)), int(m.group(2) or m.group(3))
+    return (month, day) if 1 <= month <= 12 and 1 <= day <= 31 else None
+
+
+def _terms_where(fields, terms, squash=False, span=None):
+    """검색어를 낱말로 나눠, 낱말마다 어느 칸에든 들어 있으면 (모든 낱말 AND).
+    날짜('12/22')는 '12월 22일'·'2026-12-22' 로 적힌 것도. span=(시작 칸, 끝 칸) 이면 그 사이에 든 일정도(여러 날 일정).
+    squash: 칸의 빈칸을 빼고 견줌('기말고사감독' 으로 '기말고사 감독' 찾기)."""
     parts, args = [], []
     for t in terms:
-        like = "%" + t.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
-        parts.append("(" + " OR ".join(f"COALESCE({f}, '') LIKE ? ESCAPE '\\'" for f in fields) + ")")
-        args += [like] * len(fields)
+        forms, day = [t], _day_of(t)
+        if day:
+            forms = [f"{day[0]}/{day[1]}", f"{day[0]}월 {day[1]}일", f"{day[0]}월{day[1]}일", f"-{day[0]:02d}-{day[1]:02d}"]
+        ors = []
+        for form in forms:
+            like = "%" + form.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            for f in fields:
+                col = f"REPLACE(COALESCE({f}, ''), ' ', '')" if squash else f"COALESCE({f}, '')"
+                ors.append(f"{col} LIKE ? ESCAPE '\\'")
+                args.append(like)
+        near = day and span and md_date(*day, date.today())
+        if near:
+            ors.append(f"? BETWEEN {span[0]} AND COALESCE({span[1]}, {span[0]})")
+            args.append(near.isoformat())
+        parts.append("(" + " OR ".join(ors) + ")")
     return " AND ".join(parts), args
 
 
 def search(db, q, limit=30):
-    """모든 자료에서 찾기: 수신 항목(제목·본문·요약·문서번호·분류·파일), 일정, 조퇴·외출, 학생 명단, 내 할 일과 메모, 숨긴 자료."""
-    terms = q.split()[:5]
+    """모든 자료에서 찾기: 수신 항목(제목·본문·요약·문서번호·분류·파일), 일정, 조퇴·외출, 학생 명단, 내 할 일과 메모, 숨긴 자료.
+    limit 건까지만 돌려주고, 더 있으면 totals 에 전체 수. 붙여 쓴 말로 하나도 없으면 빈칸을 빼고 한 번 더 찾음."""
+    terms = _find_terms(q)
     if not terms:
-        return {"items": [], "events": [], "passes": [], "students": [], "todos": [], "hidden": []}
-    w, a = _terms_where(["title", "body", "summary", "doc_numbers", "category", "file_path"], terms)
-    items = db.query("SELECT id, source, title, received_at, category, status, summary FROM items "
-                     f"WHERE {w} AND status != 'archived' ORDER BY received_at DESC LIMIT ?", (*a, limit))
+        return {"items": [], "events": [], "passes": [], "students": [], "todos": [], "hidden": [], "totals": {}}
+    r = _search(db, terms, limit)
+    if not (r["items"] or r["events"] or r["todos"]) and any(len(t) >= 4 for t in terms):
+        r = _search(db, terms, limit, squash=True)
+    return r
+
+
+def _search(db, terms, limit, squash=False):
+    totals = {}
+
+    def rows(kind, cols, table, fields, order, extra="", span=None):
+        w, a = _terms_where(fields, terms, squash, span)
+        got = db.query(f"SELECT {cols} FROM {table} WHERE {w}{extra} ORDER BY {order} LIMIT ?", (*a, limit))
+        if len(got) == limit:   # 끊겼으면 전체 수도 (전에는 30건을 전부인 것처럼 보였음)
+            totals[kind] = db.one(f"SELECT COUNT(*) AS n FROM {table} WHERE {w}{extra}", tuple(a))["n"]
+        return got
+
+    item_cols = "id, source, title, received_at, category, status, summary, file_path, substr(body, 1, 300) AS head, substr(body, -400) AS tail"
+    item_fields = ["title", "body", "summary", "doc_numbers", "category", "file_path"]
+    newest = "received_at DESC"
+    items = rows("items", item_cols, "items", item_fields, newest, " AND status != 'archived'")
     # 12-09 규칙 타: 숨긴 자료(예전 '보관')는 따로 — 찾기(Ctrl+K)의 '숨긴 것' 칩에서만 보임
-    hidden = db.query("SELECT id, source, title, received_at, category, status, summary FROM items "
-                      f"WHERE {w} AND status = 'archived' ORDER BY received_at DESC LIMIT ?", (*a, limit))
-    w, a = _terms_where(["e.text", "e.category", "e.date", "i.title"], terms)
-    events = db.query(f"SELECT {EVENT_COLS} FROM events e LEFT JOIN items i ON i.id = e.item_id "
-                      f"WHERE {w} AND {REGISTERED} ORDER BY e.date DESC LIMIT ?", (*a, limit))
-    w, a = _terms_where(["student_name", "CAST(student_number AS TEXT)", "reason", "note", "serial", "date",
-                         "CASE kind WHEN 'out' THEN '외출' ELSE '조퇴' END"], terms)
-    passes = db.query(f"SELECT * FROM passes WHERE {w} ORDER BY date DESC, id DESC LIMIT ?", (*a, limit))
-    w, a = _terms_where(["name", "CAST(number AS TEXT)"], terms)
-    students = db.query(f"SELECT * FROM students WHERE {w} ORDER BY number LIMIT ?", (*a, limit))
+    hidden = rows("hidden", item_cols, "items", item_fields, newest, " AND status = 'archived'")
+    for it in items + hidden:
+        who = sender_info(it["source"], it.pop("head"), it.pop("file_path"), it.pop("tail") or "")
+        it["sender"] = ("→ " if who["role"] == "to" else "") + who["name"] if who else ""
+    events = rows("events", EVENT_COLS, "events e LEFT JOIN items i ON i.id = e.item_id",
+                  ["e.text", "e.category", "e.date", "i.title"], "e.date DESC", f" AND {REGISTERED}", span=("e.date", "e.end_date"))
+    passes = rows("passes", "*", "passes", ["student_name", "CAST(student_number AS TEXT)", "reason", "note", "serial", "date",
+                                            "CASE kind WHEN 'out' THEN '외출' ELSE '조퇴' END"], "date DESC, id DESC")
+    students = rows("students", "*", "students", ["name", "CAST(number AS TEXT)"], "number")
     # 내 할 일: 글과 붙여 둔 메모에서 (안 끝낸 것 먼저)
-    w, a = _terms_where(["t.text", "t.date", "(SELECT group_concat(n.text, ' ') FROM todo_notes n WHERE n.todo_id = t.id)"], terms)
-    todos = db.query("SELECT t.id, t.text, t.date, t.time, t.done, t.done_at, "
-                     "(SELECT group_concat(n.text, ' · ') FROM todo_notes n WHERE n.todo_id = t.id) AS note "
-                     f"FROM todos t WHERE {w} ORDER BY t.done, t.date IS NULL, t.date DESC, t.id DESC LIMIT ?", (*a, limit))
-    return {"items": items, "events": events, "passes": passes, "students": students, "todos": todos, "hidden": hidden}
+    todos = rows("todos", "t.id, t.text, t.date, t.time, t.done, t.done_at, "
+                 "(SELECT group_concat(n.text, ' · ') FROM todo_notes n WHERE n.todo_id = t.id) AS note", "todos t",
+                 ["t.text", "t.date", "(SELECT group_concat(n.text, ' ') FROM todo_notes n WHERE n.todo_id = t.id)"],
+                 "t.done, t.date IS NULL, t.date DESC, t.id DESC")
+    return {"items": items, "events": events, "passes": passes, "students": students, "todos": todos, "hidden": hidden,
+            "totals": totals}
