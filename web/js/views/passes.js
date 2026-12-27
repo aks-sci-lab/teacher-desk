@@ -7,7 +7,7 @@ import { openSettings } from '../lazyviews.js';   // 설정 화면은 처음 열
 import { store, loadStudents } from '../store.js';
 import { openAbsenceForm } from './absence.js';
 import { slipKindSeg, guardianRow } from './slipform.js';
-import { askRoster, savedToast, archiveBox } from './rosterask.js';
+import { askSave, savedToast, archiveBox } from './rosterask.js';
 
 const KIND = { early: '조퇴', out: '외출' };
 const REASONS = {
@@ -376,9 +376,10 @@ export function openRoster() {
             let parsed = null;
             const area = el('textarea', { rows: 10, placeholder: '엑셀에서 번호·이름·학부모 연락처(·연락처 2)를 복사해 붙여넣으세요 (연락처는 없어도 됩니다)\n예)\n1\t김가온\t010-1234-5678\t010-9876-5432\n2\t나하늘\t+82 10-2345-6789\n3\t도윤서\t010-1111-2222 / 010-3333-4444' });
             const previewBox = el('div');
-            const saveRows = async rows => {
-                const how = await askRoster(rows);   // 같은 번호의 이름이 달라졌으면 한 번 물음 (12-25 점검 54)
-                if (how === null) return;
+            const saveRows = async (given, pasted) => {
+                const ask = await askSave(given, store.students, pasted);   // 여럿이 빠지거나 같은 번호의 이름이 달라졌으면 한 번 물음 (12-25 점검 54)
+                if (!ask) return;
+                const { rows, how, kept } = ask;
                 await api.put('/api/students', { rows, how });
                 await loadStudents();
                 emit('data-changed');
@@ -387,7 +388,7 @@ export function openRoster() {
                 tab.rerender();
                 refreshSide();
                 const said = `명단 ${rows.length}명 저장`;
-                if (how) await savedToast(`${said}. 바꾸기 전 것은 보관했어요`, () => tab.rerender());
+                if (kept) await savedToast(`${said}. 바꾸기 전 것은 보관했어요`, () => tab.rerender());
                 else toast(said);
             };
             const showPreview = guarded(async () => {
@@ -401,7 +402,7 @@ export function openRoster() {
                             el('td', phoneCell(r.parent_phone)), el('td', phoneCell(r.parent_phone2)),
                             el('td.roster-warn', r.warning ? `⚠ ${r.warning}` : ''))))),
                     el('div.row', { style: 'margin-top: 8px' }, el('button.btn.primary', { disabled: !parsed.length,
-                        onclick: guarded(() => saveRows(parsed.map(({ warning, ...r }) => r))) }, '명단 저장')));
+                        onclick: guarded(() => saveRows(parsed.map(({ warning, ...r }) => r), true)) }, '명단 저장')));
             });
 
             // 직접 고치기: 표에서 번호·이름·연락처 1·2 를 고치고, 줄을 더하거나 뺌 (연락처를 비우면 지움)

@@ -6,6 +6,7 @@
 - move 번호 바뀜·전입·전출: 자료가 이름을 따라감. 새로 온 학생은 빈칸.
 - name 이름만 고침: 자료는 번호에 그대로, 올해 출결·상담에 적힌 이름을 새 이름으로.
 무엇을 골라도 DB 백업을 먼저 남기고, 바꾸기 전 것을 class_archive 에 둬 되돌릴 수 있다(되돌리기 전 것도 다시 보관).
+물을 것이 없어도 명단에서 빠지는 학생이 있으면 늘 보관하고(drop), 여럿이 빠지면 화면이 먼저 묻는다(12-28: 두 명만 붙여넣으면 25명이 사라졌음).
 기록(로그)에는 이름을 남기지 않는다.
 """
 
@@ -19,13 +20,14 @@ from .queries import bump_attendance_rev
 
 today = date.today   # 시험에서 바꿔 끼움
 HOWS = ("new", "move", "name")
+MANY = 3                             # 이만큼 빠지면 저장 전에 한 번 물음 (한두 명은 전출로 봄)
 KEEP_DAYS = 30                       # 새 학년도가 아닌 보관(번호·이름 바꾸기, 되돌리기 전)을 두는 날수
 TABLES = ("students", "class_data", "class_history", "class_tasks", "class_task_marks", "class_call_drafts")
 METAS = ("roster_left", "roster_gone")
 # 번호와 이름을 함께 적어 둔 올해 기록: (표, 날짜 칸, 번호 칸)
 RECORDS = (("passes", "date", "student_number"), ("absences", "start_date", "student_number"),
            ("attendance_marks", "date", "student_number"), ("class_counsel", "date", "number"))
-LABELS = {"new": "새 학년도 시작", "move": "번호 바꾸기", "name": "이름 고치기", "undo": "되돌리기 전", "lesson": "진도 ✓ 넘기기"}
+LABELS = {"new": "새 학년도 시작", "move": "번호 바꾸기", "name": "이름 고치기", "drop": "명단에서 빼기", "undo": "되돌리기 전", "lesson": "진도 ✓ 넘기기"}
 
 
 def _new_year():
@@ -138,9 +140,22 @@ def _plan(db, rows):
     return {"old": old, "new": new, "changed": changed, "match": match, "moves": moves, "renames": renames}
 
 
+def _walks(p):
+    """비어 있던 번호로 옮긴 학생이 있나. 다른 학생과 부딪히지 않아 묻지 않지만 자료는 따라가야 함."""
+    return any(o != n for o, n in p["match"].items())
+
+
 def check(db, rows):
-    """저장 전에 물어볼 것이 있나. 없으면 {"ask": False}."""
+    """저장 전에 물어볼 것이 있나. ask: 같은 번호의 이름이 달라짐, drop: 여럿이 명단에서 빠질 때 그 번호들, out: 저장하면 보관이 생기나."""
     p = _plan(db, rows)
+    asked = _names_changed(db, p)
+    here = [s["number"] for s in db.students()]
+    gone = [n for n in here if n not in p["new"] and n not in p["match"]]
+    year = asked.get("suggest") == "new" and len(p["new"]) * 2 >= len(here)   # 새 학년도 명단은 인원이 달라도 묻지 않음
+    return {**asked, "drop": gone if len(gone) >= MANY and not year else [], "out": any(n not in p["new"] for n in here)}
+
+
+def _names_changed(db, p):
     if not p["changed"]:
         return {"ask": False}
     old, new, match = p["old"], p["new"], p["match"]
@@ -185,7 +200,7 @@ def _snapshot(db, lessons):
 
 def _archive(db, kind, year, data):
     cut = (datetime.now() - timedelta(days=KEEP_DAYS)).strftime("%Y-%m-%d %H:%M:%S")
-    db.conn.execute("DELETE FROM class_archive WHERE kind IN ('move', 'name', 'undo') AND created_at < ?", (cut,))
+    db.conn.execute("DELETE FROM class_archive WHERE kind IN ('move', 'name', 'drop', 'undo') AND created_at < ?", (cut,))
     return db.conn.execute("INSERT INTO class_archive(kind, year, data, created_at) VALUES(?, ?, ?, ?)",
                            (kind, year, json.dumps(data, ensure_ascii=False), now_str())).lastrowid
 
@@ -308,10 +323,10 @@ def save(db, config, rows, how=None):
         asked = check(db, rows)
         p = _plan(db, rows)
         left = {str(n): name for n, name in p["old"].items() if n not in p["new"]}
+        if not asked["ask"] and not _walks(p):
+            return _save_quiet(db, rows, left, asked["out"])
         if not asked["ask"]:
-            db.replace_students(rows)
-            db.set_meta("roster_left", left)
-            return None
+            how = "move"
         need(how, "같은 번호의 이름이 달라졌어요. 화면을 새로 고친 뒤 다시 저장해 주세요")
         try:
             mydata.save_before_roster(db, config)
@@ -354,6 +369,24 @@ def save(db, config, rows, how=None):
             bump_attendance_rev(db)
     db.read.scrub()
     db.log(f"학생 명단: {LABELS[how]} (이름이 달라진 번호 {len(p['changed'])}개, 바꾸기 전 것은 보관)")
+    return aid
+
+
+def _save_quiet(db, rows, left, out):
+    """물을 것이 없는 저장. 빠지는 학생이 있으면(out) 연락처까지 든 바꾸기 전 것을 같은 묶음으로 보관."""
+    data = _snapshot(db, False) if out else None
+    rows = _with_phones(db, rows, "drop", {r["number"]: r["number"] for r in rows})
+    aid = None
+    db.conn.execute("BEGIN IMMEDIATE")
+    try:
+        if out:
+            aid = _archive(db, "drop", lessonyear.school_year(today()), data)
+        _put_rows(db.conn, "students", [{**r, "parent_phone": r["parent_phone"] or None, "parent_phone2": r["parent_phone2"] or None} for r in rows])
+        lessonyear.put_meta(db.conn, "roster_left", left)
+        db.conn.commit()
+    except Exception:
+        db.conn.rollback()
+        raise
     return aid
 
 

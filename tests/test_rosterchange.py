@@ -80,6 +80,35 @@ class AskTests(Base):
         self.assertEqual(self.put(OLD)[0], 200)
         self.assertEqual(self.db.query("SELECT id FROM class_archive"), [])
 
+    def test_leaving_out_most_of_the_class_is_asked_and_can_be_undone(self):
+        """두 명만 붙여넣으면 나머지 열 명이 묻지 않고, 연락처째 사라졌음 (12-28)."""
+        before, two = self.state(), OLD[:2]
+        self.assertEqual(self.check(two), {"ask": False, "drop": list(range(3, 13)), "out": True})
+        self.assertEqual(self.check([OLD[0], {"number": 2, "name": "딴사람"}])["drop"], list(range(3, 13)))
+        self.assertEqual(self.put(two)[0], 200)
+        self.assertEqual([s["parent_phone"] for s in self.db.students()], ["010-1111-0001", "010-1111-0002"])
+        self.assertEqual(self.put(OLD)[0], 200)                                   # 다시 붙여넣어도 연락처는 안 돌아오므로
+        self.assertIsNone(self.db.students()[5]["parent_phone"])
+        self.back()                                                               # 보관한 것으로
+        self.assertEqual(self.state(), before)
+
+    def test_one_or_two_leaving_is_kept_without_a_question(self):
+        before = self.state()
+        self.assertEqual((self.check(OLD[:-2])["drop"], self.check(OLD[:-2])["out"], self.check(OLD)["out"]), ([], True, False))
+        self.put(OLD[:-2])
+        self.assertEqual(self.req("GET", "/api/class/archive")[1][0]["label"], "명단에서 빼기 전")
+        self.back()
+        self.assertEqual(self.state(), before)
+
+    def test_new_year_list_with_fewer_students_is_not_asked_twice(self):
+        self.assertEqual([self.check(NEW[:8])[k] for k in ("suggest", "drop")], ["new", []])
+
+    def test_moving_to_an_empty_number_takes_the_records_along(self):
+        """10번이 아무도 안 쓰던 13번으로 가도 메모·역할·제출물·연락처가 따라감."""
+        self.put([r if r["number"] != 10 else {**r, "number": 13} for r in OLD])
+        self.assertEqual((self.home()["memo"], self.role(), self.marks()), ({"13": "방송부 · 앞자리 원함"}, [13], {13}))
+        self.assertEqual(self.db.students()[-1]["parent_phone"], "010-1111-0010")
+
     def test_save_without_answer_is_refused_and_changes_nothing(self):
         before = self.state()
         st, r = self.put(NEW)
