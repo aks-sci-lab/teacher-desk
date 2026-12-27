@@ -175,6 +175,18 @@ _SHOWN = ("FROM events e LEFT JOIN items i ON i.id = e.item_id "
           "WHERE (i.status IS NULL OR i.status != 'archived') AND (i.id IS NULL OR i.registered = 1 OR e.picked = 1) AND ")
 
 
+def same_job_candidates(db, item, f):
+    """새로 넣는 일정 f(date·time·kind·text)와 같은 일의 후보 번호들 (넣고 나면 겹쳐 남지 않게 지울 것).
+    그날 일이 하나면 그날 후보 모두, 둘 이상이면 내용이나 시각·종류가 같은 것만: 다른 일의 후보까지 지우면
+    화면이 들고 있던 그 번호를 새 일정이 이어받아, 넣어 둔 마감이 다른 일로 바뀌었음 (12-28)."""
+    rows = db.query("SELECT id, time, kind, text FROM events WHERE item_id = ? AND date = ? AND source IS NULL AND done = 0 AND picked = 0",
+                    (item["id"], f["date"]))
+    if rows and len({d["same"] for d in memo_dates(db, item) if d["date"] == f["date"]}) > 1:
+        ref, when = _ref(item["received_at"]), (f.get("time"), f.get("kind"))
+        rows = [r for r in rows if f["text"] in (r["text"], clean_title(r["text"], ref)) or (when[0] and when == (r["time"], r["kind"]))]
+    return [r["id"] for r in rows]
+
+
 def _candidates(db, item_id, day):
     """그 날짜로 규칙이 찾아 둔 후보 (아직 달력에 없음). 화면은 새로 만들지 않고 그 줄을 '넣음'으로 바꿔, 되돌리면 후보로 돌아옴."""
     return db.query("SELECT id, date, end_date, time, kind, category, text FROM events "

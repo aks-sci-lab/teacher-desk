@@ -4,7 +4,7 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·check_date·api 등)와 기능 모듈
-from .. import eventsay
+from .. import eventsay, memodates
 
 # ---- 일정 ----
 def event_fields(body, partial=False):
@@ -35,6 +35,18 @@ def event_fields(body, partial=False):
     return f
 
 
+def still_same(ev, was):
+    """화면이 보고 있던 그 일정이 맞나. was: 화면이 알던 {item_id, date, text}, 안 보냈으면(None) 묻지 않음.
+    지운 번호를 새 일정이 이어받을 수 있어(sqlite), 번호만 믿으면 남의 일정을 고치거나 지움 (12-28)."""
+    if was is None:
+        return bool(ev)
+    need(isinstance(was, dict), "일정 확인 값이 잘못되었습니다")
+    return bool(ev) and all((ev[k] or None) == (was.get(k) or None) for k in ("item_id", "date", "text"))
+
+
+CHANGED = "그 사이 바뀌었거나 지운 일정이라 그대로 두었습니다. 달력에서 확인해 주세요"
+
+
 @api("GET", "/api/events")
 def list_events(app, q, body):
     start = date.fromisoformat(check_date(q.get("from"), "시작 날짜"))
@@ -47,13 +59,13 @@ def list_events(app, q, body):
 def create_event(app, q, body):
     f = event_fields(body)
     if body.get("item_id") is not None:
-        it = app.db.one("SELECT id, registered FROM items WHERE id = ?", (body["item_id"],))
+        it = app.db.one("SELECT * FROM items WHERE id = ?", (body["item_id"],))
         need(it, "없는 항목입니다", 404)
         f["item_id"] = body["item_id"]
         if not it["registered"]:
-            # 12-09: 규칙이 찾아 둔 같은 날 일정 후보(손대지 않은 것)는 지움 — 방금 넣은 일정과 후보가 겹쳐 남지 않게
-            app.db.execute("DELETE FROM events WHERE item_id = ? AND date = ? AND source IS NULL AND done = 0 AND picked = 0",
-                           (body["item_id"], f.get("date")))
+            # 12-09: 규칙이 찾아 둔 같은 일의 후보(손대지 않은 것)는 지움 — 방금 넣은 일정과 후보가 겹쳐 남지 않게
+            for eid in memodates.same_job_candidates(app.db, it, f):
+                app.db.execute("DELETE FROM events WHERE id = ?", (eid,))
         # 2026-12-25: 자료 전체를 '등록'으로 바꾸지 않음 — 넣은 이 날짜만 달력에 보이고(insert_event 가 picked=1),
         # 같은 자료의 다른 날짜 후보는 그대로 후보 (예전에는 날짜 하나만 넣어도 다른 후보까지 달력에 떴음)
     days, skipped = [date.fromisoformat(f["date"])], 0
@@ -80,8 +92,20 @@ def create_event(app, q, body):
 
 @api("PATCH", r"/api/events/(\d+)")
 def update_event(app, q, body, eid):
+    with app.db.lock:   # 확인한 줄과 고치는 줄이 같게
+        return _update_event(app, body, eid)
+
+
+def _update_event(app, body, eid):
     before = app.db.one("SELECT * FROM events WHERE id = ?", (eid,))
+    was = body.get("from")
+    if body.get("picked") is True and was is not None and not (still_same(before, was) and not before["picked"]):
+        # 후보가 그 사이 없어졌거나 이미 넣은 것: 그 번호를 고치지 않고 새로 넣음 (달력에 같은 일정이 있으면 그것)
+        new = {k: v for k, v in body.items() if k not in ("from", "picked") and v is not None}
+        return {**create_event(app, {}, {**new, "item_id": was.get("item_id"), "same_ok": False}), "made": True}
     need(before, "없는 일정입니다", 404)
+    need(still_same(before, was), CHANGED, 409)
+    need(body.get("picked") is not True or len(body) == 1 or not before["picked"], CHANGED, 409)
     f = event_fields(body, partial=True)
     # 날짜 하나만 보내도 저장된 다른 쪽과 견줌: 시작이 끝보다 늦으면 달력에서 사라지고 마감은 옛 끝 날짜로 남았음 (12-24)
     end = f.get("end_date", before["end_date"])
@@ -106,6 +130,9 @@ def update_event(app, q, body, eid):
 
 @api("DELETE", r"/api/events/(\d+)")
 def delete_event(app, q, body, eid):
+    if q.get("date") or q.get("text"):   # 방금 넣은 것을 되돌릴 때: 그 일정이 맞을 때만
+        ev = app.db.one("SELECT date, text FROM events WHERE id = ?", (eid,))
+        need(not ev or (ev["date"], ev["text"] or "") == (q.get("date"), q.get("text") or ""), CHANGED, 409)
     school = schoolcal.is_school_event(app.db, eid)
     if school:   # 학사일정을 지우면 기록에 남기고, 다시 가져와도 지운 대로
         schoolcal.remember_edit(app.db, school, None, text_field(q.get("note"), "지운 이유", 200))
