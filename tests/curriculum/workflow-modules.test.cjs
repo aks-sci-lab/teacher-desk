@@ -133,6 +133,12 @@ test("round status locks confirmed rounds, draft deletes status, and drift detec
     openingPercent: 90, divisionPercent: 110, classBases: { "2": 10, "3": 11 }, rows: []
   } };
   assert.deepEqual(plain(ctx.roundSnapshotDrift("1")), ["내년 2학년 학급 수(확정 10)"]);
+  // 확정할 때 빈칸(명단 반 수로 셈)이었는데 그 뒤 같은 수를 적은 것은 바뀐 것이 아니다(점검 91)
+  ctx.state.roundStatuses["1"].snapshot.classBases = { "3": 11 };
+  ctx.roundStatusData = () => ({ students: Array.from({ length: 12 }, (_, i) => ({ grade: "1", classroom: String(i + 1) })) });
+  assert.deepEqual(plain(ctx.roundSnapshotDrift("1")), []);
+  ctx.roundStatusData = () => ({ students: [{ grade: "1", classroom: "1" }] });
+  assert.deepEqual(plain(ctx.roundSnapshotDrift("1")), ["내년 2학년 학급 수(확정 명단 반 수)"]);
 });
 
 test("curriculum history diff reports additions, removals, changes, and semester moves", () => {

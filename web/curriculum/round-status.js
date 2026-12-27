@@ -215,8 +215,11 @@ function roundSnapshotDrift(round) {
     drift.push("기준 비율");
   }
   const current = typeof nextYearClassBases === "function" ? nextYearClassBases() : {};
+  // 빈칸은 '명단의 반 수'로 계산했다는 뜻이다: 확정 뒤 같은 수를 적어 넣은 것은 바뀐 것이 아니다.
+  const rosterClasses = (grade) => new Set((roundStatusData(String(round))?.students || []).filter((student) => String(student.grade) === String(Number(grade) - 1)).map((student) => student.classroom)).size;
   for (const grade of ["2", "3"]) {
-    if ((Number(snapshot.classBases?.[grade]) || 0) !== (Number(current[grade]) || 0)) {
+    const before = Number(snapshot.classBases?.[grade]) || 0, now = Number(current[grade]) || 0;
+    if (before !== now && ((before && now) || (before || now) !== rosterClasses(grade))) {
       drift.push(`내년 ${grade}학년 학급 수(확정 ${Number(snapshot.classBases?.[grade]) || "명단 반 수"})`);
     }
   }

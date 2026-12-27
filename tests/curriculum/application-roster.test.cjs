@@ -79,7 +79,7 @@ test("웹 신청 만들기(데스크 판): 명렬은 이 PC에 한 곳에서만 
   const storeAt = create.indexOf("storeApplicationRoster(pendingRoster");
   const apiAt = create.indexOf('api("create", { setup, status: "open" })');
   assert.ok(storeAt > 0 && apiAt > storeAt, "이름을 붙일 명렬을 이 PC에 먼저 남기고 클라우드에 만듦");
-  assert.equal((client.match(/storeApplicationRoster\(/g) || []).length, 1, "웹 신청 만들기 한 곳에서만 저장");
+  assert.equal((client.match(/storeApplicationRoster\(/g) || []).length, 2, "웹 신청 만들기와 [설정의 명렬 쓰기] 두 곳에서만 저장");
   assert.match(client, /seats: roster\.map\(\(s\) => \(\{ grade: target, classroom: Number\(s\.classroom\), number: Number\(s\.number\) \}\)\)/, "클라우드 자리(seats)에는 학년·반·번호만(이름 없음)");
   const local = between("async function importApplicationRosterFile(", "function downloadTextFile(");
   assert.doesNotMatch(local, /rpc\(|fetch\(|supabase/i, "다시 올리기는 서버 요청 없음");

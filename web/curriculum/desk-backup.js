@@ -235,7 +235,7 @@
     const response = await call("GET", `/api/curriculum/backup?name=${encodeURIComponent(name)}`);
     const bytes = await response.arrayBuffer();
     if (wiping) return false;
-    const file = { name: `PC 자동 백업 ${name}`, arrayBuffer: async () => bytes, text: async () => new TextDecoder().decode(bytes) };
+    const file = { name: `PC 자동 백업 ${name}`, fromPc: true, arrayBuffer: async () => bytes, text: async () => new TextDecoder().decode(bytes) };
     const done = await restoreWorkspaceBackup(file, restoreOriginals, { confirmed });
     if (!done) { try { sessionStorage.removeItem(RESTORING_KEY); } catch { /* 무시 */ } }
     return done;
@@ -277,7 +277,13 @@
   window.addEventListener("focus", () => { if (ready && document.visibilityState === "visible") syncWithPc(); });
   window.addEventListener("pagehide", () => sendBackup({ force: true }));
   // 시험에서 부르려고 밖으로(화면 동작에는 쓰지 않음)
-  window.deskCurriculumBackup = { sendBackup, restoreFromPc, restoreOriginals, syncWithPc, wipe };
+  // 맨 위 백업 표시: 저장할 때마다 이 PC 에 남으므로 '백업 없음' 경고 대신 이 글을 보인다(app.js renderBackupStatus)
+  const label = (box) => {
+    box.textContent = "이 PC에 저절로 백업";
+    box.classList.toggle("is-stale", false);
+    box.title = "저장할 때마다 이 PC에 남고, 날마다 한 개씩 최근 7일을 둡니다(업무 데스크 설정 → 내 자료와 백업).";
+  };
+  window.deskCurriculumBackup = { label, sendBackup, restoreFromPc, restoreOriginals, syncWithPc, wipe };
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start, { once: true });
   else start();
 })();

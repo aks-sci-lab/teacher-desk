@@ -1176,7 +1176,7 @@ function timetableVerdictHtml(result) {
   const { block, fail, warn } = result.counts;
   const state = block ? "block" : fail ? "fail" : "ok";
   const text = block ? `계산을 시작할 수 없습니다 — 없는 자료 ${block}건을 먼저 채워야 합니다.`
-    : fail ? `이대로는 필수 조건을 모두 지키는 시간표가 없습니다 — ${fail}건(조건을 고치거나 완화가 필요합니다).`
+    : fail ? `사전 점검에서 걸린 곳 ${fail}건 — 조건을 고치거나 완화해야 모두 지킬 수 있습니다.`
       : "사전 점검 통과 — 계산 전에 걸리는 곳이 없습니다(통과해도 계산에서 막힐 수 있습니다).";
   return `<p class="tt-verdict" id="timetableVerdict" data-state="${state}" role="status"><strong>${timetableEsc(text)}</strong>
     <span class="cs-note">계산 불가 ${block} · 조건 위반 ${fail} · 확인 ${warn}</span></p>`;
@@ -1971,7 +1971,7 @@ function timetableResultHtml(saved, stale, semester, prepared, precheck) {
   const when = new Date(saved.at);
   const time = Number.isNaN(when.getTime()) ? "" : `${when.getMonth() + 1}월 ${when.getDate()}일 ${String(when.getHours()).padStart(2, "0")}:${String(when.getMinutes()).padStart(2, "0")}`;
   const summary = `<p class="tt-verdict" id="timetableResultSummary" data-state="${count(hard) || noTeacherHours ? "fail" : "ok"}" data-hard="${count(hard)}" data-no-teacher="${noTeacherHours}" role="status">
-    <strong>${semester}학기 — ${count(hard) ? `'반드시' 조건을 못 지킨 곳 ${count(hard)}건` : "'반드시' 조건을 모두 지켰습니다"} · 담당 교사 없음 ${noTeacherHours}시간</strong>
+    <strong>${semester}학기 — ${count(hard) ? `'반드시' 조건을 못 지킨 곳 ${count(hard)}건` : noTeacherHours ? "정한 '반드시' 조건은 지켰지만 담당 교사가 모자랍니다" : "'반드시' 조건을 모두 지켰습니다"} · 담당 교사 없음 ${noTeacherHours}시간</strong>
     <span class="cs-note">'최대한' 조건 ${count(soft)}건${metrics.frame ? ` · 두 학기 같은 자리 ${metrics.frameActs}묶음${metrics.frameBroken ? `(벗어난 칸 ${metrics.frameBroken})` : ""}` : ""}${metrics.blockTimesChanged ? ` · 6단계 블록 시간과 다른 블록 ${metrics.blockTimesChanged}개` : ""}
       · ${timetableEsc(time)} 계산(${saved.seconds}초, ${saved.tried}개 중 가장 좋은 답${saved.stopped ? ", 중단함" : ""})${result.edits ? ` · <span id="timetableEdits" data-count="${result.edits}">직접 고침 ${result.edits}번</span>` : ""}</span></p>`;
   // 구조상 하한: 사전 점검이 계산한 '지금 조건에서 피할 수 없는 수'를 실제 수와 나란히(바뀌기 전 결과에는 붙이지 않는다)

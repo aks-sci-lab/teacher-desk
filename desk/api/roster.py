@@ -52,6 +52,16 @@ def roster_state(app, q, body):
     return evalroster.summary(app.db, app.config)
 
 
+@api("GET", "/api/roster/names")
+def roster_names(app, q, body):
+    """한 학년 명렬(반·번호·이름) — 이 PC 의 교육과정 창이 명렬 엑셀을 또 받지 않으려고 읽음. 밖으로 나가지 않음."""
+    grade = str((q.get("grade") or [""])[0])
+    need(grade in ("1", "2", "3"), "학년은 1~3 이에요")
+    evalroster.migrate(app.db, app.config, app.config.data_dir)
+    return {"students": [{"grade": grade, "classroom": str(r["ban"]), "number": str(r["no"]), "name": r["name"]}
+                         for r in evalroster.desk_rows(app.db, app.config) if str(r["g"]) == grade]}
+
+
 @api("POST", "/api/roster")
 def roster_save(app, q, body):
     """전체 명렬 올리기: {text} 또는 {file(base64), name}, grade(학년이 없는 줄에 붙일 학년). 올린 학년만 바뀜."""

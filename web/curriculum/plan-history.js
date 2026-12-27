@@ -446,7 +446,7 @@ async function planHistoryClick(event) {
 
 function exportPlanHistory(year) {
   const { version, previous, mode, diff } = planHistoryComparison(year);
-  const label = (item) => `${curriculumVersionLabel(item)}${item.reason ? ` ${item.reason}` : ""}`;
+  const label = (item) => `${curriculumVersionLabel(item, null)}${item.reason ? ` ${item.reason}` : ""}`;
   const title = mode === "previous" ? `${label(previous)} → ${label(version)}` : `지금 편제표 → ${label(version)}`;
   downloadBlob(createWorkbookBlob([{
     name: "변경 내역", widths: [12, 22, 34, 30], merges: ["A1:D1", "A2:D2"],

@@ -247,7 +247,7 @@ function classSectionsSourceCompute(round, thresholds) {
         for (const course of courses) course.credits = credits.get(course.key) || course.planCredits || 0;
         // 학급 수 기준은 내년 학급 수(4단계 기준 설정·확정 스냅샷). 없을 때만 지금 명단의 반 수.
         const rosterClasses = new Set(gradeStudents.map((student) => student.homeroom)).size;
-        const nextClasses = Number(classBases?.[targetGrade]) || 0;
+        const nextClasses = Number(classBases?.[targetGrade]) || /* 확정 뒤 5단계에 적은 값 */ Number((typeof nextYearClassBases === "function" ? nextYearClassBases() : {})[targetGrade]) || 0;
         const classes = nextClasses || rosterClasses || Number(summary.classes) || 0;
         groups.push({ key: `${grade}:${semesterKey}:${group.category}`, grade, targetGrade, semester: semesterKey, category: group.category,
           choice: Number(group.choiceCount), classes, rosterClasses, nextClasses, courses, students, gradeStudents,
@@ -866,7 +866,7 @@ async function classSectionsSolveSemesterCurrent() {
       const hard = result.issues.filter((issue) => issue.severity === "error" && issue.type !== "unassigned");
       if (hard.length && result.explain?.feasible) {
         result.explain = { ...result.explain, feasible: false,
-          summary: `${result.unassigned.length ? result.explain.summary : "학생은 모두 배정했지만 확인 필요 —"} 오류 ${hard.length}건: ${hard.slice(0, 2).map((issue) => issue.message).join(" / ")}` };
+          summary: `${result.unassigned.length ? result.explain.summary.replace(/\s*오류 \d+건: .*$/, "") : "학생은 모두 배정했지만 확인 필요 —"} 오류 ${hard.length}건: ${hard.slice(0, 2).map((issue) => issue.message).join(" / ")}` };
       }
       // 함께 계산에서 생긴 학년 간 교사 부족: 나중에(저장 뒤) 다른 학년 사용량을 넣고 다시 풀어 확인된 제안을 붙인다.
       if (own.some((issue) => issue.type === "teacher-shortage" && issue.severity === "error")) shortageGroups.push(index);
@@ -1165,7 +1165,7 @@ function classSectionsMergeToggle(id, on) {
   const item = (source.mergeable || []).find((entry) => entry.id === id);
   const here = source.groups.find((group) => `${group.grade}:${group.semester}` === id);
   if (here) CLASS_SECTIONS_VIEW.group = here.key;
-  classSectionsSetStatus(item?.problem ? item.problem : on ? "그룹을 합쳤습니다. 블록 수·분반 수를 확인하고 '편성 계산'을 누르세요(그룹마다 편성한 예전 결과는 그대로 있습니다)." : "합치기를 껐습니다. 그룹마다 편성한 결과가 그대로 보입니다(합친 편성 결과도 지우지 않았습니다).", Boolean(item?.problem));
+  classSectionsSetStatus(item?.problem ? item.problem : on ? "그룹을 합쳤습니다. 블록 수·분반 수를 확인하고 [자동 편성]을 누르세요(그룹마다 편성한 예전 결과는 그대로 있습니다)." : "합치기를 껐습니다. 그룹마다 편성한 결과가 그대로 보입니다(합친 편성 결과도 지우지 않았습니다).", Boolean(item?.problem));
   if (typeof persistStateSoon === "function") persistStateSoon(); else if (typeof persistState === "function") persistState();
   renderClassSections();
 }
@@ -1228,16 +1228,16 @@ function renderClassSectionsView() {
     const deptOptions = (typeof HOURS_DEPARTMENTS !== "undefined" ? HOURS_DEPARTMENTS : []).map((item) =>
       `<option value="${esc(item.id)}"${item.id === department ? " selected" : ""}>${esc(typeof hoursDepartmentName === "function" ? hoursDepartmentName(item.id) : item.id)}</option>`).join("");
     const key = esc(course.key);
-    // 합친 그룹: 분반 수는 4단계 개설 학급 수 그대로 쓰되(자료 한 출처), 학급 단위로 운영하던 과목(개설 학급 수 = 반 수 기준)이
-    // 정원으로 보면 더 적은 분반이면 되는 경우는 안내만 한다(줄이려면 4단계에서).
+    // 합친 그룹: 분반 수는 4단계 개설 학급 수 그대로 쓰되(자료 한 출처), 학급 단위로 운영하던 과목(개설 학급 수 = 반 수 기준)이 정원으로 보면 더 적은 분반이면 되는 경우는 안내만 한다(줄이려면 4단계에서).
     const needed = Math.ceil((Number(course.enrollment) || 0) / (base.capacity || 34));
+    const raised = !entry.capacities[course.key] && Number(sections) > 0 && Number(course.enrollment) > sections * (base.capacity || 34) ? Math.ceil(course.enrollment / sections) : 0;
     const fewer = group.merged && !course.closed && classSectionsCourseConf(settings, "courseModes", group.grade)[course.key] === "class" && needed > 0 && needed < sections ? needed : 0;
     return `<tr${differs ? ' class="is-changed"' : ""}>
       <th scope="row">${esc(course.name)}${course.closed ? ' <span class="cs-tag">폐강</span>' : ""}</th>
       <td>${course.enrollment}</td>
       <td>${course.classCount}</td>
       <td><input class="cs-num" type="number" min="0" max="30" value="${sections}" data-cs-sections="${key}" data-focus-key="cs-sections-${key}" aria-label="${key} 6단계 분반 수">${differs ? `<span class="cs-diff" title="4단계 확정 ${course.classCount}개">4단계와 다름</span>` : ""}</td>
-      <td><input class="cs-text" type="text" inputmode="numeric" value="${esc(entry.capacities[course.key] || "")}" placeholder="${base.capacity}" data-cs-capacities="${key}" data-focus-key="cs-cap-${key}" aria-label="${key} 분반별 정원(쉼표로 구분)"></td>
+      <td><input class="cs-text" type="text" inputmode="numeric" value="${esc(entry.capacities[course.key] || "")}" placeholder="${base.capacity}" data-cs-capacities="${key}" data-focus-key="cs-cap-${key}" aria-label="${key} 분반별 정원(쉼표로 구분)">${raised ? `<span class="cs-diff" title="신청 ${course.enrollment}명을 ${sections}개 분반에 담으려고 정원을 올렸습니다. 분반 수를 늘리면 ${base.capacity}명으로 돌아갑니다.">정원 ${raised}명으로 올림</span>` : ""}</td>
       <td>${group.merged ? `<span class="cs-note" data-cs-merged-mode="${key}" title="합친 그룹의 과목은 모두 이동 분반입니다(원래 그룹: ${esc(course.from || "")})">이동</span>${fewer ? ` <span class="cs-note" data-cs-fewer="${key}" title="학급 단위로 운영하던 과목입니다. 분반 수는 4단계 개설 학급 수(${course.classCount})를 그대로 씁니다. 줄이려면 4단계에서 개설 학급 수를 바꾸세요.">정원으로 보면 ${fewer}분반이면 됩니다</span>` : ""}`
         : `<select data-cs-mode="${key}" data-focus-key="cs-mode-${key}" aria-label="${key} 운영 방식"><option value="move">이동</option><option value="class"${classSectionsCourseModes(settings, group)[course.key] === "class" ? " selected" : ""}>학급 단위</option></select>`}</td>
       <td><select data-cs-dept="${key}" data-focus-key="cs-dept-${key}" aria-label="${key} 담당 교과">${deptOptions}</select></td>

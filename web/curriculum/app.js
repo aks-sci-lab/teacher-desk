@@ -936,6 +936,7 @@
     function renderBackupStatus() {
       const label = document.getElementById("workspaceBackupStatus");
       if (!label) return;
+      if (typeof window !== "undefined" && window.deskCurriculumBackup) return window.deskCurriculumBackup.label(label);
       const time = lastWorkspaceBackup();
       const stale = workspaceHasWork() && (!time || Date.now() - time > BACKUP_STALE_MS);
       label.textContent = backupAgeLabel(time);
@@ -943,6 +944,7 @@
       label.title = stale ? "작업 내용이 이 브라우저에만 저장되어 있습니다. '파일로 백업하기'를 눌러 보관하세요." : "";
     }
     function suggestWorkspaceBackup(reason) {
+      if (typeof window !== "undefined" && window.deskCurriculumBackup) return;   // 데스크가 저절로 남김
       const time = lastWorkspaceBackup();
       if (!workspaceHasWork() || (time && Date.now() - time <= BACKUP_STALE_MS)) return;
       if (Date.now() - backupSuggestedAt < 10 * 60 * 1000) return;
@@ -1111,7 +1113,8 @@
           `· 저장 시각: ${when}`,
           `· 학생: ${counts}`,
           "",
-          "현재 자료를 먼저 백업했나요? 온라인 서버 자료는 변경하지 않습니다. 원본 엑셀은 별도로 보관해야 합니다."
+          "현재 자료를 먼저 백업했나요? 온라인 서버 자료는 변경하지 않습니다.",
+          file?.fromPc ? "원본 엑셀도 함께 되살립니다. PC 백업은 하루에 하나(그날 마지막 상태)라 그날 중간으로는 돌아가지 않습니다." : "원본 엑셀은 별도로 보관해야 합니다."
         ].join("\n");
       }
       if (!file) return false;
@@ -3282,7 +3285,7 @@
         const wrap = $("#curriculumPlanWrap");
         if (!wrap || Number(state.workflowStep) !== 1 || !wrap.getClientRects().length) return;
         const actions = $("#curriculumPlanDropZone .curriculum-plan-actions");
-        const height = Math.max(180, Math.floor(window.innerHeight - wrap.getBoundingClientRect().top -
+        const height = Math.max(window.innerHeight <= 760 ? window.innerHeight - 100 : 180 /* 낮은 화면은 화면만큼 */, Math.floor(window.innerHeight - wrap.getBoundingClientRect().top -
           (actions?.getBoundingClientRect().height || 40) - 24));
         const value = `${height}px`;
         if (wrap.style.getPropertyValue("--curriculum-table-height") !== value) {
@@ -7509,9 +7512,6 @@
         return format === "two" ? numeric.toFixed(2) : format === "one" ? numeric.toFixed(1) : String(Number(numeric.toPrecision(15)));
       };
       const lockNote = locked ? "확정된 차수입니다. 확정 해제 후 수정하세요." : "";
-      // 모서리 표시가 있는 칸은 그만큼 안쪽 여백을 줘서 가운데 값과 겹치지 않게 한다(글자 수로 어림).
-      const cornerPad = (label) => Math.round([...String(label)].reduce((total, character) =>
-        total + (/[가-힣]/.test(character) ? 10.5 : 6.5), 0) + 14);
       const cellContent = (cell, format, classes, attrs, styles) => {
         const meta = cell.meta;
         const value = formatValue(cell, format);
@@ -7574,9 +7574,8 @@
           const tagLabel = course.closed ? "" : decidedOpen ? "미달·개설" : course.atRisk ? "미달" : status.decision === "" ? "미정" : "";
           const tag = tagLabel ? infoButton(tagLabel, decidedOpen ? "is-decided" : course.atRisk ? "is-risk" : "is-undecided", status.lines.join("\n")) : "";
           const badge = status.prereqCount && typeof courseCheckCourseBadges === "function" ? courseCheckCourseBadges(prereq, status.key, name) : "";
-          if (tag) styles.push(`padding-left:${cornerPad(tagLabel)}px`);
-          if (badge) styles.push(`padding-right:${cornerPad(`위계 경고 ${status.prereqCount}`)}px`);
-          return `${tag ? `<span class="af-corner af-corner-left">${tag}</span>` : ""}${value}${badge ? `<span class="af-corner af-corner-right">${badge}</span>` : ""}`;
+          // 표시는 숫자를 덮지 않게 숫자 아래 줄에 둔다.
+          return `${value}${tag || badge ? `<span class="af-under">${tag}${badge}</span>` : ""}`;
         }
         if (role === "classes") {
           const lock = locked ? ` disabled title="${lockNote}"`
@@ -7586,8 +7585,7 @@
         if (role === "average" && (status.over || status.overDivision)) {
           classes.push("is-over");
           const label = status.over ? `${maxClassSize}명 초과` : "분반기준 초과";
-          styles.push(`padding-right:${cornerPad(label)}px`);
-          return `${value}<span class="af-corner af-corner-right">${infoButton(label, "is-over", status.lines.join("\n"))}</span>`;
+          return `${value}<span class="af-under">${infoButton(label, "is-over", status.lines.join("\n"))}</span>`;
         }
         return value;
       };
@@ -9372,7 +9370,7 @@
     $("#workflowNextAction").addEventListener("click", (event) => {
       const next = event.currentTarget.dataset.nextStep;
       if (next === "upload") curriculumPlanInput.click();
-      else if (next === "groups" || next === "online" || next === "results") openApplicationWorkspaceTab(next, true);
+      else if (next === "groups" || next === "online" || next === "results") openApplicationWorkspaceTab(next, true, true);
       else if (next.startsWith("focus:")) {
         const target = document.getElementById(next.slice(6));
         // 입력 칸이 팝업(예: 시수 설정) 안에 있으면 팝업을 먼저 연다.

@@ -156,7 +156,7 @@ test("aggregate sheet: the course column shows the warning badge and 'attention 
   const markup = ctx.aggregateGradeSectionMarkup(report, options);
   // 학교 양식: 위계 경고 수는 그 과목 '인원 수' 칸 오른쪽 모서리의 작은 단추(누르면 학생 목록 팝업), 과목 메뉴에도 경고 수를 넘긴다.
   const countCell = (key) => markup.match(new RegExp(`<td [^>]*data-af-role="count">(?:(?!</td>).)*?data-prereq-course="${key}"(?:(?!</td>).)*</td>`))?.[0] || "";
-  assert.match(countCell("1:c3"), /<span class="af-corner af-corner-right"><button type="button" class="at-risk-badge prereq-badge" data-open-dialog="prereqStudentsDialog" data-prereq-course="1:c3"[^>]*>위계 경고 2<\/button><\/span><\/td>$/);
+  assert.match(countCell("1:c3"), /<span class="af-under"><button type="button" class="at-risk-badge prereq-badge" data-open-dialog="prereqStudentsDialog" data-prereq-course="1:c3"[^>]*>위계 경고 2<\/button><\/span><\/td>$/);
   assert.match(markup, /data-aggregate-course="1:c3"[^>]*data-prereq-count="2"/);
   assert.match(markup, /data-aggregate-course="1:c4"[^>]*data-prereq-count="0"/);
   assert.equal(markup.match(/prereq-badge/g).length, 1, "기하(1:c4)에는 위계 표시가 없다");
@@ -283,7 +283,7 @@ test("web application status: teacher review is computed on screen from student 
   assert.equal(legacy.available, false);
   assert.equal(legacy.violators, 0);
   // 화면 연결(데스크 판 신청 현황): 같은 계산으로 위계 경고를 보여 주고, 막지는 않는다.
-  const client = fs.readFileSync(path.join(root, "desk-course.js"), "utf8");
+  const client = fs.readFileSync(path.join(root, "desk-course-status.js"), "utf8");
   const panel = functionSource(client, "async function showStatus(", "function editFor(");
   assert.match(panel, /courseCheckTeacherReview\(\{ subjects: r\.courses, groups: r\.groups/);
   assert.match(panel, /⚠ 위계 경고 \$\{warned\}명/);

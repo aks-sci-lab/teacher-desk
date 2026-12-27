@@ -31,7 +31,7 @@ function validateApplicationGroupData(groups, seeded) {
 (() => {
   const workspaceTabs = ["Groups", "Results", "Online"]
     .map((name) => document.getElementById(`application${name}Tab`));
-  function openWorkspaceTab(index, focus = false) {
+  function openWorkspaceTab(index, focus = false, reveal = false) {
     if (typeof index === "string") index = Math.max(0, ["groups", "results", "online"].indexOf(index));
     if (!workspaceTabs[index] || workspaceTabs[index].classList.contains("hidden")) index = 0;
     workspaceTabs.forEach((tab, i) => {
@@ -41,6 +41,11 @@ function validateApplicationGroupData(groups, seeded) {
       panel.classList[i === index ? "remove" : "add"]("hidden");
     });
     if (focus) workspaceTabs[index].focus();
+    // 작은 화면에서는 여는 칸이 화면 아래라 눌러도 그대로로 보인다: 그 칸을 보이게 하고, 결과는 파일 고르는 창까지 연다.
+    if (!reveal) return;
+    const results = workspaceTabs[index].id === "applicationResultsTab";
+    document.getElementById(results ? "dropzone" : workspaceTabs[index].getAttribute("aria-controls"))?.scrollIntoView?.({ block: results ? "center" : "start" });
+    if (results) document.getElementById("rosterInput")?.click();
   }
   openApplicationWorkspaceTab = openWorkspaceTab;
   workspaceTabs.forEach((tab, index) => {
