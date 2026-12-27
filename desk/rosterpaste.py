@@ -6,7 +6,7 @@ P_PHONE = re.compile(r"0\d{1,2}[-. ]?\d{3,4}[-. ]?\d{4}")
 P_ROSTER_PHONE = re.compile(r"(?<![\d+])(?:\+\s?82[-. ]?\(?0?\)?|0)\d{1,2}[-. ]?\d{3,4}[-. ]?\d{4}(?!\d)")
 P_ROSTER_NO = re.compile(r"(\d{1,3})[번.)]?")                       # '5'·'5번'·'5.'
 P_ROSTER_ID = re.compile(r"\d{2,3}(\d{2})")                         # 학번 20305: 끝 두 자리가 번호
-P_ROSTER_CLASS_NO = re.compile(r"(?:\d{1,2}(?:학년)?\s*-\s*)?\d{1,2}반?\s*-\s*(\d{1,2})번?")   # 반과 번호를 붙여 적음: 3-05, 2-3-05
+P_ROSTER_CLASS_NO = re.compile(r"(?:[1-6](?:학년)?\s*-\s*)?\d{1,2}반?\s*-\s*(\d{1,2})번?")   # 반과 번호를 붙여 적음: 3-05, 2-3-05 (학년은 한 자리: '10-03-15'는 생일)
 P_ROSTER_TITLE = re.compile(r"(?:.*(?:학년도?|반|학급|학생|\s))?(?:명렬표?|명단|명부|출석부)[^가-힣(]*(?:\(.*)?")   # 표 위의 제목 줄
 P_ROSTER_TOTAL = re.compile(r"(?:합|소|총|누)?계|총|총원|인원|학생\s*수|평균|(?:총|합계|계)?\s*:?\s*\d+\s*명")   # 엑셀 맨 아래 합계 줄은 학생이 아님
 P_ROSTER_HEAD = re.compile(r"이름|성명|학생명|학생\s*이름")
@@ -55,7 +55,8 @@ def parse_roster(text, now=()):
     rows, auto, bare, spot = [], 0, [], None                    # spot: 머리줄에서 본 (번호 칸, 이름 칸)
     for line in text.splitlines():
         whole = [c.strip() for c in line.split("\t")]
-        if P_ROSTER_TITLE.fullmatch(line.strip()):
+        first = next((c for c in whole if c), "")       # 제목은 첫 칸에 있음: 비고가 '급식 지원 명단'인 학생, '5 이 명렬'은 제목이 아님
+        if P_ROSTER_TITLE.fullmatch(first) and not re.match(r"\d{1,3}[번.)]?\s+(?!학년|반\s)", first):
             continue
         named = next((i for i, c in enumerate(whole) if P_ROSTER_HEAD.fullmatch(c)), None)
         head = [i for i, c in enumerate(whole) if re.fullmatch(r"번호|학번|.*반\s*[-/·(]?\s*번호\)?", c)]

@@ -290,7 +290,7 @@ export function renderCounsel(pane) {
                         rerender();
                     }) }, '모두 버리기'))),
             d.pending.length > 0 && el('div.card.cl-pending', el('h3', `후속 조치 남은 것 ${d.pending.length}`),
-                el('ul.list', d.pending.map(p => el('li', { onclick: () => { counselSel = p.number; refreshSide(); rerender(); } },
+                el('ul.list', d.pending.map(p => el('li', { onclick: () => (away(p) ? openCounselForm(p) : pickCounsel(p.number)) },
                     el('span.ttl', `${p.number} ${p.student_name} · ${p.topic}`), el('span.meta', p.followup.slice(0, 40), p.followup_date && ' · ', p.followup_date && dday(p.followup_date)))))),
             el('h2', ro ? `${d.year}학년도 상담 ${total}건${total > d.records.length ? ` (화면에는 최근 ${d.records.length}건, 인쇄는 모두)` : ''}` : '최근 상담'),
             d.records.length ? el('div.cl-cs-list', d.records.map(c => counselLine(c, { withName: true, readonly: ro })))
@@ -298,12 +298,16 @@ export function renderCounsel(pane) {
     })();
 }
 
+// 떠난 학생의 상담: 번호로 열면 지금 그 번호를 쓰는 다른 학생이 열림 → 그 상담을 바로 폄
+const away = c => !!c.id && !counselData?.readonly && names.get(c.number) !== c.student_name;
+
 function openCounselForm(c) {
     const edit = !!c.id;
     openPopup({
         id: 'class-counsel', title: edit ? '상담 기록 고치기' : '상담 기록', refresh: true,
         render(pane, tab) {
-            const number = el('select', [...names.keys()].map(n => el('option', { value: n, selected: n === c.number }, who(n))));
+            const number = el('select', [...names.keys()].map(n => el('option', { value: n, selected: n === c.number }, away(c) && n === c.number ? `${n} ${c.student_name} (지금 명단에 없음)` : who(n))));
+            if (away(c) && !names.has(c.number)) number.prepend(el('option', { value: c.number, selected: true }, `${c.number} ${c.student_name} (지금 명단에 없음)`));
             if (c.number == null) number.prepend(el('option', { value: '', selected: true }, '학생 고르기'));
             const dateI = el('input', { type: 'date', value: c.date || todayIso() });
             const timeI = el('input', { type: 'time', value: c.time || '' });
