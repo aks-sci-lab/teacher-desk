@@ -1,7 +1,7 @@
 // 🎫 조퇴증·외출증: 명단 → 작성 → 미리보기 → 인쇄 → 기록 → 학생 공유(QR)
 import { api } from '../api.js';
 import { IS_WEB } from '../desk-link.js';
-import { el, clear, toast, guarded, markSaved, askConfirm, oneAtATime, todayIso, addDays, dayLabel, longDate, nowHm, pad, monthKey, dayHead, download } from '../ui.js';
+import { el, clear, toast, guarded, markSaved, askConfirm, oneAtATime, todayIso, addDays, dayLabel, longDate, nowHm, pad, monthKey, dayHead, download, plainName } from '../ui.js';
 import { refreshSide, emit, on, openPopup } from '../shell.js';
 import { openSettings } from '../lazyviews.js';   // 설정 화면은 처음 열 때 받음 (12-11)
 import { store, loadStudents } from '../store.js';
@@ -43,7 +43,7 @@ export async function qrDataUrl(text) {
 export function shareUrl(p) {
     const base = store.settings.pass_page_url || '';
     // pass 폴더가 teacher-desk 옆에 없으면 공유 링크를 만들 수 없음 (README 1-2 참고)
-    return base && window.PassCodec ? window.PassCodec.shareUrl(base, p, store.settings) : '';
+    return base && window.PassCodec ? window.PassCodec.shareUrl(base, { ...p, student_name: plainName(p.student_name) }, store.settings) : '';
 }
 
 // ---------------------------------------------------------------- 증 양식
@@ -58,7 +58,7 @@ export function slipNode(p, copyLabel, qr) {
     const cls = [s.grade && `${s.grade}학년`, s.class_no && `${s.class_no}반`].filter(Boolean).join(' ');
     const rows = [
         ['학 반', `${cls || '　학년　반'}  ${p.student_number != null ? p.student_number + '번' : ''}`],
-        ['성 명', p.student_name || ''],
+        ['성 명', plainName(p.student_name)],
         p.kind === 'out'
             ? ['외출 시간', `${longDate(p.date)}  ${hm(p.time_out)} ~ ${p.time_return ? hm(p.time_return) : '　　'}`]
             : ['조퇴 시간', `${longDate(p.date)}  ${hm(p.time_out)}`],

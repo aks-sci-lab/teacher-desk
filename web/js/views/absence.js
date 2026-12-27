@@ -1,6 +1,6 @@
 // 결석계: 작성 → 미리보기 → 인쇄 → 기록
 import { api } from '../api.js';
-import { el, clear, toast, guarded, oneAtATime, todayIso, dayLabel, longDate, monthKey, dayHead, askConfirm } from '../ui.js';
+import { el, clear, toast, guarded, oneAtATime, todayIso, dayLabel, longDate, monthKey, dayHead, askConfirm, plainName } from '../ui.js';
 import { refreshSide, on, emit, openPopup } from '../shell.js';
 import { store } from '../store.js';
 import { openForm, fitPreview, schoolDayOk } from './passes.js';
@@ -27,7 +27,7 @@ function absenceNode(a) {
         el('table',
             el('tbody',
                 el('tr', el('th', '학 반'), el('td', `${cls || '　학년　반'}  ${a.student_number != null ? a.student_number + '번' : ''}`)),
-                el('tr', el('th', '성 명'), el('td', a.student_name)),
+                el('tr', el('th', '성 명'), el('td', plainName(a.student_name))),
                 el('tr', el('th', '결석 기간'), el('td', range)),
                 el('tr', el('th', '결석 종류'), el('td', TYPE_LABELS[a.absence_type] || a.absence_type)),
                 a.dates && el('tr', el('th', '실제 결석일'), el('td',
