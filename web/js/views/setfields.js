@@ -5,7 +5,7 @@
 import { api } from '../api.js';
 import { el, clear, toast, guarded } from '../ui.js';
 import { store, loadState, saveSettings } from '../store.js';
-import { checkValue } from '../setup-rules.js';
+import { checkValue, tidyValue } from '../setup-rules.js';
 import { AUTO, kept } from '../setauto.js';
 import { on } from '../bus.js';
 
@@ -140,6 +140,10 @@ export function secretField(key, label, hint, emptyPlaceholder, after) {
         placeholder: isSet() ? '설정됨 (바꿀 때만 입력)' : emptyPlaceholder });
     const state = el('span.set-badge', isSet() ? '설정됨' : '비어 있음');
     const wrap = item(`${label} ${hint || ''}`);
+    wrap.sync = () => {   // 다른 단추로 지웠을 때 칸도 바로 맞춤(점검 156)
+        input.placeholder = isSet() ? '설정됨 (바꿀 때만 입력)' : emptyPlaceholder;
+        state.textContent = isSet() ? '설정됨' : '비어 있음';
+    };
     const save = el('button.btn.small.primary', { type: 'button', onclick: guarded(async () => {
         const v = input.value.trim();
         if (!v) { showError(wrap, '새 값을 입력한 뒤 [저장]을 누르세요.'); return; }
@@ -205,7 +209,8 @@ export function autoSave(pane) {
         const key = input.dataset.key;
         const wrap = input.closest('.set-item');
         const label = input.dataset.name || input.closest('.field, .check')?.querySelector('span')?.textContent || '설정';
-        const value = fieldValue(input);
+        const value = tidyValue(key, fieldValue(input));
+        if (typeof value === 'string' && value !== fieldValue(input)) input.value = value;
         const problem = checkValue(key, value);
         if (problem) {
             showError(wrap, problem);

@@ -36,7 +36,7 @@ const STATUS = {
     school: s => (s.school_name ? [s.school_name, s.grade && s.class_no && `${s.grade}-${s.class_no}`, s.teacher_name].filter(Boolean).join(' · ') : warn('학교 이름을 넣어 주세요')),
     time: () => more.share && `${more.share.timetable.has ? '시간표 있음' : '시간표 없음'} · 학사일정 ${more.share.schoolcal.has ? `${more.share.schoolcal.count}건` : '없음'}`,
     work: s => (!folderUse() ? '안 씀' : folderOn() ? leaf(s.folderdoc_folder) : warn('폴더를 골라 주세요')),
-    tidy: () => (!folderOn() ? '업무 폴더를 켜면 쓸 수 있어요' : tidyOn() ? '받은 파일을 분류 폴더로' : '안 함'),
+    tidy: () => (!folderUse() ? '업무 폴더를 켜면 쓸 수 있어요' : !folderOn() ? '업무 폴더를 고르면 쓸 수 있어요' : tidyOn() ? '받은 파일을 분류 폴더로' : '안 함'),
     menus: () => {
         const list = menuList().filter(m => !m.fixed && !m.dev);
         const off = list.filter(m => !m.on).length;

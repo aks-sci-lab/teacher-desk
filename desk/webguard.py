@@ -136,11 +136,11 @@ CLOUD_OPEN = ("/api/cloud", "/api/ui", "/api/settings", "/api/update", "/api/wha
 def cloud_block_message(app):
     st = app.cloud.status()
     if st["mode"] == "conflict":
-        return "드라이브 자료와 이 PC 자료 중 어느 것을 쓸지 먼저 고르세요 (⚙ 설정 → 드라이브)"
+        return "드라이브 자료와 이 PC 자료 중 어느 것을 쓸지 먼저 고르세요 (⚙ 설정 → 여러 PC 이어 쓰기)"
     if st["mode"] == "starting":
         return "드라이브에서 최신 자료를 확인하는 중입니다. 잠시 뒤 다시 하세요"
     holder = (st.get("holder") or {}).get("pc_name") or "다른 PC"
-    return f"{holder} 에서 쓰는 중이라 이 PC 는 읽기 전용입니다. ⚙ 설정 → 드라이브에서 [이 PC 에서 쓰기]를 누르면 바꿀 수 있습니다"
+    return f"{holder} 에서 쓰는 중이라 이 PC 는 읽기 전용입니다. ⚙ 설정 → 여러 PC 이어 쓰기에서 [이 PC 에서 쓰기]를 누르면 바꿀 수 있습니다"
 
 
 def html_escape(text):
@@ -277,7 +277,7 @@ def make_handler(app):
                 raise ApiError(405, "허용되지 않은 요청")
             if method == "POST" and cloudsync.paused():   # 다른 PC 가 쓰는 중(드라이브 읽기 전용, 0.5.96): 받아도 버려지므로 받지 않음
                 raise ApiError(423, "업무 데스크가 다른 PC 에서 사용 중이라 이 PC 는 받지 않았습니다. "
-                                    "지금 쓰는 PC 에서 보내거나, 이 PC 의 ⚙ 설정 → 드라이브에서 [이 PC 에서 쓰기]를 누르세요")
+                                    "지금 쓰는 PC 에서 보내거나, 이 PC 의 ⚙ 설정 → 여러 PC 이어 쓰기에서 [이 PC 에서 쓰기]를 누르세요")
             q = {k: v[-1] for k, v in parse_qs(urlparse(self.path).query).items()}
             body = self.read_json() if method == "POST" else {}
             try:
@@ -341,7 +341,7 @@ def make_handler(app):
                 if url.path in ("/drivepick/", "/drivepick/app.js") and method == "GET":
                     return self.drive_pick(url.path)   # 수업 진도표 R2: 드라이브 고르기 작은 창 (구글 스크립트는 이 창 CSP 에만)
                 if url.path.startswith("/api/"):
-                    if not secrets.compare_digest(self.headers.get("X-Desk-Token", ""), app.token):
+                    if not secrets.compare_digest(self.headers.get("X-Desk-Token", "").encode("utf-8", "replace"), app.token.encode("utf-8")):
                         raise ApiError(401, "화면을 새로 고침하세요 (서버가 다시 시작되었습니다)")
                     cid = self.headers.get("X-Desk-Client", "")
                     if window_mod.CLIENT_ID_RE.match(cid):

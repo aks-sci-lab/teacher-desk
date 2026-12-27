@@ -115,7 +115,7 @@ export function aiStatusLine(sheet, evalStatus, get) {
     const load = () => get().then(st => {
         line.className = 'wb-aistat';
         if (st.ai_on === false) { aiOff(); return; }
-        if (!st.connected) { line.textContent = '🤖 학생 AI: 평가 클라우드 연결이 끊겨 답하지 못해요. ⚙ 설정 → 평가 클라우드에서 다시 연결해 주세요.'; line.classList.add('warn'); return; }
+        if (!st.connected) { line.textContent = '🤖 학생 AI: 평가 클라우드 연결이 끊겨 답하지 못해요. ⚙ 설정 → 학생 태블릿 평가에서 다시 연결해 주세요.'; line.classList.add('warn'); return; }
         const parts = [`답 ${st.answered}개`];
         if (st.failed) parts.push(`못 한 것 ${st.failed}개`);
         if (st.checked_at) parts.push(`마지막 확인 ${st.checked_at}`);

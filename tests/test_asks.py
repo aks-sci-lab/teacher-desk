@@ -158,6 +158,7 @@ class AsksTest(unittest.TestCase):
         self.assertEqual(st[1], {"do": "확장 ↻ 다시 로드 → [세특] 탭", "see": ""})
         self.assertEqual(st[2]["see"], "메모에")
         self.assertEqual(asks.steps("동그라미 없는 옛 줄"), [])
+        self.assertEqual([x["do"] for x in asks.steps("① 문서에서 ⑧ 표 · ⑨ 표를 봄 ② 저장")], ["문서에서 ⑧ 표 · ⑨ 표를 봄", "저장"])   # 점검 110
 
     def test_about(self):
         self.assertEqual(asks.about("💬 메신저 › 쪽지 창 — 첨부를 받을 때 쓰는 창. ① 누르기 → 되면 됨"),

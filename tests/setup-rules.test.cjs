@@ -25,6 +25,8 @@ test('칸 값 바로 검사', async () => {
     assert.match(checkValue('collect_times', ['아홉시']), /잘못/);
     assert.equal(checkValue('cool_power_on', '07:30'), '');
     assert.match(checkValue('cool_power_off', ''), /07:30/);
+    const { tidyValue } = await modulePromise;   // 점검 113
+    assert.deepEqual([['grade', '2학년'], ['class_no', ' 3반 '], ['class_no', '03'], ['grade', '둘'], ['school_name', '3반']].map(a => tidyValue(...a)), ['2', '3', '3', '둘', '3반']);
     assert.equal(checkValue('grade', '2'), '');
     assert.equal(checkValue('grade', ''), '');
     assert.match(checkValue('class_no', '3반'), /숫자/);

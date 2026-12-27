@@ -36,6 +36,14 @@ test('예전 묶음 이름과 [설정 열기]에 적힌 이름은 모두 창이 
     assert.ok(seen > 10, String(seen));
 });
 
+test('안내 글은 바뀐 설정 이름을 가리킴 (점검 158)', () => {
+    const old = /설정\s*[→›]\s*(평가 클라우드|드라이브|내 자료(?!와))/;
+    const walk = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(d => (['vendor', '__pycache__'].includes(d.name) ? []
+        : d.isDirectory() ? walk(new URL(`${d.name}/`, dir)) : /\.(js|py|html)$/.test(d.name) ? [new URL(d.name, dir)] : []));
+    const bad = ['../web/', '../desk/'].flatMap(d => walk(new URL(d, import.meta.url))).filter(f => old.test(fs.readFileSync(f, 'utf8')));
+    assert.deepEqual(bad.map(f => f.pathname.split('/').pop()), []);
+});
+
 test('찾는 말에 적은 칸 이름은 작은 창에 진짜 있음 (이름을 바꾸면 여기도)', () => {
     const src = [...fs.readdirSync(views).filter(f => /^settings.*\.js$/.test(f)), 'setfields.js', 'cloud.js', 'evalcloud.js', 'mydata.js'].map(read).join('\n').replaceAll("\\'", "'");
     for (const id of all) for (const [name] of ROWS[id].fields) assert.ok(src.includes(name), `${ROWS[id].title} › ${name}`);
@@ -45,6 +53,7 @@ test('설정 찾기: 예전에 못 찾던 말도 찾고, 줄이 먼저, 없어�
     const rows = q => findRows(q).map(h => h.row);
     assert.equal(rows('백업')[0], 'backup');
     assert.equal(rows('캡처')[0], 'ext');
+    for (const q of ['글씨', '폰트', '크게', '캡쳐', '제미나이', '초기화']) assert.ok(findRows(q).length, q);   // 점검 161
     assert.equal(rows('담임 이름')[0], 'school');
     assert.deepEqual(rows('텔레그램')[0], 'telegram');
     assert.equal(findRows('담임 이름')[0].mark, '선생님 이름');

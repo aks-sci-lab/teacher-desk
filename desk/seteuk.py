@@ -123,6 +123,9 @@ def _exam_ctx(S, title):
     return _clip(out.strip(), CTX_MAX) if out.strip() else ""
 
 
+HAND = "요소 수준 없음(선생님이 점수를 고침)"
+
+
 def _hand(r, sc, pts):
     """선생님이 손으로 넣은 점수가 요소 점수 합과 어긋나는가 → 옛 '상·중·하'는 점수와 반대라 안 보냄
     (12-28 점검 145). 채점 앱의 ES.hand(web/exam/js/21-elemsum.js)와 같은 셈."""
@@ -163,7 +166,7 @@ def _exam_lines(S, p, k):
         rub = q.get("rub") or []
         hand = _hand(r, sc, pts) and (rub or not r.get("ruling") or _num(r.get("sumOk")) == sc)
         if hand:
-            bits.append("요소 수준 없음(선생님이 점수를 고침)")
+            bits.append(HAND)
         elif rub and isinstance(r.get("elems"), list):
             lv = [f"{(rub[j] if j < len(rub) and isinstance(rub[j], dict) else {}).get('name') or e.get('no') or j + 1} {e.get('lv') or '-'}"
                   for j, e in enumerate(r["elems"]) if isinstance(e, dict)]
@@ -358,7 +361,7 @@ def _out(r, ev_text, titles):
     text = r["text"] if r else ""
     if text.startswith("{") and not r["edited"]:   # 12-28 전에 '근거 없음' 답이 컴퓨터용 글째 저장된 것
         text = parse_answer(text)[0] or ""
-    return {"text": text, "none": bool(r and not text and r["sig"] and r["sig"] == ev_sig), "memo": r["memo"] if r else "", "edited": bool(r and r["edited"]),
+    return {"text": text, "hand": HAND in ev_text, "none": bool(r and not text and r["sig"] and r["sig"] == ev_sig), "memo": r["memo"] if r else "", "edited": bool(r and r["edited"]),
             "at": r["updated_at"] if r else "", "model": r["model"] if r else "",
             "nums": strange_nums(text, f"{ev_text}\n{r['memo']}") if text else [],   # 자료에 없는 숫자
             "chars": len(text), "bytes": neis_bytes(text),

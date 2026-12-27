@@ -54,6 +54,11 @@ class SeteukTests(unittest.TestCase):
                           seteuk_src.self_rows(SELF_SUBS, 1))
         self.sent = []
 
+    def test_hand_score_tells_what_to_do(self):
+        """점수만 고쳐 쓸 말이 적은 학생은 화면이 까닭과 할 일을 보여 줌(hand)."""
+        self.assertTrue(seteuk._out(None, f"1번 5/5점 · {seteuk.HAND}", {})["hand"])
+        self.assertFalse(seteuk._out(None, "1번 5/5점", {})["hand"])
+
     def test_hand_score_drops_old_level(self):
         """손으로 고친 점수와 어긋난 옛 '상' 판정·의견은 근거로 안 보냄(12-28 점검 145)."""
         q = {"id": "e1", "pts": 5, "rub": [{"name": "정리"}]}

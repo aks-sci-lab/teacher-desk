@@ -15,7 +15,7 @@ from pathlib import Path
 from . import applog
 
 STATE = "db-damaged.json"
-MESSAGE = "자료 파일의 일부가 상해서 하지 못했어요. ⚙ 설정 → 내 자료 → [저장된 백업 보기]에서 되살려 주세요."
+MESSAGE = "자료 파일의 일부가 상해서 하지 못했어요. ⚙ 설정 → 내 자료와 백업 → [저장된 백업 보기]에서 되살려 주세요."
 
 
 def problem(path):

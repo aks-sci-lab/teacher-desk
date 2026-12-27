@@ -231,7 +231,7 @@ export function openUploadPick(anchor, input, kind) {
         if (my !== seq) return;
         paintMemo(data.memo);
         head.textContent = data.head || (q ? `'${q}' 찾은 파일` : data.matched ? '업무 폴더 추천'
-            : data.words ? '이름이 맞는 파일이 없어 최근·올해 파일을 보여 드려요' : '최근 연 파일 · 올해 파일');
+            : !data.files?.length ? '추천할 파일이 없어요' : data.words ? '이름이 맞는 파일이 없어 최근·올해 파일을 보여 드려요' : '최근 연 파일 · 올해 파일');
         if (!data.indexed) {
             noIndexUntil = Date.now() + 60_000;
             clear(list, el('p.small.muted.fp-none', `업무 폴더를 아직 정하지 않아 추천할 파일이 없어요.${slot.pc ? ' 내 PC 에서 골라 주세요.' : ''}`));

@@ -147,7 +147,7 @@ def evalwb_publish(app, q, body, did):
     """평가 올리기: 기준표·정답을 뺀 문항을 클라우드에 올리고(처음엔 '준비 중' — 학생은 못 들어옴) 인증코드 자리를 만든다.
     같은 평가를 다시 올리면 문항만 바뀌고 자리는 늘리기만."""
     d = _wb(evalwb.get_draft, app.db, _id(did))
-    need(app.evalcloud.connected(), "평가 클라우드에 아직 연결하지 않았어요. ⚙ 설정 → 평가 클라우드에서 한 번 연결해 주세요.")
+    need(app.evalcloud.connected(), "평가 클라우드에 아직 연결하지 않았어요. ⚙ 설정 → 학생 태블릿 평가에서 한 번 연결해 주세요.")
     need(evalwb.count_blocks(d["sheet"]) > 0, "블록이 하나도 없어요. 먼저 평가를 만들어 주세요.")
     common = evalselfseat.is_common(d)   # 설문: 인증코드 없이 공통 QR 하나(학생이 학번·이름으로, 2026-12-16)
     apiself.rules_first(app, d)

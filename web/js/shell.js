@@ -214,6 +214,7 @@ export function showView(id, fromClick = false) {
         app.classList.toggle('side-hidden');
         return;
     }
+    if (fromClick && currentView === realId && view.again?.()) return;   // 목록 칸이 없는 화면: 스마트폰 아래 탭처럼 그 메뉴의 첫 화면으로(점검 160)
     const prevView = currentView;
     enterView(realId);
     const restore = prevView !== realId && !subMode ? lastViewTab.get(realId) : null;

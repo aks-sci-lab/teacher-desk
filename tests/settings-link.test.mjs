@@ -12,7 +12,7 @@ const subjectPicks = new Function(`${cut(read('views/evalplan-edit.js'), 'export
 test('설정을 가리키는 글에서 묶음 id 를 찾음', () => {
     assert.equal(settingsIn("AI 가 꺼져 있습니다. ⚙ 설정 → AI 에서 'AI 쓰기' 를 켜세요."), 'ai');
     assert.equal(settingsIn('업무 폴더 쓰기가 꺼져 있어요. ⚙ 설정 › 📂 업무 폴더에서 켜면 쓸 수 있어요.'), 'folder');
-    assert.equal(settingsIn('먼저 ⚙ 설정 → 평가 클라우드에서 선생님 계정을 연결해 주세요'), 'evalcloud');
+    assert.equal(settingsIn('먼저 ⚙ 설정 → 학생 태블릿 평가에서 선생님 계정을 연결해 주세요'), 'tablet');
     assert.equal(settingsIn('자료 정리가 꺼져 있어요. ⚙ 설정 → 자료 정리에서 켜세요.'), 'tidy');
 });
 

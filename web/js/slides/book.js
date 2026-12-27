@@ -363,7 +363,7 @@ class BookWin {
     }
 }
 
-// 사본 지우기(설정 → 내 자료 에서도 씀)
+// 사본 지우기(설정 → 내 자료와 백업 에서도 씀)
 export async function removeBook(b) {
     if (!await askConfirm({ title: '교과서 사본을 지울까요?', message: `'${b.title}' 사본(${sizeText(b.bytes)})과 뽑아 둔 글을 이 PC 에서 지워요. 만든 슬라이드와 원본 파일은 그대로예요.`, ok: '지우기', danger: true })) return false;
     await api.del(`/api/lesson-books/${b.id}`);

@@ -104,7 +104,7 @@ export function openShareImport(onDone) {
         try {
             showPreview(text, await api.post('/api/share/preview', { text }));
         } catch (e) {
-            clear(body, el('p.set-bad', e.message), el('p.small', '다른 파일을 고르려면 창을 닫고 다시 여세요.'));
+            clear(body, el('p.set-bad', e.message), el('div.row', el('button.btn', { type: 'button', onclick: () => pick.click() }, '다른 파일 고르기')), pick);
         }
     });
     pick.onchange = () => {

@@ -15,6 +15,13 @@ export function setupAction(s) {
     return alreadyConfigured(s) ? 'notify' : 'open';
 }
 
+// 저장 전에 알아들을 수 있게 다듬기: 학년 '2학년' → 2, 반 '3반' → 3 (점검 113: 저장은 안 되는데 다 된 것처럼 보였음)
+export function tidyValue(key, value) {
+    if (key !== 'grade' && key !== 'class_no') return value;
+    const m = /^(?:제\s*)?(\d{1,2})\s*(?:학년|반)?$/.exec(String(value).trim());
+    return m ? String(Number(m[1])) : value;
+}
+
 // 저장 전에 화면에서 먼저 살피는 값 (서버도 한 번 더 검사함). 문제가 없으면 ''
 export function checkValue(key, value) {
     if (key === 'collect_times') {

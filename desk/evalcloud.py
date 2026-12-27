@@ -262,7 +262,7 @@ class EvalCloud:
     def _id_token(self, force=False):
         with self._lock:
             if not self.connected():
-                raise EvalCloudError("평가 클라우드에 연결돼 있지 않아요. ⚙ 설정 → 평가 클라우드에서 연결해 주세요.", "auth")
+                raise EvalCloudError("평가 클라우드에 연결돼 있지 않아요. ⚙ 설정 → 학생 태블릿 평가에서 연결해 주세요.", "auth")
             if not force and self._tok and self._tok[1] > time.time():
                 return self._tok[0]
             try:
@@ -270,7 +270,7 @@ class EvalCloud:
                                {"grant_type": "refresh_token", "refresh_token": self.config["evalcloud_token"]}, form=True)
             except EvalCloudError as e:
                 if e.kind in ("auth", "bad", "notfound"):
-                    raise EvalCloudError("선생님 계정 로그인이 끝났어요. ⚙ 설정 → 평가 클라우드에서 다시 연결해 주세요.", "auth")
+                    raise EvalCloudError("선생님 계정 로그인이 끝났어요. ⚙ 설정 → 학생 태블릿 평가에서 다시 연결해 주세요.", "auth")
                 raise
             self._tok = (r["id_token"], time.time() + int(r.get("expires_in", 3600)) - 60)
             if r.get("refresh_token") and r["refresh_token"] != self.config["evalcloud_token"]:

@@ -10,7 +10,7 @@ import { findTab, showView, emit } from '../shell.js';
 import { openPopover, closePopover, anchorAt } from '../popover.js';
 import { store } from '../store.js';
 import { icon } from '../icons.js';
-import { openForm } from './passes.js';
+import { openForm, openRoster } from './passes.js';
 import { openAbsenceForm } from './absence.js';
 
 const KIND_CLASS = { absent: 'absent', early: 'early', out: 'out', late: 'late' };
@@ -288,7 +288,8 @@ export function renderClassHome(pane, openSection) {
                 tool('상담', 'counsel'),
                 el('button.btn', { type: 'button', title: '이달 출석부·조퇴·외출·결석계 목록', onclick: () => showView('attendance', true) }, '이달 출석부')),
             !d.students.length
-                ? el('p.ch-empty', '학생 명단이 비어 있어요. [이달 출석부] 에서 학생 명단을 먼저 넣어 주세요.')
+                ? el('div.ch-empty', el('p', '학생 명단이 비어 있어요. 번호와 이름을 붙여 넣으면 자리 배치도와 출결이 나와요.'),
+                    el('button.btn.primary', { type: 'button', onclick: () => openRoster() }, '우리 반 명단 넣기'))
                 : el('div.ch-main', room(d, nameOf, openSection), sidePanels(d, nameOf, openSection)));
     })();
 }

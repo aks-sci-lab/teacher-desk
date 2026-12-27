@@ -11,7 +11,7 @@
     font-size: var(--t-sm); line-height: 1; white-space: nowrap; overflow: hidden;
     transition: background-color var(--dur-modal) var(--ease-out);
 }
-#statusbar.bad { background: var(--danger); }
+#statusbar.bad { background: var(--danger); color: var(--accent-ink); }   /* 바탕만 빨강이고 글자는 회색이라 안 읽혔음(점검 94) */
 #statusbar.bad .sb[data-id="cool"], #statusbar.bad .sb[data-id="collect"], #statusbar.bad .sb[data-id="unread"] { display: none; }   /* 끊긴 동안 옛 소식은 감춤 */
 #statusbar .sb {
     display: inline-flex; align-items: center; height: 100%; padding: 0 var(--sp-2);
@@ -27,7 +27,7 @@
 #statusbar .sb[data-id="conn"], #statusbar .sb[data-id="conn"].bad { color: inherit; font-weight: 700; }
 #statusbar .sb[data-id="update"], #statusbar button.sb[data-id="update"]:hover {
     height: 20px; margin: 0 var(--sp-1); border-radius: var(--r-pill);
-    background: var(--status-ink); color: var(--accent); font-weight: 700;
+    background: var(--accent); color: var(--accent-ink); font-weight: 700;
 }
 /* 12-24 AI 가 계속 실패: 한 줄 + 'AI 설정 열기'. 색만으로 알리지 않게 앞에 ! */
 #statusbar .sb[data-id="ai-alert"], #statusbar button.sb[data-id="ai-alert"]:hover {

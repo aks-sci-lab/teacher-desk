@@ -1,6 +1,6 @@
 """서버 API: 교육과정 웹 수강신청 클라우드 (교육과정 C2-1) — 교육과정 창이 부르는 길.
 
-동작은 desk/coursecloud.py. 선생님 계정 연결은 평가 클라우드와 같은 것(⚙ 설정 → 평가 클라우드)을 씀.
+동작은 desk/coursecloud.py. 선생님 계정 연결은 평가 클라우드와 같은 것(⚙ 설정 → 학생 태블릿 평가)을 씀.
 클라우드에 올리는 것은 학년·반·번호·과목뿐 — 이름·학번 칸이 있으면 coursecloud 가 거절한다.
 desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니다.
 """
@@ -34,7 +34,7 @@ def coursecloud_get(app, q, body):
 def coursecloud_post(app, q, body):
     cc = app.coursecloud
     act = body.get("action")
-    need(app.evalcloud.connected(), "먼저 ⚙ 설정 → 평가 클라우드에서 선생님 계정을 연결해 주세요")
+    need(app.evalcloud.connected(), "먼저 ⚙ 설정 → 학생 태블릿 평가에서 선생님 계정을 연결해 주세요")
     if act == "create":
         r = _run(cc.create, body.get("setup"), body.get("status") or "draft")
         app.db.log(f"수강신청 클라우드: 수강신청 만듦({len(r['codes'])}자리)")

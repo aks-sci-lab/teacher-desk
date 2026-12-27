@@ -48,7 +48,7 @@ export function curUploadSlot({ id = '', year = '' }) {
 
 
 let cachedVer = '';
-let pendingRestore = '';   // ⚙ 설정 → 내 자료에서 고른 교육과정 PC 백업 이름(교육과정 C1) — 다음에 여는 교육과정 칸이 되살림
+let pendingRestore = '';   // ⚙ 설정 → 내 자료와 백업에서 고른 교육과정 PC 백업 이름(교육과정 C1) — 다음에 여는 교육과정 칸이 되살림
 
 // 웹 화면이면 도우미(127.0.0.1) 주소로 — 교육과정 화면은 도우미가 줌
 const curUrl = (restore = '') => (IS_WEB ? helperPage('') : '') + `/curriculum/index.html${restore ? `?desk_restore=${encodeURIComponent(restore)}` : ''}`;

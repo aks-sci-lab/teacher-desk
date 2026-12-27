@@ -71,9 +71,9 @@ function movePopup() {
     const m = modal({ title: '새 PC 로 옮기는 방법', body: el('div.modal-pad',
         el('ol',
             el('li', '이 PC 에서 [백업 파일 내려받기]를 누르고, 받은 파일을 USB 에 복사해요.'),
-            el('li', '새 PC 에 업무 데스크를 설치하고 여기(⚙ 설정 → 내 자료)에서 [백업 파일에서 되살리기]로 그 파일을 골라요.'),
+            el('li', '새 PC 에 업무 데스크를 설치하고 여기(⚙ 설정 → 내 자료와 백업)에서 [백업 파일에서 되살리기]로 그 파일을 골라요.'),
             el('li', 'AI 키·텔레그램·구글 드라이브·평가 클라우드는 새 PC 에서 다시 연결하고, 업무 폴더 자리도 다시 골라 주세요.'),
-            el('li', '교육과정은 되살린 뒤 아래 [교육과정 백업] → [PC 백업 보기]에서 한 번 더 되살려 주세요.')),
+            el('li', '교육과정은 [교육과정]을 처음 열 때 저절로 채워져요. 비어 보이면 아래 [교육과정 백업] → [PC 백업 보기]에서 되살려 주세요.')),
         el('p.small.muted', '백업 파일에는 학생 정보가 들어 있어요. 옮긴 뒤 USB 에서는 지우세요.'),
         el('p.small.muted', '업무 폴더의 한글·엑셀 파일은 원래 자리에 있어서 따로 복사해야 해요.')),
     foot: [el('button.btn', { type: 'button', onclick: () => m.close() }, '닫기')] });
@@ -87,9 +87,10 @@ async function working(btn, text, job) {
     try { return await job(); } finally { btn.disabled = false; btn.textContent = was; }
 }
 
-function backupBox() {
+// [백업 파일에서 되살리기] 단추와 숨은 파일 칸 → [단추, 파일 칸] (설정 도우미 첫 단계도 씀, 점검 159)
+export function restorePicker(label = '백업 파일에서 되살리기') {
     const pick = el('input', { type: 'file', accept: '.zip,.db', style: 'display: none' });
-    const restoreBtn = el('button.btn.small', { type: 'button', onclick: () => pick.click() }, '백업 파일에서 되살리기');
+    const restoreBtn = el('button.btn.small', { type: 'button', onclick: () => pick.click() }, label);
     pick.addEventListener('change', guarded(async () => {
         const f = pick.files[0];
         pick.value = '';
@@ -104,6 +105,11 @@ function backupBox() {
         })) return;
         afterRestore(await working(restoreBtn, '되살리는 중… 끄지 마세요', () => api.postBytes('/api/mydata/restore', {}, f)), '되살렸어요.');
     }));
+    return [restoreBtn, pick];
+}
+
+function backupBox() {
+    const [restoreBtn, pick] = restorePicker();
     const auto = el('p.small.muted.md-auto');
     const holds = el('div');   // 백업 파일에 든 것과 안 든 것을 그대로 적음(2026-12-25)
     const savedBtn = el('button.btn.small', { type: 'button', onclick: savedPopup }, '저장된 백업 보기');
