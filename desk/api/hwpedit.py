@@ -471,6 +471,7 @@ def _save_doc(app, body, name, ext, data):
     hwpown.keep_disk(d, meta, target, ext)
     if meta.get("new") and meta.get("where") == "outputs" and Path(name).stem != meta.get("stem") and name != target.name:   # 다시 연 문서는 파일 이름 그대로
         newp = _form_name(target.parent, Path(name).stem, ext)
+        hwpown.retire(app, "outputs", newp.name)   # 그 이름이던 지운 문서의 판이 섞이지 않게
         if target.exists():
             os.replace(target, newp)
         target = newp

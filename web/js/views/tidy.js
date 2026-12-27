@@ -287,6 +287,7 @@ export function renderTidy(box, opts = {}) {
                         el('button.btn.small', { onclick: guarded(async () => {
                             await api.post('/api/tidy/auto/undo', { id: r.id });
                             toast('제자리로 돌렸습니다. 이 파일은 다시 자동으로 옮기지 않습니다.');
+                            emit('tidy-changed', {});
                             info = await api.get('/api/tidy'); draw();
                         }) }, '↩ 되돌리기'))));
             })) : el('p.small.muted', '아직 자동으로 옮긴 파일이 없습니다'),
