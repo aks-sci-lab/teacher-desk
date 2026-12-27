@@ -5,7 +5,7 @@ privacy.Masker.rules 가 부르는 한 곳. 담임 명단 이름 → [학생N] �
 2. 이 PC 가 아는 다른 명단의 이름 → [이름N]: 수행평가 자리표(eval_seat)·채점 앱에 올린 학년 명렬과 채점 자료(exam_kv)·
    교육과정 명렬(curriculum-backups).
    담임을 맡지 않아 '우리 반 명단'이 비어 있어도 수업 반 학생 이름을 가리려는 것. '김 가온' 처럼 띄어 써도,
-   '가온이가'·'가온아'·'가온 학생' 처럼 이름만 써도 가림.
+   '가온이가'·'가온 결석'·'가온(1번)' 처럼 성 없이 써도 가림. '노을'·'지원' 처럼 낱말과 같은 이름은 옆에 학생 말이 있을 때만(find_given).
 3. 어느 명단에도 없는 학생은 글 모양으로: 학번·번호 바로 앞뒤, '3반'·'1-3' 바로 뒤, '이름:'·'성명:' 뒤, '○○○ 학생·군·양' 앞의 이름.
    번호 옆에 이름이 다섯 줄 넘게 이어지는 명단도(번호가 '1.0' 이어도). 한 번 찾은 이름은 그 글 전체에서 가림.
 
@@ -70,7 +70,27 @@ COMMON = frozenset("""
 대성 동화 정수 상수 함수 성경 동경 경주 영주 진주 공주 미주 세종 태양 한결 대한 민국 우주 기쁨 믿음 소망 희망 이슬 가을 여름
 겨울 노을 바다 한별 샛별 아름 나눔 다운 가람 슬기 영수 진영 선수 주장 미정 다정 단비 보배 소원 기원 수원 성원 동원 재정 인정
 안정 선정 원석 소정 선진 승진 연수 명수 동수 우수 환영 선호 상호 시안 시원 현지 자연 우성 수준 인재 나은 동기
+도형 보름 영상 은상 해주 이유 진화 정식 영화 대수 지은 연두 은하 우연 조은 자원 정기 이도 유일 강산 태도 지상 산하 영웅 신원 나비 유성
+성은 새벽 기수 강수 수기 세기 이레 종일 지우 고은 새롬 초롱 주인 다온 기운 환희 노래 별이 봄이 여울 도담 단아 이든 이안 이나 하진
 """.split())
+# 그 가운데 학생 말(결석·상담·1번 …) 바로 앞에 낱말로는 잘 안 오는 것 — 옆에 그런 말이 있으면 사람. 나머지('지원 상담'·'하루 결석')는 헷갈려서 체크만 끔
+NAMELY = frozenset("""
+하늘 사랑 보람 지연 보라 누리 마루 예지 태양 한결 이슬 노을 바다 한별 샛별 가람 슬기 영수 진영 단비 원석 동수 보름 지은 은하 조은
+지우 고은 새롬 초롱 다온 환희 여울 도담 단아 이든 이안 재현 시연 주연 수지 민주 미연 현지 우성 명수 승연
+""".split())
+NEVER_BARE = frozenset("우리 하루 하나 대한 민국 나라 현재 모두 인정 우수 이유 종일 이번 이상 이하 이후 이전 오늘 어제 전체 어머니 부모 선생".split())
+_FAMILY = r"(?:어머니|어머님|아버지|아버님|엄마|아빠|할머니|할아버지|모친|부친|보호자)"
+P_FAMILY = re.compile(rf"이?{_FAMILY}[가-힣]{{0,3}}")                # '노을어머니께'
+P_FAMILY_NEXT = re.compile(rf"[ \t]{_FAMILY}")
+_EVENT = r"(?:결석|병결|공결|무단|미인정|인정결|조퇴|지각|외출|병원|입원|보건실|상담|면담|통화|전화|전학|자퇴|휴학|복학|가정방문|벌점)"
+P_EVENT_NEXT = re.compile(rf"[ \t]?[:(\-]?[ \t]?(?:(?:오늘|어제|내일|\d{{1,2}}[/.월][ \t]?\d{{1,2}}일?)[ \t]?)?{_EVENT}")
+P_GLUED = re.compile(rf"이?(?:{_FAMILY}|{_EVENT})")                  # '민준어머니'·'민준상담기록'
+P_NO_NEXT = re.compile(r"[ \t]?[(\[]?\d{1,2}[ \t]?번(?!째|[ \t]?(?:문항|문제|보기|출구))")
+P_PUPIL_BEFORE = re.compile(r"(?:(?<!\d)\d{1,2}[ \t]?번[ \t.:)]{1,2}|(?<!\d)\d{1,2}[ \t]?반[ \t]"
+                            r"|(?:결석|병결|조퇴|지각|외출|상담|통화|학생)(?:자|생)?[ \t]?[:：][ \t]?)$")
+P_LISTED = re.compile(r"(?:이?랑|와|과|하고)?[ \t]?[,·、/&][ \t]?|(?:이?랑|와|과|하고)[ \t]")
+# 학생이 아니라 선생님·학교·건물: '가온 선생님'·'가온 고등학교'
+P_NOT_PUPIL = re.compile(r"[ \t]?\(?(?:선생|교사|부장|교감|교장|쌤|샘|담임|강사|위원|초등|중학교|고등학교|중[ \t]|고[ \t]|대학|학교|학원|유치원|도서관|센터|아파트|출판)")
 
 P_NUM = re.compile(r"(?<!\d)(?<!\d[.,:/\-])\d{4,8}(?!\d)(?![.,:/\-]\d)")
 P_ID5 = re.compile(r"[1-3](?:0[1-9]|1\d|20)(?:0[1-9]|[1-3]\d|4[0-5])")   # 학년 1~3, 반 01~20, 번호 01~45
@@ -360,38 +380,61 @@ def _mask_spaced(text, names, tok):
     return P_SP_SUR.sub(surname, P_SP_ALL.sub(spread, text))
 
 
-def _person_shape(g, rest, text, start, end):
-    """이름만 쓴 낱말(g + rest)이 사람을 가리키는 모양인가."""
+def _given_level(g, rest, text, start, end, wordy=False):
+    """성 없이 쓴 낱말(g + rest)이 사람인가: 2 = 사람(가림), 1 = 그럴 수도(파일 체크만 끔), 0 = 아님.
+    낱말과 안 겹치는 이름('가온')은 혼자 있어도 사람. 겹치는 이름('노을'·'지원')은 부르는 모양이거나 옆에 학생 말(결석·어머니·1번 …)이 있을 때만."""
     if P_TAIL.fullmatch(rest) and P_ID_END.search(text, max(0, start - 14), start):   # '[학번1] 가온'
-        return True
-    if rest == "" or P_TITLE_END.fullmatch(rest):          # '가온 학생'·'가온학생은'
-        return g not in COMMON and (rest != "" or bool(P_TITLE_NEXT.match(text, end)))
-    if (ord(g[-1]) - 0xAC00) % 28:                          # 받침 있음
-        return bool(P_G_SURE.fullmatch(rest)) or (g not in COMMON and bool(P_G_CLOSED.fullmatch(rest)))
-    return g not in COMMON and bool(P_G_OPEN.fullmatch(rest))
+        return 2
+    closed = bool((ord(g[-1]) - 0xAC00) % 28)                # 받침 있음
+    josa = bool((P_G_CLOSED if closed else P_G_OPEN).fullmatch(rest))
+    if not wordy and g not in COMMON and g not in NOT_NAMES and g not in SUBJECT:
+        if rest == "":
+            return 0 if P_NOT_PUPIL.match(text, end) else 2
+        return 2 if josa or P_TITLE_END.fullmatch(rest) or P_GLUED.match(rest) or (closed and P_G_SURE.fullmatch(rest)) else 0
+    if closed and P_G_SURE.fullmatch(rest):
+        return 2
+    if g in NEVER_BARE:
+        return 0
+    bare = rest == "" or (closed and rest == "이")           # '노을 어머니'·'노을이 어머니'
+    if P_FAMILY.fullmatch(rest) or (bare and P_FAMILY_NEXT.match(text, end)):
+        return 2
+    near = (P_TITLE_END.fullmatch(rest) or (rest == "" and (P_TITLE_NEXT.match(text, end) or P_NO_NEXT.match(text, end)
+                                                            or P_PUPIL_BEFORE.search(text, max(0, start - 14), start)))
+            or ((bare or josa) and P_EVENT_NEXT.match(text, end)))
+    return 0 if not near else 2 if g in NAMELY else 1 if bare or P_TITLE_END.fullmatch(rest) else 0
+
+
+def find_given(text, givens, wordy=False):
+    """글에서 성 없이 쓴 학생 이름 → [(시작, 끝, 이름, 2 또는 1)]. '가온, 하늘 조퇴' 처럼 나란히 적은 이름은 옆 이름을 따라감.
+    wordy: 모두 낱말일 수도 있다고 보고 옆에 학생 말이 있을 때만(두 글자 이름 '한별')"""
+    givens = sorted({g for g in givens if len(g) >= 2 and g in text}, key=len, reverse=True)
+    if not givens:
+        return []
+    rx = re.compile(rf"(?<![가-힣])({'|'.join(map(re.escape, givens))})([가-힣]*)")
+    hits = [[m.start(), m.end(1), m.group(1), _given_level(m.group(1), m.group(2), text, m.start(), m.end(), wordy), m.end()] for m in rx.finditer(text)]
+    pairs = list(zip(hits, hits[1:]))
+    for one, other in pairs + [(b, a) for a, b in reversed(pairs)]:   # 앞에서 뒤로, 뒤에서 앞으로 한 번씩
+        first, second = (one, other) if one[0] < other[0] else (other, one)
+        if one[3] == 2 and not other[3] and other[2] not in NEVER_BARE and P_LISTED.fullmatch(text, first[1], second[0]) \
+                and (other is first or P_TAIL.fullmatch(text, second[1], second[4])):
+            other[3] = 2 if other[2] in NAMELY else 1
+    return [(a, b, g, level) for a, b, g, level, _ in hits if level]
 
 
 def called_by_given(text, names):
-    """성 없이 부른 이름('가온이는')이 글에 있는지 — 가릴 때와 같은 기준(사람을 가리키는 모양일 때만, 흔한 낱말은 '이가·이는'처럼 분명할 때만)."""
-    given = sorted({g for g in map(_given, names) if len(g) >= 2 and g in text and g not in NOT_NAMES and g not in SUBJECT}, key=len, reverse=True)
-    if not given:
-        return False
-    rx = re.compile(rf"(?<![가-힣])({'|'.join(map(re.escape, given))})([가-힣]*)")
-    return any(_person_shape(m.group(1), m.group(2), text, m.start(), m.end()) for m in rx.finditer(text))
+    """성 없이 쓴 학생 이름이 글에 있으면 (이름, 확실한지), 없으면 None — 가릴 때와 같은 기준."""
+    found = find_given(text, set(map(_given, names)))
+    best = max(found, key=lambda f: f[3], default=None)
+    return (best[2], best[3] == 2) if best else None
 
 
 def _mask_given(text, names, masker):
-    givens = {g for g in map(_given, names) if g}
-    if not givens:
-        return text
-
-    def word(m):
-        w = m.group(0)
-        for k in (3, 2):
-            if len(w) >= k and w[:k] in givens and _person_shape(w[:k], w[k:], text, m.start(), m.end()):
-                return masker._token("이름", w[:k]) + w[k:]
-        return w
-    return P_WORD.sub(word, text)
+    out, at = [], 0
+    for start, end, g, level in find_given(text, set(map(_given, names))):
+        if level == 2:
+            out += [text[at:start], masker._token("이름", g)]
+            at = end
+    return "".join(out) + text[at:]
 
 
 def mask(text, masker):
