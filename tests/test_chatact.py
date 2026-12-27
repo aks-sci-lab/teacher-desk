@@ -28,6 +28,18 @@ def plan(text, item=None):
 
 
 class PlanTests(unittest.TestCase):
+    def test_plan_without_seo(self):
+        """'계획서'가 아니라 '계획 써 줘'라고 해도 문서 카드. 묻는 말·다른 일은 그대로."""
+        for text, task in (("과학의 날 운영 계획 써 줘", "과학의 날 운영 계획"), ("과학실 안전 점검 계획을 작성해 줘", "과학실 안전 점검 계획"),
+                           ("체험학습 계획 하나 만들어 줘", "체험학습 계획"), ("독서 주간 운영 계획 좀 써주세요", "독서 주간 운영 계획"),
+                           ("동아리 운영 계획 써 줘. 대상은 1학년", "대상은 1학년 동아리 운영 계획")):
+            p = plan(text) or {}
+            self.assertEqual((p.get("kind"), p.get("task")), ("doc", task), text)
+        for text in ("계획을 어떻게 세우면 좋을까", "운영 계획 어떻게 써?", "운영 계획 쓰는 방법 알려 줘", "운영 계획 써야 하나?", "계획 세우는 것 도와줘",
+                     "운영 계획 알려 줘", "이번 주 계획 정리해 줘", "운영 계획 요약해 줘", "계획이 뭐야", "작년 운영 계획 찾아 줘", "계획대로 써 줘"):
+            self.assertNotEqual((plan(text) or {}).get("kind"), "doc", text)
+        self.assertEqual(plan("내일 할 일에 운영 계획 쓰기 추가해 줘")["kind"], "todo")
+
     def test_questions_go_to_ai(self):
         for text in ("일정 어떻게 넣어?", "이 화면 세 줄로 요약해 줘", "이번 주 마감 일정만 뽑아 줘", "이 공문에서 내가 할 일은?",
                      "협의회 회의록 양식 찾아줘", "쪽지 왔어?", "결석계 쓰는 방법 알려줘"):

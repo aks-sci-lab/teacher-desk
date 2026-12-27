@@ -43,7 +43,7 @@ P_ABS_TYPE = [("출석인정", re.compile(r"인정결|출석\s*인정|공결")),
 P_FILEORG = re.compile(r"(?:파일|폴더)(?:(?!쪽지|일정|할\s*일).){0,20}정리")
 # 0.6.93 정리 규칙 키우기: '정리 규칙 …' · '분류 규칙 …' 에 마음에 듦·안 듦·바꿔 달라는 말 (일 시키기 끝말이 없어도 알아들음)
 P_TIDYRULE = re.compile(r"(?:정리|분류)\s*(?:규칙|기준)")
-P_DOC = re.compile(r"보고서|회의록|계획서|계획안|안내문|가정\s*통신문|통신문|기안문?|결과\s*보고|협조\s*요청|공문\s*(?:초안|작성)|문서|초안|서식|양식에\s*맞춰")
+P_DOC = re.compile(r"보고서|회의록|계획서|계획안|계획(?:을|를)?\s*(?:(?:좀|하나|한\s*장|한\s*부|간단히|짧게|새로)\s*)*(?=(?:써|작성|만들어))|안내문|가정\s*통신문|통신문|기안문?|결과\s*보고|협조\s*요청|공문\s*(?:초안|작성)|문서|초안|서식|양식에\s*맞춰")
 DOC_FILES, DOC_POOL = 5, 40   # 문서 카드에 보일 참고 파일 수, 학생 자료를 빼기 전 후보 수
 P_DOC_DO = re.compile(r"(?:써|작성해|작성|만들어|초안\s*(?:써|잡아|만들어))\s*(?:줘|주세요|줄래|봐)?\s*[.!~]*\s*$")
 # 2026-12-09 진짜 PC 점검: '회의록 초안 써 줘. 안건은 …' 처럼 시키는 말 뒤에 설명을 붙이면 문서 카드가 안 떴음 → 설명을 앞으로
@@ -379,7 +379,7 @@ def plan_fileorg(text):
 def plan_doc(db, text, config=None):
     if not P_DOC.search(text) or not P_DOC_DO.search(text):
         return None
-    task = _squash(P_DOC_DO.sub("", text))
+    task = re.sub(r"(계획)(?:을|를)?(?:\s*(?:좀|하나|한\s*장|한\s*부|간단히|짧게|새로))*$", r"\1", _squash(P_DOC_DO.sub("", text)))
     return doc_card(db, _squash(re.sub(r"^(?:업무\s*폴더\s*(?:보고|참고해서|참고해)\s*)", "", task)), config)
 
 
