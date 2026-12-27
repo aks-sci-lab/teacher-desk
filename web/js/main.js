@@ -179,7 +179,7 @@ guarded(async () => {
     lastManualEvents = s.counts.manual_events;
     await Promise.all([loadStudents(), initPasses(), initAbsences(), initInbox(), initCalendar(), initTimetable()]);
     if (!silentPrintId) showPrintRequests(s);
-    showView('today');
+    showView(document.getElementById('app')?.dataset.view || 'today');   // 켜지는 사이에 다른 메뉴를 눌렀으면 그 메뉴로 (12-28)
     // 첫 실행이면 설정 도우미를 열고, 이미 설정해 쓰던 선생님께는 한 번만 안내 (0.5.79)
     if (!silentPrintId) guarded(() => maybeStartSetup(s.settings))();
     if (!silentPrintId) maybeShowWhatsNew();   // 0.6.178 업데이트 뒤 처음 켤 때 바뀐 점

@@ -84,6 +84,35 @@ class DatesTests(unittest.TestCase):
         self.assertTrue(got["12/15(화)"]["added"])
         self.assertIsNone(got["12/15(화)"]["candidate"])
 
+    TWO = "12월 28일(월) 10:00 학년 협의회\n12/28 16:00까지 계획서 제출\n학년 협의회는 12월 28일입니다."
+
+    def two(self, body=TWO):
+        return memodates.memo_dates(self.db, item(body=body))
+
+    def test_two_jobs_on_one_day(self):
+        """같은 날 일이 둘이면 날짜마다 그 줄의 일, 넣은 것만 ✓. 같은 일을 다시 적은 날짜는 함께 ✓ (12-28)."""
+        a, b, again = self.two()
+        self.assertEqual((a["time"], a["kind"], a["text"]), ("10:00", "event", "학년 협의회"))
+        self.assertEqual((b["time"], b["kind"], b["text"]), ("16:00", "deadline", "계획서 제출"))
+        self.assertEqual((again["text"], again["same"]), ("학년 협의회", a["same"]))
+        self.assertNotEqual(a["same"], b["same"])
+        self.db.execute("INSERT INTO items(id, source, title, body, received_at, created_at) VALUES(1, 'cool', 't', 'b', 'x', 'x')")
+        for time, kind, text in (("10:00", "event", "12월 28일(월) 10:00 학년 협의회"), ("16:00", "deadline", "12/28 16:00까지 계획서 제출")):
+            self.db.execute("INSERT INTO events(date, time, kind, category, text, item_id) VALUES('2026-12-28', ?, ?, '참고', ?, 1)", (time, kind, text))
+        a, b, _ = self.two()
+        self.assertEqual((a["candidate"]["time"], b["candidate"]["time"]), ("10:00", "16:00"))     # 후보도 제 것끼리
+        self.db.execute("UPDATE events SET picked = 1 WHERE time = '10:00'")
+        self.assertEqual([d["added"] for d in self.two()], [True, False, True])
+        self.db.execute("UPDATE events SET text = '제목을 고쳐 넣음' WHERE time = '10:00'")           # 시각·종류로 알아봄
+        self.assertEqual([d["added"] for d in self.two()], [True, False, True])
+
+    def test_two_jobs_without_times(self):
+        """시각도 종류도 같아 받을 때는 하나만 후보로 남는 둘, 날짜 글자가 똑같은 둘도 따로."""
+        a, b = self.two("12/28까지 계획서 제출\n12/28까지 명단 제출")
+        self.assertEqual([(d["kind"], d["text"]) for d in (a, b)], [("deadline", "계획서 제출"), ("deadline", "명단 제출")])
+        self.db.execute("INSERT INTO events(date, kind, category, text) VALUES('2026-12-28', 'deadline', '제출·마감', '명단 제출')")
+        self.assertEqual([d["added"] for d in self.two("12/28까지 계획서 제출\n12/28까지 명단 제출")], [False, True])
+
 
 class DatesApiTests(ApiBase):
     def test_dates_api_and_add(self):

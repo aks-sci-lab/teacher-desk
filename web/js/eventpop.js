@@ -53,6 +53,8 @@ export function openEventPop(anchor, o = {}) {
         const t = text.value.trim();
         if (!t) throw new Error('내용을 적어 주세요.');
         if (!date.value && kind !== 'todo') throw new Error('날짜를 골라 주세요.');
+        if (date.value && date.value < '2000') throw new Error('날짜의 연도를 네 자리로 적어 주세요. (예: 2026)');
+        if (kind !== 'todo' && end.value && end.value < date.value) throw new Error('끝 날짜가 시작 날짜보다 빨라요. 끝 날짜를 고치거나 비워 주세요.');
         go.disabled = true;
         try {
             const done = kind === 'todo' ? await putTodo(o, t, date.value, time.value)

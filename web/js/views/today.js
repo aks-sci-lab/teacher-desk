@@ -340,7 +340,8 @@ function renderToday(pane) {
     else pane.append(el('p.muted', '불러오는 중…'));
     guarded(async () => {
         const [s, st] = await Promise.all([api.get('/api/today'), loadAi()]);
-        if (my !== seq || !pane.isConnected) return;   // 그사이 더 새로 그렸음
+        // 그사이 더 새로 그렸거나, 다른 메뉴로 갔음 (메뉴 화면들은 이 칸 하나를 함께 써서 그리면 그 화면을 덮음, 12-28)
+        if (my !== seq || !pane.isConnected || !findTab('today')) return;
         last = { s, st, day: todayIso() };
         drawToday(pane, last);
     })();

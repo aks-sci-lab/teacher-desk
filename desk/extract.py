@@ -323,8 +323,17 @@ P_TO_AI = re.compile(r"(?:AI|인공지능|챗봇)\s*(?:에게|는|야|아)[\s:,�
 
 def extract_events(text, ref, name=None):
     """글에서 일정 목록을 뽑습니다. name: 행사·연수 이름 (이름표뿐인 줄의 내용으로 씀)."""
-    events = []
-    seen = set()
+    events, seen = [], set()
+    for _at, e in placed_events(text, ref, name):
+        key = (e["date"], e["time"], e["kind"])
+        if key not in seen:
+            seen.add(key)
+            events.append(e)
+    return events
+
+
+def placed_events(text, ref, name=None):
+    """글 속 날짜마다 ((앞뒤 빈칸 뺀 줄, 그 줄의 몇 번째 날짜), 일정). 같은 날짜·시각도 그대로 모두 줌 (쪽지 날짜 누르기, memodates)."""
     prev = ""
     name = name or event_name(text)
     text = split_reply(text)[0]   # 답장 아래 따라 붙은 예전 쪽지의 날짜는 그 쪽지에서 이미 찾음
@@ -350,19 +359,14 @@ def extract_events(text, ref, name=None):
             t = find_time(after) or (None if is_deadline or not end_d else find_time(line[start:end]))
             kind = "deadline" if is_deadline else "event"
             category = "제출·마감" if is_deadline else line_category
-            key = (d.isoformat(), t, kind)
-            if key in seen:
-                continue
-            seen.add(key)
-            events.append({
+            yield (line, i), {
                 "date": d.isoformat(),
                 "end_date": end_d.isoformat() if end_d else None,
                 "time": t,
                 "kind": kind,
                 "category": category,
                 "text": text_line[:160],
-            })
-    return events
+            }
 
 
 # 일정 내용 앞의 번호·기호 ('1. ', '가) ', '♥ ', '- ')
