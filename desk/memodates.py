@@ -52,7 +52,7 @@ def memo_dates(db, item):
         lines += [(line, False) for line in
                   (item.get("ai_summary") or "").splitlines() + json.loads(item.get("summary") or "[]")]
         limit = MAX_DATES_DOC
-    for line, own in lines:
+    for k, (line, own) in enumerate(lines):
         line = line.strip()
         for i, (start, end, d, end_d) in enumerate(extract.find_dates(line, ref)):
             match = line[start:end].strip()
@@ -67,12 +67,33 @@ def memo_dates(db, item):
             txt = clean_title(e.get("text") or line, ref)
             if len(txt) > MAX_TITLE:   # 한 줄로 길게 쓴 쪽지: 그 날짜가 든 문장만 (12-28 점검 M20)
                 txt = short_title(line, start, end, ref) or txt
+            if own and not txt:   # 칸마다 줄이 나뉜 표: 날짜만 있는 줄 → 바로 아래 칸들에서 시각과 이름 (12-28 점검 B9)
+                cell_time, txt = _next_cells([x for x, mine in lines[k + 1:k + 4] if mine], ref)
+                t = t or cell_time
             txt = txt or clean_title(first, ref) or title   # 날짜를 빼고 남은 글이 이름이 못 되면 쪽지 제목
             ev = {"match": match, "line": line, "date": iso, "end_date": (end_d.isoformat() if end_d else e.get("end_date")),
                   "time": t, "kind": e.get("kind") or "event", "category": e.get("category") or "참고",
                   "text": txt[:120]}
             out.append(ev)
     return _mark(db, item["id"], out[:limit], ref)
+
+
+def _next_cells(rows, ref):
+    """표에서 날짜 칸 아래 이어지는 칸들 → (시각, 이름). 빈 줄(줄 끝)·다음 날짜에서 멈춤."""
+    t, name = None, ""
+    for row in rows:
+        row = row.strip()
+        if not row or extract.find_dates(row, ref):
+            break
+        at = extract.find_time(row)
+        if at and not t and len(re.sub(r"[\d:시분반오전후~\-– ]", "", row)) == 0:
+            t = at
+        elif len(row) <= MAX_TITLE * 2:
+            name = clean_title(row, ref)
+            break
+        else:
+            break
+    return (t, name) if name else (None, "")
 
 
 def _same(a, b):

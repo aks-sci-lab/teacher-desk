@@ -3,6 +3,7 @@
 import { api } from './api.js';
 import { toast, guarded, movedText } from './ui.js';
 import { emit } from './shell.js';
+import { todoUrl } from './rowref.js';
 
 export function undoToast(message, token, after = null, key = '') {
     if (!token) return toast(message, 'ok');
@@ -17,7 +18,7 @@ export function undoToast(message, token, after = null, key = '') {
 export function movedToast(t, after = null) {
     if (t?.existed) return toast('이미 할 일에 있어요', 'info');
     toast(movedText(t), 'info', 8000, { action: { label: '되돌리기', onClick: guarded(async () => {
-        await api.del(`/api/todos/${t.id}`);
+        await api.del(todoUrl(t));
         emit('data-changed');
         await after?.();
     }) } });

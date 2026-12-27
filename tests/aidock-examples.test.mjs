@@ -20,11 +20,11 @@ let found = FOUND;
 let reply = null;         // 일정을 넣을 때 서버가 다르게 답하게 (되풀이·이미 있음)
 const posts = [];       // 일정에 넣은·고친·지운 요청
 const errors = [];      // 사용 기록으로 간 화면 오류
-const dom = installDom((method, path, body) => {
+const dom = installDom((method, path, body, search) => {
     if (path === '/api/ai/chat/plan') return PLANS[to] ? { match: true, plan: PLANS[to] } : { match: false };
     if (path === '/api/filetags/find') return to === 'find' ? found : { match: false };
     if (path === '/api/ai/chat' || path === '/api/ai/question') return { text: '가짜 AI 답', model: 'fake', sources: [] };
-    if (path.startsWith('/api/events') && method !== 'GET') { posts.push({ method, path, body }); return { id: 31, ...body, ...(method === 'POST' ? reply : null) }; }
+    if (path.startsWith('/api/events') && method !== 'GET') { posts.push({ method, path, body, search }); return { id: 31, ...body, ...(method === 'POST' ? reply : null) }; }
     if (path === '/api/log/client') errors.push(...body.events.filter(e => e.kind === 'error'));
     return {};
 });
@@ -84,10 +84,11 @@ test('날짜와 내용이 분명한 일정은 바로 넣고 [되돌리기]·[고
     btn(sure, '고친 대로 저장').click();
     await until(() => posts.length === 2);
     assert.deepEqual([posts[1].method, posts[1].path], ['PATCH', '/api/events/31']);   // 하나 더 넣지 않고 넣은 것을 고침
+    assert.deepEqual(posts[1].body.from, { date: posts[0].body.date, text: posts[0].body.text });
     await until(() => btn(sure, '되돌리기'));
     btn(sure, '되돌리기').click();
     await until(() => posts.length === 3);
-    assert.deepEqual([posts[2].method, posts[2].path], ['DELETE', '/api/events/31']);
+    assert.deepEqual([posts[2].method, posts[2].path + posts[2].search], ['DELETE', `/api/events/31?date=2026-12-23&text=${encodeURIComponent(posts[1].body.text)}`]);
     PLANS.event.warn = ['토요일입니다.'];
     const unsure = (await sendText('토요일 3시 학년 협의회 일정 넣어 줘')).last;
     await wait(60);
@@ -111,7 +112,7 @@ test('이미 있는 일정은 알려 주기만, 매주는 묻고 되돌리면 �
 
     posts.length = 0;
     PLANS.event.repeat = { days: 7, name: '매주', until: '2027-01-06' };
-    reply = { ids: [31, 32, 33], last: '2027-01-06', skipped: 0 };
+    reply = { ids: [31, 32, 33], dates: ['2026-12-23', '2026-12-30', '2027-01-06'], last: '2027-01-06', skipped: 0 };
     const weekly = (await sendText('매주 수요일 3시 학년 협의회 일정 넣어 줘')).last;
     await wait(60);
     assert.equal(posts.length, 0);   // 바로 넣지 않고 여쭘
@@ -122,7 +123,7 @@ test('이미 있는 일정은 알려 주기만, 매주는 묻고 되돌리면 �
     assert.match(weekly.textContent, /3번\(1\/6\(수\)까지\) 일정에 넣었습니다/);
     btn(weekly, '되돌리기').click();
     await until(() => posts.length === 4);
-    assert.deepEqual(posts.slice(1).map(p => p.path), ['/api/events/31', '/api/events/32', '/api/events/33']);
+    assert.deepEqual(posts.slice(1).map(p => (p.path + p.search).split('&')[0]), ['/api/events/31?date=2026-12-23', '/api/events/32?date=2026-12-30', '/api/events/33?date=2027-01-06']);
     delete PLANS.event.repeat;
     reply = null;
 });

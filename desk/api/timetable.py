@@ -78,7 +78,7 @@ def timetable_get(app, q, body):
 def timetable_delete(app, q, body):
     for sw in app.db.get_meta("timetable_swaps") or []:
         for eid in sw.get("event_ids") or []:
-            app.db.execute("DELETE FROM events WHERE id = ?", (eid,))
+            app.db.execute("DELETE FROM events WHERE id = ? AND text LIKE '시간표 교체:%'", (eid,))   # 지운 번호를 이어받은 다른 일정은 그대로
     for k in ("timetable", "timetable_swaps", "timetable_me"):
         app.db.set_meta(k, None)
     return {"ok": True}
@@ -274,6 +274,6 @@ def timetable_swap_delete(app, q, body, sid):
     sw = next((x for x in swaps if x["id"] == sid), None)
     need(sw, "없는 교체 기록입니다", 404)
     for eid in sw.get("event_ids") or []:
-        app.db.execute("DELETE FROM events WHERE id = ?", (eid,))
+        app.db.execute("DELETE FROM events WHERE id = ? AND text LIKE '시간표 교체:%'", (eid,))   # 지운 번호를 이어받은 다른 일정은 그대로
     app.db.set_meta("timetable_swaps", [x for x in swaps if x["id"] != sid])
     return {"ok": True}

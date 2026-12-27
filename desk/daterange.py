@@ -41,6 +41,31 @@ def _number_end(start, m):
     return end
 
 
+P_JOIN = re.compile(r"[\s,(（\[]*(?:(?:즉|곧)\s*)?")
+P_CLOSE = re.compile(r"\s*[)）\]]")
+
+
+def join_same_day(text, picked):
+    """바로 이어 적은 같은 날을 하나로 (12-28): '12월 18일 금요일까지'·'이번 주 금요일(12/18)까지'·'내일 12월 16일까지'.
+    나누어 두면 앞 날짜는 일정, 뒤 날짜는 마감으로 달력에 두 줄이 들어감. 사이에 다른 말이 있으면('12/18 회의 후 12/18까지') 그대로 둘."""
+    i = 0
+    while i + 1 < len(picked):
+        a, b = picked[i], picked[i + 1]
+        bare = P_BARE_WEEKDAY.fullmatch(text[b[0]:b[1]])   # 날짜 뒤 요일은 그 날짜의 요일 ('12월 25일 금요일' 은 이번 주 금요일이 아님)
+        bare = bare or P_BARE_WEEKDAY.fullmatch(text[a[0]:a[1]])
+        if not P_JOIN.fullmatch(text[a[1]:b[0]]) or not (a[2] == b[2] or (bare and a[2].weekday() == b[2].weekday())):
+            i += 1
+            continue
+        if P_BARE_WEEKDAY.fullmatch(text[a[0]:a[1]]):   # '금요일(12/25)까지' 는 적힌 날짜로
+            a[2] = b[2]
+        a[1] = b[1]
+        inside = text[a[0]:a[1]]
+        close = P_CLOSE.match(text, a[1])
+        if close and len(re.findall(r"[(（\[]", inside)) > len(re.findall(r"[)）\]]", inside)):
+            a[1] = close.end()   # 괄호를 열었으면 닫는 괄호까지
+        del picked[i + 1]
+
+
 def attach_ends(text, picked):
     """picked: [[시작 자리, 끝 자리, date, end_date]] (앞에서부터, 안 겹침). 기간이면 끝 날짜와 끝 자리를 고침."""
     for i, f in enumerate(picked):

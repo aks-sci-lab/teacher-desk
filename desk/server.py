@@ -524,7 +524,8 @@ def list_items(app, q, body):
     elif status != "all":
         sql += " AND i.status = ?"
         args.append(status)
-    sql += " ORDER BY i.received_at DESC, i.id DESC LIMIT 300"
+    sql += " ORDER BY i.received_at DESC, i.id DESC LIMIT ?"
+    args.append(max(1, min(5000, int(q["limit"]))) if str(q.get("limit") or "").isdigit() else 300)   # 메신저 [더 보기] (12-28 점검 MN1)
     rows = app.db.query(sql, args)
     show_ai = bool(app.config["ai_enabled"])
     for r in rows:   # 목록에는 AI 가 만든 '한 줄 요약'만 (전체 요약은 항목을 열면), 없으면 원문 첫머리
@@ -583,6 +584,9 @@ def get_item(app, q, body, item_id):
     it["file"] = {"name": p.name, "ext": p.suffix.lower(), "pdf": p.suffix.lower() == ".pdf",
                   "preview": p.suffix.lower() == ".pdf" or (os.name == "nt" and p.suffix.lower() in preview.EXTENSIONS),
                   "can_open": hasattr(os, "startfile")} if p else None
+    it["file_lost"] = bool(it.get("file_path")) and "#" not in it["file_path"] and not p   # 옮겼거나 지운 원본 (12-28 점검 G11)
+    own = extract.name_number(it.get("file_path"))
+    it["doc_own"] = own or ""   # 이 공문의 번호(파일 이름). 글 속 '관련:' 번호와 나눠 보임 (12-28 점검 G6)
     # 0.6.36 받은 첨부가 업무 폴더 어디로 갔는지
     from . import attachfile, tidyplace
     root = app.config["folderdoc_folder"]

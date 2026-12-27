@@ -4,6 +4,7 @@
 import { api } from '../api.js';
 import { el, CATEGORIES } from '../ui.js';
 import { emit } from '../shell.js';
+import { eventFrom } from '../rowref.js';
 
 const WAIT_MS = 600;
 const KEYS = ['date', 'end_date', 'time', 'kind', 'category', 'text'];
@@ -39,7 +40,7 @@ export function eventEditor(e, { onEnd }) {
         const change = Object.fromEntries(KEYS.filter(k => values[k] !== saved[k]).map(k => [k, real[k]]));
         if (!Object.keys(change).length) return true;
         try {
-            await api.patch(`/api/events/${e.id}`, change);
+            await api.patch(`/api/events/${e.id}`, { ...change, from: eventFrom(e) });
         } catch (err) {
             status.textContent = `저장 못 함: ${err.message || err}`;
             return false;

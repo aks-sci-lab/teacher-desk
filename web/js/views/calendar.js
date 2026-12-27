@@ -8,6 +8,7 @@ import { openSchoolCal } from './schoolcal.js';
 import { renderWeek, openSchoolEdits } from './week.js';
 import { rowMenu, moreButton, copyItem } from '../ctxmenu.js';
 import { openEventPop } from '../eventpop.js';
+import { eventUrl, eventFrom } from '../rowref.js';
 
 const MODE_KEY = 'desk.cal.mode';
 let calMode = (() => { try { return localStorage.getItem(MODE_KEY) === 'week' ? 'week' : 'month'; } catch { return 'month'; } })();
@@ -69,7 +70,7 @@ export function openEventForm(e = {}) {
                 text: el('input', { type: 'text', value: ev.text, placeholder: '예: 학년 협의회' }),
                 note: el('input', { type: 'text', maxLength: 200, placeholder: '예: 학교 안내로 날짜 바뀜 (적지 않아도 됩니다)' }),
             };
-            const note = () => (e.school ? `?note=${encodeURIComponent(f.note.value.trim())}` : '');
+            const note = () => (e.school ? `&note=${encodeURIComponent(f.note.value.trim())}` : '');
             // 12-08 점검 2고-1·2어-9: 'undefined' 글자(e.school 이 없을 때 그대로 찍힘)·제목 두 번 없애고, 단추는 아래 단추 줄(B2)로
             pane.append(el('div.modal-pad',
                 e.school ? el('p.small.muted', '가져온 학사일정입니다. 고치거나 지워도 다시 가져올 때 그대로 유지됩니다.') : null,
@@ -84,7 +85,7 @@ export function openEventForm(e = {}) {
             tab.setFoot(
                 e.id ? el('span.foot-left', el('button.btn.ghost.danger', { type: 'button', onclick: guarded(async () => {
                     if (!(await askConfirm(e.school ? '이 학사일정을 지울까요? 지운 것도 기록에 남습니다.' : '이 일정을 지울까요?', { title: '일정 지우기', ok: '지우기', danger: true }))) return;
-                    await api.del(`/api/events/${e.id}${note()}`);
+                    await api.del(eventUrl(e) + note());
                     tab.close();
                     emit('data-changed');
                 }) }, '지우기'), e.item_id ? el('button.btn.ghost', { type: 'button', onclick: () => { tab.close(); openItem(e.item_id); } }, '📨 쪽지 보기') : null,
@@ -97,14 +98,14 @@ export function openEventForm(e = {}) {
                         const body = { date: f.date.value, end_date: f.end.value || null, time: f.time.value || null,
                             kind: f.kind.value, category: f.cat.value, text: f.text.value };
                         if (e.school) body.note = f.note.value;
-                        const saved = e.id ? await api.patch(`/api/events/${e.id}`, body) : await api.post('/api/events', body);
+                        const saved = e.id ? await api.patch(`/api/events/${e.id}`, { ...body, from: eventFrom(e) }) : await api.post('/api/events', body);
                         tab.close();
                         emit('data-changed');
                         // 학사일정은 고친 기록이 따로 남으므로(지금처럼) 되돌리기 없이
                         if (e.school) return toast('저장했습니다');
                         const old = { date: e.date, end_date: e.end_date || null, time: e.time || null, kind: e.kind, category: e.category || '참고', text: e.text };
                         toast('저장했습니다', 'ok', 8000, { action: { label: '되돌리기', onClick: guarded(async () => {
-                            await (e.id ? api.patch(`/api/events/${e.id}`, old) : api.del(`/api/events/${saved.id}`));
+                            await (e.id ? api.patch(`/api/events/${e.id}`, { ...old, from: eventFrom(saved) }) : api.del(eventUrl(saved)));
                             emit('data-changed');
                         }) } });
                     }) }, '저장'));
