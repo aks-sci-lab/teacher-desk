@@ -29,7 +29,27 @@ function askDrop(rows, drop, pasted) {
     });
 }
 
-// 저장할 줄과 답 {rows, how, kept: 보관이 생기나}. 그만두면 null. pasted: 붙여넣은 명단인지(직접 고치기면 뺀 줄이 분명함)
+// 이미 빠졌던 학생과 이름이 같은 학생이 올 때 (12-28: 이름만 같은 전입생에게 앞 학생의 메모·출결이 붙었음). 권하지 않고 고르게 함 → true·false, 그만두면 null
+function askSame(back) {
+    return new Promise(resolve => {
+        let answer = null;
+        const pick = v => () => { answer = v; m.close(); };
+        const m = modal({
+            title: '같은 학생인가요?', size: 'small', guard: false, backdropClose: false,
+            body: el('div.modal-pad.confirm-body',
+                el('p', '명단에서 빠졌던 학생과 이름이 같아요.'),
+                el('p.ra-names', back.slice(0, 5).map(b => el('span', `${b.name} (전에 ${b.old}번, 지금 ${b.number}번)`)), back.length > 5 ? el('span', `등 ${back.length}명`) : null),
+                el('p.small.muted', '같은 학생이면 그때의 메모·자리·역할·제출물과 올해 출결 기록을 이어요. 다른 학생이면 빈칸으로 시작하고 앞 학생 것은 보관해요.')),
+            foot: [el('button.btn', { type: 'button', onclick: pick(null) }, '취소'),
+                el('button.btn', { type: 'button', onclick: pick(false) }, '다른 학생이에요'),
+                el('button.btn', { type: 'button', onclick: pick(true) }, '같은 학생이에요')],
+            onClose: () => resolve(answer),
+        });
+        m.box.querySelector('.modal-foot button')?.focus();
+    });
+}
+
+// 저장할 줄과 답 {rows, how, same, kept: 보관이 생기나}. 그만두면 null. pasted: 붙여넣은 명단인지(직접 고치기면 뺀 줄이 분명함)
 export async function askSave(rows, students, pasted) {
     let q = await api.post('/api/students/check', { rows });
     if (q.drop.length) {
@@ -41,8 +61,14 @@ export async function askSave(rows, students, pasted) {
             q = await api.post('/api/students/check', { rows });
         }
     }
+    let same;
+    if (q.back.length) {
+        same = await askSame(q.back);
+        if (same === null) return null;
+        q = await api.post('/api/students/check', { rows, same });
+    }
     const how = q.ask ? await askRoster(q) : undefined;
-    return how === null ? null : { rows, how, kept: q.ask || q.out };
+    return how === null ? null : { rows, how, same, kept: q.ask || q.out };
 }
 
 // 한두 명이 딴 이름으로 바뀌면 서버가 권하지 않음(suggest 없음): 고를 때까지 저장 단추를 잠가 둠

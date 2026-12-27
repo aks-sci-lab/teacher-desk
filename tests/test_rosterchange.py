@@ -42,8 +42,8 @@ class Base(ApiBase):
         for m in (rosterchange, lessonyear, classrecords, mydata):
             m.today = lambda: d
 
-    def put(self, rows, how=None):
-        return self.req("PUT", "/api/students", {"rows": rows, "how": how})
+    def put(self, rows, how=None, same=None):
+        return self.req("PUT", "/api/students", {"rows": rows, "how": how, "same": same})
 
     def check(self, rows):
         st, r = self.req("POST", "/api/students/check", {"rows": rows})
@@ -83,14 +83,57 @@ class AskTests(Base):
     def test_leaving_out_most_of_the_class_is_asked_and_can_be_undone(self):
         """두 명만 붙여넣으면 나머지 열 명이 묻지 않고, 연락처째 사라졌음 (12-28)."""
         before, two = self.state(), OLD[:2]
-        self.assertEqual(self.check(two), {"ask": False, "drop": list(range(3, 13)), "out": True})
+        self.assertEqual(self.check(two), {"ask": False, "drop": list(range(3, 13)), "back": [], "out": True})
         self.assertEqual(self.check([OLD[0], {"number": 2, "name": "딴사람"}])["drop"], list(range(3, 13)))
         self.assertEqual(self.put(two)[0], 200)
         self.assertEqual([s["parent_phone"] for s in self.db.students()], ["010-1111-0001", "010-1111-0002"])
-        self.assertEqual(self.put(OLD)[0], 200)                                   # 다시 붙여넣어도 연락처는 안 돌아오므로
+        self.assertEqual(self.put(OLD, same=True)[0], 200)                        # 다시 붙여넣어도 연락처는 안 돌아오므로
         self.assertIsNone(self.db.students()[5]["parent_phone"])
-        self.back()                                                               # 보관한 것으로
+        self.back()                                                               # 다시 붙여넣기 전으로
+        first = self.db.one("SELECT id FROM class_archive WHERE kind = 'drop'")["id"]
+        self.req("POST", f"/api/class/archive/{first}/restore", {})               # 그 앞, 연락처가 있던 때로
         self.assertEqual(self.state(), before)
+
+    def test_phones_only_class_does_not_hand_them_to_new_students(self):
+        """학급 자료가 없는 반: 새 명단을 연락처 없이 붙여넣으면 작년 같은 번호의 연락처가 묻지 않고 붙었음 (12-28)."""
+        for t in ("class_data", "class_tasks", "class_task_marks", "class_history", "class_counsel"):
+            self.db.execute(f"DELETE FROM {t}")
+        new = [{**r, "name": OLD[1]["name"]} if r["number"] == 5 else r for r in NEW]         # 5번은 작년 2번과 이름만 같음
+        q = self.check(new)
+        self.assertEqual((q["ask"], q["suggest"], self.put(new)[0]), (True, "new", 409))
+        self.put(new, "new")
+        self.assertEqual([s["parent_phone"] for s in self.db.students()], [None] * 12)
+        self.back()
+        fixed = [{**r, "parent_phone": f"010-1111-{r['number']:04d}", "name": r["name"][:-1] + "힣" if r["number"] == 3 else r["name"]} for r in OLD]
+        self.assertEqual(self.check(fixed)["suggest"], "name")                               # [직접 고치기]에서 글자만 고침
+        self.put(fixed, "name")
+        self.assertEqual(self.db.students()[2], {**self.db.students()[2], "number": 3, "name": fixed[2]["name"], "parent_phone": "010-1111-0003"})
+
+    def test_same_name_newcomer_does_not_take_over_who_left(self):
+        """10번이 전학 간 뒤 이름이 같은 학생이 오면 묻고, 다른 학생이면 메모·역할·제출물·기록을 잇지 않음 (12-28)."""
+        day = self.DAY.isoformat()
+        self.req("POST", "/api/passes", {"kind": "early", "student_number": 10, "student_name": OLD[9]["name"], "date": day, "time_out": "11:00"})
+        self.put([r for r in OLD if r["number"] != 10])
+        gone = self.state()
+        for n in (10, 13):
+            came = [r for r in OLD if r["number"] != 10] + [{"number": n, "name": OLD[9]["name"]}]
+            with self.subTest(number=n):
+                self.assertEqual(self.check(came)["back"], [{"old": 10, "number": n, "name": OLD[9]["name"]}])
+                self.assertEqual((self.put(came)[0], self.state()), (409, gone))
+                self.assertEqual(self.put(came, same=False)[0], 200)
+                self.assertEqual((self.home()["memo"], self.role(), self.marks()), ({}, [], set()))
+                self.assertEqual(self.db.one("SELECT student_number AS n FROM passes")["n"], 10)
+                self.back()
+                self.assertEqual(self.state(), gone)
+                self.assertEqual(self.put(came, same=True)[0], 200)
+                self.assertEqual((list(self.home()["memo"]), self.role(), self.marks()), ([str(n)], [n], {n}))
+                self.assertEqual(self.db.one("SELECT student_number AS n FROM passes")["n"], n)
+                self.back()
+                self.assertEqual(self.state(), gone)
+        # 다른 번호의 이름도 달라져 '이름만 고쳤어요'를 골라도 앞 학생 것은 안 붙음
+        came = [{**r, "name": "헌이름윤"} if r["number"] == 3 else r for r in OLD]
+        self.assertEqual(self.put(came, "name", same=False)[0], 200)
+        self.assertEqual((self.home()["memo"], self.marks()), ({}, set()))
 
     def test_one_or_two_leaving_is_kept_without_a_question(self):
         before = self.state()

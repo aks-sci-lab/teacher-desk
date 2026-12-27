@@ -379,8 +379,8 @@ export function openRoster() {
             const saveRows = async (given, pasted) => {
                 const ask = await askSave(given, store.students, pasted);   // 여럿이 빠지거나 같은 번호의 이름이 달라졌으면 한 번 물음 (12-25 점검 54)
                 if (!ask) return;
-                const { rows, how, kept } = ask;
-                await api.put('/api/students', { rows, how });
+                const { rows, how, same, kept } = ask;
+                await api.put('/api/students', { rows, how, same });
                 await loadStudents();
                 emit('data-changed');
                 editing = false;

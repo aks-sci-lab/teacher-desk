@@ -7,6 +7,8 @@
 - name 이름만 고침: 자료는 번호에 그대로, 올해 출결·상담에 적힌 이름을 새 이름으로.
 무엇을 골라도 DB 백업을 먼저 남기고, 바꾸기 전 것을 class_archive 에 둬 되돌릴 수 있다(되돌리기 전 것도 다시 보관).
 물을 것이 없어도 명단에서 빠지는 학생이 있으면 늘 보관하고(drop), 여럿이 빠지면 화면이 먼저 묻는다(12-28: 두 명만 붙여넣으면 25명이 사라졌음).
+같은 학생인지 확실하지 않으면 말없이 잇지 않는다: 연락처만 있는 반도 이름이 달라지면 묻고, 이미 빠진 학생과 이름이 같은 학생이 오면
+같은 학생인지 묻는다(back, 답은 same). 답이 없으면 잇지 않는다.
 기록(로그)에는 이름을 남기지 않는다.
 """
 
@@ -131,13 +133,18 @@ def _nums(nums, names):
     return ", ".join(f"{n}번 {names[n]}" for n in nums[:4]) + (f" 등 {len(nums)}명" if len(nums) > 4 else "")
 
 
-def _plan(db, rows):
+def _plan(db, rows, same=None):
+    """same: 이미 빠졌던 학생과 이름이 같은 학생을 같은 사람으로 이을지(True 일 때만 이음)."""
     old, new = _owners(db), {r["number"]: r["name"] for r in rows}
     changed = sorted(n for n in new if n in old and _norm(old[n]) != _norm(new[n]))
     match = _match(old, new)
+    here = {s["number"] for s in db.students()}
+    back = [(o, n) for o, n in sorted(match.items()) if o not in here]
+    if same is not True:
+        match = {o: n for o, n in match.items() if o in here}
     moves = {(o, old[o]): (n, new[n]) for o, n in match.items()}
     renames = {(n, old[n]): (n, new[n]) for n in new if n in old}
-    return {"old": old, "new": new, "changed": changed, "match": match, "moves": moves, "renames": renames}
+    return {"old": old, "new": new, "changed": changed, "match": match, "back": back, "moves": moves, "renames": renames}
 
 
 def _walks(p):
@@ -145,14 +152,24 @@ def _walks(p):
     return any(o != n for o, n in p["match"].items())
 
 
-def check(db, rows):
-    """저장 전에 물어볼 것이 있나. ask: 같은 번호의 이름이 달라짐, drop: 여럿이 명단에서 빠질 때 그 번호들, out: 저장하면 보관이 생기나."""
-    p = _plan(db, rows)
+def check(db, rows, same=None):
+    """저장 전에 물어볼 것이 있나. ask: 같은 번호의 이름이 달라짐, drop: 여럿이 명단에서 빠질 때 그 번호들,
+    back: 이미 빠졌던 학생과 이름이 같아 같은 학생인지 물을 것(답을 same 으로 받으면 빔), out: 저장하면 보관이 생기나."""
+    need(same is None or isinstance(same, bool), "같은 학생인지 다시 골라 주세요")
+    p = _plan(db, rows, same)
     asked = _names_changed(db, p)
-    here = [s["number"] for s in db.students()]
+    here = {s["number"]: s["name"] for s in db.students()}
     gone = [n for n in here if n not in p["new"] and n not in p["match"]]
     year = asked.get("suggest") == "new" and len(p["new"]) * 2 >= len(here)   # 새 학년도 명단은 인원이 달라도 묻지 않음
-    return {**asked, "drop": gone if len(gone) >= MANY and not year else [], "out": any(n not in p["new"] for n in here)}
+    back = [] if same is not None or year or not _attached(db, p) else p["back"]
+    return {**asked, "drop": gone if len(gone) >= MANY and not year else [],
+            "back": [{"old": o, "number": n, "name": p["new"][n]} for o, n in back],
+            "out": bool(p["back"]) or any(_norm(p["new"].get(n)) != _norm(name) for n, name in here.items())}
+
+
+def _attached(db, p):
+    """빠진 학생 번호에 남아 있어 새로 온 학생에게 붙을 수 있는 것이 있나."""
+    return any(_counts(db).values()) or bool(_records(db, {(o, p["old"][o]): (None, "") for o, _ in p["back"]}))
 
 
 def _names_changed(db, p):
@@ -161,7 +178,8 @@ def _names_changed(db, p):
     old, new, match = p["old"], p["new"], p["match"]
     c, year = _counts(db), _new_year()
     moved, renamed, marks = _records(db, p["moves"]), _records(db, p["renames"]), lessonyear.count(db, year)
-    if not (any(c.values()) or moved or renamed or marks):
+    phones = any(s["parent_phone"] or s["parent_phone2"] for s in db.students())   # 연락처만 있어도 누구 것인지 물음 (12-28)
+    if not (any(c.values()) or moved or renamed or marks or phones):
         return {"ask": False}
     what = _what(c)
     end = [f"받는 중이던 투표 {c['votes']}개는 끝냄으로 바뀌어요."] if c["votes"] else []
@@ -172,13 +190,14 @@ def _names_changed(db, p):
         "new": ([f"작년 것으로 보관하고 비워요: {what}."] if what else [])
         + (["교실 모양, 청소 구역·역할 이름, 당번 인원은 그대로 써요."] if what else [])
         + ([f"[수업] 진도 ✓ {marks}개를 보관하고 비워요. 차시와 자료는 그대로예요."] if marks else [])
+        + (["학부모 연락처는 새 명단에 적힌 것만 넣어요. 작년 연락처는 이어 받지 않아요."] if phones else [])
         + ["출결과 상담 기록은 작년 학생 이름으로 그대로 남아요."] + end
         + (["채점·설문에 쓰는 '학교 전체 명렬'은 따로예요. 새 명렬이 나오면 ⚙ 설정에서 올려 주세요."] if _whole_roster(db) else []),
         "move": ([f"번호가 바뀐 학생 {walk}명은 메모·자리·역할·제출물이 새 번호로 따라가요."] if walk else [])
         + ([f"새로 온 학생은 빈칸으로 시작해요: {_nums(fresh, new)}."] if fresh else [])
         + ([f"명단에서 빠진 학생 것은 보관해요: {_nums(gone, old)}."] if gone else [])
         + ([f"올해 출결·상담 기록 {len(moved)}건의 번호도 새 번호로 바꿔요."] if moved else []) + end,
-        "name": ["메모·자리·역할·제출물은 지금 번호에 그대로 있어요."]
+        "name": ["메모·자리·역할·제출물·연락처는 지금 번호에 그대로 있어요."]
         + ([f"올해 출결·상담 기록 {len(renamed)}건에 적힌 이름을 새 이름으로 바꿔요."] if renamed else []),
     }
     return {"ask": True, "suggest": _suggest(old, new, p["changed"], match, {s["number"] for s in db.students()}), "year": year, "lines": lines,
@@ -315,15 +334,16 @@ def _with_phones(db, rows, how, back):
 
 
 # ---------------------------------------------------------------- 저장·되돌리기
-def save(db, config, rows, how=None):
+def save(db, config, rows, how=None, same=None):
     """명단 저장. 물어봐야 하는데 how 가 없으면 ClassError. 돌려줌: 보관 번호(보관할 것이 없었으면 None)."""
     need(len({r["number"] for r in rows}) == len(rows), "번호가 같은 학생이 있어요. 번호를 서로 다르게 고쳐 주세요")
     need(how is None or how in HOWS, "명단을 어떻게 바꿀지 다시 골라 주세요")
     with db.lock:
-        asked = check(db, rows)
-        p = _plan(db, rows)
+        asked = check(db, rows, same)
+        p = _plan(db, rows, same)
         left = {str(n): name for n, name in p["old"].items() if n not in p["new"]}
-        if not asked["ask"] and not _walks(p):
+        need(not asked["back"] or how == "new", "명단에서 빠졌던 학생과 이름이 같은 학생이 있어요. 화면을 새로 고친 뒤 다시 저장해 주세요")
+        if not asked["ask"] and not _walks(p) and not p["back"]:
             return _save_quiet(db, rows, left, asked["out"])
         if not asked["ask"]:
             how = "move"
@@ -336,7 +356,8 @@ def save(db, config, rows, how=None):
         lessons = how == "new" and lessonyear.count(db, year) > 0
         duty_start = _duty_start(db, year)
         data = _snapshot(db, lessons)
-        match = p["match"] if how == "move" else {n: n for n in p["old"]}
+        apart = {o for o, _ in p["back"]} - set(p["match"])   # 이름만 같은 다른 학생이 왔음: 앞 학생 것을 잇지 않음
+        match = p["match"] if how == "move" else {n: n for n in p["old"] if n not in apart}
         rows = _with_phones(db, rows, how, {n: o for o, n in match.items()})
         moving = [] if how == "new" else _records(db, p["moves"] if how == "move" else p["renames"])
         gone = [] if how == "name" else [[n, name] for n, name in p["old"].items() if how == "new" or n not in match]
@@ -349,7 +370,7 @@ def save(db, config, rows, how=None):
                 _empty(c, duty_start)
                 if lessons:
                     lessonyear.roll(db, year)
-            elif how == "move":
+            elif how == "move" or apart:
                 _remap(c, match.get)
             if how != "new":
                 _drafts(c, match.get, p["new"])
@@ -360,7 +381,7 @@ def save(db, config, rows, how=None):
             here = {(n, name) for n, name in p["new"].items()}
             seen = [*(db.get_meta("roster_gone") or []), *gone]
             lessonyear.put_meta(c, "roster_gone", [list(x) for x in dict.fromkeys(map(tuple, seen)) if x not in here][-300:])
-            lessonyear.put_meta(c, "roster_left", left if how == "name" else {})
+            lessonyear.put_meta(c, "roster_left", {k: v for k, v in left.items() if int(k) not in apart} if how == "name" else {})
             c.commit()
         except Exception:
             db.conn.rollback()
