@@ -16,20 +16,21 @@ function block(lines, name) {
     const i = lines.findIndex(l => l.startsWith(start));
     assert.ok(i >= 0, `'${start}' 로 시작하는 줄이 있어야 함`);
     let j = i + 1;
-    if (until) j = lines.findIndex((l, k) => k > i && l.startsWith(until));
+    if (until) j = lines.findIndex((l, k) => k > i && l.startsWith(until)) + (until === '};' ? 1 : 0);
     else while (j < lines.length && /^[ \t]/.test(lines[j])) j++;
     assert.ok(j > i, `'${start}' 뒤에 '${until}' 줄이 있어야 함`);
     return lines.slice(i, j).join('\n');
 }
-const CORE = read('01-core.js'), PAGES = read('03-pages.js'), GRADE = read('04-grade.js'), REVIEW = read('07-review.js');
+const CORE = read('01-core.js'), PAGES = read('03-pages.js'), GRADE = read('04-grade.js'), REVIEW = read('07-review.js'), LIST = read('06-list.js'), SUM = read('21-elemsum.js');
 const PARTS = [
-    [CORE, ['const num=', 'let S=', 'const rv=', 'const TYPES=', 'const isRub=', 'const rubSum=', 'function rubFix(']],
+    [CORE, ['const num=', 'const r2=', 'let S=', 'const rv=', 'const TYPES=', 'const isRub=', 'const rubSum=', 'function rubFix(']],
     [PAGES, ['const half=', 'function normElems(', 'const normTag=', 'const isAmb=', 'const elemSum=', 'const textChanged=',
         'const hasT=', 'const onlyMode=', 'let ocrN=0,errN=0,errSeq=0;']],
     [REVIEW, ['const IDK=', 'const isIdk=']],
     [GRADE, ['const gRegr=', 'function gSet(', 'function rndIds(', 'function chkBatch(', 'async function gradeBatch(>>const conc=',
         'async function pool(', 'const dupKey=', 'function copyRes(', 'async function gradeMany0(', "let LASTERR='',MXSKIP=0;",
         'async function step(']],
+    [LIST, ['const CIRC=', 'const dedMode=']], [SUM, ['var ES=>>};']],
 ];
 /* 화면·AI 에 닿는 것만 가짜: 지시문 조각, 진행 표시, 저장, 감점 위치(DED), 수식 확인 */
 const FAKE = `
@@ -41,7 +42,7 @@ function load() {
     const H = { batch: 8, llm: async () => ({ results: [] }), grade: async () => {} };
     const ctx = vm.createContext({ H, setTimeout });
     const src = FAKE + PARTS.map(([L, names]) => names.map(n => block(L, n)).join('\n')).join('\n') + `
-this.T={chkBatch,copyRes,gSet,rndIds,dupKey,gradeBatch,gradeMany0,rv,
+this.T={ES,chkBatch,copyRes,gSet,rndIds,dupKey,gradeBatch,gradeMany0,rv,
  setS(v){S=v},get S(){return S},get LASTERR(){return LASTERR},setStop(v){stop=v},get stop(){return stop}};`;
     vm.runInContext(src, ctx, { filename: 'exam-grade-parts.js' });
     return { T: ctx.T, H };
@@ -263,4 +264,63 @@ test('여러 답안 채점: 원본 채점이 실패하면 같은 글 답안에 �
     assert.equal(T.S.pages[1].res[1].score, 5, '같은 글 답안은 베끼지 않고 따로 채점');
     assert.equal(calls, 2);
     assert.deepEqual(plain(G), { n: 1, dup: 0, err: 1, fb: 1 });
+});
+
+/* 2026-12-28 진짜 AI 시험: AI 가 총점을 요소 합과 다르게 적어도 그대로 저장되던 고장 */
+const Q3 = (over = {}) => Q({ ans: '① 식 세우기 ② 계산 ③ 단위', ...over });          // 배점 5 = 2+2+1
+const E3 = (a, b, c) => [{ no: '①', max: 2, got: a, why: '' }, { no: '②', max: 2, got: b, why: '' }, { no: '③', max: 1, got: c, why: '' }];
+const give = (T, q, d) => { const r = { text: '답', rv: 'x' }; T.gSet(r, q, { amb: false, ...d }, '', false); r.rv = T.rv(q); return r; };
+
+test('총점은 앱이 요소 점수를 더해 정한다(AI 가 적은 총점이 달라도)', () => {
+    const { T } = load(), q = Q3();
+    for (const [E, ai, want] of [[E3(0, 0, 1), 0, 1], [E3(2, 1, 0.5), 3, 3.5], [E3(2, 2, 1), 5, 5], [E3(1, 0, 0), 4, 1]]) {
+        const r = give(T, q, { score: ai, elems: E });
+        assert.deepEqual(plain([r.score, r.amb, r.ambWhy]), [want, false, '']);
+        assert.ok(!T.ES.off(r, q));
+    }
+    const again = { text: '답', rv: 'old', score: 1 };
+    T.gSet(again, q, { score: 0, elems: E3(0, 0, 1) }, 1, true);
+    assert.equal(again.chg, null, '점수 바뀜 표시도 더한 점수로 봄');
+});
+
+test('요소가 빠졌거나 배점과 안 맞으면 고치지 않고 모호로 보여 준다', () => {
+    const { T } = load(), q = Q3();
+    const miss = give(T, q, { score: 3, elems: E3(2, 1, 0).slice(0, 2) });
+    assert.deepEqual(plain([miss.score, miss.amb, miss.ambSum]), [3, true, true]);
+    assert.match(miss.ambWhy, /빠진 요소.*③/);
+    const over = give(T, q, { score: 4, elems: E3(3, 2, 0) });                       // ① 은 2점 만점인데 3점
+    assert.equal(over.score, 4);
+    assert.match(over.ambWhy, /배점과 맞지 않는/);
+    const neg = give(T, q, { score: 3, elems: [...E3(2, 2, 0), { no: '※', max: 0, got: -1, why: '감점' }] });
+    assert.deepEqual([neg.score, neg.amb], [3, true]);
+    const none = give(T, q, { score: 2, elems: [] });
+    assert.deepEqual([none.score, none.amb], [2, true]);
+    const both = give(T, q, { score: 3, amb: true, ambWhy: '③ 단위', elems: E3(2, 1, 0).slice(0, 2) });
+    assert.ok(both.ambWhy.startsWith('③ 단위 · ') && !both.ambSum, 'AI 가 적은 모호 까닭도 남김');
+    const ded = give(T, Q3({ crit: '단위가 없으면 1점 감점' }), { score: 4, elems: E3(2, 2, 1) });
+    assert.deepEqual([ded.score, ded.amb], [5, true], '감점식은 요소에 안 넣은 감점이 있을 수 있어 알림');
+    const pick = give(T, q, { score: 2, elems: [...E3(2, 0, 0), { no: '④', max: 5, got: 0, why: '' }] });
+    assert.deepEqual([pick.score, pick.amb], [2, false], '골라 쓰는 기준(배점 합이 더 큼)은 합이 같으면 그대로');
+    assert.ok(!give(T, q, { score: 0, comment: '무응답(빈 답안)' }).amb, '앱이 넣은 0점은 모호가 아님');
+});
+
+test('루브릭에서 AI 가 수준을 안 고른 요소는 0점으로 조용히 넘기지 않는다', () => {
+    const { T } = load(), lv = [{ n: '상', pts: 3 }, { n: '하', pts: 1 }];
+    const q = Q({ type: 'rubric', pts: 6, rub: [{ name: '자료', lv }, { name: '결론', lv }] });
+    const r = give(T, q, { score: 4, elems: [{ no: '[1]', lv: '상', max: 3, got: 3, why: '' }] });
+    assert.deepEqual([r.score, r.amb], [3, true]);
+    assert.match(r.ambWhy, /\[2\]/);
+    const ok = give(T, q, { score: 6, elems: [{ no: '[1]', lv: '상', got: 3 }, { no: '[2]', lv: '하', got: 1 }] });
+    assert.deepEqual([ok.score, ok.amb], [4, false]);
+});
+
+test('이미 저장된 점수가 합과 다르면 바꾸지 않고 보여 주기만, 손으로 넣은 점수는 뺀다', () => {
+    const { T } = load(), q = Q3(), old = over => ({ text: '답', rv: T.rv(q), score: 3, elems: E3(2, 1, 0.5), checked: true, ...over });
+    T.setS({ qs: [q], pages: [{ res: { 1: old() } }, { res: { 1: old({ score: 3.5 }) } }, { res: { 1: old({ tEdit: true }) } },
+        { skip: true, res: { 1: old() } }, { res: { 1: old({ tEdit: true, ruling: '인정' }) } }, { res: { 1: old({ sumOk: 3 }) } }, { res: {} }] });
+    assert.equal(T.ES.count(), 2);
+    assert.equal(T.S.pages[0].res[1].score, 3);
+    const h = T.ES.row(T.S.pages[0].res[1], q, "0,'1'");
+    assert.ok(h.includes('3.5점으로 바꾸기') && h.includes('지금 3점이 맞아요'));
+    assert.equal(T.ES.row(T.S.pages[1].res[1], q, ''), '');
 });

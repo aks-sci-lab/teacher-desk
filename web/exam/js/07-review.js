@@ -206,7 +206,7 @@ function idkTog(i,qid){const q=S.qs.find(x=>x.id===qid),r=S.pages[i].res[qid];if
  if(r.idk){r.score=0;r.comment='무응답(모름 · 교사 지정)';r.elems=null;r.amb=false;r.ambWhy='';r.rv=onlyMode(q)?'':rv(q);r.gt=r.text||'';r.ocr=true;r.checked=true;r.chg=null}
  else{delete r.rv;r.score='';r.comment='';r.checked=false}
  save();render();msg(`${lab(i)} ${qid}번: ${r.idk?'모름(무응답) 처리 — AI에 보내지 않습니다':'모름 처리 해제 — ⑤ 채점 실행 때 AI로 채점합니다'}`)}
-function chkDone(i,q){const r=S.pages[i].res[q];if(r){r.checked=true;render();save()}}
+function chkDone(i,q){const r=S.pages[i].res[q];if(r){r.checked=true;if(r.ambSum)r.sumOk=+r.score;render();save()}}
 /* 모범답안 점검: 실제 학생 답안(전사본·AI 점수)과 비교해 모범답안·유사답안·채점기준 수정안을 제안 */
 let RV=null;
 function diffHtml(a,b){const A=String(a||'').split(/(\s+)/),B=String(b||'').split(/(\s+)/),n=A.length,m=B.length;if(n*m>400000)return esc(b);
@@ -259,7 +259,7 @@ async function rvApply(){const q=S.qs.find(x=>x.id==RV.id),ks=RV.chg.filter(k=>$
   const P=S.pages.filter(p=>!p.skip).map(p=>p.res[q.id]).filter(Boolean),c=P.filter(r=>r.chg!=null&&!r.checked).length,a=P.filter(r=>r.amb&&!r.checked).length;
   $('#qf').value=q.id;$('#ff').value=c||a?'need':'';S.cur='';msg(`${q.id}번 재채점 완료 — 점수 바뀜 ${c}건 · 여전히 모호 ${a}건.${c||a?' "모호·점수 변경" 보기로 확인하세요.':''}`)})}
 async function qSuggest(id){msg('채점기준 제안 중…');try{const d=await suggest(S.qs.find(x=>x.id==id),$('#qpp').value,$('#qptx').value,$('#qpa').value);$('#qpc').value=d.crit||'';$('#qpk').value=[].concat(d.kw||[]).join(', ');msg('제안 완료 — 검토 후 "저장하고 이 문항 재채점"을 누르세요.')}catch(e){await appAlert(e.message)}}
-function upd(i,q,f,v){const r=S.pages[i].res[q]=S.pages[i].res[q]||{};if(f=='score'&&v!==''){const Q=S.qs.find(x=>x.id===q),mx=+Q?.pts||0,n=+v;const c=isFinite(n)?Math.max(0,Math.min(mx,n)):'';if(c!==n)msg(isFinite(n)?`${q}번 점수는 0~${mx}점만 넣을 수 있어 ${c}점으로 맞췄습니다.`:'점수는 숫자로 넣으세요.');v=c}/* 배점 초과·음수 입력 막기 */r[f]=v;if(f=='score'){r.checked=true;r.tEdit=true;render();noteFocus(i,q)}if(f=='text'){r.tok=true;delete r.autoTok;const k=S.qs.findIndex(x=>x.id===q),el=document.getElementById(`st_${i}_${k}`);if(el)el.innerHTML=stCell(r,S.qs[k],i)}clearTimeout(tm);tm=setTimeout(save,300)}
+function upd(i,q,f,v){const r=S.pages[i].res[q]=S.pages[i].res[q]||{};if(f=='score'&&v!==''){const Q=S.qs.find(x=>x.id===q),mx=+Q?.pts||0,n=+v;const c=isFinite(n)?Math.max(0,Math.min(mx,n)):'';if(c!==n)msg(isFinite(n)?`${q}번 점수는 0~${mx}점만 넣을 수 있어 ${c}점으로 맞췄습니다.`:'점수는 숫자로 넣으세요.');v=c}/* 배점 초과·음수 입력 막기 */r[f]=v;if(f=='score'){r.checked=true;r.tEdit=true;r.sumOk=v===''?null:+v;render();noteFocus(i,q)}if(f=='text'){r.tok=true;delete r.autoTok;const k=S.qs.findIndex(x=>x.id===q),el=document.getElementById(`st_${i}_${k}`);if(el)el.innerHTML=stCell(r,S.qs[k],i)}clearTimeout(tm);tm=setTimeout(save,300)}
 let zmSrc=null,zmOn=false;
 function zoomCrop(i,q){zmSrc=S.pages[i].res[q].crop;zmOn=false;$('#zmp').hidden=false;$('#zmp').textContent='AI에 보내는 이미지 보기';$('#zmt').textContent=`${lab(i)} ${q}번 답안`;$('#zmi').style.filter='';$('#zmi').src=zmSrc;$('#zm').showModal()}
 async function zoomPrep(){zmOn=!zmOn;$('#zmp').textContent=zmOn?'원본 캡처 보기':'AI에 보내는 이미지 보기';$('#zmi').style.filter=zmOn?'none':'';$('#zmi').src=zmOn?await prepImg(zmSrc):zmSrc}

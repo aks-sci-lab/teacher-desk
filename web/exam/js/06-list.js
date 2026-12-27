@@ -3,13 +3,13 @@ function qSet(L){L=S.qs.map(q=>q.id).filter(id=>L.includes(id));if(L.length>=2){
 function qnGo(id){$('#qf').value=id;PG=0;render()}
 function qnTog(id,v){const cur=qSel()||[];qSet(v?[...cur,id]:cur.filter(x=>x!==id))}
 function fnGo(k){$('#ff').value=k;PG=0;render()}
-const FNAV=[['','전체 답안',null],['need','⚠ 모호·점수 변경',r=>needCheck(r)],['amb','⚠ 모호만',r=>!!r.amb&&!r.checked],['unv','✍ 전사 확인 전',r=>hasT(r)&&!r.tok],['regr','↻ 재채점 필요',(r,q)=>needGrade(r,q)],['smp','🎯 표본',r=>!!r.sample]];
+const FNAV=[['','전체 답안',null],['need','⚠ 모호·점수 변경',r=>needCheck(r)],['amb','⚠ 모호만',r=>!!r.amb&&!r.checked],['unv','✍ 전사 확인 전',r=>hasT(r)&&!r.tok],['regr','↻ 재채점 필요',(r,q)=>needGrade(r,q)],['smp','🎯 표본',r=>!!r.sample],['sum','🧮 요소 합과 다른 점수',(r,q)=>ES.off(r,q)]];
 function navRender(){const L=qSel(),FF=$('#ff').value,P=S.pages.filter(p=>!p.skip&&inCls(p)),cnt=(q,f)=>P.reduce((n,p)=>{const r=p.res[q.id];return n+(r&&f(r,q)?1:0)},0);
  $('#qnav').innerHTML=!S.qs.length?'<p class="sbe">문항이 없습니다 — 1단계에서 문제지를 올리세요.</p>':`<div class="nvr"><span class="nvx"></span><button class="nv${L?'':' on'}" onclick="qnGo('')"><span>전체 문항</span><span class="c">${S.qs.length}개</span></button></div>`+
   S.qs.map(q=>{const on=!!L&&L.includes(q.id),w=cnt(q,r=>needCheck(r)),g=cnt(q,(r,q)=>isGraded(r,q)),n=cnt(q,r=>hasT(r)||!!r.crop);
    return`<div class="nvr"><input type="checkbox" class="nvx" ${on?'checked':''} title="여러 문항 함께 보기에 넣기/빼기" onchange="qnTog(${ja(q.id)},this.checked)"><button class="nv${on?' on':''}" onclick="qnGo(${ja(q.id)})" title="${esc(q.text||'')}"><span><b>${esc(q.id)}</b>번 <small>${q.pts}점</small></span><span class="c">${w?`<i class="w">⚠${w}</i>`:''}<small>${onlyMode(q)?'전사만':n?`채점 ${g}/${n}`:''}</small></span></button></div>`}).join('');
  const SQ=S.qs.filter(q=>qIn(q.id)),tot=f=>SQ.reduce((n,q)=>n+cnt(q,f),0);
- $('#fnav').innerHTML=FNAV.map(([k,l,f])=>{const n=f?tot(f):null;if(f&&!n&&FF!==k)return'';return`<button class="nv${FF===k?' on':''}" onclick="fnGo('${k}')"><span>${l}</span><span class="c">${n==null?'':`<i class="${k=='need'||k=='amb'?'w':''}">${n}</i>`}</span></button>`}).join('')}
+ $('#fnav').innerHTML=FNAV.map(([k,l,f])=>{const n=f?tot(f):null;if(f&&!n&&FF!==k)return'';return`<button class="nv${FF===k?' on':''}" onclick="fnGo('${k}')"><span>${l}</span><span class="c">${n==null?'':`<i class="${k=='need'||k=='amb'||k=='sum'?'w':''}">${n}</i>`}</span></button>`}).join('')}
 /* ⚓ 앵커 답안: 교사가 확정한 예시 답안(만점·부분·0점 하나씩 권장)을 채점 지시문에 넣어, 비슷한 답안이 같은 요소 판정을 받게 함.
    문항당 최대 6개(지시문 길이·비용). 채점기준(rv)과는 별개라 지정해도 재채점 대상이 생기지 않음 — 이미 채점된 답안은 최종 일관성 재채점으로 반영 */
 const ANCH_MAX=6;
@@ -135,7 +135,7 @@ const tagElemSug=t=>{const c=[...String(t||'').trim()][0]||'';return CIRC.includ
 const tagElemOf=(q,t)=>{const v=(q.tagElem||{})[t];return v!=null?v:tagElemSug(t)};/* ''로 저장 = 연결 안 함 */
 const dedMode=q=>/감점/.test(String(q.crit||'').replace(/감점\s*(안|하지|없|않|제외|대상\s*아님)[^\n]*/g,''));
 const elemNos=qid=>{const o=new Set();for(const p of S.pages){for(const e of p.res[qid]?.elems||[])o.add(e.no)}return[...o].sort((a,b)=>CIRC.indexOf(a)-CIRC.indexOf(b))};
-function elemOk(r,q,t){const no=tagElemOf(q,t);return no&&!dedMode(q)&&typeOf(q)!='fig'&&!isRub(q)&&hasT(r)&&!isIdk(r)&&!(r.blank&&!String(r.text||'').trim())&&r.rv===rv(q)&&!textChanged(r)&&(r.elems||[]).some(e=>e.no===no)?no:''}
+function elemOk(r,q,t){const no=tagElemOf(q,t);return no&&!dedMode(q)&&typeOf(q)!='fig'&&!isRub(q)&&hasT(r)&&!isIdk(r)&&!(r.blank&&!String(r.text||'').trim())&&r.rv===rv(q)&&!textChanged(r)&&(r.elems||[]).some(e=>e.no===no)&&!ES.diff(r,q)?no:''}
 /* 요소 하나의 기준: 모범답안에서 그 번호 구간 + 유사답안·채점 기준에서 그 번호가 든 줄 */
 function elemCrit(q,no){const cut=a=>{a=String(a||'');const k=a.indexOf(no);if(k<0)return'';let j=a.length;for(const c of CIRC){const m=a.indexOf(c,k+1);if(m>k&&m<j)j=m}return a.slice(k,j).trim().replace(/[,，;·]$/,'')},C=miniOf(q),seg=cut(C.ans),
   ln=v=>String(v||'').split('\n').filter(x=>x.includes(no)).map(x=>x.trim().startsWith('※')?x.trim():cut(x)).join('\n');/* 한 줄에 여러 요소가 있으면 그 요소 부분만 */
