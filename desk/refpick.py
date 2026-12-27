@@ -44,7 +44,8 @@ def words_of(question):
 
 
 def _files(db, question, words, want, this_year, names, personal_ok):
-    years = (want,) if newest.asks_year(question, this_year) else (want, want + 1)   # 해를 말하지 않았으면 미리 만든 내년 것도
+    named = foldersearch.named_years(question, this_year)
+    years = tuple(named) if len(named) > 1 else (want,) if newest.asks_year(question, this_year) else (want, want + 1)   # 해를 말하지 않았으면 미리 만든 내년 것도
     skip_old = want > this_year - foldersearch.OLD_AFTER   # '2024학년도' 처럼 그 해를 꼭 집어 말하면 오래된 문서도
     found = folderdoc.search(db, " ".join(words), limit=POOL, skip_old=skip_old, this_year=this_year, one_copy=True)
     found = [f for f in found if Path(f["path"]).suffix.lower() in ATTACH_KIND and not examlock.is_locked(db, f["path"])]

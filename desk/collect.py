@@ -14,7 +14,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import collectkeep, coolmsg, extract, memohtml
+from . import collectkeep, coolmsg, datecancel, extract, memohtml
 from .config import tidy_on
 from .db import now_str
 from .docs import SUPPORTED, DocError, fix_surrogates, read_document
@@ -508,7 +508,7 @@ def scan_cool_sent(db, path, stats):
         db.set_meta(key, top)
 
 
-EVENT_RULES = 2   # 일정 찾기 규칙이 바뀌면 올림 (0.5.21: 시각이 끼인 기간 하나로, 이름표 줄은 행사명으로 / 0.5.39: '…일자' 기준일은 일정 아님)
+EVENT_RULES = 3   # 3(12-28): 취소·미룬 옛 날짜와 '원본 메시지' 아래 인용은 뺌. 일정 찾기 규칙이 바뀌면 올림 (0.5.21: 시각이 끼인 기간 하나로, 이름표 줄은 행사명으로 / 0.5.39: '…일자' 기준일은 일정 아님)
 
 
 def rescan_events(db):
@@ -793,6 +793,8 @@ class Collector:
                     if folder:
                         stats["sources"].append(source)
                         scan_folder(self.db, source, folder, stats, retry_failed=reason in ("manual", "telegram"))
+                if stats["items"] or reason != "watch":
+                    datecancel.sweep(self.db)   # 뒤에 온 쪽지가 취소·미룬 날은 먼저 온 쪽지의 일정 후보에서 뺌
             except Exception as e:  # 예상 못 한 오류: 그때까지 모은 것은 남기고 기록 (수집 기록이 '진행 중'으로 남지 않게)
                 run_error = f"{type(e).__name__}: {e}"
                 stats["errors"].append(f"수집 중 오류: {run_error}")
