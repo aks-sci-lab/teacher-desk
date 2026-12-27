@@ -7,7 +7,7 @@ import { el } from '../ui.js';
 const last = new Map();   // eval_id → 마지막으로 받은 때(ms)
 const GAP = 20_000;
 const hm = ms => new Date(ms).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
-const utcMs = utc => (utc ? new Date(`${String(utc).replace(' ', 'T').replace(/Z?$/, 'Z')}`).getTime() : 0);
+export const localMs = at => (at ? new Date(String(at).replace(' ', 'T')).getTime() || 0 : 0);   // pulled_at 은 이 PC 시각(desk/evalcloud.py pull) — 세계 표준시로 읽어 9시간 늦게 나오던 것(점검 18)
 
 export function wantFresh(evalId) { last.delete(evalId); }
 
@@ -15,7 +15,7 @@ export function wantFresh(evalId) { last.delete(evalId); }
 export function pullLine(evalId, pulledAt, doPull) {
     const node = el('button.wb-pull', { type: 'button', title: '반 칩을 누르거나 여기를 누르면 학생 답을 새로 받아 와요' });
     const show = (text, st = '') => { node.textContent = text; node.dataset.st = st; };
-    const at = utcMs(pulledAt);
+    const at = localMs(pulledAt);
     show(at ? `${hm(at)}에 받은 답` : '아직 받은 답 없음');
     let busy = false;
     const run = async () => {

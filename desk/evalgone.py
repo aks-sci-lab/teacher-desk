@@ -19,9 +19,27 @@ def shown(db, eval_id):
     return GONE if db.one("SELECT 1 FROM eval_answer WHERE eval_id = ? LIMIT 1", (eval_id,)) else None
 
 
+def when(s):
+    try:
+        d = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def class_state(row, now=None):
+    """클라우드 평가 한 줄 → draft(아직 안 엶) · open · closed · deleted. 열려 있어도 마감 시각이 지났으면 closed."""
+    st = row["status"]
+    if st == "open":
+        end = when(row["closes_at"])
+        return "closed" if end and end <= (now or datetime.now(timezone.utc)) else "open"
+    return st if st in ("closed", "deleted") else "draft"
+
+
 def old_ones(db, days):
-    """저절로 지울 평가 번호: 마감한 지 days 일이 지난 것. 올린 때부터 세면 3월에 올려 두고 9월에 연 평가를 학생이 쓰는 중에 지울 수 있음. 열기 예약이 있으면 뺌."""
+    """저절로 지울 평가 번호: 마감한 지 days 일이 지난 것. 올린 때부터 세면 3월에 올려 두고 9월에 연 평가를 학생이 쓰는 중에 지울 수 있음. 열기 예약이 있으면 뺌.
+    한 번도 안 연 평가(draft)도 뺌 — 답이 없어 지우면 반이 말없이 사라짐(점검 147). 클라우드에는 이름 없는 인증코드 자리만 있음."""
     cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
     return [r["eval_id"] for r in db.query(
-        "SELECT eval_id FROM eval_cloud WHERE status != 'deleted' AND created_at < ? AND COALESCE(NULLIF(closes_at, ''), created_at) < ? "
+        "SELECT eval_id FROM eval_cloud WHERE status NOT IN ('deleted', 'draft') AND created_at < ? AND COALESCE(NULLIF(closes_at, ''), created_at) < ? "
         "AND eval_id NOT IN (SELECT eval_id FROM eval_sched)", (cutoff, cutoff))]

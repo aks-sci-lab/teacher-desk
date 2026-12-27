@@ -127,8 +127,8 @@ function askName(title, cur, run) {
 
 // 반 여러 개 고르기 (2026-12-16 선생님 "반 더하기를 일일히 해야 돼서 번거로워").
 // suggest: 평가계획서 '내 반'(없으면 과목의 반)으로 만든 이름 — 있으면 모두 골라 둠. 없으면 학년 + 1~12반 칩.
-// taken: 이미 있는 반 이름(고를 수 없음). → { node, names() }
-export function classPicker(suggest = [], taken = []) {
+// taken: 이미 있는 반 이름(고를 수 없음). again: 클라우드에서 지웠지만 답을 받아 둔 반 — 꺼 두고 고르면 알려 줌(점검 144). → { node, names() }
+export function classPicker(suggest = [], taken = [], again = []) {
     const box = el('div.wb-picks');
     const all = el('input', { type: 'checkbox' });
     const extra = [];
@@ -138,18 +138,21 @@ export function classPicker(suggest = [], taken = []) {
         const free = [...box.querySelectorAll('input:not(:disabled)')];
         all.checked = free.length > 0 && free.every(i => i.checked);
         count.textContent = `${names().length}개 고름`;
+        const twice = names().filter(n => again.includes(n));
+        note.textContent = twice.length ? `이미 답을 받은 반이에요: ${twice.join(', ')}. 다시 더해도 앞에서 받은 답은 남고, 새로 답을 낸 학생만 새 답을 써요.` : '';
     };
-    const chip = (name, on) => el('label.wb-pick', { title: taken.includes(name) ? '이미 있는 반' : '' },
+    const chip = (name, on) => el('label.wb-pick', { title: taken.includes(name) ? '이미 있는 반' : again.includes(name) ? '이미 답을 받은 반이에요' : '' },
         el('input', { type: 'checkbox', value: name, checked: on && !taken.includes(name), disabled: taken.includes(name), onchange: sync }),
-        el('span', name));
+        el('span', again.includes(name) ? `${name} · 답 받음` : name));
     const paint = keep => {
         const was = new Set(keep ? names() : []);
         const list = suggest.length ? suggest : Array.from({ length: 12 }, (_, i) => (grade ? `${grade}-${i + 1}` : `${i + 1}반`));
-        box.replaceChildren(...[...list, ...extra.filter(n => !list.includes(n))].map(n => chip(n, keep ? was.has(n) : (suggest.length > 0 || extra.includes(n)))));
+        box.replaceChildren(...[...list, ...extra.filter(n => !list.includes(n))].map(n => chip(n, keep ? was.has(n) : ((suggest.length > 0 && !again.includes(n)) || extra.includes(n)))));
         sync();
     };
     all.addEventListener('change', () => { box.querySelectorAll('input:not(:disabled)').forEach(i => { i.checked = all.checked; }); sync(); });
     const count = el('span.small.muted');
+    const note = el('p.small.wb-warn-line');
     const gradeSel = suggest.length ? null : el('select', { onchange: e => { grade = e.target.value; paint(false); } },
         ['1', '2', '3'].map(g => el('option', { value: g }, `${g}학년`)), el('option', { value: '' }, '학년 없이'));
     const other = el('input', { type: 'text', maxLength: 40, placeholder: '다른 이름 (예: 물리 A반)', style: 'width: 12em' });
@@ -166,15 +169,16 @@ export function classPicker(suggest = [], taken = []) {
     paint(false);
     const node = el('div.wb-picker',
         el('div.row', el('label.wb-pick.all', all, el('span', '전체 고르기')), gradeSel, el('span.grow'), count),
-        suggest.length ? el('p.hint', '평가계획서에 적은 반을 모두 골라 두었어요. 뺄 반만 눌러 끄세요.') : null,
-        box,
+        suggest.length ? el('p.hint', again.length ? '평가계획서에 적은 반을 골라 두었어요. 이미 답을 받은 반은 꺼 두었어요.' : '평가계획서에 적은 반을 모두 골라 두었어요. 뺄 반만 눌러 끄세요.') : null,
+        box, note,
         el('div.row', other, el('button.btn.small', { type: 'button', onclick: addOther }, '+ 이름 더하기')));
     return { node, names };
 }
 
 function addClass(d, list, call) {
     const first = list.length === 1 && !list[0].name;
-    const picker = classPicker(d.stages?.class_names || [], onCloud(list).map(c => c.key || c.name).filter(Boolean));
+    const picker = classPicker(d.stages?.class_names || [], onCloud(list).map(c => c.key || c.name).filter(Boolean),
+        list.filter(c => c.status === 'gone').map(c => c.key || c.name).filter(Boolean));
     const firstName = first ? el('input', { type: 'text', maxLength: 40, placeholder: '예) 1학년 3반' }) : null;
     const n = el('input', { type: 'number', min: 1, max: 120, value: 30, style: 'width: 6em' });
     const common = d.sheet?.mode === 'self';   // 설문: 인증코드 없이 학번·이름(학생 수 칸 없음)

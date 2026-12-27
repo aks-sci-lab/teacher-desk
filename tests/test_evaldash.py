@@ -169,6 +169,35 @@ class BoardTests(unittest.TestCase):
         rows = {r["cls"]: r for r in self.board()["cards"][0]["rows"]}
         self.assertEqual(rows["1-1"]["absent"], [])
 
+    def test_past_day_without_grading_is_left_to_grade(self):
+        """점검 4: 날짜가 지났는데 채점 자료가 없으면 '채점 남은 반'."""
+        evalrun.set_run(self.db, self.area, "1-1", "2026-12-02", "", "", "teacher")
+        b = self.board()
+        row = b["cards"][0]["rows"][0]
+        self.assertEqual((row["state"], row["label"], b["counts"]["grading"], b["cards"][0]["head"]), ("now", "12/2 지남", 1, "1-1 채점 전"))
+
+    def test_open_class_past_its_period_is_closed(self):
+        """점검 35: 응답 기간이 끝난 반은 '진행 중'이 아님."""
+        did = self.db.execute("INSERT INTO eval_draft (title, sheet, updated_at, area_id) VALUES ('탐구', '{}', ?, ?)", (NOW, self.area))
+        self.db.execute("INSERT INTO eval_cloud (eval_id, title, sheet, status, closes_at, created_at) VALUES ('e1', '탐구', '{}', 'open', '2020-01-01 00:00:00', ?)", (NOW,))
+        self.db.execute("INSERT INTO eval_class (draft_id, eval_id, name) VALUES (?, 'e1', '1-1')", (did,))
+        self.assertEqual(self.board()["cards"][0]["rows"][0]["label"], "채점 전")
+
+    def test_class_added_again_after_cloud_delete_is_one_class(self):
+        """점검 144: 답을 받은 반을 지우고 같은 이름으로 다시 더해도 한 반, 앞에서 낸 학생은 결시 후보가 아님."""
+        did = self.db.execute("INSERT INTO eval_draft (title, sheet, updated_at, area_id) VALUES ('탐구', '{}', ?, ?)", (NOW, self.area))
+        for eid, st in (("e1", "deleted"), ("e2", "closed")):
+            self.db.execute("INSERT INTO eval_cloud (eval_id, title, sheet, status, created_at) VALUES (?, '탐구', '{}', ?, ?)", (eid, st, NOW))
+            self.db.execute("INSERT INTO eval_class (draft_id, eval_id, name) VALUES (?,?,'1-1')", (did, eid))
+            for i, lab in enumerate(("김가온", "이하늘")):
+                self.db.execute("INSERT INTO eval_seat (eval_id, code, label, serial, status, uid) VALUES (?,?,?,?,?,?)",
+                                (eid, f"c{i}", lab, i + 1, "submitted" if eid == "e1" and i == 0 else "new", "u" if eid == "e1" and i == 0 else None))
+        self.db.execute("INSERT INTO eval_answer (eval_id, code, item, t) VALUES ('e1', 'c0', 'q1', '\"답\"')")
+        row = {r["cls"]: r for r in self.board()["cards"][0]["rows"]}["1-1"]
+        self.assertEqual((row["count"], row["total"], [a["name"] for a in row["absent"]]), (1, 2, ["이하늘"]))
+        st = evalplan.stages(self.db, self.db.one("SELECT * FROM eval_draft WHERE id = ?", (did,)), 1)
+        self.assertIn("1/1반 끝", str(st["steps"]))
+
     def test_tablet_grading_links_itself(self):
         """태블릿 답을 넘겨받은 채점 평가(목록에 draft·area)는 ⋯ 로 잇지 않아도 칸에 이어짐."""
         did = self.db.execute("INSERT INTO eval_draft (title, sheet, updated_at, area_id) VALUES ('탐구', '{}', ?, ?)", (NOW, self.area))

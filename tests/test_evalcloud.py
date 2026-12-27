@@ -289,6 +289,8 @@ class CloudTests(unittest.TestCase):
         self.env.db.execute("UPDATE eval_cloud SET created_at = '2020-01-01 00:00:00' WHERE eval_id = ?", (old,))
         self.assertEqual(self.ec.purge_old(), 0)               # 올린 지 오래돼도 마감 전이면 그대로(3월에 올려 두고 9월에 여는 평가)
         self.env.db.execute("UPDATE eval_cloud SET closes_at = '2020-01-08 00:00:00' WHERE eval_id = ?", (old,))
+        self.assertEqual(self.ec.purge_old(), 0)               # 한 번도 안 연 평가는 저절로 지우지 않음(점검 147)
+        self.env.db.execute("UPDATE eval_cloud SET status = 'closed' WHERE eval_id = ?", (old,))
         self.env.db.execute("INSERT INTO eval_sched (eval_id, opens_at, closes_at, created_at) VALUES (?, '2099-01-01 00:00:00', '2099-01-02 00:00:00', '2020-01-01 00:00:00')", (old,))
         self.assertEqual(self.ec.purge_old(), 0)               # 열기 예약이 있으면 그대로
         self.env.db.execute("DELETE FROM eval_sched")
@@ -304,10 +306,11 @@ class CloudTests(unittest.TestCase):
         pub = self.ec.publish("옛 평가", SAMPLE, count=1)
         old, code = pub["eval_id"], pub["codes"][0]
         self.student_writes(old, code, {"q1": "받기 전에 낸 답"})   # 선생님이 [받기]를 누르지 않은 채 반년이 지남
-        self.env.db.execute("UPDATE eval_cloud SET created_at = '2020-01-01 00:00:00', closes_at = '2020-01-08 00:00:00' WHERE eval_id = ?", (old,))
+        self.env.db.execute("UPDATE eval_cloud SET status = 'closed', created_at = '2020-01-01 00:00:00', closes_at = '2020-01-08 00:00:00' WHERE eval_id = ?", (old,))
         self.env.db.conn.commit()
         with mock.patch.object(self.ec, "pull", side_effect=EvalCloudError("끊김", "offline")):
             self.assertEqual(self.ec.purge_old(), 0)           # 받지 못하면 지우지 않음
+        self.assertTrue(any("1개는 지우지 못함" in str(dict(r)) for r in self.env.db.query("SELECT * FROM logs")))   # 점검 148
         self.assertTrue([k for k in self.fake.docs if k.startswith(f"evals/{old}")])
         self.assertEqual(self.ec.purge_old(), 1)
         self.assertEqual([k for k in self.fake.docs if k.startswith(f"evals/{old}")], [])
@@ -327,7 +330,7 @@ class CloudTests(unittest.TestCase):
         """12-28 점검: 200 인데 웹 쪽(망 차단·로그인 안내)이 오면 '답 없음'으로 읽어 '받았음'으로 적고 클라우드에서 지웠음."""
         self.connect()
         eid, _code = self._answered()
-        self.env.db.execute("UPDATE eval_cloud SET created_at = '2020-01-01 00:00:00', closes_at = '2020-01-08 00:00:00'")
+        self.env.db.execute("UPDATE eval_cloud SET status = 'closed', created_at = '2020-01-01 00:00:00', closes_at = '2020-01-08 00:00:00'")
         self.env.db.conn.commit()
         before = dict(self.fake.docs)
         for where in ("/ans", "/seats", "/qs"):   # 답만·자리표부터·질문만 막힘

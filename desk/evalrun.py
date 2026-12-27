@@ -16,7 +16,6 @@ class RunError(Exception):
 
 
 _GRADE = re.compile(r"([1-3])\s*학년")
-_RANGE = re.compile(r"(\d{1,2})\s*[~\-–]\s*(\d{1,2})\s*반")
 
 
 def grade_of(text):
@@ -50,16 +49,11 @@ def expand(text, grade=None):
     g = grade_of(t) or (grade if isinstance(grade, int) else grade_of(grade))
     out = []
     body = _GRADE.sub("", t) if grade_of(t) else t
-    for part in re.split(r"[,·/]|\s{2,}", body):
-        part = part.strip()
-        if not part:
-            continue
-        m = _RANGE.fullmatch(part)
-        if m:
-            lo, hi = sorted((int(m.group(1)), int(m.group(2))))
-            out += [f"{g}-{n}" if g else f"{n}반" for n in range(lo, hi + 1)]
+    for x in evalplan.class_items(body):
+        if isinstance(x, tuple):
+            out.append(f"{x[0] or g}-{x[1]}" if x[0] or g else f"{x[1]}반")
         else:
-            out.append(norm_class(part, g))
+            out.append(norm_class(x, g))
     seen = set()
     return [c for c in out if c and not (c in seen or seen.add(c))]
 

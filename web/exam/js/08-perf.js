@@ -178,7 +178,7 @@ var PF={
   else{for(const x of fs.slice(0,12)){th.push(await PF.small(await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(x)})))}n=th.length}
   if(!n)throw new Error('활동지에서 쪽을 읽지 못했습니다.');
   const ink=[];for(const u of th)ink.push(await inkOf(u));const mx=Math.max(...ink),use=[];ink.forEach((v,k)=>{if(v>=Math.max(.04,mx*.08))use.push(k+1)});/* 거의 빈 쪽(양면 스캔 뒷면 등)은 처음부터 '채점 안 함' */if(!use.length)use.push(1);
-  let masks=boxes;if(!masks.length){const m=await PF.lineMask(th[0]);masks=[m]}PF.nameKind(masks);
+  let masks=boxes;if(!masks.length){masks=PF.two(await PF.lineMask(th[0]))}PF.nameKind(masks);
   PF.ED={name:f.name,n,pps:n,use,masks,th,text:txt.slice(0,3000),auto:boxes.length?'text':'line',ink};PF.edOpen(true)},
  async small(u){const im=await load(u),k=Math.min(1,1000/im.width),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);const o=c.toDataURL('image/jpeg',.8);c.width=0;return o},
  /* PDF 글자에서 '학번·이름·성명·기자명·작성자' 줄을 찾아 그 줄 전체(좌우 끝까지)를 가림 */
@@ -190,6 +190,7 @@ var PF={
     2026-12-24: 이름 칸에 칸막이가 없으면 1번 문항의 표를 이름 칸으로 잡아 이름은 그대로 나가고 답이 지워졌음 → 칸막이가 같은 줄이 셋 이상 이어지면 문항 표로 보고, 가림은 그 위에서만 찾음 */
  async lineMask(u){try{const im=await load(u),W=600,H=Math.round(im.height*W/im.width),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0,W,H);const d=x.getImageData(0,0,W,H).data;c.width=0;
    return PF.nameBand((i,y)=>{const k=(y*W+i)*4;return d[k]*.3+d[k+1]*.59+d[k+2]*.11<225},W,H)}catch{return{pg:1,x:.03,y:0,w:.94,h:.14}}},
+ two:({up,...m})=>up?[m,up]:[m],
  /* dk(x,y) = 어두운 점인지. 화면 없이 셈만(tests/exam-ink.test.cjs) */
  nameBand(dk,W,H){const x0=Math.round(W*.04),x1=Math.round(W*.96),L=[];let on=-1;
   for(let y=0;y<H*.45;y++){let best=0,run=0,gap=0;for(let i=x0;i<x1;i++){if(dk(i,y)){run+=1+gap;gap=0}else if(++gap>2){run=0;gap=0}if(run>best)best=run}/* 가로선 = 길게 이어진 어두운 점(글씨는 짧게 끊김) */
@@ -201,7 +202,8 @@ var PF={
   const low=r=>r.g>=.012&&r.g<=.07,box=(a,b)=>({pg:1,x:.03,y:Math.max(0,a-.004),w:.94,h:b-Math.max(0,a-.004)+.004});
   let tab=1;/* 처음 만나는 문항 표의 위쪽 */
   for(let k=0;k<R.length;k++){if(R[k].cl<3)continue;let e=k;while(e+1<R.length&&R[e+1].cl===R[k].cl)e++;
-   if(e-k<2&&R[k].top<.25&&R.slice(k,e+1).every(low))return box(R[k].top,R[e].bot);
+   if(e-k<2&&R[k].top<.25&&R.slice(k,e+1).every(low)){const m=box(R[k].top,R[e].bot),u=R.slice(0,k).find(r=>low(r)&&r.cl===2);/* 위에 한 칸짜리 네모가 또 있으면 어느 쪽이 이름 칸인지 모름(제목 네모+이름 표, 이름 네모+두 줄 표 문항) → 둘 다 가림(점검 60) */
+    if(u)m.up=box(u.top,u.bot);return m}
    tab=R[k].top;break}
   /* v42.1: 칸 나눔 선이 없는 이름 줄(네모 한 칸)도: 문항 표보다 위에서 첫 '선과 선 사이 좁은 줄' */
   const one=R.find(r=>low(r)&&r.bot<=tab+.002);if(one)return box(one.top,one.bot);
@@ -400,7 +402,7 @@ JSON만: {"text":"전사(줄바꿈은 \\n)","unc":[{"i":1,"b":[0.1,0.2,0.15,0.03
   /* 쪽 자리마다 대표 쪽의 잉크 → 거의 빈 자리(양면 스캔 뒷면)는 채점 안 함 */
   const av=D.rep.map(t=>ink[t]),mx=Math.max(...av),use=[];av.forEach((v,j)=>{if(j!==D.blankSlot&&v>=Math.max(.04,mx*.08))use.push(j+1)});if(!use.length)use.push(1);
   const rep=D.rep.map(t=>th[t]);
-  const masks=PF.nameKind([await PF.lineMask(rep[0])]);
+  const masks=PF.nameKind(PF.two(await PF.lineMask(rep[0])));
   const was=S.sheet;S.sheet={name:(fs[0]?.name||'학생 스캔')+' (자동)',n:P,pps:P,use,masks,th:await Promise.all(rep.map(u=>PF.small(u))),text:text||'',at:Date.now(),auto:true};
   if(!await PF.maskAsk()){if(was)S.sheet=was;else delete S.sheet;throw new Error(PF.NOASK)}
   S.pps=P;S.grp=D.mode=='file'?'file':'seq';PF.autoTpl();await save();
@@ -414,7 +416,7 @@ JSON만: {"text":"전사(줄바꿈은 \\n)","unc":[{"i":1,"b":[0.1,0.2,0.15,0.03
   const D=PF.period(sig,1,[L.length],ink,N),av=D.rep.map(t=>ink[t]),mx=Math.max(...av),use=[];av.forEach((v,j)=>{if(v>=Math.max(.04,mx*.08))use.push(j+1)});if(!use.length)use.push(1);
   const sh=S.sheet,was=clone(sh);const om=JSON.stringify((sh.masks||[]).filter(m=>m.pg===1));sh.th=await Promise.all(D.rep.map(t=>PF.small(L[t].img)));sh.n=N;sh.pps=N;sh.use=use;
   /* 1쪽이 바뀌었을 수 있으니 1쪽 가림 칸(학번·이름 줄)을 새 1쪽 그림에서 다시 찾음(다른 쪽 가림 칸은 그대로) */
-  const m1=await PF.lineMask(sh.th[0]);sh.masks=[{...m1,k:'name'},...(sh.masks||[]).filter(m=>m.pg>1&&m.pg<=N)];sh.at=Date.now();
+  const m1=PF.two(await PF.lineMask(sh.th[0]));sh.masks=[{...m1[0],k:'name'},...m1.slice(1),...(sh.masks||[]).filter(m=>m.pg>1&&m.pg<=N)];sh.at=Date.now();
   if(!await PF.maskAsk()){S.sheet=was;throw new Error(PF.NOASK)}
   PF.autoTpl();return JSON.stringify(S.sheet.masks.filter(m=>m.pg===1))!==om},
  NOASK:'이름이 가려졌는지 확인하지 않아 멈췄습니다. AI 로 보낸 것은 없습니다. 다시 하면 [이름이 안 보여요 · 저장]을 눌러 주세요.',

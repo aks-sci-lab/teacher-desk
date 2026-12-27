@@ -142,7 +142,7 @@ const SR={sel:'',
   throw new Error('읽을 수 없는 형식입니다(txt·docx·hwp·hwpx·pdf·이미지·xlsx·csv)')},
  /* v29 스캔 보고서: AI로 보내기 전에 1쪽 학번·이름 칸(표 줄을 찾고, 못 찾으면 위쪽)과 설정의 위쪽 가림 %를 흰색으로 */
  async maskImgs(L){const out=[];for(const[k,u]of L.entries()){if(k){out.push(u);continue}try{const im=await load(u),c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);x.fillStyle='#fff';
-   const m=await PF.lineMask(u);x.fillRect(Math.floor(m.x*c.width),Math.floor(m.y*c.height),Math.ceil(m.w*c.width),Math.ceil(m.h*c.height));const b=Math.max(0,num('blind'))/100;if(b)x.fillRect(0,0,c.width,Math.ceil(b*c.height));out.push(c.toDataURL('image/jpeg',.9));c.width=0}catch{out.push(u)}}return out},
+   for(const m of PF.two(await PF.lineMask(u)))x.fillRect(Math.floor(m.x*c.width),Math.floor(m.y*c.height),Math.ceil(m.w*c.width),Math.ceil(m.h*c.height));const b=Math.max(0,num('blind'))/100;if(b)x.fillRect(0,0,c.width,Math.ceil(b*c.height));out.push(c.toDataURL('image/jpeg',.9));c.width=0}catch{out.push(u)}}return out},
  xmlTxt(x,ns){return x.replace(new RegExp(`</${ns}:p>`,'g'),'\n').replace(new RegExp(`<${ns}:(tab|br|lineBreak)[^>]*/>`,'g'),' ').replace(/<[^>]+>/g,'').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&').replace(/[ \t]+\n/g,'\n').replace(/\n{3,}/g,'\n\n').trim()},
  async ocr(img,name){const t=await llm([{type:'text',text:'학생이 손으로 쓰거나 스캔한 활동 보고서입니다. 보이는 글을 빠짐없이 그대로 옮겨 적으세요(고치거나 요약하지 말 것, 읽을 수 없는 글자는 □). 글만 출력하세요.'},...img.map(u=>({type:'image_url',image_url:{url:u}}))],'ocr',true);return String(t||'')},
  /* 구글 설문 응답 등 표(한 줄 = 한 학생) */

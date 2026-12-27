@@ -44,7 +44,7 @@ class HandTests(unittest.TestCase):
 
     def test_brief_counts_without_names_or_answers(self):
         b = evalhand.brief(self.db, self.d["id"], NOW)
-        self.assertEqual((b["ok"], b["none"], b["absent"], b["nosub"], b["fresh"]), (2, 1, 1, 1, 4))
+        self.assertEqual((b["ok"], b["none"], b["absent"], b["nosub"], b["fresh"]), (2, 1, 1, 1, 2))   # 새 답 = 답이 있는 학생만(점검 150)
         self.assertEqual([c["state"] for c in b["classes"]], ["closed", "open", "closed", "deleted"])
         self.assertEqual((b["ws"], b["taken"], b["other"], b["why"]), ("", "", "", ""))
         text = json.dumps(b, ensure_ascii=False)

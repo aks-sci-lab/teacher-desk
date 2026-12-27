@@ -8,7 +8,8 @@ export function josa(word, p) {
     if (!pair) return `${word}${p}`;
     const s = String(word ?? '').trim();
     const tail = s.replace(/[\s'"’”)\]』」]+$/, '');   // 따옴표·괄호 뒤는 그 앞 글자로
-    const code = tail.charCodeAt(tail.length - 1) - 0xac00;
+    const digit = { 0: '영', 1: '일', 2: '이', 3: '삼', 4: '사', 5: '오', 6: '육', 7: '칠', 8: '팔', 9: '구' }[tail.at(-1)];   // 숫자는 읽는 소리로('통합과학1'을)
+    const code = (digit || tail.at(-1) || '').charCodeAt(0) - 0xac00;
     if (!(code >= 0 && code <= 11171)) return `${s}${pair[0]}(${pair[1]})`;
     const jong = code % 28;
     if (pair[0] === '으로') return s + (jong === 0 || jong === 8 ? '로' : '으로');   // ㄹ 받침도 '로'

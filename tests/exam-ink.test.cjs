@@ -102,7 +102,7 @@ function form(draw) {
     const table = (y, rows, hh, cols) => { for (let r = 0; r <= rows; r++) h(y + r * hh); for (let c = 0; c <= cols; c++) v(40 + (518 * c / cols | 0), y, y + rows * hh + 2); };
     draw({ h, v, table });
     const m = pf.PF.nameBand((x, y) => A[y * W + x] === 1, W, H);
-    return { top: m.y * H, bottom: (m.y + m.h) * H };
+    return { top: m.y * H, bottom: (m.y + m.h) * H, up: m.up };
 }
 test('이름 가림: 칸막이 있는 이름 줄은 그 줄, 없으면 1번 문항 표를 가리지 않는다', () => {
     let m = form(d => { d.table(70, 1, 30, 4); d.table(200, 4, 30, 3); });      // 이름 줄(칸막이) + 표 문항
@@ -115,6 +115,9 @@ test('이름 가림: 칸막이 있는 이름 줄은 그 줄, 없으면 1번 문�
     assert.ok(m.bottom >= 92 && m.bottom < 180);
     m = form(d => { d.h(60); d.h(92); d.v(40, 60, 92); d.v(558, 60, 92); d.table(180, 4, 30, 3); });   // 네모 한 칸
     assert.ok(m.top <= 60 && m.bottom >= 92 && m.bottom < 180);
+    // 이름은 네모 한 칸, 1번이 두 줄짜리 표(점검 60): 어느 쪽인지 모르니 둘 다 가림
+    m = form(d => { d.h(60); d.h(92); d.v(40, 60, 92); d.v(558, 60, 92); d.table(150, 2, 28, 3); });
+    assert.ok(m.up.y * 848 <= 60 && (m.up.y + m.up.h) * 848 >= 92 && m.top <= 150 && m.bottom >= 206, JSON.stringify(m));
     m = form(() => {});
     assert.ok(m.top === 0 && m.bottom > 100);
 });

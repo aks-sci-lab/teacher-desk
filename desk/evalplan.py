@@ -51,14 +51,47 @@ def current_term(today=None):
     return d.year - 1, 2
 
 
+_CLS = r"(?:([1-3])\s*-\s*)?(\d{1,2})"
+_CLS_ONE = re.compile(_CLS + r"\s*반?")
+_CLS_RANGE = re.compile(_CLS + r"\s*반?\s*[~∼～–]\s*" + _CLS + r"\s*반?")
+
+
+def class_items(text):
+    """여러 반 글 → [(학년 또는 None, 반 번호) | 못 읽은 글]. 계획서(parse_classes)와 브리핑(evalrun.expand)이 같은 글을 같게 읽는 한 곳(점검 1).
+    '1,2반'·'1·2·3반'·'1 2 3반'·'1반~4반'·'1-1~1-4'·'2-1, 2-3'·'1~5반, 7반'. '6-10반'은 6~10반, '1-3'은 1학년 3반, '1-3반'은 1~3반(같은 학년이 되풀이되면 1학년 3반)."""
+    t = re.sub(r"\s*([~∼～–-])\s*", r"\1", str(text or "").strip())
+    parts = []
+    for p in re.split(r"[,·/、\n]|\s{2,}", t):
+        p = p.strip()
+        words = p.split()
+        parts += words if len(words) > 1 and all(_CLS_ONE.fullmatch(w) or _CLS_RANGE.fullmatch(w) or w == "반" for w in words) else [p]
+    heads = [m.group(1) for p in parts if (m := re.fullmatch(r"([1-3])-(\d{1,2})\s*반?", p))]
+    many = len(heads) > 1 and len(set(heads)) == 1
+    out = []
+    for p in parts:
+        if not p or p == "반":
+            continue
+        m = re.fullmatch(r"(\d{1,2})-(\d{1,2})(\s*반)?", p)
+        if m and not (m.group(1) in "123" and (not m.group(3) or many)):
+            lo, hi, g = int(m.group(1)), int(m.group(2)), None
+        elif m := _CLS_RANGE.fullmatch(p):
+            lo, hi, g = int(m.group(2)), int(m.group(4)), m.group(1) or m.group(3)
+        elif m := _CLS_ONE.fullmatch(p):
+            lo = hi = int(m.group(2))
+            g = m.group(1)
+        else:
+            out.append(p)
+            continue
+        lo, hi = min(lo, hi), max(lo, hi)
+        out += [(int(g) if g else None, n) for n in range(lo, min(hi, lo + 40) + 1) if n]
+    return out
+
+
 def parse_classes(text):
     """'1~5반, 7반' → [1, 2, 3, 4, 5, 7]. 숫자가 없으면 []."""
-    out = []
-    for a, b in re.findall(r"(\d+)\s*(?:[~\-–]\s*(\d+))?", text or ""):
-        lo, hi = int(a), int(b or a)
-        if lo > hi:
-            lo, hi = hi, lo
-        out += [n for n in range(lo, min(hi, lo + 40) + 1) if n not in out]
+    out = set()
+    for x in class_items(re.sub(r"[1-3]\s*학년", " ", text or "")):
+        out |= {x[1]} if isinstance(x, tuple) else {int(n) for n in re.findall(r"\d+", x)}
     return sorted(out)
 
 
@@ -78,7 +111,8 @@ def save_subject(db, sid, body):
     name = _s(body.get("name"), 40)
     if not name:
         raise PlanError("과목 이름을 써 주세요.")
-    vals = (name, _s(body.get("grade"), 20), _s(body.get("classes"), 60), _s(body.get("teachers"), 100))
+    grade = _s(body.get("grade"), 20)
+    vals = (name, f"{grade}학년" if re.fullmatch(r"[1-3]", grade) else grade, _s(body.get("classes"), 60), _s(body.get("teachers"), 100))
     if sid is None:
         if len(list_subjects(db)) >= MAX_SUBJECTS:
             raise PlanError(f"과목은 {MAX_SUBJECTS}개까지예요.")
@@ -272,12 +306,17 @@ def _blocks(s):
 
 
 def _class_states(db, draft):
-    ids = [r["eval_id"] for r in db.query("SELECT eval_id FROM eval_class WHERE draft_id = ?", (draft["id"],))]
+    rows = db.query("SELECT eval_id, name FROM eval_class WHERE draft_id = ? ORDER BY rowid", (draft["id"],))
+    ids = [r["eval_id"] for r in rows]
+    last = {(r["name"] or "").strip(): r["eval_id"] for r in rows}   # 지운 반을 같은 이름으로 다시 더했으면 한 반(점검 144: '4/3반 끝')
+    again = {r["eval_id"] for r in rows if (r["name"] or "").strip() and last[r["name"].strip()] != r["eval_id"]}
     if draft.get("eval_id") and draft["eval_id"] not in ids:
         ids.insert(0, draft["eval_id"])
     out = []
     for e in ids:
         st = evalgone.shown(db, e)
+        if st == evalgone.GONE and e in again:
+            continue
         if st:
             out.append("closed" if st == evalgone.GONE else st)   # 클라우드에서 지웠어도 답을 받아 둔 반은 끝난 반
     return out
