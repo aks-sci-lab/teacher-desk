@@ -33,7 +33,7 @@ const isHwp = name => /\.hwpx?$/i.test(name || '');
 // file: 내 PC 파일(File) 또는 path+name: 업무 폴더 파일. request: '무엇을 쓸까요' 에 적은 글
 export async function fillForm({ file = null, path = '', name = '', request = '', src = null }) {
     const title = file?.name || name || path.split('/').pop();
-    if (isDocx(title)) return startFormChat({ file, path, prompt: request });   // 워드는 편집기가 없어 예전 방식(칸 이름을 물어보고 파일로)
+    if (isDocx(title)) { await startFormChat({ file, path, prompt: request }); return true; }   // 워드는 편집기가 없어 예전 방식(칸 이름을 물어보고 파일로)
     if (!isHwp(title)) { toast('양식은 .hwp · .hwpx · .docx 파일만 채울 수 있어요', 'error'); return null; }
     const { openHwpEditor } = await editor();
     const inDocs = document.getElementById('app')?.dataset.view === 'documents';   // 문서 작성 화면이면 그 자리 탭, 아니면 오른쪽 창

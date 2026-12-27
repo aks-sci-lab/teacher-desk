@@ -8,7 +8,7 @@ import { toggleProp, setProp, openFormatDialog } from './xlsxfmtui.js';
 
 const FMT_KEYS = { Digit1: '#,##0.00', Digit3: 'yyyy-mm-dd', Digit5: '0%', Digit4: '#,##0' };
 import { scrollToCell } from './xlsxgrid.js';
-import { fmtUndo, effStyle, timeInput, dateNf, isDateCode, isTimeCode } from './xlsxfmt.js';
+import { fmtUndo, effStyle, baseXf, timeInput, dateNf } from './xlsxfmt.js';
 import { layoutUndo, hideSel } from './xlsxlayout.js';
 import { openFind } from './xlsxfind.js';
 import { structUndo, structKey } from './xlsxstruct.js';
@@ -66,12 +66,19 @@ export function backToGrid(ed) {
     for (const box of [ed.panel, ed.sheetBar]) for (const type of ['click', 'change']) box.addEventListener(type, back);
 }
 
-// 칸 여러 개 한꺼번에 쓰기 (되돌리기 한 번). list: [{r, c, v, nf?}] — nf 는 옮겨 온 날짜·시각 칸의 형식('일반' 칸에만 줌). 줄·열이 모자라면 늘림. 잠금 칸은 건너뜀.
+// 칸 여러 개 한꺼번에 쓰기 (되돌리기 한 번). list: [{r, c, v, f?}] — f 는 복사해 온 칸의 서식 전부(바탕 번호 xf 포함, 엑셀처럼 그 칸 서식을 바꿈 12-28). 줄·열이 모자라면 늘림. 잠금 칸은 건너뜀.
 export function writeCells(ed, list, { select = true, visibleOnly = false } = {}) {
     if (ed.viewing) { ed.viewHint(); return 0; }
     const sh = ed.sheet(), entries = [], fmts = [];
     let skipped = 0, merged = 0, maxR = -1, maxC = -1, grew = false;
-    for (const { r, c, v, nf } of list) {
+    const sameLook = (r, c, f) => {   // 붙일 서식이 지금 모양과 같으면 기록하지 않음
+        const k = `${r},${c}`, was = sh.fmt?.[k], now = effStyle(ed, sh, r, c);
+        sh.fmt = sh.fmt || {}; sh.fmt[k] = f;
+        const same = JSON.stringify(effStyle(ed, sh, r, c)) === JSON.stringify(now);
+        if (was) sh.fmt[k] = was; else delete sh.fmt[k];
+        return same;
+    };
+    for (const { r, c, v, f } of list) {
         if (r < 0 || c < 0 || r >= MAX_ROWS || c >= MAX_COLS) continue;
         while (r >= sh.rows.length) { sh.rows.push(Array(sh.rows[0].length).fill('')); grew = true; }
         if (c >= sh.rows[0].length) { sh.rows.forEach(row => { while (row.length <= c) row.push(''); }); grew = true; }
@@ -80,26 +87,28 @@ export function writeCells(ed, list, { select = true, visibleOnly = false } = {}
         if (mergeHidden(sh, r, c)) { merged++; continue; }   // 엑셀처럼 병합으로 가려진 칸에는 안 씀
         const prev = sh.rows[r][c] ?? '', next = String(v ?? '');
         maxR = Math.max(maxR, r); maxC = Math.max(maxC, c);
-        if (prev === next) continue;
+        const k = `${r},${c}`, look = f && !sameLook(r, c, f);
+        if (look) { fmts.push({ k, f: sh.fmt[k] }); sh.fmt[k] = JSON.parse(JSON.stringify(f)); }
+        if (prev === next) { if (look && !grew) ed.refreshCell(r, c); continue; }
         entries.push({ r, c, prev });
         sh.rows[r][c] = next;
-        const has = effStyle(ed, sh, r, c).nf, give = nf || dateNf(next);
+        const has = effStyle(ed, sh, r, c).nf, give = dateNf(next);
         if (give && next && (!has || has === 'General')) {
-            const k = `${r},${c}`;
             sh.fmt = sh.fmt || {};
-            fmts.push({ k, f: sh.fmt[k] });
+            if (!look) fmts.push({ k, f: sh.fmt[k] });
             sh.fmt[k] = { ...(sh.fmt[k] || {}), nf: give };
         }
         if (!grew) ed.refreshCell(r, c);
     }
     if (skipped) toast(`잠금 칸 ${skipped}개는 건너뛰었습니다 (엑셀에서 고쳐 주세요)`, 'error');
     else if (merged) toast(`병합된 칸 ${merged}개는 건너뛰었습니다 (병합 첫 칸에만 써져요)`);
-    if (!entries.length) return 0;
-    ed.pushUndo(fmts.length ? { kind: 'multi', items: [{ kind: 'cells', entries }, { kind: 'fmt', prev: fmts }] } : entries);
+    if (!entries.length && !fmts.length) return 0;
+    ed.pushUndo(!entries.length ? { kind: 'fmt', prev: fmts } : fmts.length ? { kind: 'multi', items: [{ kind: 'cells', entries }, { kind: 'fmt', prev: fmts }] } : entries);
+    if (fmts.length) ed.onFmtChange?.();
     if (grew) ed.renderGrid(); else ed.refreshFormulaCells();
     if (select && maxR >= 0) { ed.selEnd = { r: Math.max(maxR, ed.selEnd.r), c: Math.max(maxC, ed.selEnd.c) }; }
     ed.highlightSel(); ed.syncFx(); ed.markDirty();
-    return entries.length;
+    return entries.length || fmts.length;
 }
 
 // 되돌리기·다시 하기: 한쪽 더미에서 꺼내 반대쪽 더미에 '반대로 할 일'을 넣음.
@@ -149,8 +158,9 @@ export async function copyRange(ed) {
     const raw = [];
     const from = shownRows(sh, b.r1, b.r2);   // 필터로 가린 줄(다른 학생)은 안 실음 (엑셀처럼)
     for (const r of from) raw.push(sh.rows[r].slice(b.c1, b.c2 + 1));
-    const nfs = from.map(r => sh.rows[r].slice(b.c1, b.c2 + 1).map((v, i) => { const { nf } = effStyle(ed, sh, r, b.c1 + i); return isDateCode(nf) || isTimeCode(nf) ? nf : ''; }));
-    ed.clip = { text: tsv, raw, nfs, from, c1: b.c1 };
+    // 칸 서식(바탕색·굵게·테두리·형식)도 기억. 바탕 번호(xf)를 같이 실어 어느 칸에 붙여도 같은 모양 (정렬 xlsxsort.js 와 같은 방식)
+    const fmts = from.map(r => sh.rows[r].slice(b.c1, b.c2 + 1).map((_, i) => ({ ...JSON.parse(JSON.stringify(sh.fmt?.[`${r},${b.c1 + i}`] || {})), xf: baseXf(sh, r, b.c1 + i) })));
+    ed.clip = { text: tsv, raw, fmts, from, c1: b.c1 };
     // K2(12-15): HTML 표도 실어 한글 편집기·한컴에 붙이면 표가 됨 (엑셀처럼)
     const esc = s => String(s ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch])).replace(/\n/g, '<br>');
     let html = '<table border="1" cellspacing="0" style="border-collapse:collapse;">';
@@ -213,7 +223,7 @@ function pasteRows(ed, rows, fromApp) {
             const r = b.r1 + iy * h + dr, c = b.c1 + ix * w + dc;
             let v = rows[dr][dc] ?? '';
             if (fromApp && v.startsWith('=')) v = shiftFormula(v, r - clip.from[dr], c - (clip.c1 + dc));
-            list.push({ r, c, v, nf: fromApp ? clip.nfs[dr][dc] : '' });
+            list.push({ r, c, v, f: fromApp ? clip.fmts[dr][dc] : null });
         }
     }
     ed.sel = { r: b.r1, c: b.c1 }; ed.selEnd = { r: b.r1, c: b.c1 };
@@ -222,13 +232,13 @@ function pasteRows(ed, rows, fromApp) {
 
 // 잘라낸 것 붙이기 = 옮기기: 수식 주소를 밀지 않고, 옮긴 칸을 가리키던 수식이 새 자리를 따라감 (엑셀처럼, 12-24 기능 검증)
 function pasteMoved(ed, r0, c0, h, w) {
-    const { raw, nfs, from, c1, cut } = ed.clip, name = ed.sheet().name, si = ed.active;
+    const { raw, fmts, from, c1, cut } = ed.clip, name = ed.sheet().name, si = ed.active;
     const whole = from.at(-1) - from[0] === h - 1;   // 필터로 가린 줄이 끼었으면 줄마다 옮긴 거리가 달라 주소는 그대로만 둠
     const mv = { src: cut.name, dst: name, r1: from[0], c1, r2: from[0] + h - 1, c2: c1 + w - 1, dr: r0 - from[0], dc: c0 - c1 };
     const list = [];
     for (let dr = 0; dr < h; dr++) for (let dc = 0; dc < w; dc++) {
         const v = raw[dr][dc] ?? '';
-        list.push({ r: r0 + dr, c: c0 + dc, v: whole ? moveRefs(v, mv, cut.name, name) : v, nf: nfs[dr][dc] });
+        list.push({ r: r0 + dr, c: c0 + dc, v: whole ? moveRefs(v, mv, cut.name, name) : v, f: fmts[dr][dc] });
     }
     ed.sel = { r: r0, c: c0 }; ed.selEnd = { r: r0, c: c0 };
     if (!writeCells(ed, list)) return;
@@ -239,7 +249,7 @@ function pasteMoved(ed, r0, c0, h, w) {
         ed.refreshFormulaCells(); ed.syncFx();
     }
     cut.done = ed.undoStack.at(-1).no;
-    ed.clip.after = { raw: raw.map((row, dr) => row.map((_, dc) => list[dr * w + dc].v)), nfs, from: from.map((_, i) => r0 + i), c1: c0 };
+    ed.clip.after = { raw: raw.map((row, dr) => row.map((_, dc) => list[dr * w + dc].v)), fmts, from: from.map((_, i) => r0 + i), c1: c0 };
 }
 
 // Ctrl+D / Ctrl+R: 맨 위 줄(맨 왼쪽 열)을 아래(오른쪽)로 그대로 복사, 범위가 한 줄이면 바로 위(왼쪽) 칸에서

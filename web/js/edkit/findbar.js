@@ -29,6 +29,7 @@ export function findBar(host, { title = '찾아 바꾸기', hint = '', opts = []
             el('button.btn.small.ghost.ed-find-rep', { type: 'button', onclick: () => api.setRep(!api.isRep()) }, '바꾸기 열기/닫기')),
         note);
     box.addEventListener('keydown', e => {
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyS') return;   // 저장은 찾기 칸에서도 (12-28)
         e.stopPropagation();   // 편집기 글쇠(Delete·방향키·칸 고치기)가 문서를 고치지 않게
         if (e.key === 'Escape') { e.preventDefault(); api.close(); }
         else if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229 && e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') {

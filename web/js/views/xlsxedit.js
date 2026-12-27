@@ -21,6 +21,8 @@ import { onGridKey, onPaste, copyRange, cutRange, historyStep, setupGridExtras, 
 
 import { printKeyAnywhere } from './docprint.js';
 import { openXlsxPrint } from './xlsxprint.js';
+import { bindDropZone } from '../filedrag.js';
+import { DROP_EXTS, openDropped } from './opendrop.js';
 
 const MAX_UNDO = 40;
 
@@ -67,6 +69,7 @@ class XlsxEditor {
         document.addEventListener('mouseup', this._onDocUp);
         this.buildShell();
         xlsxSaveKey(this);
+        bindDropZone(this.pane, { accept: DROP_EXTS, acceptDesk: true, onOsFiles: guarded(([file]) => openDropped({ file })), onDeskFile: guarded(f => openDropped(f)), onReject: msg => toast(msg, 'error') });
         printKeyAnywhere(this, () => openXlsxPrint(this));
         this.load();
     }
@@ -423,6 +426,7 @@ class XlsxEditor {
         }
         return {
             source: 'blank', name: this.name, target_output: this.targetOutput, target_path: this.targetPath, base_sha: this.baseSha || '', as_copy: !!this.asCopy,
+            rename: !!this.renamed,   // 저장한 뒤 이름 칸을 고침 → 그 파일 이름도 바꿈 (12-28)
             sheets: this.sheets.map(s => {
                 const cols = {};
                 for (const [k, px] of Object.entries(s.colWidths || {})) cols[k] = Math.max(4, Math.round(((px - 14) / 8) * 10) / 10);
@@ -443,12 +447,13 @@ class XlsxEditor {
             const payload = this.payload();
             const res = await api.post('/api/xlsxedit/save', payload);
             this.afterSave(res, payload);
-            toast(res.moved ? `파일이 옮겨져 있어서 그 자리에 저장했어요: ${res.path}` : res.in_place ? `${res.saved_as} 에 바로 저장했어요. 저장 전 내용은 [판 기록]에서 되돌릴 수 있어요.` : `저장했습니다: ${res.saved_as}`);
+            this.renamed = !!res.rename_failed;   // 다음 저장 때 다시
+            toast(res.rename_failed ? `내용은 저장했는데 이름은 못 바꿨어요. 엑셀에서 ${res.saved_as} 를 닫고 다시 저장해 주세요.` : res.renamed_from ? `파일 이름을 '${res.saved_as}' 로 바꿔 저장했어요` : res.moved ? `파일이 옮겨져 있어서 그 자리에 저장했어요: ${res.path}` : res.in_place ? `${res.saved_as} 에 바로 저장했어요. 저장 전 내용은 [판 기록]에서 되돌릴 수 있어요.` : `저장했습니다: ${res.saved_as}`);
             return true;
         } catch (err) {
             this.asCopy = false;
             this.setState('저장 실패', true);
-            if (err?.status === 409) { this.saving = false; this.saveBtn.disabled = false; return askOnConflict(this, err.message); }
+            if (err?.status === 409) { this.saving = false; this.saveBtn.disabled = false; return askOnConflict(this, err.message, err.data?.locked); }
             toast(err?.message || '저장하지 못했습니다', 'error');
             return false;
         } finally {
@@ -458,7 +463,7 @@ class XlsxEditor {
 
     // 저장한 뒤: 저장 기준·이름·상태를 방금 저장한 파일로
     afterSave(res, payload) {
-        this.asCopy = false;
+        this.asCopy = this.renamed = false;
         if (payload.ops?.length) {   // 줄·열을 바꾼 채 저장 → 저장 기준이 새 파일이라 그 전 기록은 못 되돌림
             this.structOps = []; this.undoStack.length = 0; this.redoStack.length = 0;
             this.undoBtn.disabled = true; this.redoBtn.disabled = true;
@@ -478,6 +483,7 @@ class XlsxEditor {
         markSaved(this, `✓ 저장됨 ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`);   // 한글과 같은 말, 파일 이름은 풍선말 (D4)
         this.stateEl.title = `저장한 파일: ${res.saved_as}`;
         emit('outputs-changed');
+        if (at?.path && !res.in_place) emit('tidy-changed', {});   // 업무 폴더에 새 파일 → 폴더 창의 목록·숫자
     }
 
     // 다른 폴더에 저장 (saveas.js): 새 파일로 쓰고, 이 탭은 그 파일을 이어서 고침

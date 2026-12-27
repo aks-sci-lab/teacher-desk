@@ -42,7 +42,7 @@ export async function printHwp(ed) {
             finally { if (ed.codes) doc.setShowControlCodes(true); }
             pages.push({ w: info.width, h: info.height, node });
         }
-        printPages(ed.src.name || '문서', pages);
+        printPages(ed.savedName || ed.src.name || '문서', pages);
     } finally { ed.printing = false; }
 }
 

@@ -25,7 +25,7 @@ test('[양식에서] 고른 만든 문서는 원본 자리를 모르는 복사�
     const src = await madeCopy(api, '안내 초안.hwpx');
     assert.deepEqual(asked, [`/api/hwpedit/file?output=${encodeURIComponent('안내 초안.hwpx')}`]);
     assert.deepEqual(src, { name: '안내 초안.hwpx', bytes: new Uint8Array([1, 2]), copy: true });   // output·path 가 있으면 그 파일에 이어 저장됨
-    const list = readFileSync(new URL('../web/js/views/hwpedit.js', import.meta.url), 'utf8').match(/function pickForm[\s\S]*?\n}\n/)[0];
+    const list = readFileSync(new URL('../web/js/views/hwpforms.js', import.meta.url), 'utf8').match(/function pickForm[\s\S]*?\n}\n/)[0];
     assert.match(list, /madeCopy\(api, o\.name\)/);
     assert.doesNotMatch(list, /open\(\{ output:/);
 });

@@ -67,6 +67,7 @@ export function buildBar(ed) {
         ed.fontSel = el('select.hwp-font', { 'aria-label': '글꼴', title: '글꼴 — 고른 글에, 없으면 지금부터 치는 글자에',
             onchange: guarded(() => { const f = ed.fontSel.value; if (f) ed.tool(s => ed.applyCharTarget(s, TX.fontPatch(ed.doc, f))); }) },
             ...TX.FONTS.map(f => el('option', { value: f }, f)));
+        ed.fontSel.dataset.tip = ed.fontSel.title;   // refreshTools 가 이 글로 풍선말을 다시 씀
         ed.tools.push([ed.fontSel, needSlot]);
         ed.findBox = el('input.hwp-find', { type: 'search', placeholder: '글 찾기 (Ctrl+F)', oninput: () => ed.renderList() });
         ed.list = el('div.hwp-list');

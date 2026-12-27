@@ -4,6 +4,7 @@
 내용도 그 판 그대로일 때만 이어 저장하고(folder_doc), 그 밖의 원본은 예전처럼 '이름_고침' 새 파일로.
 """
 
+import os
 import secrets
 from datetime import datetime
 from pathlib import Path
@@ -23,6 +24,27 @@ def keep_disk(d, meta, target, ext):
     except OSError:
         pass
     hwpedit._add_version(d, meta, data, ext, False, "고치기 전")
+
+
+def write_file(target, data):
+    """임시 파일에 쓴 뒤 바꿔 넣기. 다른 프로그램이 잡고 있어 못 바꾸면 임시 파일을 치움."""
+    tmp = target.with_name(target.name + ".tmp")
+    try:
+        tmp.write_bytes(data)
+        os.replace(tmp, target)
+    except OSError:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def retire(app, where, rel):
+    """새 파일을 만든 자리에 남은 옛 기록(그 문서는 지워졌음)은 이름으로 찾지 않게: 지운 문서의 판이 새 문서에 섞여 나왔음 (2026-12-28)."""
+    from .api import hwpedit
+    for doc, meta in list(hwpedit._find_docs(app, where, rel)):
+        hwpedit._write_meta(hwpedit._vers_root(app) / doc, {**meta, "gone": True})
 
 
 def folder_doc(app, rel):
