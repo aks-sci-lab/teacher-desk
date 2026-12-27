@@ -7,7 +7,8 @@ import { icon } from '../icons.js';
 import { on } from '../shell.js';
 import { bindDropZone } from '../filedrag.js';
 import { writeDoc, fillForm, fillOpen } from '../docmake.js';
-import { openHwpEditor, openBlank, pickForm } from './hwpedit.js';
+import { openHwpEditor, openBlank } from './hwpedit.js';
+import { pickForm } from './hwpforms.js';
 import { shelfDocked } from '../hwp/shelfmode.js';
 
 const FOLD_KEY = 'td-hwp-shelf';
@@ -106,19 +107,19 @@ export function mountShelf(ed) {
 
     // ② AI 로 쓰기: 할 일을 적고 [초안 쓰기] → 바로 써서 문서로 엶 / 양식을 끌어 놓으면 복사본을 열어 바로 채움 (12-22 고1·고6, docmake.js)
     const ask = el('textarea.hwp-shelf-ask', { rows: 2, placeholder: '무엇을 쓸까요?\n예) 12월 학부모 상담 주간 가정통신문' });
-    const takeAsk = () => { const t = ask.value.trim(); ask.value = ''; return t; };
+    // 적은 글은 다 써진 뒤에만 비움: AI 가 실패하면 고쳐서 다시 누를 수 있게 (12-28)
+    const withAsk = async run => { const t = ask.value.trim(); if (await run(t) && ask.value.trim() === t) ask.value = ''; };
     const goAsk = guarded(async () => {
         if (!ask.value.trim()) { ask.focus(); return toast('쓸 내용을 한 줄 적어 주세요.'); }
         const xlsx = ed.wrap.classList.contains('xlsx-wrap');
         const blank = !xlsx && !ed.dirty && !(ed.slots || []).some(s => String(s.text || '').trim());
         const where = xlsx || blank ? 'new' : await askWhere(ed.src?.name || '열린 문서');
         if (!where) return;
-        const task = takeAsk();
         done();
-        await (where === 'here' ? fillOpen(ed.src.id, task) : writeDoc({ task, blankTab: blank ? ed.tab : null }));
+        await withAsk(task => (where === 'here' ? fillOpen(ed.src.id, task) : writeDoc({ task, blankTab: blank ? ed.tab : null })));
     });
     ask.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); goAsk(); } });
-    const fill = guarded(async form => { done(); await fillForm({ ...form, request: takeAsk() }); });
+    const fill = guarded(async form => { done(); await withAsk(request => fillForm({ ...form, request })); });
     const formInput = el('input', { type: 'file', accept: '.hwp,.hwpx,.docx', hidden: true,
         onchange: e => { const f = e.target.files[0]; e.target.value = ''; if (f) fill({ file: f }); } });
     const fillDrop = el('div.hwp-shelf-drop', { role: 'button', tabIndex: 0, title: '양식 파일을 끌어 놓거나 눌러서 고르기',

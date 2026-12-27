@@ -138,7 +138,8 @@ export function backspace(doc, pos, opt = {}) {
         return to;
     }
     if (pos.para > 0 && holdsTable(doc, pos.sec, pos.para - 1) && !holdsTable(doc, pos.sec, pos.para)) return afterTable(doc, pos);
-    if (pos.para === 0 || holdsTable(doc, pos.sec, pos.para)) return null;
+    if (pos.para === 0) return dropBlankAboveTable(doc, pos);
+    if (holdsTable(doc, pos.sec, pos.para)) return null;
     const prev = { ...pos, para: pos.para - 1 }, to = afterAll(doc, { ...prev, off: paraLen(doc, prev) });
     ok(doc.mergeParagraph(pos.sec, pos.para));
     return to;
@@ -208,6 +209,22 @@ function afterTable(doc, pos) {
     return bodyStep(doc, pos.sec, pos.para, -1, true) || { ...pos, para: pos.para - 1, off: 0 };
 }
 
+// 표 바로 위의 빈 줄 지우기 (12-28) → 커서는 표 첫 칸. 글·개체가 있거나 아래가 표가 아니면 null.
+// 문서 첫 문단에는 구역·단 정의(쪽 여백 등)가 있어 지우지 않고 표 문단과 합침 — 정렬은 표 문단 것을 지킴
+function dropBlankAboveTable(doc, pos) {
+    let count = 0;
+    try { count = doc.getParagraphCount(pos.sec); } catch { return null; }
+    if (pos.cell || paraLen(doc, pos) > 0 || objectsAt(doc, pos).length || pos.para + 1 >= count) return null;
+    if (holdsTable(doc, pos.sec, pos.para) || !holdsTable(doc, pos.sec, pos.para + 1)) return null;
+    if (pos.para > 0) ok(doc.deleteParagraph(pos.sec, pos.para));
+    else {
+        const { alignment } = JSON.parse(doc.getParaPropertiesAt(pos.sec, 1));
+        ok(doc.mergeParagraph(pos.sec, 1));
+        if (alignment) doc.applyParaFormat(pos.sec, 0, J({ alignment }));
+    }
+    return bodyStep(doc, pos.sec, pos.para - 1, 1, true);
+}
+
 // Delete: 뒤 글자 지우기, 문단 끝이면 다음 문단을 붙이기
 export function del(doc, pos, opt = {}) {
     const len = paraLen(doc, pos);
@@ -231,7 +248,8 @@ export function del(doc, pos, opt = {}) {
     }
     let count = 0;
     try { count = doc.getParagraphCount(pos.sec); } catch { /* 모름 */ }
-    if (pos.para + 1 >= count || holdsTable(doc, pos.sec, pos.para + 1) || holdsTable(doc, pos.sec, pos.para)) return null;
+    if (pos.para + 1 >= count || holdsTable(doc, pos.sec, pos.para)) return null;
+    if (holdsTable(doc, pos.sec, pos.para + 1)) return dropBlankAboveTable(doc, pos);
     ok(doc.mergeParagraph(pos.sec, pos.para + 1));
     return { ...pos };
 }

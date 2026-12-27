@@ -62,6 +62,24 @@ def _out_key(name):
     return f"output:{name}"
 
 
+def _rename_output(app, target, name):
+    """저장한 새 엑셀의 이름 칸을 고친 뒤 다시 저장: 만든 문서 파일 이름과 판 기록을 새 이름으로 (2026-12-28, 옛 이름에 계속 저장됐음)."""
+    new = _unique_path(target.parent, _clean_stem(name))
+    old_vers, new_vers = _vers_dir(app, _out_key(target.name)), _vers_dir(app, _out_key(new.name))
+    try:
+        target.rename(new)
+    except OSError:   # 엑셀이 잡고 있음: 내용은 이미 저장됐으니 이름만 그대로
+        return target
+    _record_created(app, "output", new.name)
+    try:
+        if new_vers.is_dir():   # 같은 이름이던 지운 문서의 판과 섞이지 않게 비켜 둠
+            new_vers.rename(new_vers.with_name(f"{new_vers.name}-{secrets.token_hex(3)}"))
+        old_vers.rename(new_vers)
+    except OSError:
+        pass
+    return new
+
+
 def _own_output(app, body):
     """'만든 문서'에서 연 엑셀이면 그 파일. [사본으로 저장]이거나 연 때의 지문이 없으면 None = 새 파일로."""
     if body.get("as_copy") or not body.get("base_sha"):
@@ -76,7 +94,7 @@ def _write_in_place(app, rel, target, data):
         _atomic_write(target, data)
     except ApiError as e:
         if any(k in str(e) for k in ("Permission", "denied", "WinError 32", "WinError 5")):
-            raise ApiError(409, "엑셀 프로그램에서 이 파일이 열려 있으면 저장할 수 없어요. 엑셀에서 닫은 뒤 다시 저장해 주세요")
+            raise ApiError(409, "엑셀 프로그램에서 이 파일이 열려 있으면 저장할 수 없어요. 엑셀에서 닫은 뒤 다시 저장해 주세요", {"locked": True})
         raise
     if rel:
         indexone.saved(app.db, app.config, rel)   # 바뀐 글로 바로 찾게
@@ -428,6 +446,11 @@ def post_xlsxedit_save(app, q, body):
                 if str(body.get("base_sha") or "") != _sha(target.read_bytes()):
                     raise ApiError(409, CHANGED)
                 _write_in_place(app, None, target, data)
+                was = target.name
+                if body.get("rename") and _clean_stem(name) != target.stem:
+                    target = _rename_output(app, target, name)
+                    return {"ok": True, "where": "output", "saved_as": target.name, "output": target.name, "target_output": target.name, "in_place": True,
+                            "renamed_from": was if target.name != was else "", "rename_failed": target.name == was, "sha": _sha(data)}
                 return {"ok": True, "where": "output", "saved_as": target.name, "output": target.name, "target_output": target.name, "in_place": True, "sha": _sha(data)}
         else:
             suffix_tag = "_고침" if source == "output" else ""

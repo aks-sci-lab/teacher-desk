@@ -348,9 +348,7 @@ def _save_locked(app, body, name, ext, data):
         # 빈 문서에서 만든 새 문서는 '제목.hwpx' (겹치면 '제목 (2).hwpx'), 고친 파일은 '이름_고침'
         target = (_form_name if body.get("new") else _new_name)(out, Path(name).stem, ext)
         where, rel = "outputs", target.name
-    tmp = target.with_name(target.name + ".tmp")
-    tmp.write_bytes(data)
-    os.replace(tmp, target)
+    hwpown.write_file(target, data)
     applog.event("hwpedit", "저장", **_loss_log(body), where=where, ext=ext, size=len(data))
     return {"ok": True, "where": where, "name": target.name, "path": rel}
 
@@ -408,6 +406,7 @@ def _add_version(d, meta, data, ext, auto, note=""):
         try:
             if (d / vs[-1]["file"]).read_bytes() == data:   # 바뀐 것 없으면 판을 새로 안 만듦
                 vs[-1]["time"] = datetime.now().isoformat(timespec="seconds")
+                vs[-1]["auto"] = bool(vs[-1].get("auto")) and bool(auto)   # 자동 저장한 것을 직접 저장하면 계속 두는 판으로 (12-28)
                 return vs[-1]
         except OSError:
             pass
@@ -476,9 +475,7 @@ def _save_doc(app, body, name, ext, data):
             os.replace(target, newp)
         target = newp
         meta["rel"], meta["stem"] = newp.name, Path(name).stem
-    tmp = target.with_name(target.name + ".tmp")
-    tmp.write_bytes(data)
-    os.replace(tmp, target)
+    hwpown.write_file(target, data)
     v = _add_version(d, meta, data, ext, body.get("auto"), text_field(body.get("note"), "메모", 40) or "")
     _write_meta(d, meta)
     applog.event("hwpedit", "자동 저장" if body.get("auto") else "저장", **_loss_log(body), where=meta["where"], ext=ext, size=len(data))
@@ -489,6 +486,7 @@ def _start_doc(app, body, result, data, ext):
     """처음 저장한 파일에 문서 번호를 붙이고 첫 판을 남김."""
     if result["where"] not in ("outputs", "folder"):
         return result
+    hwpown.retire(app, result["where"], result["path"])
     doc = secrets.token_hex(8)
     d = _vers_root(app) / doc
     d.mkdir(parents=True, exist_ok=True)
@@ -555,7 +553,7 @@ def _find_docs(app, where, rel):
         rels |= {o for o in movedpaths.olds(app.db, rel) if not (Path(app.config["folderdoc_folder"]) / o).exists()}
     for d in root.iterdir():
         meta = _read_meta(d) if d.is_dir() and DOC_ID.match(d.name) else None
-        if meta and meta.get("where") == where and meta.get("rel") in rels:
+        if meta and meta.get("where") == where and meta.get("rel") in rels and not meta.get("gone"):
             yield d.name, meta
 
 

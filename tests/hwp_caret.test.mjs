@@ -347,3 +347,35 @@ test('표 뒤 빈 문단 Backspace — 다음 쪽 빈 문단은 지워 빈 쪽�
     s.d.insertText(0, s.t.paraIdx + 1, 0, '김가온');
     assert.equal(C.backspace(s.d, { sec: 0, para: s.t.paraIdx + 1, off: 0, cell: null }), null);
 });
+
+test('표 위의 빈 줄 지우기: 가운데·문서 맨 앞, 글이 있으면 그대로', { skip: !dir && 'RHWP_DIR 없음' }, async () => {
+    const { default: init, HwpDocument } = await import(path.join(dir, 'rhwp.js'));
+    globalThis.measureTextWidth = (f, t) => 10 * t.length;
+    await init({ module_or_path: fs.readFileSync(path.join(dir, 'rhwp_bg.wasm')) });
+    const py = "import sys; from desk import docwrite; sys.stdout.buffer.write(docwrite.hwpx_bytes('', title='새 문서'))";
+    const blank = new Uint8Array(execFileSync('python', ['-c', py], { cwd: path.resolve(import.meta.dirname, '..') }));
+    const at = para => ({ sec: 0, para, off: 0, cell: null });
+    for (const key of [C.del, C.backspace]) {   // 맨 앞 빈 줄 + 가운데 맞춘 표
+        const doc = new HwpDocument(blank);
+        doc.splitParagraph(0, 0, 0);
+        doc.createTable(0, 1, 0, 2, 2);
+        doc.applyParaFormat(0, 1, JSON.stringify({ alignment: 'center' }));
+        const n = doc.getParagraphCount(0), size = doc.getPageInfo(0);
+        const p = key(doc, at(0));
+        assert.equal(doc.getParagraphCount(0), n - 1);
+        assert.deepEqual([p.para, p.cell.pp, p.cell.path[0].cellIndex], [0, 0, 0]);   // 커서는 표 첫 칸
+        assert.equal(JSON.parse(doc.getParaPropertiesAt(0, 0)).alignment, 'center');
+        const again = new HwpDocument(doc.exportHwpx());
+        assert.equal(again.getPageInfo(0), size);   // 쪽 여백 등 구역 설정이 남음
+        assert.equal(key(again, at(0)), null);      // 이제 지울 빈 줄이 없음
+    }
+    const doc = new HwpDocument(blank);
+    doc.insertText(0, 0, 0, '앞');
+    doc.splitParagraph(0, 0, 1);
+    doc.splitParagraph(0, 1, 0);
+    doc.createTable(0, 2, 0, 2, 2);
+    const n = doc.getParagraphCount(0);
+    assert.equal(C.del(doc, at(1)).cell.pp, 1);
+    assert.equal(doc.getParagraphCount(0), n - 1);
+    assert.equal(C.del(doc, { ...at(0), off: 1 }), null);   // 글이 있는 줄은 표와 합치지 않음
+});

@@ -23,8 +23,21 @@ export function markSaved(ed, text) {
     ed.setState(text, false);
 }
 
-export function askOnConflict(ed, message) {
+// locked: 엑셀 프로그램이 잡고 있어 못 쓴 것 → 고친 것을 버리는 단추 없이 [다시 저장]·[사본으로 저장]만 (12-28)
+export function askOnConflict(ed, message, locked = false) {
     return new Promise(resolve => {
+        const again = copy => { ed.asCopy = copy; return ed.save(); };
+        if (locked) {
+            const { close: shut } = modal({
+                title: '엑셀에서 이 파일이 열려 있어요', onClose: () => resolve(false),
+                body: el('p', { style: 'padding: 12px 22px 16px; margin: 0' }, '엑셀 프로그램에서 이 파일을 닫고 [다시 저장]을 눌러 주세요. 고친 내용은 이 화면에 그대로 있어요.'),
+                foot: [
+                    el('button.btn.small', { type: 'button', onclick: () => { resolve(again(true)); shut(); } }, '사본으로 저장'),
+                    el('button.btn.small.primary', { type: 'button', onclick: () => { resolve(again(false)); shut(); } }, '다시 저장'),
+                ],
+            });
+            return;
+        }
         const { close } = modal({
             title: '그 사이 파일이 바뀌었어요',
             body: el('p', { style: 'padding: 12px 22px 16px; margin: 0' }, message || '다른 곳에서 이 파일을 고쳤어요.'),

@@ -387,9 +387,9 @@ function build() {
         bubble('me', text, notes || null);
         if (!redo) question.value = '';
         const confirmed = !!store.settings.ai_external_ok;
-        const target = screen && helper?.label ? helper : null;
-        const docHelper = docBody ? helper : null;
-        const blankHelper = !docBody && helper?.isEmpty?.() ? helper : null;   // 글 없는 새 문서: 답을 통째로 (어-8)   // 0.6.171 [📝 문서에 넣기] 는 보낼 때 문서로   // 보낼 때의 칸 — 답 기다리는 동안 다른 칸으로 옮겨도 이 칸에 넣음 (리뷰 반영)
+        const target = !formMode && screen && helper?.label ? helper : null;   // 워드 양식 대화의 답은 양식에만 — 열린 문서에 넣는 단추를 내지 않음 (12-28)
+        const docHelper = docBody && !formMode ? helper : null;
+        const blankHelper = !docBody && !formMode && helper?.isEmpty?.() ? helper : null;   // 글 없는 새 문서: 답을 통째로 (어-8)   // 0.6.171 [📝 문서에 넣기] 는 보낼 때 문서로   // 보낼 때의 칸 — 답 기다리는 동안 다른 칸으로 옮겨도 이 칸에 넣음 (리뷰 반영)
         const usedFiles = chatFiles.used();
         const pending = bubble('ai', '답을 만드는 중…');
         pending.node.classList.add('wait');

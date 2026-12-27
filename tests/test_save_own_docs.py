@@ -1,8 +1,10 @@
 """2026-12-25 점검 16·35·44번: 앱이 만든 문서('만든 문서')는 사본 없이 그 파일에 이어 저장, 고치기 전 내용은 판 기록에."""
 
 import base64
+import os
 import unittest
 from pathlib import Path
+from unittest import mock
 from urllib.parse import quote
 
 from desk import docwrite, xlsxedit
@@ -107,6 +109,39 @@ class OwnHwpTests(HwpEditBase):
         self.assertEqual((st, r["name"], (self.root / rel).read_bytes()), (200, "안내_고침.hwpx", other))
         self.assertIsNone(self.reopen_doc("../안내.hwpx"))
 
+    def test_manual_save_after_autosave_is_kept(self):
+        """12-28 점검 33: 자동 저장한 내용을 그대로 직접 저장하면 '직접 저장' 판이 됨 (자동 판은 30개만 남으므로). 거꾸로는 그대로."""
+        data = b64(doc("안내"))
+        _, r = self.req("POST", "/api/hwpedit/save", {"name": "안내.hwpx", "new": True, "data": data, "auto": True})
+        auto = lambda: [v["auto"] for v in self.req("GET", f"/api/hwpedit/versions?doc={r['doc']}")[1]["versions"]]
+        self.assertEqual(auto(), [True])
+        for kw in ({}, {"auto": True}):
+            self.assertEqual(self.req("POST", "/api/hwpedit/save", {"name": "안내.hwpx", "doc": r["doc"], "data": data, "base_sha": r["sha"], **kw})[0], 200)
+            self.assertEqual(auto(), [False])
+
+    def test_deleted_doc_versions_do_not_mix(self):
+        """12-28 점검 72: 지운 문서와 같은 이름으로 새 문서를 만들면 판 기록이 섞이지 않음."""
+        _, old = self.req("POST", "/api/hwpedit/save", {"name": "월간 계획.hwpx", "new": True, "data": b64(doc("지난달"))})
+        (self.out / old["name"]).unlink()
+        _, new = self.req("POST", "/api/hwpedit/save", {"name": "월간 계획.hwpx", "new": True, "data": b64(doc("이번 달"))})
+        self.assertEqual(new["name"], old["name"])
+        _, v = self.req("GET", "/api/hwpedit/versions?output=" + quote(new["name"]))
+        self.assertEqual((v["doc"], len(v["versions"])), (new["doc"], 1))
+
+    def test_blocked_save_leaves_no_tmp_file(self):
+        """12-28 점검 39: 다른 프로그램이 잡고 있어 저장하지 못하면 '.tmp' 파일을 남기지 않음."""
+        real = os.replace
+
+        def locked(src, dst):
+            if Path(dst).name == "초안.hwpx":
+                raise PermissionError(13, "잠김")
+            return real(src, dst)
+        with mock.patch("desk.hwpown.os.replace", side_effect=locked):
+            st, _ = self.save(doc("고친 글"), base_sha=_sha(self.draft))
+        self.assertNotEqual(st, 200)
+        self.assertEqual(self.names(), ["초안.hwpx"])
+        self.assertEqual((self.out / "초안.hwpx").read_bytes(), self.draft)
+
     def test_reopened_new_doc_keeps_its_name(self):
         """'제목 (2).hwpx' 를 다시 열어 저장해도 이름이 '제목 (2) (2)' 로 바뀌지 않음."""
         for _ in range(2):
@@ -169,6 +204,36 @@ class OwnXlsxTests(HwpEditBase):
         self.assertEqual((st, c["saved_as"], self.cell(new)), (200, "새 표_2.xlsx", "둘째 창"))
         new.unlink()   # 지운 파일은 같은 이름으로 다시 만듦
         self.assertEqual(blank("4", target_output="새 표.xlsx", base_sha=r2["sha"])[1]["saved_as"], "새 표.xlsx")
+
+    def test_renamed_title_renames_new_xlsx(self):
+        """12-28 점검 15: 저장한 새 엑셀의 이름 칸을 고치고 다시 저장하면 파일 이름이 바뀌고 판 기록도 따라감. 잠겨 있으면 내용만 저장하고 알림."""
+        def blank(v, name, **kw):
+            return self.req("POST", "/api/xlsxedit/save", {"source": "blank", "name": name, "sheets": [{"name": "표", "rows": [["항목", v]]}], **kw})[1]
+        r = blank("1", "새 엑셀.xlsx")
+        r2 = blank("2", "학급 명단.xlsx", target_output=r["saved_as"], base_sha=r["sha"], rename=True)
+        self.assertEqual((r2["saved_as"], r2["renamed_from"]), ("학급 명단.xlsx", "새 엑셀.xlsx"))
+        self.assertFalse((self.out / "새 엑셀.xlsx").exists())
+        self.assertEqual(self.cell(self.out / "학급 명단.xlsx"), "2")
+        vers = lambda n: len(self.req("GET", "/api/xlsxedit/versions?output=" + quote(n))[1]["versions"])
+        self.assertEqual((vers("학급 명단.xlsx"), vers("새 엑셀.xlsx")), (1, 0))
+        with mock.patch("pathlib.Path.rename", side_effect=PermissionError(13, "잠김")):
+            r3 = blank("3", "명단.xlsx", target_output=r2["saved_as"], base_sha=r2["sha"], rename=True)
+        self.assertEqual((r3["saved_as"], r3["rename_failed"], self.cell(self.out / "학급 명단.xlsx")), ("학급 명단.xlsx", True, "3"))
+
+    def test_locked_xlsx_is_not_told_as_changed(self):
+        """12-28 점검 20: 엑셀에서 열어 둔 파일은 '바뀐 파일'과 다르게 알림(화면이 고친 것을 버리는 단추를 안 보이게)."""
+        r = self.save("20", self.req("GET", "/api/xlsxedit/file?output=" + quote("예산.xlsx"))[1]["sha"])[1]
+        real = os.replace
+
+        def locked(src, dst):
+            if Path(dst).name == r["saved_as"]:
+                raise PermissionError(13, "Permission denied")
+            return real(src, dst)
+        with mock.patch("desk.api.xlsxedit.os.replace", side_effect=locked):
+            st, e = self.save("21", r["sha"])
+        self.assertEqual((st, e.get("locked")), (409, True))
+        st, e = self.save("21", "다른지문")
+        self.assertEqual((st, e.get("locked")), (409, None))
 
 
 if __name__ == "__main__":

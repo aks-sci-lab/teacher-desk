@@ -31,6 +31,7 @@ export async function fillJob(d, { tabId = '', request = '', files: picked = nul
         const ok = !!pending.node.querySelector('.dock-put-list, .dock-put-ops');
         pending.body.textContent = ok ? '바꿀 곳에 넣을 글을 골랐어요. 보고 고친 뒤 [넣기]를 누르세요.' : '채우지 못했어요.';
         d.saveTurn(label, ok ? pending.node.querySelector('.dock-put-title')?.innerText || '' : pending.body.textContent, { screen: true, kind: 'act' });
+        return ok;   // 못 채웠으면 부른 쪽이 적어 둔 부탁을 그대로 둠 (hwpstart.js)
     } finally { d.setBusy(false); }
 }
 

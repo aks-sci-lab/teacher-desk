@@ -34,7 +34,7 @@ export function buildPanel(ed) {
     ed.titleInp = el('input.xlsx-title', {
         type: 'text', value: ed.name.replace(/\.xlsx$/i, ''), readOnly: ed.existing,
         title: ed.existing ? (ed.source === 'local' ? '저장하면 만든 문서에 새 파일로 저장돼요' : inPlace(ed) ? '저장하면 이 파일에 바로 저장돼요 (옛 판은 [판 기록])' : '기존 파일은 원본 옆에 _고침 파일로 저장됩니다') : '파일 이름',
-        oninput: () => { if (!ed.existing) { ed.name = (ed.titleInp.value.trim() || '새 엑셀') + '.xlsx'; ed.markDirty({ other: true }); } },
+        oninput: () => { if (!ed.existing) { ed.name = (ed.titleInp.value.trim() || '새 엑셀') + '.xlsx'; ed.renamed = !!ed.targetOutput; ed.markDirty({ other: true }); } },
     });
     const whereText = ed.source === 'folder' ? (inPlace(ed) ? '업무 폴더 · 이 파일에 바로 저장' : '서식 폴더 · 저장하면 _고침 파일')
         : ed.source === 'output' ? '만든 문서 · 이 파일에 바로 저장'
