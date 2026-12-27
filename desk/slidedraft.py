@@ -555,7 +555,9 @@ def view(db, config, step):
     out.update(picked=pick["pages"], homes=homes(deck["doc"], pick["book"], pick["pages"]) if deck else {})
     # 이미 쓴 묶음의 첫 쪽에서도 나눔: 앞쪽 한 쪽을 빼면 똑같이 나누는 자리가 밀려 같은 쪽이 두 묶음에 들어갔음 (12-28)
     wrote = units_of(deck["doc"]).values() if deck else ()
-    begins = {next((p for p in sorted(u["pages"]) if p in pick["pages"]), None) for u in wrote if u["book"] in (None, pick["book"])}
+    wrote = [u["pages"] for u in wrote if u["book"] in (None, pick["book"])]
+    begins = {next((p for p in sorted(ps) if p in pick["pages"]), None) for ps in wrote}
+    begins |= {next((p for p in sorted(pick["pages"]) if p > max(ps)), None) for ps in wrote}   # 뒤에 쪽을 더할 때도 쓴 묶음은 그대로
     for u in units(pick["pages"], book, {*out["cuts"], *begins}):
         out["units"].append({**u, "nos": [nos[p - 1] or f"PDF {p}" for p in u["pages"]], "level": levels.get(u["key"], "same"),
                              "done": sum(1 for p in out["homes"].values() if p in u["pages"])})

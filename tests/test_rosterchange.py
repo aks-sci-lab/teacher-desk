@@ -360,6 +360,26 @@ class ChangeTests(Base):
         self.back()
         self.assertEqual(self.state(), before)
 
+    def test_name_answer_tells_what_really_happens_on_a_swap(self):
+        """두 줄의 이름을 서로 바꿔 적고 '이름만 고쳤어요'를 골라도 자료는 이름을 따라감: 글도 그렇게 (12-28 7차 점검)."""
+        swap = [{**r, "name": {9: OLD[9]["name"], 10: OLD[8]["name"]}.get(r["number"], r["name"])} for r in OLD]
+        text = " ".join(self.check(swap)["lines"]["name"])
+        self.assertIn("명단 안에서 번호가 바뀐 학생 2명", text)
+        self.assertNotIn("빈 번호", text)
+        self.assertNotIn("그대로", text)
+        self.assertEqual(self.put(swap, "name")[0], 200)
+        self.assertEqual((self.home()["memo"].get("9"), self.home()["memo"].get("10")), ("방송부 · 앞자리 원함", None))
+        # 한 명은 정말 이름만 고침: 그 학생 것만 그대로
+        fix = [{**r, "name": "한다온"} if r["number"] == 3 else r for r in OLD]
+        self.assertIn("이름을 고친 학생 1명", " ".join(self.check(fix)["lines"]["name"]))
+
+    def test_swapping_names_keeps_a_phone_only_one_of_them_has(self):
+        rows = [{**r, "parent_phone": "010-1111-0009" if r["number"] == 9 else "", "parent_phone2": ""} for r in OLD]
+        self.put(rows)
+        self.put([{**r, "name": {9: OLD[9]["name"], 10: OLD[8]["name"]}.get(r["number"], r["name"])} for r in rows], "move")
+        phone = {s["name"]: s["parent_phone"] or "" for s in self.db.students()}
+        self.assertEqual((phone[OLD[8]["name"]], phone[OLD[9]["name"]]), ("010-1111-0009", ""))
+
     def test_transfer_in_same_number_starts_empty(self):
         rows = [r if r["number"] != 10 else {"number": 10, "name": "박전학"} for r in OLD]
         self.put(rows, "move")

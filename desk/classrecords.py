@@ -201,9 +201,24 @@ def _not_gone(db, readonly):
     return " AND NOT (number = ? AND student_name = ?)" * len(gone), tuple(v for pair in gone for v in pair)
 
 
+def _person(r):
+    """상담 기록의 임자: 번호 + 이름(빈칸 차이는 같은 이름). 전학 간 학생의 번호를 전입생이 쓰면 번호만으로는 섞임."""
+    return r["number"], "".join((r["student_name"] or "").split())
+
+
+def _past_people(rows):
+    """지난 학년도 학생 목록 [{number, name, count, last}]: 그해 기록(날짜순)에 적힌 번호·이름마다 한 줄."""
+    people = {}
+    for r in rows:
+        p = people.setdefault(_person(r), {"number": r["number"], "count": 0})
+        p.update(name=r["student_name"], count=p["count"] + 1, last=r["date"])
+    return sorted(people.values(), key=lambda p: (p["number"], p["last"]))
+
+
 def counsel_list(db, q):
-    """한 학년도(기본: 이번 학년도)의 상담. number 가 있으면 그 학생의 기록 전부, 없으면 최근 100개.
-    지난 학년도는 읽기 전용(보관함): 후속 조치 알림 없음, 학생 목록은 그때 기록에 적힌 번호·이름 (새 명단과 잇지 않음)."""
+    """한 학년도(기본: 이번 학년도)의 상담. number 가 있으면 그 학생의 기록 전부, 없으면 최근 100개(all=1 이면 모두, 보관함 인쇄용).
+    지난 학년도는 읽기 전용(보관함): 후속 조치 알림 없음, 학생 목록은 그때 기록에 적힌 번호·이름 (새 명단과 잇지 않음).
+    한 해에 같은 번호를 쓴 학생이 둘일 수 있어 지난 학년도는 name 도 함께 받아 그 학생 것만 준다."""
     sy = _year_of(q)
     lo, hi = year_range(sy)
     span = "date >= ? AND date < ?"
@@ -212,8 +227,12 @@ def counsel_list(db, q):
         need(q["number"].isdigit(), "학생 번호가 잘못되었습니다")
         rows = db.query(f"SELECT * FROM class_counsel WHERE number = ? AND {span}{mine} ORDER BY date DESC, time DESC, id DESC",
                         (int(q["number"]), lo, hi, *pairs))
+        if sy != current_year() and q.get("name"):
+            who = _person({"number": int(q["number"]), "student_name": q["name"]})
+            rows = [r for r in rows if _person(r) == who]
     else:
-        rows = db.query(f"SELECT * FROM class_counsel WHERE {span} ORDER BY date DESC, time DESC, id DESC LIMIT 100", (lo, hi))
+        rows = db.query(f"SELECT * FROM class_counsel WHERE {span} ORDER BY date DESC, time DESC, id DESC LIMIT ?",
+                        (lo, hi, -1 if q.get("all") == "1" else 100))
     counts = {r["number"]: r["n"] for r in db.query(f"SELECT number, COUNT(*) AS n FROM class_counsel WHERE {span}{mine} GROUP BY number", (lo, hi, *pairs))}
     last = {r["number"]: r["d"] for r in db.query(f"SELECT number, MAX(date) AS d FROM class_counsel WHERE {span}{mine} GROUP BY number", (lo, hi, *pairs))}
     cur = current_year()
@@ -221,11 +240,8 @@ def counsel_list(db, q):
     pending = [] if readonly else db.query(
         f"SELECT id, number, student_name, date, topic, followup, followup_date FROM class_counsel "
         f"WHERE followup != '' AND followup_done = 0 AND {span} ORDER BY followup_date IS NULL, followup_date, date", (lo, hi))
-    if readonly:   # 그 학년도 기록에 적힌 번호·이름 (마지막 이름)
-        people = {}
-        for r in db.query(f"SELECT number, student_name FROM class_counsel WHERE {span} ORDER BY date", (lo, hi)):
-            people[r["number"]] = r["student_name"]
-        students = [{"number": n, "name": people[n]} for n in sorted(people)]
+    if readonly:
+        students = _past_people(db.query(f"SELECT number, student_name, date FROM class_counsel WHERE {span} ORDER BY date, id", (lo, hi)))
     else:
         students = roster(db)
     return {"records": rows, "counts": counts, "last": last, "pending": pending, "students": students,
@@ -268,10 +284,12 @@ def student_overview(db, number, q=None):
     need(number.isdigit(), "학생 번호가 잘못되었습니다")
     n = int(number)
     sy = _year_of(q)
-    data = counsel_list(db, {"number": str(n), "year": str(sy)})
-    if data["readonly"]:
-        name = next((s["name"] for s in data["students"] if s["number"] == n), None)
+    if sy != current_year():
+        people = [s["name"] for s in counsel_list(db, {"year": str(sy)})["students"] if s["number"] == n]
+        name = q.get("name") or (people[-1] if people else None)   # 이름 없이 물으면 그 번호를 나중에 쓴 학생
+        data = counsel_list(db, {"number": str(n), "name": name, "year": str(sy)})
         return {"number": n, "name": name, "missing_tasks": [], "records": data["records"], "year": sy, "readonly": True}
+    data = counsel_list(db, {"number": str(n), "year": str(sy)})
     names = {r["number"]: r["name"] for r in roster(db)}
     open_tasks = db.query("SELECT * FROM class_tasks WHERE closed = 0 ORDER BY due IS NULL, due")
     missing = [t for t in open_tasks if not db.one("SELECT 1 AS x FROM class_task_marks WHERE task_id = ? AND number = ?",

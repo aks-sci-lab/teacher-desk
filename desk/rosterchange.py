@@ -183,15 +183,18 @@ def _names_changed(db, p):
         return {"ask": False}
     old, new, match = p["old"], p["new"], p["match"]
     c, year = _counts(db), _new_year()
-    moved, renamed, marks = _records(db, p["moves"]), _records(db, p["renames"]), lessonyear.count(db, year)
+    moved, renames, marks = _records(db, p["moves"]), _records(db, p["renames"]), lessonyear.count(db, year)
     phones = any(s["parent_phone"] or s["parent_phone2"] for s in db.students())   # 연락처만 있어도 누구 것인지 물음 (12-28)
-    if not (any(c.values()) or moved or renamed or marks or phones):
+    if not (any(c.values()) or moved or renames or marks or phones):
         return {"ask": False}
     what = _what(c)
     end = [f"받는 중이던 투표 {c['votes']}개는 끝냄으로 바뀌어요."] if c["votes"] else []
     fresh = sorted(n for n in new if n not in match.values())
     gone = sorted(n for n in old if n not in match)
     walk = sum(o != n for o, n in match.items())
+    cross = sum(o != n and n in old for o, n in match.items())      # 다른 학생이 쓰던 번호로 간 학생: 무엇을 골라도 자료가 이름을 따라감
+    fixed = [n for n in new if n in old and n not in match and n not in match.values()]   # 정말 이름만 고친 학생
+    renamed = _records(db, {(n, old[n]): (n, new[n]) for n in fixed})
     lines = {
         "new": ([f"작년 것으로 보관하고 비워요: {what}."] if what else [])
         + (["교실 모양, 청소 구역·역할 이름, 당번 인원은 그대로 써요."] if what else [])
@@ -203,8 +206,11 @@ def _names_changed(db, p):
         + ([f"새로 온 학생은 빈칸으로 시작해요: {_nums(fresh, new)}."] if fresh else [])
         + ([f"명단에서 빠진 학생 것은 보관해요: {_nums(gone, old)}."] if gone else [])
         + ([f"올해 출결·상담 기록 {len(moved)}건의 번호도 새 번호로 바꿔요."] if moved else []) + end,
-        "name": ["메모·자리·역할·제출물·연락처는 지금 번호에 그대로 있어요."]
-        + ([f"빈 번호로 옮긴 학생 {walk}명 것은 새 번호로 따라가요."] if walk else [])
+        "name": (["메모·자리·역할·제출물·연락처는 지금 번호에 그대로 있어요."] if not cross else
+                 [f"이름을 고친 학생 {len(fixed)}명은 메모·자리·역할·제출물이 지금 번호에 그대로 있어요."] if fixed else [])
+        + ([f"빈 번호로 옮긴 학생 {walk - cross}명 것은 새 번호로 따라가요."] if walk > cross else [])
+        + ([f"명단 안에서 번호가 바뀐 학생 {cross}명은 이름을 고친 것이 아니라서 메모·자리·역할·제출물이 새 번호로 따라가요."] if cross else [])
+        + ([f"올해 출결·상담 기록 {len(moved)}건의 번호도 새 번호로 바꿔요."] if moved and walk else [])
         + ([f"올해 출결·상담 기록 {len(renamed)}건에 적힌 이름을 새 이름으로 바꿔요."] if renamed else []),
     }
     return {"ask": True, "suggest": _suggest(old, new, p["changed"], match, {s["number"] for s in db.students()}), "year": year, "lines": lines,
@@ -335,7 +341,7 @@ def _with_phones(db, rows, how, back):
         mine = (was.get(back.get(r["number"])) if how != "new" else None) or {}
         here = was.get(r["number"]) or {}
         other = here and here is not mine and _norm(here["name"]) != _norm(r["name"])
-        out.append({**r, **{k: (mine.get(k) or "") if r.get(k) is None or (other and r[k] == here.get(k)) else r[k]
+        out.append({**r, **{k: (mine.get(k) or "") if r.get(k) is None or (other and (r[k] or "") == (here.get(k) or "")) else r[k]
                             for k in ("parent_phone", "parent_phone2")}})
     return out
 

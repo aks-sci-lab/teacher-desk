@@ -6,13 +6,15 @@ P_PHONE = re.compile(r"0\d{1,2}[-. ]?\d{3,4}[-. ]?\d{4}")
 P_ROSTER_PHONE = re.compile(r"(?<![\d+])(?:\+\s?82[-. ]?\(?0?\)?|0)\d{1,2}[-. ]?\d{3,4}[-. ]?\d{4}(?!\d)")
 P_ROSTER_NO = re.compile(r"(\d{1,3})[번.)]?")                       # '5'·'5번'·'5.'
 P_ROSTER_ID = re.compile(r"\d{2,3}(\d{2})")                         # 학번 20305: 끝 두 자리가 번호
+P_ROSTER_CLASS_NO = re.compile(r"(?:\d{1,2}(?:학년)?\s*-\s*)?\d{1,2}반?\s*-\s*(\d{1,2})번?")   # 반과 번호를 붙여 적음: 3-05, 2-3-05
+P_ROSTER_TITLE = re.compile(r"(?:.*(?:학년도?|반|학급|학생|\s))?(?:명렬표?|명단|명부|출석부)[^가-힣(]*(?:\(.*)?")   # 표 위의 제목 줄
 P_ROSTER_TOTAL = re.compile(r"(?:합|소|총|누)?계|총|총원|인원|학생\s*수|평균|(?:총|합계|계)?\s*:?\s*\d+\s*명")   # 엑셀 맨 아래 합계 줄은 학생이 아님
 P_ROSTER_HEAD = re.compile(r"이름|성명|학생명|학생\s*이름")
 P_ROSTER_SIDE = re.compile(r"\d*\s*(?:학년|반)|남|여|남자|여자|성별|학번|학적|번호|이름|성명|학생명|연번|순번|비고")   # 이름이 아닌 칸
 
 
 def _number(cell):
-    m = P_ROSTER_NO.fullmatch(cell) or P_ROSTER_ID.fullmatch(cell)
+    m = P_ROSTER_NO.fullmatch(cell) or P_ROSTER_ID.fullmatch(cell) or P_ROSTER_CLASS_NO.fullmatch(cell)
     return int(m[1]) or None if m else None
 
 
@@ -21,7 +23,8 @@ def _whole_name(cells, at):
     name = cells[at]
     kind = r"[가-힣]{1,3}" if re.fullmatch(r"[가-힣]", name) else r"[A-Za-z.'-]+" if re.fullmatch(r"[A-Za-z.'-]+", name) else None
     for c in cells[at + 1:]:
-        if not kind or not re.fullmatch(kind, c) or P_ROSTER_SIDE.fullmatch(c) or re.search(r"연락처|전화|학부모|보호자", c):
+        given = len(name) == 1 and c in ("남", "여", "반")      # 성 바로 뒤 한 글자는 성별·반이 아니라 이름 ('도 남')
+        if not kind or not re.fullmatch(kind, c) or (P_ROSTER_SIDE.fullmatch(c) and not given) or re.search(r"연락처|전화|학부모|보호자", c):
             break
         name += f" {c}"
         if re.fullmatch(r"[가-힣]+", c):
@@ -52,9 +55,12 @@ def parse_roster(text, now=()):
     rows, auto, bare, spot = [], 0, [], None                    # spot: 머리줄에서 본 (번호 칸, 이름 칸)
     for line in text.splitlines():
         whole = [c.strip() for c in line.split("\t")]
+        if P_ROSTER_TITLE.fullmatch(line.strip()):
+            continue
         named = next((i for i, c in enumerate(whole) if P_ROSTER_HEAD.fullmatch(c)), None)
-        if named is not None and ("번호" in whole or "학번" in whole):
-            spot = (whole.index("번호" if "번호" in whole else "학번"), named)
+        head = [i for i, c in enumerate(whole) if re.fullmatch(r"번호|학번|.*반\s*[-/·(]?\s*번호\)?", c)]
+        if named is not None and head:
+            spot = (whole.index("번호") if "번호" in whole else head[0], named)
             continue
         phones = [clean_phone(m.group()) for m in P_ROSTER_PHONE.finditer(line)]
         phones = [p for p in phones if p]
@@ -64,7 +70,7 @@ def parse_roster(text, now=()):
             cells = cells[0].split()
         if not cells:
             continue
-        at = next((i for i, c in enumerate(cells) if re.search(r"[가-힣A-Za-z]", c) and not P_ROSTER_NO.fullmatch(c)
+        at = next((i for i, c in enumerate(cells) if re.search(r"[가-힣A-Za-z]", c) and not _number(c)
                    and not P_ROSTER_SIDE.fullmatch(c) and not re.search(r"연락처|전화|학부모|보호자", c)), None)
         name = _whole_name(cells, at) if at is not None else None
         nums = [(i, n) for i, n in enumerate(map(_number, cells)) if n]
