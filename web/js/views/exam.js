@@ -153,7 +153,7 @@ function openExamTab() {
             clear(pane, dash.node, home.node, wb.node);
             wb.node.hidden = true;
             showHome();
-            live = { wb, pane, showEval, goHome: () => visible() && view !== 'home' && (showHome(), true) };
+            live = { wb, pane, showEval, goHome: () => visible() && !(view === 'home' && homeView === 'dash') && (showHome('dash'), true) };
             // 다른 메뉴·탭으로 가면 채팅창의 '작업대' 단추를 내림
             syncActive = () => { if (hostPane === pane) sync(); };
             setTimeout(syncActive, 0);

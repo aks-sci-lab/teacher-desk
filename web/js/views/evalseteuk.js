@@ -317,6 +317,7 @@ export function openSeteuk({ subject, year, term }) {
                 s.edited ? el('span.pill.ok', '선생님이 고침') : null),
             s.absent ? el('p.small.muted', '켜 둔 근거의 평가를 모두 결시해서 AI 로 쓰지 않아요. 쓰려면 다른 자료를 켜거나 관찰 메모를 적어 주세요.') : null,
             s.none ? el('p.small.muted', '쓸 근거가 없어요. 이 학생 자료에 세특에 쓸 활동이 없어 빈칸으로 두었어요. 다른 자료를 켜거나 관찰 메모를 적으면 다시 쓸 수 있어요.') : null,
+            s.hand ? el('p.small.sk-nums', '점수를 직접 고쳐 요소별 판정과 맞지 않는 평가가 있어요. 그 평가는 점수만 보내서 쓸 말이 적어요. 채점 화면에서 요소 줄의 단추로 수준을 고르거나, 아래 관찰 메모를 적어 주세요.') : null,
             s.held.map(h => heldBox(s, h)),
             s.put.map(h => el('div.sk-row', el('span.small.muted', `「${h.name}」 이름으로 쓴 글(${h.title})을 이 학생 근거로 넣었어요`),
                 el('button.linkbtn.small', { type: 'button', onclick: () => putHeld(h, null) }, '빼기'))),
