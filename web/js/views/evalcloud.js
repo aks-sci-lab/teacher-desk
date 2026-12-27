@@ -91,6 +91,9 @@ export function evalCloudBox() {
         const list = st.evals.length ? moreBox(`올린 평가 ${st.evals.length}개`, el('p.hint', '열기·답 받기는 [평가]에서 하면 돼요. 여기서는 올린 것을 한꺼번에 보고 지워요.'),
             el('ul.ecl-list', st.evals.map(e => evalRow(e, paint)))) : null;
         if (list) list.open = unfolded;
+        if (st.rules_ok === false) {   // 규칙을 게시하고 이 창으로 돌아오면 저절로 다시 확인(점검 10)
+            window.addEventListener('focus', () => { if (box.isConnected) paint(); }, { once: true });
+        }
         clear(box,
             el('p', el('b', '✅ 연결됨'), ` · ${st.email}`),
             rulesLine(st),

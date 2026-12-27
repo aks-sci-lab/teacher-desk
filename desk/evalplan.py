@@ -356,6 +356,8 @@ def stages(db, draft, target=0):
         now = "build"
     if mode == "paper" and steps["build"][0] == "done":
         now = "run"
+    if cls and now in ("plan", "build"):   # 이미 올려 열었으면 계획서·기준이 비어 있어도 진행이 지금 단계(점검 59)
+        now = "run"
     out = []
     for k in order:
         st, text = steps[k]

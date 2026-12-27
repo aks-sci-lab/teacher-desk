@@ -53,6 +53,11 @@ TALL_METHOD = [["구분", "영역", "반영 비율", "시기", "방법"], ["지�
 
 
 class RuleTests(unittest.TestCase):
+    def test_full_score_column_keeps_when_and_method(self):
+        """점검 33: 비율 다음에 '만점(100점)' 열이 있어도 시기를 읽음."""
+        text = "\n".join(c for r in [[*x[:3], "만점" if i == 0 else "100점", x[3]] for i, x in enumerate(TALL)] for c in r if c)
+        self.assertEqual([r["when_text"] for r in evalplan_src.rule_rows(text)], ["4월4주", "7월", "5월", "6월"])
+
     def test_tall_table_with_method_column(self):
         from desk import sidechat
         rows = evalplan_src.rule_rows(sidechat.extract_attachment("작년.hwpx", hwpx_table(TALL_METHOD))["text"])

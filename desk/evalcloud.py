@@ -408,8 +408,8 @@ class EvalCloud:
         closes = None
         if status == "open":
             hours = 3 if hours is None else hours
-            if not isinstance(hours, (int, float)) or not 0.1 <= hours <= 24 * 30:
-                raise EvalCloudError("열어 둘 시간은 0.1~720 시간이에요.")
+            if not isinstance(hours, (int, float)) or not 0.08 <= hours <= 24 * 30:
+                raise EvalCloudError("열어 둘 시간은 5분부터 30일까지예요.")
             closes = int(time.time() * 1000 + hours * 3600_000)
             data["closesAt"] = Ts(closes)
         self.commit([make_write(self._name(f"evals/{eval_id}"), data, merge=True)])

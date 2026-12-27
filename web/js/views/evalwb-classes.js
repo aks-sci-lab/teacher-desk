@@ -29,7 +29,7 @@ export function liveConfirm(info, { publish = false } = {}) {
     return askConfirm({
         title: publish ? '학생 화면을 바꿀까요?' : '진행 중인 평가를 고칠까요?',
         message: [who,
-            publish ? '다시 올리면 학생 화면의 문항이 바로 바뀌어요. 지운 문항에 쓴 답은 받은 답에서 빠지고, 바꾼 문항은 이미 쓴 답과 맞지 않을 수 있어요.'
+            publish ? '다시 올리면 학생이 화면을 새로 고칠 때 문항이 바뀌어요. 지운 문항에 쓴 답은 받은 답에서 빠지고, 바꾼 문항은 이미 쓴 답과 맞지 않을 수 있어요.'
                 : '고친 문항은 [⟳ 고친 문항 다시 올리기]를 눌러야 학생 화면에 나가요. 문항을 지우거나 바꾸면 이미 쓴 답과 맞지 않을 수 있어요.',
             publish ? '' : '고치기로 하면 이 평가를 보는 동안에는 다시 묻지 않아요.'].filter(Boolean).join('\n'),
         ok: publish ? '다시 올리기' : '고치기', cancel: '그만두기',
@@ -157,19 +157,19 @@ export function classPicker(suggest = [], taken = [], again = []) {
         ['1', '2', '3'].map(g => el('option', { value: g }, `${g}학년`)), el('option', { value: '' }, '학년 없이'));
     const other = el('input', { type: 'text', maxLength: 40, placeholder: '다른 이름 (예: 물리 A반)', style: 'width: 12em' });
     const addOther = () => {
-        const v = other.value.trim();
-        if (!v) return;
-        if (!extra.includes(v)) extra.push(v);
+        const vs = other.value.split(/[,，]/).map(x => x.trim()).filter(Boolean);   // '1-4, 1-5' 처럼 여럿도(점검 25)
+        if (!vs.length) return;
+        vs.forEach(v => { if (!extra.includes(v)) extra.push(v); });
         other.value = '';
         paint(true);
-        const inp = [...box.querySelectorAll('input')].find(i => i.value === v);
-        if (inp && !inp.disabled) { inp.checked = true; sync(); }
+        box.querySelectorAll('input').forEach(i => { if (vs.includes(i.value) && !i.disabled) i.checked = true; });
+        sync();
     };
     other.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); addOther(); } });
     paint(false);
     const node = el('div.wb-picker',
         el('div.row', el('label.wb-pick.all', all, el('span', '전체 고르기')), gradeSel, el('span.grow'), count),
-        suggest.length ? el('p.hint', again.length ? '평가계획서에 적은 반을 골라 두었어요. 이미 답을 받은 반은 꺼 두었어요.' : '평가계획서에 적은 반을 모두 골라 두었어요. 뺄 반만 눌러 끄세요.') : null,
+        suggest.length ? el('p.hint', suggest.every(n => taken.includes(n)) ? '평가계획서에 적은 반은 이미 모두 있어요. 다른 반은 아래 칸에 이름을 써서 더해 주세요.' : again.length ? '평가계획서에 적은 반을 골라 두었어요. 이미 답을 받은 반은 꺼 두었어요.' : '평가계획서에 적은 반을 모두 골라 두었어요. 뺄 반만 눌러 끄세요.') : null,
         box, note,
         el('div.row', other, el('button.btn.small', { type: 'button', onclick: addOther }, '+ 이름 더하기')));
     return { node, names };

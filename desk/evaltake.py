@@ -301,7 +301,7 @@ def students(db, c, els_n, grade=None):
             state = "ok" if has else "none"   # none = 들어왔지만 답 없음(미제출 점수, 결시 아님)
         no, name = _label(label)
         row = {"eval_id": c["eval_id"], "cls": c["name"], "code": s["code"], "serial": s["serial"], "no": no, "name": name,
-               "sid": student_id(c["name"], no, grade), "state": state, "submitted": s["status"] == "submitted",
+               "sid": student_id(c["name"], no, grade), "state": state, "submitted": s["status"] == "submitted" or bool(s["submitted_at"]),
                "saved_at": s["saved_at"] or "", "submitted_at": s["submitted_at"] or "", "checks": _checks(s["trace"]),
                "texts": {}, "imgs": {}, "trimmed": [], "fp": ""}
         if state == "ok":

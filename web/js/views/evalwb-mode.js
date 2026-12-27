@@ -66,8 +66,8 @@ export function paperStep({ go, hasSrc, srcName }) {
     return el('div.wb-card-box.wbm-paper',
         el('div.wbm-paper-ico', '🖨'),
         el('h3', '종이 활동지 진행: 인쇄 → 시험 → 스캔'),
-        el('p', '학생마다 일련번호·QR 을 찍은 활동지를 인쇄하고, 시험 뒤 반 전체 스캔 PDF 를 끌어 놓으면 이름 칸을 덮고 손글씨를 읽어 확인할 것만 보여 주는 곳이에요.'),
-        el('p.wbm-soon', '🛠 이 칸은 다음 판에서 열려요. 지금은 채점(EvalAI)에서 스캔을 올려 채점해 주세요.'),
+        el('p', '종이 평가는 여기서 열거나 마감할 것이 없어요. 시험을 본 뒤 스캔 파일로 바로 채점해요.'),
+        el('p.wbm-soon', '① 활동지를 인쇄해 시험을 봐요  ② 반 전체를 한 파일로 스캔해요  ③ [채점으로 →]에서 채점 창을 열고 스캔 파일을 끌어 놓아요. 학생마다 QR 을 찍어 인쇄하는 기능은 아직 만들고 있어요.'),
         hasSrc ? el('p.small.muted', `📎 원본 문서 '${srcName}' 이(가) 이 평가에 붙어 있어요 — 인쇄할 때 원본 한글 모양 그대로 써요.`) : null,
         el('div.row', el('button.btn', { type: 'button', onclick: () => go('build') }, '← 만들기'),
             el('button.btn.primary', { type: 'button', onclick: () => go('grade') }, '채점으로 →')));

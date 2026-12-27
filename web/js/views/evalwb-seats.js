@@ -14,17 +14,36 @@ import { until as untilText, utcMs } from './evalwb-period.js';
 
 const REFRESH_MS = 30000;   // 열려 있는 동안 자리표를 저절로 새로 고치는 간격(서버는 20초보다 자주 클라우드를 읽지 않음)
 const LABEL = { new: '입장 전', in: '입장', writing: '쓰는 중', submitted: '제출' };
+// 낸 뒤에 조금 고치고 [다시 제출]을 안 누른 학생: 학생 화면은 '제출했어요'이므로 여기서도 낸 것으로(점검 19)
+const stLabel = x => (x.submitted_at && x.status !== 'submitted' ? '제출(고치는 중)' : LABEL[x.status] || x.status);
 const ST = { open: '열림', closed: '닫힘', gone: '클라우드에서 지움' };
 const qrUrl = (url, code) => `${url}&c=${encodeURIComponent(code)}`;
 
 // ---------------------------------------------------------------- ③ 명렬·쪽지
+// 자리표를 새로 읽으면(30초마다) 이 카드도 같이 바뀌게 wb.paintRoster 를 둠(점검 20·72: 반 칩을 다시 눌러야 바뀌었음). 달라진 것이 있을 때만 다시 그림
 export function rosterCard(wb) {
+    let node = rosterBox(wb);
+    const mark = () => JSON.stringify([wb.cur.seats.map(s => [s.code, s.label, s.status]), (wb.cur.class_roster || []).map(b => b.status)]);
+    wb.paintRoster = m => {
+        if (!node.isConnected) return;
+        const was = mark();
+        if (m.seats) wb.cur.seats = m.seats;
+        if (m.class_roster) wb.cur.class_roster = m.class_roster;
+        if (mark() === was) return;
+        const next = rosterBox(wb);
+        node.replaceWith(next);
+        node = next;
+    };
+    return node;
+}
+
+function rosterBox(wb) {
     if (wb.cur.sheet?.mode === 'self') return commonCard(wb);
     const seats = wb.cur.seats;
     const url = wb.cur.cloud_eval.url;
     const named = seats.filter(s => s.label).length;
     return el('div.wb-card-box',
-        el('div.wb-st', el('h3', `학생 ${named || seats.length}명`), el('span.small.muted', named ? '학교 전체 명렬에서 읽어 옴' : '학교 전체 명렬에 이 반이 없어요')),
+        el('div.wb-st', el('h3', `학생 ${named || seats.length}명`), el('span.small.muted', named ? '명렬에서 이름을 붙임' : '학교 전체 명렬에 이 반이 없어요')),
         el('div.row',
             el('button.btn.primary', { type: 'button', title: '학교 전체 명렬을 올리거나 바꾸면 아직 아무도 안 들어온 반을 다시 채워요', onclick: () => openWholeRoster({ onSaved: () => refill(wb) }) }, '📋 전체 명렬'),
             el('button.btn', { type: 'button', title: '학생마다 이름·인증코드·QR 이 든 쪽지(한 쪽에 12장)', onclick: guarded(() => printSlips(wb.cur.title, seats, url)) }, '🖨 코드 쪽지 인쇄'),
@@ -215,10 +234,11 @@ export function seatBoard(wb, take = null) {   // take: [📥 채점으로 넘�
     }
     function paint() {
         const s = data.seats;
+        wb.paintRoster?.(data);
         const n = k => s.filter(x => x.status === k).length;
         // 12-10 점검 고-4: 위쪽 반 칩의 '열림 · 제출 수'도 자리표를 새로 고칠 때 같이
         const chip = document.querySelector('.wb-class[aria-pressed="true"] span');
-        if (chip) chip.textContent = `${ST[data.status] || '준비'} · ${n('submitted')}/${s.length}`;
+        if (chip) chip.textContent = `${data.status !== 'open' && wb.cur.cloud_eval?.opens_at ? '예약' : ST[data.status] || '준비'} · ${n('submitted')}/${s.length}`;
         const until = data.status === 'open' && data.closes_at ? ` · ${untilText(utcMs(data.closes_at))} 마감` : '';
         const ai = data.ai || {};
         clear(root,
@@ -245,7 +265,7 @@ export function seatBoard(wb, take = null) {   // take: [📥 채점으로 넘�
         const pct = x.total ? Math.round(x.done / x.total * 100) : 0;
         return el('button.ev-seat', { type: 'button', dataset: { st: x.status, in: x.entered ? '1' : '' }, onclick: () => seatPopup(x) },
             el('div.ev-seat-head', el('b', x.label || x.code), x.checks.length ? el('span.ev-flag', { title: `확인할 것(참고, 감점 근거 아님)\n${x.checks.join('\n')}` }, '⚑') : null),
-            el('div.ev-seat-st', LABEL[x.status] || x.status, x.total ? ` · ${x.done}/${x.total}` : ''),
+            el('div.ev-seat-st', stLabel(x), x.total ? ` · ${x.done}/${x.total}` : ''),
             el('div.ev-bar', el('i', { style: `width:${pct}%` })),
             data.has_ai ? el('div.ev-seat-ai', { dataset: { out: x.asked >= x.limit ? '1' : '' } }, `🤖 ${x.asked}/${x.limit}`) : null,
             x.label ? el('small.ev-seat-code', x.code) : null);
@@ -254,7 +274,7 @@ export function seatBoard(wb, take = null) {   // take: [📥 채점으로 넘�
         const act = (action, extra, msg) => guarded(async () => { m.close(); await call('seat', { action, code: x.code, ...extra }, msg); })();
         const logBox = el('div.ev-logs', el('p.small.muted', '물은 것·쓴 답을 불러오는 중…'));
         const m = modal({ title: x.label || `인증코드 ${x.code}`, body: el('div.ev-pop',
-            el('p', `인증코드 ${x.code} · ${LABEL[x.status] || x.status}${x.total ? ` · ${x.done}/${x.total}칸` : ''}${x.submitted_at ? ` · 제출 ${x.submitted_at.slice(11, 16)}` : ''}`),
+            el('p', `인증코드 ${x.code} · ${stLabel(x)}${x.total ? ` · ${x.done}/${x.total}칸` : ''}${x.submitted_at ? ` · 제출 ${x.submitted_at.slice(11, 16)}` : ''}`),
             data.has_ai ? el('p', `🤖 AI 질문 ${x.asked}/${x.limit}번${x.extra ? ` (더 준 것 ${x.extra}번)` : ''}`) : null,
             x.checks.length ? el('p.ev-checks', el('b', '⚑ 확인할 것 '), x.checks.join(' · '), el('small', ' — 참고 표시예요. 감점 근거가 아니에요.')) : null,
             gone ? null : el('div.ev-pop-acts',

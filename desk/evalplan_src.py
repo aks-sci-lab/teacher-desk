@@ -339,6 +339,9 @@ def _row_kind(buf):
     return buf[-1][1]
 
 
+SCORE_CELL = re.compile(r"\(?\s*(만점\s*)?\d{1,3}\s*점?(\s*만점)?\s*\)?")
+
+
 def _rowwise(cells):
     """세로로 놓인 한글 표(한 행 = 영역 이름·내용·비율·시기): 비율 칸마다 바로 앞 영역 칸들과 바로 뒤 시기 칸."""
     rows, buf = [], []
@@ -347,9 +350,10 @@ def _rowwise(cells):
             buf.append(c)
         elif c[0] == "pct":
             if 0 < c[1] < 100 and buf:
-                nxt = cells[i + 1][2] if i + 1 < len(cells) and cells[i + 1][0] == "other" else ""
+                rest = [x for x in cells[i + 1:i + 5] if not (x[0] == "other" and SCORE_CELL.fullmatch(x[2].strip()))]   # '만점' 열은 건너뜀(점검 33)
+                nxt = rest[0][2] if rest and rest[0][0] == "other" else ""
                 w = WHEN.search(nxt) if len(nxt) <= 20 else None
-                after = [x[-1] if x[0] == "name" else x[2] for x in cells[i + 1:i + 3] if x[0] != "pct"]
+                after = [x[-1] if x[0] == "name" else x[2] for x in rest[:2] if x[0] != "pct"]
                 meth = next((t for t in after if len(t) <= 40 and METHOD.search(t) and not ROW_HEAD.match(t) and not WHEN.fullmatch(t.strip())), "")
                 rows.append({"kind": _row_kind(buf), "title": buf[-1][2], "ratio": c[1],
                              "when_text": re.sub(r"\s+", "", w.group(1)) if w else "", "method": meth})
