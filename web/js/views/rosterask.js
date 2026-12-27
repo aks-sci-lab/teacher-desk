@@ -49,7 +49,7 @@ function askSame(back) {
     });
 }
 
-// 저장할 줄과 답 {rows, how, same, kept: 보관이 생기나}. 그만두면 null. pasted: 붙여넣은 명단인지(직접 고치기면 뺀 줄이 분명함)
+// 저장할 줄과 답 {rows, how, same, kept: 보관이 생기나, votes: 묻지 않고 끝나는 투표 수}. 그만두면 null. pasted: 붙여넣은 명단인지(직접 고치기면 뺀 줄이 분명함)
 export async function askSave(rows, students, pasted) {
     let q = await api.post('/api/students/check', { rows });
     if (q.drop.length) {
@@ -68,7 +68,7 @@ export async function askSave(rows, students, pasted) {
         q = await api.post('/api/students/check', { rows, same });
     }
     const how = q.ask ? await askRoster(q) : undefined;
-    return how === null ? null : { rows, how, same, kept: q.ask || q.out };
+    return how === null ? null : { rows, how, same, kept: q.out, votes: q.votes };
 }
 
 // 한두 명이 딴 이름으로 바뀌면 서버가 권하지 않음(suggest 없음): 고를 때까지 저장 단추를 잠가 둠
@@ -96,7 +96,8 @@ function askRoster(q) {
                 ok],
             onClose: () => resolve(answer),
         });
-        (cards.querySelector('input:checked') || cards.querySelector('input'))?.focus();   // 'input:checked, input' 은 늘 맨 위 것을 찾아, 스페이스 한 번에 '새 학년도'로 바뀌었음
+        // 권하는 답이 있으면 그 답에, 없으면 [취소]에: 맨 위 '새 학년도'에 두면 스페이스 한 번에 골라졌음 (12-28)
+        (cards.querySelector('input:checked') || m.box.querySelector('.modal-foot button'))?.focus();
     });
 }
 

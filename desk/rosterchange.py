@@ -154,7 +154,7 @@ def _walks(p):
 
 def check(db, rows, same=None):
     """저장 전에 물어볼 것이 있나. ask: 같은 번호의 이름이 달라짐, drop: 여럿이 명단에서 빠질 때 그 번호들,
-    back: 이미 빠졌던 학생과 이름이 같아 같은 학생인지 물을 것(답을 same 으로 받으면 빔), out: 저장하면 보관이 생기나."""
+    back: 이미 빠졌던 학생과 이름이 같아 같은 학생인지 물을 것(답을 same 으로 받으면 빔), votes: 말없이 끝날 투표 수, out: 저장하면 보관이 생기나."""
     need(same is None or isinstance(same, bool), "같은 학생인지 다시 골라 주세요")
     p = _plan(db, rows, same)
     asked = _names_changed(db, p)
@@ -164,7 +164,8 @@ def check(db, rows, same=None):
     back = [] if same is not None or year or not _attached(db, p) else p["back"]
     return {**asked, "drop": gone if len(gone) >= MANY and not year else [],
             "back": [{"old": o, "number": n, "name": p["new"][n]} for o, n in back],
-            "out": bool(p["back"]) or any(_norm(p["new"].get(n)) != _norm(name) for n, name in here.items())}
+            "votes": _counts(db)["votes"] if not asked["ask"] and (_walks(p) or p["back"]) else 0,   # 묻지 않고 끝냄으로 바뀔 투표
+            "out": asked["ask"] or _walks(p) or bool(p["back"]) or any(_norm(p["new"].get(n)) != _norm(name) for n, name in here.items())}
 
 
 def _attached(db, p):

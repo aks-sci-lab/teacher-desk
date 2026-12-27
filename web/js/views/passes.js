@@ -379,7 +379,7 @@ export function openRoster() {
             const saveRows = async (given, pasted) => {
                 const ask = await askSave(given, store.students, pasted);   // 여럿이 빠지거나 같은 번호의 이름이 달라졌으면 한 번 물음 (12-25 점검 54)
                 if (!ask) return;
-                const { rows, how, same, kept } = ask;
+                const { rows, how, same, kept, votes } = ask;
                 await api.put('/api/students', { rows, how, same });
                 await loadStudents();
                 emit('data-changed');
@@ -387,7 +387,7 @@ export function openRoster() {
                 markSaved(pane);
                 tab.rerender();
                 refreshSide();
-                const said = `명단 ${rows.length}명 저장`;
+                const said = `명단 ${rows.length}명 저장${votes ? `. 받는 중이던 투표 ${votes}개는 끝냈어요` : ''}`;
                 if (kept) await savedToast(`${said}. 바꾸기 전 것은 보관했어요`, () => tab.rerender());
                 else toast(said);
             };

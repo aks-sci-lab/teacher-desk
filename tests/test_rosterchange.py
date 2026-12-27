@@ -83,7 +83,7 @@ class AskTests(Base):
     def test_leaving_out_most_of_the_class_is_asked_and_can_be_undone(self):
         """두 명만 붙여넣으면 나머지 열 명이 묻지 않고, 연락처째 사라졌음 (12-28)."""
         before, two = self.state(), OLD[:2]
-        self.assertEqual(self.check(two), {"ask": False, "drop": list(range(3, 13)), "back": [], "out": True})
+        self.assertEqual(self.check(two), {"ask": False, "drop": list(range(3, 13)), "back": [], "votes": 0, "out": True})
         self.assertEqual(self.check([OLD[0], {"number": 2, "name": "딴사람"}])["drop"], list(range(3, 13)))
         self.assertEqual(self.put(two)[0], 200)
         self.assertEqual([s["parent_phone"] for s in self.db.students()], ["010-1111-0001", "010-1111-0002"])
@@ -145,6 +145,28 @@ class AskTests(Base):
 
     def test_new_year_list_with_fewer_students_is_not_asked_twice(self):
         self.assertEqual([self.check(NEW[:8])[k] for k in ("suggest", "drop")], ["new", []])
+
+    def test_check_tells_whether_something_is_kept(self):
+        """알림의 [되돌리기]는 미리 물은 out 으로 정하므로 실제 보관과 늘 같아야 함. 자료가 있는 반과 없는 반 모두."""
+        n = lambda: self.db.one("SELECT COALESCE(MAX(id), 0) AS n FROM class_archive")["n"]
+        lists = (OLD, OLD[:-1], swap(OLD, 10, 11), NEW, OLD, [r if r["number"] != 5 else {**r, "number": 20} for r in OLD], OLD[:4], OLD,
+                 [*OLD, {"number": 30, "name": "박전학"}])
+        for empty in (False, True):
+            if empty:
+                for t in ("class_data", "class_tasks", "class_task_marks", "class_history", "class_counsel"):
+                    self.db.execute(f"DELETE FROM {t}")
+                self.db.execute("UPDATE students SET parent_phone = NULL")
+            for i, rows in enumerate(lists):
+                with self.subTest(empty=empty, i=i):
+                    q, was = self.check(rows), n()
+                    how, same = (q["suggest"] or "move") if q["ask"] else None, True if q["back"] else None
+                    self.assertEqual(self.put(rows, how, same)[0], 200)
+                    self.assertEqual(n() > was, q["out"])
+
+    def test_moving_closes_open_votes_and_says_so(self):
+        vid = self.req("POST", "/api/class/votes", {"title": "회장", "options": ["가", "나"]})[1]["id"]
+        self.req("POST", f"/api/class/votes/{vid}/ballot", {"number": 10, "choice": 0})
+        self.assertEqual([self.check(r)["votes"] for r in (OLD, OLD[:-1], [r if r["number"] != 5 else {**r, "number": 20} for r in OLD])], [0, 0, 1])
 
     def test_moving_to_an_empty_number_takes_the_records_along(self):
         """10번이 아무도 안 쓰던 13번으로 가도 메모·역할·제출물·연락처가 따라감."""
