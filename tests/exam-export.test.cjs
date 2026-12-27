@@ -27,7 +27,7 @@ const window={XLSX:1},XLSX={utils:{book_new:()=>({}),aoa_to_sheet:r=>r,book_appe
 ${['const isRub=', 'const hasSc=', 'const r2=', 'const csvQ=', 'const pgsOf='].map(n => block(CORE, n)).join('\n')}
 ${['const TRULE=', 'const partTxt=', 'function pvRender(', 'function pvApply(', 'var PJ='].map(n => block(LIST, n)).join('\n')}
 ${['const done=', 'const total=', 'const totCell=', 'const qHead=', 'const scoreHead=', 'const scoreRow=', 'function wide(', 'function xlsx('].map(n => block(REVIEW, n)).join('\n')}
-this.T={PJ,pvApply,scoreHead,scoreRow,wide,xlsx,csvQ,partTxt,partRule,offNote,totCell,go,BOX,NODE,set S(v){S=v},get PV(){return PV},get SAID(){return SAID},get ASKED(){return ASKED},get SHEETS(){return SHEETS}};`;
+this.T={PJ,pvApply,scoreHead,scoreRow,wide,xlsx,csvQ,partTxt,partRule,ruleNow,offNote,totCell,go,BOX,NODE,set S(v){S=v},get PV(){return PV},get SAID(){return SAID},get ASKED(){return ASKED},get SHEETS(){return SHEETS}};`;
 const load = S => { const c = vm.createContext({}); vm.runInContext(SRC, c); c.T.S = S; return c.T; };
 const plain = v => JSON.parse(JSON.stringify(v));
 
@@ -75,6 +75,12 @@ test('손으로 고친 답안만 남으면 채점하지 않고 판정만 비움'
 test("'부분 인정': 수준 점수가 정해진 기준표에는 절반이라고 하지 않음", () => {
     const T = load({ qs: [], pages: [] });
     assert.doesNotMatch(T.partTxt(QR) + T.partRule(QR), /절반/);
+    /* 예전 판에서 저장된 글도 보낼 때는 새 글로(12-28 점검 162), 선생님이 직접 쓴 규칙은 그대로 */
+    const old = '이 쟁점의 표현은 해당 요소 점수의 절반만 인정';
+    assert.equal(T.ruleNow(QR, old), T.partRule(QR));
+    assert.doesNotMatch(T.ruleNow(QR, '단위 → 부분 인정(해당 요소 점수의 절반만 줌)'), /절반/);
+    assert.equal(T.ruleNow(QR, '절반 쪽 넘으면 중'), '절반 쪽 넘으면 중');
+    assert.equal(T.ruleNow({ type: 'text' }, old), old);
     assert.match(T.partTxt({ type: 'text' }) + T.partRule({ type: 'text' }), /절반.*절반/);
 });
 

@@ -69,6 +69,7 @@ var GA={busy:false,open:true,foc:null,ws:null,img:false,MAXN:80,
   const m=$('#gam');if(m)m.textContent=typeof XA!='undefined'?XA.mname():'';const s=$('#gasend');if(s)s.disabled=GA.busy},
  /* 점수 한 줄 */
  scTxt(r,q){const E=r.elems||[],sc=r.score===''||r.score==null?'미채점':`${r.score}/${q.pts}점`;
+  if(ES.hand(r,q))return sc+' (선생님이 고친 점수 — 요소 판정은 고치기 전 것)';
   return sc+(E.length?' ('+E.map(e=>`${e.no}${e.lv?' '+e.lv:''} ${e.got??'-'}/${e.max}`).join(', ')+')':'')+(r.checked?' · 교사 확인함':'')+(r.amb&&!r.checked?' · 모호 표시':'')},
  clean(t){return SR.mask(String(t||''),'').replace(/<\/?\s*(ans|student_text)\b[^>]*>/gi,'')},
  build(qt){const{i,q}=GA.cur(),refs={},used=new Set();let n=0,inj=false;

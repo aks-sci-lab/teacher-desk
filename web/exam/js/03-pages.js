@@ -256,7 +256,7 @@ function learnTxt(q){const L=(q.learn||[]).slice(-8);if(!L.length)return'';
 const normTag=t=>String(t||'').replace(/^#+/,'').replace(/\s+/g,' ').trim().slice(0,30);
 function tagsOf(qid){const M=new Map();for(const p of S.pages){if(p.skip)continue;const r=p.res[qid];if(!r)continue;for(const t of r.tags||[]){const o=M.get(t)||{n:0,open:0};o.n++;if(r.amb&&!r.checked&&r.ambTag===t)o.open++;M.set(t,o)}}return M}
 function tagRule(q){const R=Object.entries(q.rules||{}).filter(([t,v])=>String(v||'').trim()),T=[...tagsOf(q.id)].sort((a,b)=>b[1].n-a[1].n).slice(0,15).map(x=>x[0]);/* 토큰 절약: 자주 쓰인 15개 */
- return(R.length?'교사 판정 규칙(태그별 쟁점, 반드시 따르세요):\n'+R.map(([t,v])=>`#${t}: ${v}`).join('\n')+'\n':'')+
+ return(R.length?'교사 판정 규칙(태그별 쟁점, 반드시 따르세요):\n'+R.map(([t,v])=>`#${t}: ${ruleNow(q,v)}`).join('\n')+'\n':'')+
   '모호 태그: amb가 true이면 ambTag에 쟁점을 짧게 쓰세요(요소 번호+핵심어, 예: "③ 자기장 생성 표현").'+(T.length?' 같은 쟁점이면 기존 태그를 글자 그대로 쓰세요: '+T.map(t=>`"${t}"`).join(', ')+'.':'')+(R.length?' 위 교사 판정 규칙으로 판정되는 쟁점은 amb를 false로 하세요.':'')+'\n'}
 /* 흐름: ④ 전사(OCR) → 교사가 전사문 확인·수정(r.tok) → ⑤ 채점(전사문 텍스트로). 채점 뒤 전사문을 고치면 재채점 대상 */
 const onlyMode=q=>isRub(q)?!(q.rub||[]).some(e=>(e.lv||[]).length):!((q.crit||'')+(q.ans||'')).trim();

@@ -18,11 +18,12 @@ export function neisBytes(text) {
 }
 const comma = n => Number(n).toLocaleString('ko-KR');
 const clsSort = (a, b) => String(a).localeCompare(String(b), 'ko', { numeric: true });
-const ST_LABEL = { empty: '아직 없음', ai: 'AI 초안', edited: '고침', stale: '자료 바뀜', held: '이름 확인', none: '근거 없음', nobasis: '쓸 근거 없음', absent: '결시' };
+const ST_LABEL = { empty: '아직 없음', ai: 'AI 초안', edited: '고침', stale: '자료 바뀜', held: '이름 확인', none: '근거 없음', nobasis: '쓸 근거 없음', absent: '결시', nums: '숫자 확인' };
 function stateOf(s) {
     if (!s.text && s.absent && !s.memo) return 'absent';
     if (!s.text && s.none) return 'nobasis';
     if (!s.text) return s.has.length || s.memo ? 'empty' : s.held.length ? 'held' : 'none';
+    if (s.nums.length && !s.stale) return 'nums';
     if (s.edited) return 'edited';
     return s.stale ? 'stale' : 'ai';
 }
@@ -212,12 +213,14 @@ export function openSeteuk({ subject, year, term }) {
             return el(`button.sk-stu.${k}${on ? '.on' : ''}${over ? '.over' : ''}`, { type: 'button', role: 'option', ariaSelected: on ? 'true' : 'false', title: ST_LABEL[k],
                 onclick: async () => { await flush(); st.pick = { cls: s.cls, no: s.no }; renderList(); renderPane(); } },
             el('b', String(s.no)), el('span.sk-stu-name', s.name || `${s.no}번`),
-            el('small', over ? `${s.chars}자 넘침` : k === 'stale' ? ST_LABEL[k] : s.text ? `${s.chars}자` : ST_LABEL[k]));
+            el('small', over ? `${s.chars}자 넘침` : ['stale', 'nums'].includes(k) ? ST_LABEL[k] : s.text ? `${s.chars}자` : ST_LABEL[k]));
         }));
     }
 
     // ------------------------------------------------------------ 오른쪽: 학생 한 명
     // 고친 글·메모는 학생마다 모았다가 0.7초 뒤 저장(학생을 바꾸거나 AI 로 쓰기 전·닫을 때는 바로)
+    const numBox = el('div');
+    const showNums = s => clear(numBox, s.nums.length ? el('p.small.sk-nums', `자료에 없는 숫자가 있어요: ${s.nums.join(', ')} — 맞는지 보고 고쳐 주세요.`) : null);
     const pend = new Map();
     let timer = 0;
     const flush = async () => {
@@ -228,7 +231,7 @@ export function openSeteuk({ subject, year, term }) {
         for (const { s, patch } of jobs) {
             try { put(await api.put('/api/seteuk/text', { ...where(), cls: s.cls, no: s.no, ...patch })); } catch (e) { toast(e.message || String(e), 'error'); }
         }
-        if (jobs.length && list.isConnected) renderList();
+        if (jobs.length && list.isConnected) { renderList(); const s = find(st.pick.cls, st.pick.no); if (s) showNums(s); }   // 고친 글에 맞춰 '숫자 확인' 안내도
     };
     const saveText = (s, patch) => {
         const k = `${s.cls}|${s.no}`;
@@ -300,6 +303,7 @@ export function openSeteuk({ subject, year, term }) {
             oninput: e => { tick(e.target.value); saveText(s, { text: e.target.value }); } });
         ta.value = s.text;
         tick(s.text);
+        showNums(s);
         const memo = el('input.input.sk-memo', { type: 'text', maxLength: 1000, value: s.memo, 'data-autosave': '1',
             placeholder: '관찰 메모(선택) — AI 에 같이 보내요. 예: 모둠 토의를 정리해 발표함',
             oninput: e => saveText(s, { memo: e.target.value }) });
@@ -319,6 +323,7 @@ export function openSeteuk({ subject, year, term }) {
             ta,
             el('div.sk-row', count, el('span.grow'),
                 s.model && s.text ? el('span.small.muted', `AI ${s.model}${s.at ? ` · ${s.at.slice(5, 16).replace('T', ' ')}` : ''}`) : null),
+            numBox,
             s.basis.length ? el('div.sk-basis', el('span.small.muted', '쓴 근거'), s.basis.map(b => el('span.tag', { title: b.note || '' }, b.title || titles[b.src] || b.src, b.note ? el('small', ` ${b.note}`) : null))) : null,
             memo,
             el('div.sk-row',

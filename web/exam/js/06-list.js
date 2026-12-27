@@ -116,7 +116,9 @@ function tagPanel(q){const M=[...tagsOf(q.id)].sort((a,b)=>b[1].open-a[1].open||
 /* 태그 전체 판정: 규칙 저장 → 그 태그 답안 전체 재채점(개별 교사 판정도 이 규칙으로 바뀜) → 판정 표시 */
 const TRULE={ok:'이 쟁점의 표현은 해당 요소를 충족한 것으로 인정',part:'이 쟁점의 표현은 해당 요소 점수의 절반만 인정',no:'이 쟁점의 표현은 해당 요소로 인정하지 않음'},TL={ok:'인정',part:'부분 인정',no:'불인정'};
 /* 루브릭은 수준마다 점수가 정해져 있어(5·3·1) '절반'(2.5)이 없음 → 한 단계 아래 수준으로 */
-const partTxt=q=>isRub(q)?'(해당 요소는 기준표에서 최고보다 한 단계 아래 수준으로 줌)':'(해당 요소 점수의 절반만 줌)',partRule=q=>isRub(q)?'이 쟁점의 표현은 해당 요소를 기준표에서 최고보다 한 단계 아래 수준으로 인정':TRULE.part;
+const partTxt=q=>isRub(q)?'(해당 요소는 기준표에서 최고보다 한 단계 아래 수준으로 줌)':'(해당 요소 점수의 절반만 줌)',partRule=q=>isRub(q)?'이 쟁점의 표현은 해당 요소를 기준표에서 최고보다 한 단계 아래 수준으로 인정':TRULE.part,
+ /* 예전 판에서 저장된 '절반만' 글(12-28 점검 162): 기준표에는 절반이 없으므로 AI 에 보낼 때 새 글로 */
+ ruleNow=(q,v)=>{const s=String(v||'').trim();return!isRub(q)?s:s===TRULE.part?partRule(q):s.replace('(해당 요소 점수의 절반만 줌)',partTxt(q))};
 function tagDecide(qid,t,v){const q=S.qs.find(x=>x.id==qid);if(!q)return;const P=S.pages.filter(p=>!p.skip&&hasT(p.res[qid])&&(p.res[qid].tags||[]).includes(t));
  if(!P.length)return void appAlert('이 태그가 붙은 전사 답안이 없습니다.');const pr=PJ.prevOf(q,t);
  q.rules=q.rules||{};q.ruleV=q.ruleV||{};q.rules[t]=v=='part'?partRule(q):TRULE[v];q.ruleV[t]=v;qpKey='';PJ.tagMark(q,t,pr);
@@ -142,7 +144,7 @@ function elemCrit(q,no){const cut=a=>{a=String(a||'');const k=a.indexOf(no);if(k
  return(seg?`모범답안 ${no} 부분: ${seg}\n`:'')+(ln(C.sim)?`유사답안 인정(${no}): ${ln(C.sim)}\n`:'')+(ln(C.crit)?`채점 기준(${no}): ${ln(C.crit)}\n`:'')}
 const ELSCH={type:'object',properties:{got:{type:'number'},why:{type:'string'},amb:{type:'boolean'},ambWhy:{type:'string'}},required:['got','why','amb','ambWhy']};
 async function gradeElem(p,q,t){const r=p.res[q.id],no=elemOk(r,q,t);if(!no)return grade(p,q,'',true);
- const k=r.elems.findIndex(e=>e.no===no),e=r.elems[k],before=r.score,rule=String((q.rules||{})[t]||'').trim();
+ const k=r.elems.findIndex(e=>e.no===no),e=r.elems[k],before=r.score,rule=ruleNow(q,(q.rules||{})[t]);
  const body=`한국 고등학교 서술형 채점 보조. 득점 요소 ${no} 하나만 다시 채점합니다. 맨 아래 학생 답안은 손글씨 전사본입니다(오탈자·인식 오류가 있을 수 있으니 문맥으로 판단).
 문항 ${q.id} · 요소 ${no} (요소 배점 ${e.max}점)
 ${elemCrit(q,no)}${rule?`교사 판정 규칙(#${t}, 반드시 따르세요): ${rule}\n`:''}다른 요소는 판단하지 말고 ${no}만 판단하세요. got=${no} 득점(0~${e.max}, 0.5단위), why는 근거 25자 이내. 기준·규칙만으로 판단하기 어려우면 amb=true, ambWhy에 한 줄(아니면 빈 문자열).
@@ -208,7 +210,7 @@ var PJ={U:null,
   const nt=PJ.tags().length,na=PJ.ans().length;if(!await appConfirm(`모아 둔 모호 판정으로 ${T.length}건을 한 번에 다시 채점할까요?\n(답안 판정 ${na}건 · 태그 판정·규칙 ${nt}개)${held.length?`\n\n✍ 선생님이 손으로 고친 답안 ${PJ.heldTxt(held)}은 건너뛰고 점수를 그대로 둡니다.`:''}\n\n결과는 미리보기에서 확인하고 고른 답안에만 적용합니다.`))return;
   go(async()=>{let n=0;errSeq=0;const e0=errN;
    await pool(T,conc(),async it=>{if(stop)return;const tmp=clone(it.r);delete tmp.pend;const P={...it.p,res:{[it.q.id]:tmp}};msg(`[⚡ 일괄 채점] ${lab(it.i)} · ${it.q.id}번 (${n+1}/${T.length}${conc()>1?` · 동시 ${conc()}건`:''})`);
-    await step(tmp,()=>it.t?gradeElem(P,it.q,it.t):grade(P,it.q,it.pend?.mode=='one'?it.pend.rule:'',true));it.tmp=tmp;n++;setProg(n,T.length)});setProg(0,0);
+    await step(tmp,()=>it.t?gradeElem(P,it.q,it.t):grade(P,it.q,it.pend?.mode=='one'?ruleNow(it.q,it.pend.rule):'',true));it.tmp=tmp;n++;setProg(n,T.length)});setProg(0,0);
    PV={multi:true,items:T,held,tags:PJ.tags().map(([q,t])=>[q,t]),o:{note:`답안 판정 ${na}건 · 태그 ${nt}개${errN>e0?` · 오류 ${errN-e0}건`:''}`}};pvRender();$('#pvd').showModal();msg(`⚡ 일괄 채점 미리보기 — ${T.length}건. 적용할 답안을 고르세요.`)})},
  /* 미리보기 적용 뒤: 판정 표시를 다시 붙이고 대기 표시를 지움 */
  after(sel){const S2=new Set(sel);for(const x of PV.items){const r=x.r;if(S2.has(x)){if(x.pend){const o=x.pend;r.ambOrig={why:o.why||'',tag:o.tag||''};if(o.v)r.rulingV=o.v;r.ruling=o.label;r.tEdit=o.mode=='one'||r.tEdit;r.amb=false;r.ambWhy='';r.checked=true}

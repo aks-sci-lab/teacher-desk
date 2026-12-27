@@ -54,6 +54,25 @@ class SeteukTests(unittest.TestCase):
                           seteuk_src.self_rows(SELF_SUBS, 1))
         self.sent = []
 
+    def test_hand_score_drops_old_level(self):
+        """손으로 고친 점수와 어긋난 옛 '상' 판정·의견은 근거로 안 보냄(12-28 점검 145)."""
+        q = {"id": "e1", "pts": 5, "rub": [{"name": "정리"}]}
+
+        def lines(**r):
+            el = [{"no": "[1]", "lv": "상", "got": 5, "max": 5}]
+            return "\n".join(seteuk._exam_lines({"qs": [q]}, {"res": {"e1": {"elems": el, "comment": "[1]상(5)", **r}}}, None))
+        self.assertIn("정리 상", lines(score=5))
+        self.assertIn("정리 상", lines(score=5, tEdit=True))
+        low = lines(score=2, tEdit=True)
+        self.assertIn("2/5점 · 요소 수준 없음", low)
+        self.assertNotIn("상", low)
+        # 요소 단추로 수준을 바꾼 답안: 판정은 새것, 그 요소의 옛 의견은 뺌
+        el = [{"no": "[1]", "lv": "하", "got": 1, "ai": 5, "max": 5, "why": "자기 말로 씀"}, {"no": "[2]", "lv": "상", "got": 5, "ai": 5, "max": 5, "why": "근거를 듦"}]
+        out = lines(score=5, tEdit=True, elems=el, comment="[1]하(1) [2]상(5) — [1] 자기 말로 씀 / [2] 근거를 듦")
+        self.assertIn("정리 하", out)
+        self.assertNotIn("자기 말로 씀", out)
+        self.assertIn("채점 의견: [2] 근거를 듦", out)
+
     def test_tablet_grading_links_itself(self):
         """태블릿 답을 넘겨받은 채점 평가는 ⋯ 로 잇지 않아도 근거로 나옴(12-25 전체 점검 53). 손으로 이은 것이 있으면 그것이 먼저."""
         page = {"pid": "t1", "cls": "1학년 2반", "stu": {"id": "10203", "name": "박나래"}, "tk": {"eval_id": "e", "code": "C", "serial": 3}, "res": {}}
@@ -214,6 +233,17 @@ class SeteukTests(unittest.TestCase):
                 ("판단할 때 근거가 부족하여 0.5초 간격으로 다시 잼.", "판단할 때 근거가 부족하여 0.5초 간격으로 다시 잼."),
                 ("(이 학생)은 (다른 학생)과 함께 잼.", "다른 학생과 함께 잼.")):
             self.assertEqual(seteuk.tidy(t), want)
+
+    def test_numbers_not_in_evidence_are_shown(self):
+        n = seteuk.strange_nums
+        src = "(1) 수행평가\n- q7번 4/5점 · 세 번 재어 평균 1.60 m/s², 1,500 g"
+        self.assertEqual(n("3회 재어 1.6 m/s²를 얻고 1500 g 수레를 씀. CO2를 다룸.", src), [])
+        self.assertEqual(n("7번 재어 0.35초, 5 N, 0.35초를 얻음.", src), ["7", "0.35", "5"])   # 문항 번호·점수는 근거로 안 침
+        seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", 1, ask=self.ask(['{"t":"42초 간격으로 잼."}']))
+        self.assertEqual(self._st(1)["nums"], ["42"])
+        self.assertEqual(seteuk.save_text(self.db, self.sub, 2026, 2, "1-1", 1, text="일정한 간격으로 잼.")["nums"], [])
+        self.assertEqual(seteuk.save_text(self.db, self.sub, 2026, 2, "1-1", 1, text="42초 간격으로 잼.", memo="42초마다 잼")["nums"], [])
+        self.assertIn("제안만 적힌 일은", self.sent[0])
 
     def test_long_answer_is_shortened_once(self):
         long = "탐구함. " * 200

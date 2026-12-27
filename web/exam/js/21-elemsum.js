@@ -27,5 +27,23 @@ var ES={
  show(){S.cur='';$('#qf').value='';$('#pf').value='';$('#tf').value='';PAT=null;fnGo('sum')},
  row(r,q,a){if(!ES.off(r,q))return'';const s=ES.sum(r.elems,q);
   return`<div class="ambw">🧮 요소 점수를 더하면 <b>${s}점</b>인데 저장된 점수는 <b>${r.score}점</b>이에요.<div class="ambd"><button class="btn sm grn" onclick="upd(${a},'score',${s})">${s}점으로 바꾸기</button><button class="btn ghost sm" onclick="ES.keep(${a})">지금 ${r.score}점이 맞아요</button></div></div>`},
+ /* 선생님이 손으로 넣은 점수가 요소 판정과 어긋난 답안(12-28 점검 145): 옛 '상 수준'은 점수와 반대로 읽히므로 근거표·확인집·세특에 쓰지 않음.
+    저장해 두지 않고 그때그때 셈 → 예전에 고친 답안도 함께 바로잡힘. 데스크 [세특 쓰기]도 같은 셈(desk/seteuk.py _hand) */
+ hand(r,q){if(!r?.tEdit&&!(r?.sumOk!=null&&+r.sumOk===+r.score)||!r.elems?.length)return false;if(r.score===''||r.score==null)return!!r.tEdit;
+  const s=r2(r.elems.reduce((a,e)=>a+(+e.got||0),0));return+r.score!==s&&+r.score!==Math.min(+q.pts,s)&&(isRub(q)||!r.ruling||+r.sumOk===+r.score)},
+ HAND:'선생님이 점수를 직접 정해, 그 점수와 맞지 않는 요소별 판정은 싣지 않았습니다.',
+ /* 평가별 세특에 보낼 채점 근거(12-28 진짜 AI 재시험): 기준표의 수준 설명에 '엑셀 그래프나 표준편차 등' 같은 보기가 있으면 AI 가 학생이 한 일로 옮겨 적음
+    → 그 학생을 보고 적은 의견(why)을 보내고, 의견이 없을 때만 보기가 없는 설명을 보냄. 선생님이 점수를 바꾼 요소의 옛 의견은 고친 점수와 반대일 수 있어 뺌 */
+ EX:/예\s*[:)）]|예를\s*들|예시|[가-힣]\s*등(?![가-힣])|등(?:의|을|를|으로|에|과|이|은)\s|또는|혹은|이나\s|거나\s|[가-힣]나\s|\//,
+ why:e=>e.ai!=null&&e.got!==e.ai?'':String(e.why||'').trim().slice(0,120),
+ ev(r,q){if(ES.hand(r,q))return' · 요소 수준 없음(선생님이 점수를 고침)';const E=r.elems||[];
+  if(isRub(q)&&E.length)return' · '+E.map((e,j)=>{const R=q.rub[j]||{},w=ES.why(e),d=String((R.lv||[]).find(l=>l.n===e.lv)?.d||'').trim();return`${R.name||e.no} ${e.lv||'-'}${w?` — 채점 의견: ${w}`:d&&!ES.EX.test(d)?`(${d.slice(0,120)})`:''}`}).join(', ');
+  const c=E.some(e=>e.ai!=null&&e.got!==e.ai)?E.map(e=>ES.why(e)&&`${e.no} ${ES.why(e)}`).filter(Boolean).join(' / '):isRub(q)?'':String(r.comment||'');return c?' · 채점 의견: '+c.slice(0,240):''},
+ note:(r,q)=>ES.hand(r,q)?`<div class="ambw">✍ 선생님이 정한 점수가 요소 판정과 맞지 않아요. 근거표·감점자 확인집·세특에는 고친 점수만 나가요. 판정도 남기려면 요소 줄의 단추로 골라 주세요.</div>`:'',
+ /* 요소가 하나인 기준표에 그 수준의 점수를 넣으면 판정도 그 수준으로 */
+ lv(q,v){const L=isRub(q)&&q.rub?.length===1?q.rub[0].lv||[]:[];return L.find(l=>l.pts!==''&&+l.pts===+v)},
+ /* 빠른 점수 단추(151): 기준표는 그 수준의 점수만, 요소가 여럿이면 바로 옆 요소 줄 단추를 씀 */
+ qb(q,a,then=''){const V=isRub(q)?q.rub?.length===1?(q.rub[0].lv||[]).filter(l=>l.pts!=='').map(l=>+l.pts):[]:[q.pts,q.pts/2,0];
+  return V.length?`<div class="qb">${[...new Set(V)].map(v=>`<button onclick="upd(${a},'score',${v})${then}">${v}점</button>`).join('')}</div>`:''},
  keep(i,qid){const r=S.pages[i]?.res[qid];if(!r)return;r.sumOk=+r.score;if(r.ambSum)r.checked=true;save();render();msg(`${lab(i)} ${qid}번 ${r.score}점을 그대로 둡니다.`)}
 };

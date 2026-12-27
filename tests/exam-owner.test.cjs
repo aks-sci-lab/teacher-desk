@@ -18,7 +18,7 @@ function app(S) {
         var save=async()=>{},appConfirm=async()=>ASK;
         ${line(/const clsOf=.*?classes=/s).replace(/,classes=$/, ';')} const classes=()=>[...new Set(S.pages.map(clsOf))];
         ${line(/^function stuNo\(.*$/m)}`, ctx);
-    vm.runInContext(`${src('15-coach-report.js').match(/^const SR_Q=[\s\S]*$/m)[0].replace('const SR=', 'var SR=')}\n${src('20-owner.js')}\nSR.render=()=>{};`, ctx);
+    vm.runInContext(`${src('15-coach-report.js').match(/^const SR_Q=[\s\S]*$/m)[0].replace('const SR=', 'var SR=')}\n${src('20-owner.js')}\n${src('21-elemsum.js')}\nvar isRub=q=>!!q.rub,r2=x=>Math.round(x*100)/100;SR.render=()=>{};`, ctx);
     ctx.S = { qs: [{ id: 'q1', pts: 9 }], ...S };
     return ctx;
 }
@@ -131,4 +131,59 @@ test('세특으로 보내는 글: 이 학생과 다른 학생을 구별해 가�
     await assert.rejects(c.SR.sek1(k), /쓸 근거가 없어요/);
     assert.equal(c.S.sek[k].t, '바퀴에 윤활제를 발라 마찰을 줄임.', '있던 글은 지우지 않음');
     assert.equal(c.SR.tidy('판단할 때 근거가 부족하여 0.5초 간격으로 다시 잼. 구체적으로 기술하기 어려움.'), '판단할 때 근거가 부족하여 0.5초 간격으로 다시 잼.');
+});
+
+test('평가별 세특: 채점 기준의 수준 설명을 함께 보내고, 자료에 없는 숫자를 알림(12-28)', async () => {
+    const p = pg(1);
+    p.res = { q1: { score: 4, elems: [{ no: 1, lv: '상' }] } };
+    const c = app({ pages: [p], qs: [{ id: 'q1', pts: 4, text: '보고서', rub: [{ name: '자료 처리', lv: [{ n: '상', pts: 4, d: '세 번 되풀이해 재고 평균을 씀' }] }] }] });
+    vm.runInContext(`var NM={R:()=>[]},SENT=[],ANS,INJ='',ctxTxt=()=>'',isRub=q=>!!q.rub,stuT=t=>t,esc=x=>x;var llm=async p=>{SENT.push(p[0].text);return ANS};`, c);
+    c.SR.o();
+    const k = c.S.pages[0].pid;
+    c.ANS = { t: '3회 되풀이해 재고 0.35초를 얻음.' };
+    await c.SR.sek1(k);
+    assert.ok(c.SENT[0].includes('자료 처리 상(세 번 되풀이해 재고 평균을 씀)'));
+    assert.deepEqual([...c.S.sek[k].nums], ['0.35']);
+    assert.match(c.SR.numOdd(c.S.sek[k]), /0\.35/);
+    c.SR.sekSet(k, '3회 되풀이해 잼.');
+    assert.equal(c.SR.numOdd(c.S.sek[k]), '');
+    assert.equal(c.SR.numOdd({ t: '옛 글 9' }), '');
+});
+
+test('손으로 고친 점수와 어긋난 옛 수준 판정·의견은 세특 근거로 보내지 않음(12-28 점검 145)', () => {
+    const p = pg(1), rub = [{ name: '정리', lv: [{ n: '상', pts: 5, d: '자기 말로 씀' }, { n: '하', pts: 1, d: '나열만 함' }] }];
+    const c = app({ pages: [p], qs: [{ id: 'q1', pts: 5, text: '정리', rub }] });
+    c.SR.o();
+    const k = c.S.pages[0].pid, txt = r => { c.S.pages[0].res = { q1: r }; return c.SR.scoreTxt(k); };
+    assert.match(txt({ score: 5, elems: [{ no: '[1]', lv: '상', got: 5 }] }), /정리 상\(자기 말로 씀\)/);
+    const low = txt({ score: 2, tEdit: true, elems: [{ no: '[1]', lv: '상', got: 5 }] });
+    assert.match(low, /2\/5점 · 요소 수준 없음/);
+    assert.doesNotMatch(low, /상|자기 말로 씀/);
+    assert.doesNotMatch(txt({ score: 4, tEdit: true, elems: [{ no: '[1]', lv: '하', got: 1 }] }), /나열만/);
+    delete c.S.qs[0].rub;
+    assert.doesNotMatch(txt({ score: 1, tEdit: true, comment: '모두 맞음', elems: [{ no: '①', max: 5, got: 5 }] }), /모두 맞음/);
+});
+
+test('기준표의 보기를 학생이 한 일로 옮기지 않게: 채점 의견이 있으면 의견을, 없으면 보기가 없는 설명만 보냄(12-28 재시험)', () => {
+    const lv = d => [{ n: '상', pts: 5, d }, { n: '하', pts: 1, d: '값만 옮김' }];
+    const c = app({ pages: [pg(1)], qs: [{ id: 'q1', pts: 10, text: '자료', rub: [{ name: '정리', lv: lv('엑셀 그래프나 표준편차 등으로 정리함') }, { name: '해석', lv: lv('경향을 근거와 함께 말함') }] }] });
+    c.SR.o();
+    const k = c.S.pages[0].pid, el = (a, b) => [{ no: '[1]', got: 5, lv: '상', ...a }, { no: '[2]', got: 5, lv: '상', ...b }];
+    const txt = (a, b, o) => { c.S.pages[0].res = { q1: { score: 10, elems: el(a, b), ...o } }; return c.SR.scoreTxt(k); };
+    const why = txt({ why: '세 번 재고 표로 묶음' }, {});
+    assert.match(why, /정리 상 — 채점 의견: 세 번 재고 표로 묶음/);
+    assert.match(why, /해석 상\(경향을 근거와 함께 말함\)/);
+    assert.doesNotMatch(why, /엑셀|표준편차/);
+    assert.match(txt({}, {}), /정리 상, 해석/, '보기가 든 설명은 의견이 없어도 안 보냄');
+    /* 선생님이 요소 단추로 수준을 바꿈: 점수와 판정은 맞지만 옛 의견은 반대 */
+    const low = txt({ got: 1, lv: '하', ai: 5, why: '세 번 재고 표로 묶음' }, { ai: 5 }, { score: 6, tEdit: true });
+    assert.match(low, /정리 하\(값만 옮김\)/);
+    assert.doesNotMatch(low, /세 번/);
+    for (const d of ['예: 그래프', '막대그래프 또는 표를 씀', '그림이나 표로 나타냄', '표·그래프 등의 자료', '표/그래프로']) assert.ok(c.ES.EX.test(d), d);
+    for (const d of ['과제 목표에 맞는 내용을 자기 말로 씀', '동등한 자료를 견줌', '등장한 개념을 설명함']) assert.ok(!c.ES.EX.test(d), d);
+    delete c.S.qs[0].rub;
+    assert.match(txt({}, {}, { comment: '식을 바르게 세움' }), /채점 의견: 식을 바르게 세움/);
+    const one = txt({ no: '①', got: 0, ai: 5, why: '모두 맞음' }, { no: '②', ai: 5, why: '단위를 씀' }, { score: 5, tEdit: true, comment: '모두 맞음' });
+    assert.match(one, /채점 의견: ② 단위를 씀/);
+    assert.doesNotMatch(one, /모두 맞음/);
 });
