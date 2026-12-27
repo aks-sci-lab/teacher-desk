@@ -62,7 +62,9 @@ export function createMemory({ menuOf, onStatus, headOf }) {
         button.classList.add('on');
         render();
         input.rows = typeof prefill === 'string' ? 4 : 2;   // 끌어 놓은 글은 길어서 넓게
-        if (typeof prefill === 'string') { input.value = prefill.trim().slice(0, 200); input.focus(); input.select(); }
+        if (typeof prefill === 'string') input.value = prefill.trim().slice(0, 200);
+        input.focus();   // 초점이 이 창 안에 있어야 Esc 가 채팅창이 아니라 이 창을 닫음 (12-28 점검 A21)
+        if (typeof prefill === 'string') input.select();
         refresh();
     }
     function closeSheet() { sheet.hidden = true; button.classList.remove('on'); }
@@ -76,6 +78,7 @@ export function createMemory({ menuOf, onStatus, headOf }) {
     async function remove(item) {
         const r = await change({ action: 'delete', id: item.id }, null);
         if (r?.item) { lastGone = r.item; showUndo(); }
+        input.focus();
     }
     function showUndo() {
         undoRow.hidden = !lastGone;

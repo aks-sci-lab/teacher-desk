@@ -39,6 +39,7 @@ P_SLASH = re.compile(r"(?<![\d/])(\d{1,2})\s*/\s*(\d{1,2})(?![\d/])(?!\s*(?:분�
 # '오늘이 행복한 한결교육'·'내일을 여는 교육' 같은 표어의 오늘·내일은 날짜가 아님
 P_REL_DAY = re.compile(r"(오늘|금일|내일|명일|모레)(?![이을를의])")
 P_REL_WEEK = re.compile(r"(이번\s*주|금주|다음\s*주|차주|다다음\s*주)\s*([월화수목금토일])(?:요일)?")
+P_REL_MONTH = re.compile(r"(이번|다음)\s*달\s*(\d{1,2})\s*일(?!간)" + _DOW)
 P_WEEKDAY = re.compile(r"(?<![가-힣])([월화수목금토일])요일")
 
 P_TIME_KO = re.compile(r"(오전|오후|낮|저녁|밤|아침)?\s*(\d{1,2})\s*시(?!간|기|작|행|청|설|점|도)\s*(?:(\d{1,2})\s*분|(반))?")
@@ -106,6 +107,9 @@ def find_dates(text, ref):
         which = re.sub(r"\s", "", m.group(1))
         weeks = {"이번주": 0, "금주": 0, "다음주": 1, "차주": 1, "다다음주": 2}[which]
         add(m, _week_start(ref) + timedelta(weeks=weeks, days=WEEKDAYS.index(m.group(2))))
+    for m in P_REL_MONTH.finditer(text):   # '다음 달 3일' (12-28 점검 A2)
+        ahead = ref.month - 1 + (m.group(1) == "다음")
+        add(m, _safe_date(ref.year + ahead // 12, ahead % 12 + 1, m.group(2)))
     for m in P_WEEKDAY.finditer(text):
         # '수요일' 만 있으면 오늘 이후 가장 가까운 그 요일
         add(m, ref + timedelta(days=(WEEKDAYS.index(m.group(1)) - ref.weekday()) % 7))
