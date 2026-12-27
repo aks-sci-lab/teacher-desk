@@ -56,7 +56,14 @@ export class Edit {
             const { win } = this;
             if (win.closed || !win.data) return;
             try {
-                const r = await win.write(() => api.post(`/api/lesson-slides/${win.data.id}/edit`, { ops, rev: win.data.rev }));
+                const id = ops[0].slide || ops[0].after, look = () => JSON.stringify(win.data?.doc.slides.find(s => s.id === id));
+                const send = () => api.post(`/api/lesson-slides/${win.data.id}/edit`, { ops, rev: win.data.rev }), was = look();
+                const r = await send().catch(async e => {
+                    if (e.status !== 409) throw e;
+                    await win.reload();          // 그사이 AI 가 장을 더했음: 고친 장이 그대로면 한 번 더 보냄. 전에는 쓴 글이 버려졌음 (12-28 점검 47)
+                    if (win.closed || look() !== was) throw e;
+                    return win.write(send);
+                });
                 if (win.closed) return;
                 if (at !== null) win.at = at;
                 await win.use(r.slides);

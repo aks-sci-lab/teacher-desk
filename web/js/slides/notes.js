@@ -34,6 +34,7 @@ export class Notes {
         this.open = true;
         this.box.hidden = false;
         this.item = item;
+        this.win.fit();
         return this.load();
     }
 
@@ -245,7 +246,7 @@ export class Notes {
         const { id } = this.page(), pick = this.picks.get(id) || new Set(a.changes.flatMap((c, i) => (c.on ? [i] : [])));
         this.picks.set(id, pick);
         const shut = done => guarded(async () => { this.look = null; this.take(await api.post(this.url('/close'), { page: id, done })); });
-        const row = (c, i) => el('label.nt-change', el('input', { type: 'checkbox', checked: pick.has(i), onchange: e => { if (e.target.checked) pick.add(i); else pick.delete(i); this.look = null; this.preview(null, a); this.apply.disabled = !pick.size; } }),
+        const row = (c, i) => el('label.nt-change', el('input', { type: 'checkbox', 'data-autosave': '', checked: pick.has(i), onchange: e => { if (e.target.checked) pick.add(i); else pick.delete(i); this.look = null; this.preview(null, a); this.apply.disabled = !pick.size; } }),
             el('span', el('b', c.say), c.why ? el('span.muted', ' ', rich(c.why)) : null));
         const all = a.changes.map((c, i) => [c, i]), on = all.filter(([c]) => c.on), off = all.filter(([c]) => !c.on);
         this.both = el('div.nt-both', { role: 'group', 'aria-label': '전과 후' });

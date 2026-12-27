@@ -282,6 +282,81 @@ class Flow(ApiBase):
         self.step, _ = lessons.restore_step(self.db, saved)
         self.assertEqual((self.view()["covers"][0]["box"], self.view()["units"][1]["level"]), (box, "skip"))
 
+    def pick(self, pages, book=None):
+        bookread.set_pick(self.db, self.config.data_dir, self.step, book or self.book, pages)
+
+    def plan(self, **k):
+        v = self.view()
+        return self.req("PUT", "/api/slide-draft", {"step": self.step, "levels": {u["key"]: u["level"] for u in v["units"]}, "cuts": v["cuts"],
+                                                    "covers": [{x: c[x] for x in ("page", "no", "box")} for c in v["covers"]], **k})[0]
+
+    def test_covered_problem_survives_leaving_the_page_out(self):
+        self.plan(covers=[{"page": 3, "no": "2", "box": [0.1, 0.5, 0.9, 0.7]}])
+        self.pick([2, 4])                                               # 가린 쪽을 잠깐 빼고 다른 것을 저장
+        self.assertEqual((self.view()["covers"], self.plan(levels={"p2": "more"})), ([], 200))
+        self.pick([2, 3, 4])
+        self.assertEqual([c["no"] for c in self.view()["covers"]], ["2"])
+        self.assertEqual(self.plan(covers=[]), 200)                     # 보이는 것은 풀 수 있음
+        self.assertEqual(self.view()["covers"], [])
+
+    def test_other_book_starts_clean_and_comes_back(self):
+        self.plan(covers=[{"page": 3, "no": "2", "box": [0.1, 0.5, 0.9, 0.7]}], levels={"p2": "more", "p5": "skip"})
+        self.replies = [answer(page(1))]
+        self.start(["p2"], {"3": "남은 글"})
+        self.wait()
+        other = bookread.add(self.config.data_dir, "둘째.pdf", make_pdf([f"other {n}" for n in range(1, 13)]))
+        self.pick([2, 3, 4], other)
+        v = self.view()
+        self.assertEqual(([(u["level"], u["done"]) for u in v["units"]], v["covers"]), ([("same", 0)], []))
+        self.replies = [answer(page(1))]
+        self.assertEqual(self.start(["p2"])[0], 200)
+        self.wait()
+        self.assertEqual([s["id"] for s in self.deck()["doc"]["slides"]], ["p2-s01", f"b{other[:4]}p2-s01"])   # 앞 책으로 쓴 장은 그대로
+        self.assertEqual(self.view()["units"][0]["done"], 1)
+        self.pick([2, 3, 4])
+        v = self.view()
+        self.assertEqual((v["units"][0]["done"], [c["no"] for c in v["covers"]]), (1, ["2"]))
+
+    def test_first_page_left_out_still_finds_its_slides(self):
+        cover = lambda n: page(n, kind="cover", cols=[])
+        self.replies = [answer(cover(1), page(2, kind="goal"), page(3))]
+        self.start(["p2"])
+        self.wait()
+        self.pick([3, 4, 5, 6])
+        self.assertEqual([(u["key"], u["done"]) for u in self.view()["units"]], [("p3", 3), ("p5", 0)])
+        self.replies = [answer(cover(1), page(2, kind="goal"), page(3))]
+        self.start(["p3"])
+        self.wait()
+        self.assertEqual([s["id"] for s in self.deck()["doc"]["slides"]], ["p3-s01", "p3-s02", "p3-s03"])
+
+    def test_only_one_opening(self):
+        self.plan(levels={"p2": "skip"})                                # 뒤 소단원을 먼저 쓰고
+        self.replies = [answer(page(1, kind="cover", cols=[]), page(2, kind="goal"), page(3))]
+        self.start(["p5"])
+        self.wait()
+        self.plan(levels={})                                            # 앞 소단원을 나중에
+        self.replies = [answer(page(1, kind="cover", cols=[]), page(2, kind="goal"), page(3))]
+        self.start(["p2"])
+        self.wait()
+        self.assertEqual([s["id"] for s in self.deck()["doc"]["slides"]], ["p2-s01", "p2-s02", "p2-s03", "p5-s03"])
+        self.plan(levels={"p2": "skip"})                                # 뒤 소단원만 다시 써도 표지는 앞의 것
+        self.replies = [answer(page(1, kind="cover", cols=[]), page(2, kind="goal"), page(3))]
+        self.start(["p5"])
+        self.wait()
+        self.assertEqual([s["id"] for s in self.deck()["doc"]["slides"]], ["p2-s01", "p2-s02", "p2-s03", "p5-s03"])
+
+    def test_half_of_a_section_left_out(self):
+        self.pick([5, 6, 7, 8, 9, 10])
+        self.plan(levels={"p8": "skip"})
+        self.replies = [answer(page(1))]
+        w = slidedraft.writer(self.db, self.config)
+        for p in (5, 6, 7):
+            w.put_page(self.step, p, JPG)
+        self.assertEqual(self.req("POST", "/api/slide-draft/start", {"step": self.step, "units": ["p5"], "texts": {}})[0], 200)
+        self.wait()
+        self.assertRegex(self.asked[0]["prompt"], r"소단원: 02 진자 가운데 교과서 [^\n]*쪽 내용만")
+        self.assertEqual(self.start(["p5", "p99"])[0], 400)              # 모르는 묶음이 있으면 말없이 빼지 않음
+
     def test_error_stops_the_rest_and_keeps_what_is_written(self):
         self.replies = [answer(page(1)), "{\n\n" + docmeta.CUT_NOTE]
         self.start(["p2", "p5"])
