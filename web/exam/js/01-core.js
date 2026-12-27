@@ -125,7 +125,7 @@ function lite(){if(typeof RK!=='undefined')RK.touch();/* 답안지 번호·기�
 /* 저장 실패(용량 초과 등)는 삼키지 않고 위쪽 빨간 표시·알림으로 알림. 다음 저장이 성공하면 표시가 사라짐 */
 let SAVEERR='';
 function saveWarn(){const e=$('#saveWarn');if(!e)return;e.hidden=!SAVEERR;e.textContent=SAVEERR?'⚠ 저장 안 됨':'';e.title=SAVEERR?'자동 저장 실패: '+SAVEERR+' — 다음 저장이 성공하면 사라집니다':''}
-async function save(){if(!WSCUR)return true;try{await tx('k','readwrite',s=>{s.put(lite(),SK)});wsTouch();if(SAVEERR){SAVEERR='';saveWarn();msg('저장이 다시 정상으로 됩니다.')}return true}
+async function save(){clearTimeout(saveT);saveT=0;if(!WSCUR)return true;try{await tx('k','readwrite',s=>{s.put(lite(),SK)});wsTouch();if(SAVEERR){SAVEERR='';saveWarn();msg('저장이 다시 정상으로 됩니다.')}return true}
  catch(e){const first=!SAVEERR,q=/quota/i.test(String(e?.name||'')+' '+String(e?.message||''));SAVEERR=q?'저장 공간 부족':String(e?.message||'저장 실패').slice(0,80);saveWarn();
   msg(`⚠ 자동 저장 실패(${SAVEERR}) — 새로고침하면 마지막 저장 이후 작업이 사라질 수 있습니다.`);
   if(first)setTimeout(()=>appAlert(`⚠ 자동 저장에 실패했습니다: ${SAVEERR}\n\n새로고침하거나 창을 닫으면 마지막 저장 이후 작업이 사라질 수 있습니다.\n${q?'⋯ 관리 → 💾 전체 백업 저장으로 먼저 백업한 뒤, 끝난 학급의 답안지를 지워 공간을 확보하세요.':'⋯ 관리 → 💾 전체 백업 저장으로 먼저 백업하세요.'}`),0);return false}}
@@ -162,7 +162,8 @@ const idsOf=o=>[o?.tplImgId,...(o?.tplMore||[]).map(m=>m.imgId),...(o?.pages||[]
 async function gcImgs(){if(!WSCUR)return;try{const mine=allImgIds();for(const k of mine)NEWIMG.delete(k);/* 목록에 들어간 그림은 이제 여느 그림(목록에서 빠지면 지움) */
  const oth=SK==='S'?[]:(await tx('k','readonly',s=>s.getAll())).filter(o=>o&&Array.isArray(o.pages)&&o.wsid!==WSCUR.id),keep=new Set([...mine,...oth.flatMap(idsOf)]),keys=await tx('img','readonly',s=>s.getAllKeys());
  const del=keys.filter(k=>!keep.has(k)&&!NEWIMG.has(k));/* NEWIMG 는 기다린 뒤 지금 것으로 — 정리 도중에 저장된 그림도 지킴 */if(del.length)await tx('img','readwrite',s=>{for(const k of del)s.delete(k)})}catch(e){console.warn(e)}}
-let lastSave=0,needR=false;async function saveMaybe(){if(Date.now()-lastSave>2500){lastSave=Date.now();render(true);await save()}}
+/* 2.5초에 한 번만 저장하되, 그 사이에 온 답도 남은 시간 뒤에 꼭 저장(다음 답이 없거나 창이 닫혀도 안 빠지게). save() 가 먼저 불리면 예약은 거둠 */
+let lastSave=0,saveT=0,needR=false;async function saveMaybe(){const w=2500-(Date.now()-lastSave);if(w<0){lastSave=Date.now();render(true);await save()}else if(!saveT)saveT=setTimeout(()=>{saveT=0;saveMaybe()},w+1)}
 /* 전사 칸·기준 칸에 입력 중이면 자동 화면 갱신을 미뤘다가, 칸을 벗어날 때 갱신(입력 내용이 사라지지 않게) */
 const typing=()=>{const a=document.activeElement;return!!a&&/^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)&&!!a.closest('#list,#qp')};
 document.addEventListener('focusout',()=>setTimeout(()=>{if(needR&&!typing()){needR=false;render()}},60));

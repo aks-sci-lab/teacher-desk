@@ -207,12 +207,12 @@ async function ensureLayout(i,force){const p=S.pages[i];
  msg(`${lab(i)} 답안 영역 ${ref?'복사':'AI 인식'} 중…`);if(ref)p.layout=clone(ref.layout);else if(pgN(p)>1){const A={};for(const[k,g]of pgsOf(p).entries()){msg(`${lab(i)} ${k+1}/${pgN(p)}쪽 답안 영역 AI 인식 중…`);const L=await detectImg(g.img,k+1);for(const[id,b]of Object.entries(L))(A[id]=A[id]||[]).push({x:b[0],y:b[1],w:b[2],h:b[3],pg:k+1})}p.layout=Object.fromEntries(Object.entries(A).map(([id,G])=>[id,unseg(G)]))}else p.layout=await detectImg(p.img);p.lsrc='ai';
  if(!Object.keys(p.layout).length){p.layout=null;throw new Error(`${lab(i)}에서 답안 영역을 찾지 못했습니다. ③ 답안 영역 편집에서 직접 지정하세요.`)}}
 /* 영역이 바뀐 문항만 다시 잘라내고, 이미 판독한 답안이면 '영역 바뀜'으로 표시 */
-async function crop(p){const L=layout(p);if(!L)return;const PG=pgsOf(p),ys=num('ys')/100,bl=num('blind')/100,IM={},getIm=async k=>IM[k]||(IM[k]=PF.paint(await load(PG[k-1].img),k,PF.serial(p)));/* v25 수행평가: 활동지 가림 칸을 흰색으로 */
+async function crop(p,redo){const L=layout(p);if(!L)return;const PG=pgsOf(p),ys=num('ys')/100,bl=num('blind')/100,IM={},getIm=async k=>IM[k]||(IM[k]=PF.paint(await load(PG[k-1].img),k,PF.serial(p)));/* v25 수행평가: 활동지 가림 칸을 흰색으로 */
  for(const q of S.qs){const b=L[q.id],r=p.res[q.id]=p.res[q.id]||{};
   if(!b){if(r.crop){r.crop=null;r.cropId=null;r.key=''}delete r.miss;continue}
   const G=segs(b),multi=PG.length>1||G.some(s=>s.pg>1)||G.length>1,miss=[...new Set(G.filter(s=>!PG[s.pg-1]?.img).map(s=>s.pg))];
   /* 예전 1쪽 상자의 key는 예전과 똑같이(다시 전사 표시가 생기지 않게), 여러 쪽이면 쪽 이미지 id도 넣어 쪽을 바꾸면 다시 자름 */
-  const key=(b.length==4?b.map(v=>(+v).toFixed(4)).join(',')+'|'+ys+'|'+bl:G.map(s=>[s.x,s.y,s.w,s.h].map(v=>v.toFixed(4)).join(',')+'@'+s.pg+':'+blindFor(s.pg)).join(';')+'|'+ys)+(multi?'#'+G.map(s=>PG[s.pg-1]?.imgId||'-').join(','):'')+(PF.sig()?'|M'+PF.sig():'');
+  const key=(b.length==4?b.map(v=>(+v).toFixed(4)).join(',')+'|'+ys+'|'+bl:G.map(s=>[s.x,s.y,s.w,s.h].map(v=>v.toFixed(4)).join(',')+'@'+s.pg+':'+blindFor(s.pg)).join(';')+'|'+ys)+(multi?'#'+G.map(s=>PG[s.pg-1]?.imgId||'-').join(','):'')+(PF.sig()?'|M'+PF.sig():'');if(KG.hold(p,q,r,key,redo))continue;/* 가림·채점할 쪽만 달라졌으면 앞에 자른 그대로 */
   if(miss.length){if(r.key&&(r.text||r.rv||r.ocr))r.areaChanged=true;r.key='';r.miss=miss;if(r.crop?.startsWith('blob:'))URL.revokeObjectURL(r.crop);r.crop=null;r.cropId=null;continue}/* 이 학생 답안지에 그 쪽이 없음 → 쪽 묶음 확인에 표시 */
   delete r.miss;if(r.key===key&&r.crop)continue;
   if(r.key&&(r.text||r.rv||r.ocr))r.areaChanged=true;r.key=key;
@@ -225,7 +225,7 @@ async function crop(p){const L=layout(p);if(!L)return;const PG=pgsOf(p),ys=num('
   const nb=await storeBlob(await toBlob(c),r.cropId);c.width=0;if(r.crop?.startsWith('blob:'))URL.revokeObjectURL(r.crop);r.crop=nb.url;r.cropId=nb.id}}
 /* 가림·영역이 바뀌면 이미 올린 답안도 다시 자름. recropRun 은 이미 도는 작업(go) 안에서 부르고, 밖에서는 recropAll(다른 작업 중이면 끝난 뒤 저절로) */
 let RECROP=false;
-async function recropRun(){const P=S.pages.filter(p=>!p.skip&&layout(p));for(const [n,p] of P.entries()){setProg(n+1,P.length);await crop(p)}setProg(0,0);await save();
+async function recropRun(redo){const P=S.pages.filter(p=>!p.skip&&layout(p));for(const [n,p] of P.entries()){setProg(n+1,P.length);await crop(p,redo)}setProg(0,0);await save();
  return S.pages.reduce((s,p)=>s+Object.values(p.res).filter(r=>r.areaChanged).length,0)}
 function recropAll(){if(busy){RECROP=true;msg('지금 작업이 끝나면 답안 영역을 다시 자릅니다.');return}RECROP=false;go(async()=>{const c=await recropRun();msg('캡처 영역을 다시 잘랐습니다.'+(c?` 영역이 바뀐 답안 ${c}건은 ④ 실행 시 다시 전사합니다.`:''))})}
 
