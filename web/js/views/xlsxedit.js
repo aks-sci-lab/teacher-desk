@@ -149,7 +149,8 @@ class XlsxEditor {
             else { res = await api.get(`/api/xlsxedit/file?path=${encodeURIComponent(this.src.path)}`); this.sheets = (res.sheets || []).map(normalizeSheet); }
             if (!this.sheets.length) this.sheets = [normalizeSheet({ name: 'Sheet1', rows: [['']] }, 0)];
             if (this.source === 'folder' && res?.path && res.path !== this.src.path) {   // 연 뒤에 옮긴 파일: 새 자리로
-                this.src.path = this.targetPath = res.path;
+                this.src.path = res.path;
+                if (this.targetPath) this.targetPath = res.path;   // 이 탭이 저장한 파일일 때만: 그냥 연 서식이면 서식에 덮어쓰게 됨 (12-28)
                 this.tab.spec.file = { path: res.path, name: res.name, ext: '.xlsx' };
                 this.savedName = res.name;
                 if (this.rekey(this.src, res.name)) { this.tab.setFile?.(this.tab.spec.file); syncHead(this, res.path); }

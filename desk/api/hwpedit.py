@@ -546,18 +546,21 @@ def post_hwpedit_place(app, q, body):
     return r
 
 
-def _find_doc(app, where, rel):
+def _find_docs(app, where, rel):
     root = _vers_root(app)
     if not root.is_dir():
-        return None, None
+        return
     rels = {rel}
     if where == "folder" and app.config["folderdoc_folder"]:   # 탐색기에서 옮겨 판 기록엔 아직 옛 자리인 것도
         rels |= {o for o in movedpaths.olds(app.db, rel) if not (Path(app.config["folderdoc_folder"]) / o).exists()}
     for d in root.iterdir():
         meta = _read_meta(d) if d.is_dir() and DOC_ID.match(d.name) else None
         if meta and meta.get("where") == where and meta.get("rel") in rels:
-            return d.name, meta
-    return None, None
+            yield d.name, meta
+
+
+def _find_doc(app, where, rel):
+    return next(_find_docs(app, where, rel), (None, None))
 
 
 @api("GET", "/api/hwpedit/versions")
@@ -568,8 +571,7 @@ def get_hwpedit_versions(app, q, body):
         meta = _read_meta(d)
         need(meta, "판 기록이 없습니다", 404)
         return _versions_reply(d.name, meta)
-    where, rel = ("outputs", q.get("output")) if q.get("output") else ("folder", q.get("path"))
-    doc, meta = _find_doc(app, where, rel or "")
+    doc, meta = _find_doc(app, "outputs", q["output"]) if q.get("output") else hwpown.folder_doc(app, q.get("path") or "")
     return _versions_reply(doc, meta) if doc else {"doc": None, "versions": []}
 
 
