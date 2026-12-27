@@ -214,6 +214,7 @@ export function openForm(init = {}) {
             let studentField;
             if (store.students.length) {
                 const sel = el('select', { onchange: e => {
+                    p.guardian_ok = false;      // [확인함]은 앞에 고른 학생의 학부모와 연락했다는 뜻이라 풂 (12-28)
                     const s = store.students.find(x => String(x.id) === e.target.value);
                     if (s) { p.student_name = s.name; p.student_number = s.number; nameInput.value = s.name; numInput.value = s.number; }
                     manual.hidden = e.target.value !== 'manual';

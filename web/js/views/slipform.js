@@ -14,8 +14,9 @@ export function slipKindSeg(now, onPick, { absence = true, passes = true } = {})
     }, label)));
 }
 
-export const phonesOf = number => {
-    const s = (store.students || []).find(x => x.number === number);
+// 번호와 이름이 모두 맞는 학생만: 번호만 보면 떠난 학생의 증에 지금 그 번호 학생의 연락처가 보임
+export const phonesOf = (number, name) => {
+    const s = (store.students || []).find(x => x.number === number && x.name === name);
     return s ? [s.parent_phone, s.parent_phone2].filter(Boolean) : [];
 };
 
@@ -23,7 +24,7 @@ export const phonesOf = number => {
 export function guardianRow(p, onChange) {
     const row = el('div.field.slip-guardian');
     const draw = () => {
-        const phones = phonesOf(p.student_number);
+        const phones = phonesOf(p.student_number, p.student_name);
         clear(row,
             el('span', '학부모 확인'),
             el('div.slip-guardian-line',
