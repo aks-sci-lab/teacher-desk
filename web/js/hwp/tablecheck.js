@@ -63,33 +63,36 @@ export function dropEmptyRows(doc, sec, para, ctrl, path = null) {
 const dims = f => { try { return JSON.parse(f()).cellCount > 0; } catch { return false; } };
 const MAX_CTRL = 8;
 // 안쪽 표: 칸마다 문단마다 (두 단계까지)
-function dropInner(doc, sec, para, outer, depth) {
-    let n = 0, cells = [];
-    try { cells = JSON.parse(doc.getTableCellBboxesByPath(sec, para, J(outer))); } catch { return 0; }
-    for (const k of cells) {
-        const at = i => [...outer.slice(0, -1), { controlIndex: outer[outer.length - 1].controlIndex, cellIndex: k.cellIdx, cellParaIndex: i }];
+function eachInner(doc, sec, para, outer, depth, fn) {
+    let cells = [];
+    try { cells = JSON.parse(doc.getTableCellBboxesByPath(sec, para, J(outer))); } catch { return; }
+    for (const id of new Set(cells.map(k => k.cellIdx))) {
+        const at = i => [...outer.slice(0, -1), { controlIndex: outer[outer.length - 1].controlIndex, cellIndex: id, cellParaIndex: i }];
         let np = 0;
         try { np = doc.getCellParagraphCountByPath(sec, para, J(at(0))); } catch { continue; }
         for (let i = 0; i < np; i++) for (let c = 0; c < MAX_CTRL; c++) {
             const tp = [...at(i), { controlIndex: c }];
             if (!dims(() => doc.getTableDimensionsByPath(sec, para, J(tp)))) continue;
-            n += dropEmptyRows(doc, sec, para, null, tp);
-            if (depth < 2) n += dropInner(doc, sec, para, tp, depth + 1);
+            fn(sec, para, null, tp);
+            if (depth < 2) eachInner(doc, sec, para, tp, depth + 1, fn);
         }
     }
-    return n;
 }
-// 문서 전체 (저장할 때 hwp/exportcheck.js 가 부름)
-export function dropEmptyRowsAll(doc) {
-    let n = 0;
+// 문서의 모든 표를 하나씩: fn(sec, para, ctrl, path) — 안쪽 표면 ctrl 은 null, path 가 주소
+export function eachTable(doc, fn) {
     const secs = typeof doc.getSectionCount === 'function' ? doc.getSectionCount() : 1;
     for (let s = 0; s < secs; s++) {
         const paras = doc.getParagraphCount(s);
         for (let p = 0; p < paras; p++) for (let c = 0; c < MAX_CTRL; c++) {
             if (!dims(() => doc.getTableDimensions(s, p, c))) continue;
-            n += dropEmptyRows(doc, s, p, c);
-            n += dropInner(doc, s, p, [{ controlIndex: c }], 1);
+            fn(s, p, c, null);
+            eachInner(doc, s, p, [{ controlIndex: c }], 1, fn);
         }
     }
+}
+// 문서 전체 (저장할 때 hwp/exportcheck.js 가 부름)
+export function dropEmptyRowsAll(doc) {
+    let n = 0;
+    eachTable(doc, (...t) => { n += dropEmptyRows(doc, ...t); });
     return n;
 }
