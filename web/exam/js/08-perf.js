@@ -323,7 +323,7 @@ JSON만: {"text":"전사(줄바꿈은 \\n)","unc":[{"i":1,"b":[0.1,0.2,0.15,0.03
    return{path,cost:best/N,sim}};
   /* v42: 학생 안에서 쪽 순서가 바뀌어도 되게(장 순서가 바뀐 스캔 3·1·2쪽 등): 상태 = 지금 학생이 이미 채운 자리 집합.
      같은 자리가 또 나오면 새 학생, 순서가 거꾸로면 작은 벌점, 빠진 자리는 학생을 닫을 때 벌점 */
-  const decodeM=R=>{const sim=(t,k)=>isB(t)?(tB(k)?.9:.05):tB(k)?0:R[k]?corr(sig[t],R[k]):0,N=A.length,M=1<<P,SW=.12,pc=m=>{let c=0;while(m){c+=m&1;m>>=1}return c};
+  const decodeM=(R,O)=>{const sm=(t,k)=>isB(t)?(tB(k)?.9:.05):tB(k)?0:R[k]?corr(sig[t],R[k]):0,sim=O?(t,k)=>sm(t,O[k]):sm,N=A.length,M=1<<P,SW=.12,pc=m=>{let c=0;while(m){c+=m&1;m>>=1}return c};
    let dp=new Float64Array(M).fill(Infinity);dp[0]=0;const BP=[],BJ=[];
    for(let t=0;t<N;t++){const nd=new Float64Array(M).fill(Infinity),bp=new Int32Array(M).fill(-1),bj=new Int16Array(M).fill(-1),drop=isB(t)?.15:2;
     for(let m=0;m<M;m++){const v0=dp[m];if(v0===Infinity)continue;if(v0+drop<nd[m]){nd[m]=v0+drop;bp[m]=m;bj[m]=-1}
@@ -336,13 +336,12 @@ JSON만: {"text":"전사(줄바꿈은 \\n)","unc":[{"i":1,"b":[0.1,0.2,0.15,0.03
    const path=new Array(N),start=new Array(N).fill(false);let m=bm;for(let t=N-1;t>=0;t--){const j=BJ[t][m];if(j<0)path[t]=-1;else{path[t]=j%100;start[t]=j>=100}m=BP[t][m]}
    return{path,start,cost:best/N,sim}};
   const DEC=P<=10?decodeM:decode;
-  const runFrom=R0=>{let R=R0,d=null;for(let it=0;it<3;it++){d=DEC(R);const R2=[];for(let k=0;k<P;k++){const I=d.path.map((j,t)=>j===k&&!isB(t)?t:-1).filter(t=>t>=0);R2.push(I.length>=2?mean(I):R[k])}R=R2}return d};
+  const runFrom=R0=>{let R=R0,d=null;for(let it=0;it<3;it++){d=DEC(R);d.R=R;const R2=[];for(let k=0;k<P;k++){const I=d.path.map((j,t)=>j===k&&!isB(t)?t:-1).filter(t=>t>=0);R2.push(I.length>=2?mean(I):R[k])}R=R2}return d};
   const C=[];if(tSig.some(Boolean))C.push(runFrom(tSig));
   if(mode==='seq'&&A.length>=P*3){let R=[];for(let k=0;k<P;k++)R.push(mean(A.map((a,t)=>t%P===k&&!isB(t)?t:-1).filter(t=>t>=0)));
-   /* v42: P쪽씩 자른 평균은 첫 학생의 장 순서가 바뀌었거나 중간에 빠진 쪽이 있으면 자리가 한 칸씩 돌아감 → 양식 그림과 가장 잘 맞게 돌려 놓음(안 그러면 모든 학생이 한 쪽씩 밀려 묶임) */
-   if(tSig.every(Boolean)){const V=[];for(let r=0;r<P;r++){let v=0;for(let k=0;k<P;k++)if(R[(k+r)%P])v+=corr(R[(k+r)%P],tSig[k]);V.push(v)}const br=await NT.turn(V);R=R.map((_,k)=>R[(k+br)%P])}
+   if(tSig.every(Boolean))R=await NT.turn(R,tSig);
    C.push(runFrom(R))}
-  if(!C.length)return null;const d=C.sort((a,b)=>a.cost-b.cost)[0];
+  if(!C.length)return null;let d=C.sort((a,b)=>a.cost-b.cost)[0];const st=await NT.seat(d);if(st)d=runFrom(st);
   /* 믿을 만한지: 맞춘 쪽의 평균 유사도, 다른 자리와의 차이 */
   let sm=0,n=0,amb=0;d.path.forEach((j,t)=>{if(j<0||isB(t))return;const v=d.sim(t,j);let o=-1;for(let k=0;k<P;k++)if(k!==j)o=Math.max(o,d.sim(t,k));sm+=v;n++;if(v-o<.03)amb++});
   if(n&&(sm/n<.35||amb/n>.25))return null;
@@ -350,7 +349,7 @@ JSON만: {"text":"전사(줄바꿈은 \\n)","unc":[{"i":1,"b":[0.1,0.2,0.15,0.03
   /* v42: 활동지 두 장의 순서가 바뀐 채 스캔된 학생(예: 3쪽·빈 뒷면·1쪽·2쪽)은 [_,_,3] [1,2,_]로 쪼개짐 → 둘 다 모자라고, 뒤 묶음이 모두 앞 묶음보다 앞 쪽이면 한 학생으로 합침 */
   if(mode==='seq')for(let g=0;g+1<G.length;g++){const ks=x=>x.map((v,k)=>v?k:-1).filter(k=>k>=0),ia=ks(G[g]),ib=ks(G[g+1]);
    if(ia.length<P&&ib.length<P&&ia.length&&ib.length&&Math.max(...ib)<Math.min(...ia)){ib.forEach(k=>G[g][k]=G[g+1][k]);G.splice(g+1,1)}}
-  await NT.fix(G);return{G,drops}},
+  await NT.fix(G);return mode==='seq'&&P<=10?PF.orderAsk({A,P,G,drops,d,dec:O=>decodeM(d.R,O),isB}):{G,drops}},
  /* ===== v27 한 번에 올리기: 파일을 한꺼번에 고르거나 끌어다 놓으면 평가계획서·활동지 양식·학생 스캔을 알아서 나누고, 쪽수·채점 쪽·가림 칸을 스캔에서 정한 뒤 끝까지 채점 =====
     평가계획서 = 한글·글 파일, 또는 글자가 있고 '성취기준·평가 요소·채점기준·배점·기본점수·미제출' 낱말이 3개 이상인 PDF
     활동지 양식 = 그 밖의 글자 있는 PDF(빈 활동지) · 학생 스캔 = 글자 없는 PDF·사진 */
