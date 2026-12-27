@@ -355,6 +355,11 @@ def check(doc, avoid=(), key=""):
         out["source"]["book"] = src["book"]
     elif _int(src.get("book")) is not None:
         out["source"]["book"] = _int(src["book"])
+    units = {k: {"book": u["book"] if re.fullmatch(r"[0-9a-f]{16}", str(u.get("book"))) else None, "pages": ps}   # 묶음마다 쓴 쪽(desk/slidehome.py)
+             for k, u in (src["units"].items() if isinstance(src.get("units"), dict) else ()) if re.fullmatch(r"(?:b[0-9a-f]{4})?p\d{1,5}", k) and isinstance(u, dict)
+             and isinstance(u.get("pages"), list) and (ps := [p for p in map(_int, u["pages"]) if p is not None][:50])}
+    if units:
+        out["source"]["units"] = dict(list(units.items())[:300])
     if _str(src.get("area")):   # 이어진 평가(desk/slideplan.py)
         out["source"]["area"] = _str(src["area"], 200)
     std = [{"code": _str(s.get("code"), 30), "text": _str(s.get("text"), 400)} for s in (src.get("std") if isinstance(src.get("std"), list) else []) if isinstance(s, dict) and _str(s.get("code"))]

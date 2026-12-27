@@ -36,7 +36,10 @@ def _status(app, step):
 @api("GET", "/api/slide-draft")
 def draft_get(app, q, body):
     step = _step(q.get("step"))
-    return {**_run(slidedraft.view, app.db, app.config, step), "ai": slidedraft.who(app.config), **_status(app, step)}
+    v = _run(slidedraft.view, app.db, app.config, step)
+    if v["book"] and v["read"] < v["total"]:   # 책을 덜 읽었으면 소단원을 아직 모름 → 화면이 다 읽을 때까지 기다림 (12-28 점검 51)
+        bookread.read(app.config.data_dir, v["book"], v["picked"])
+    return {**v, "ai": slidedraft.who(app.config), **_status(app, step)}
 
 
 @api("GET", "/api/slide-draft/status")

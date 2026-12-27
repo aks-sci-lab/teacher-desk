@@ -33,15 +33,23 @@ class MakeWin {
 
     async close() {
         this.closed = true;
+        clearTimeout(this.timer);
         await this.saving;
         this.doc?.destroy();
     }
 
     load = async () => {
-        clear(this.pane, loadingState('고른 쪽을 불러오는 중…'));
+        clearTimeout(this.timer);
+        if (!this.data) clear(this.pane, loadingState('고른 쪽을 불러오는 중…'));
         try {
             this.data = await api.get(`/api/slide-draft?step=${this.step.id}`);
             if (this.closed) return;
+            const { book, read, total } = this.data;
+            if (book && read < total) {      // 소단원은 책을 다 읽어야 알 수 있음
+                clear(this.pane, loadingState(`교과서를 읽는 중… ${read} / ${total}쪽`));
+                this.timer = setTimeout(this.load, 1500);
+                return;
+            }
             this.render();
             if (this.data.book && !this.doc) {
                 const file = await api.get(`/api/lesson-books/${this.data.book}/file`);
@@ -218,11 +226,11 @@ export async function sendPages(step, doc, pages, covers, { alive, tell }) {
     return texts;
 }
 
-// 끊긴 묶음을 가운데에서 나눠 적어 두고 창을 엶
+// 끊긴 묶음을 가운데에서 나눠 적어 두고 창을 엶. 나뉜 소단원들은 지금 나뉜 자리도 함께 적음: 새 자리만 적으면 나머지가 다시 나뉘어 쪽이 빠졌음 (12-28 점검 48)
 export async function cutUnit(step, key) {
     const d = await api.get(`/api/slide-draft?step=${step.id}`), u = d.units.find(x => x.key === key);
     if (u?.pages.length > 1) {
         await api.put('/api/slide-draft', { step: step.id, levels: { ...Object.fromEntries(d.units.map(x => [x.key, x.level])), [`p${u.pages[u.pages.length >> 1]}`]: u.level },
-            cuts: [...d.cuts, u.pages[u.pages.length >> 1]], covers: d.covers.map(({ page, no, box }) => ({ page, no, box })) });
+            cuts: [...d.cuts, ...d.units.filter(x => x.part).map(x => x.pages[0]), u.pages[u.pages.length >> 1]], covers: d.covers.map(({ page, no, box }) => ({ page, no, box })) });
     }
 }

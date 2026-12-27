@@ -55,14 +55,14 @@ def pages_of(v, slides):
     for s in slides:
         for a, b in re.findall(r"(\d+)(?:\s*[~∼–-]\s*(\d+))?\s*쪽", s.get("eye") or ""):
             nums |= set(range(int(a), min(int(b or a), int(a) + 9) + 1))
-    return ([p for p, no in want if no in nums] or [p for u in v.get("units", ()) if u["level"] != "skip" and any(slidedraft._of(s["id"], u["pages"]) for s in slides) for p in u["pages"]])[:MAX_PAGES]
+    return ([p for p, no in want if no in nums] or [p for u in v.get("units", ()) if u["level"] != "skip" and any(v["homes"].get(s["id"]) in u["pages"] for s in slides) for p in u["pages"]])[:MAX_PAGES]
 
 
 def plan(db, config, sid, doc, step):
     """점검할 묶음 [{slides: 함께 보낼 장, look: 점검할 장 번호, pages}] 과 교과서."""
     v, todo, out = book_of(db, config, step), set(changed(db, sid, doc)), []
     for s in lessonslides.core(doc)["slides"]:
-        key = next((u["key"] for u in v.get("units", ()) if slidedraft._of(s["id"], u["pages"])), "")
+        key = next((u["key"] for u in v.get("units", ()) if v["homes"].get(s["id"]) in u["pages"]), "")
         if not out or len(out[-1]["slides"]) >= MAX_GROUP or key and out[-1]["key"] and key != out[-1]["key"]:
             out.append({"key": key, "slides": []})
         out[-1]["key"] = out[-1]["key"] or key

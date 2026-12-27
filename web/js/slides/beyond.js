@@ -23,6 +23,7 @@ export class Beyond {
     toggle = () => {
         this.open = !this.open;
         this.box.hidden = !this.open;
+        this.win.fit();   // 다른 칸이 닫히며 넓게 그린 큰 장을 다시 맞춤 (12-28 점검 53)
         if (this.open) this.load(); else clearTimeout(this.timer);
     };
 

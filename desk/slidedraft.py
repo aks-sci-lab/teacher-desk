@@ -16,14 +16,14 @@ import unicodedata
 
 from . import ai, bookread, docmeta, lessons, lessonslides, slideplan, slideprompt, slidestore
 from .lessonslides import SUB, SlideError
+from .slidehome import MAX_UNIT, homes, key_for, one_opening, units_of
 
-MAX_UNIT = 5                    # 한 번에 묻는 쪽 수. 넘으면 나눔 (4~5쪽에 2~3분, 관문 0)
 MAX_TOKENS, TIMEOUT = 64000, 900   # 관문 0: 출력 2만~2만 9천 토큰, 가장 긴 것 193초
 EFFORT = "medium"               # 높음이면 6만 4천 가운데 5만 6천을 생각에 써서 원고가 끊김 (12-24 Claude API 로 써 봄)
 MAX_PIC = 8 * 1024 * 1024
 MAX_TEXT = 20000                # 가린 쪽의 글(화면이 보냄) 한 쪽
 LEVELS = tuple(slideprompt.LEVELS)
-KEY = re.compile(r"p(\d+)-")    # AI 가 쓴 장 번호 앞: 소단원 묶음의 첫 쪽(PDF)
+P_BOOK = re.compile(r"[0-9a-f]{16}")
 
 
 class DraftError(SlideError):
@@ -165,11 +165,6 @@ def units(pages, book, cuts=()):
     return out
 
 
-def _of(slide_id, pages):
-    m = KEY.match(slide_id)
-    return bool(m) and int(m[1]) in pages
-
-
 def _figs(slides):
     return [x for s in slides for c in s.get("cols", ()) for x in c if x["t"] == "fig"]
 
@@ -185,16 +180,20 @@ def keep_pictures(old, new):
             x.update({k: mine[k] for k in ("src", "cut", "alt") if k in mine})
 
 
-def merge(doc, slides, symbols, pages):
-    """쓴 장을 차시 원고에 끼움: 같은 쪽으로 전에 쓴 장은 바꾸고, 없으면 쪽 차례에 맞는 자리에. → 알릴 말"""
-    old = doc["slides"]
-    at = next((i for i, s in enumerate(old) if _of(s["id"], pages)), None)
+def merge(doc, slides, symbols, pages, home=None):
+    """쓴 장을 차시 원고에 끼움: 같은 쪽으로 전에 쓴 장은 바꾸고, 없으면 쪽 차례에 맞는 자리에. home: slidehome.homes. → 알릴 말"""
+    old, home = doc["slides"], homes(doc) if home is None else home
+    mine = lambda s: home.get(s["id"]) in pages
+    at = next((i for i, s in enumerate(old) if mine(s)), None)
     if at is None:
-        keys = [(i, int(m[1])) for i, s in enumerate(old) if (m := KEY.match(s["id"]))]
+        keys = [(i, home[s["id"]]) for i, s in enumerate(old) if s["id"] in home]
         before = [i for i, p in keys if p < pages[0]]
         at = before[-1] + 1 if before else keys[0][0] if keys else len(old)
-    keep_pictures([s for s in old if _of(s["id"], pages)], slides)
-    keep = [s for s in old[:at] if not _of(s["id"], pages)], [s for s in old[at:] if not _of(s["id"], pages)]
+    kept = [s for s in old if not mine(s)]
+    drop, slides = one_opening(kept, slides, sum(1 for s in old[:at] if not mine(s)))
+    gone = lambda s: mine(s) or s["id"] in drop
+    keep_pictures([s for s in old if gone(s)], slides)
+    keep = [s for s in old[:at] if not gone(s)], [s for s in old[at:] if not gone(s)]
     doc["slides"] = [*keep[0], *lessonslides.yield_ids(slides, keep[0] + keep[1]), *keep[1]]
     said, have = [], {s["tex"]: s for s in doc["symbols"]}
     for s in symbols:
@@ -223,22 +222,30 @@ def _save(db, step, **k):
 
 
 def set_plan(db, step, levels, covers, cuts, link=None):
-    """levels: {묶음 번호: more|same|skip}, covers: [{page, no, box: [왼, 위, 오른, 아래] 0~1}], cuts: [쪽], link: 이어지는 평가(없으면 전에 고른 것 그대로)"""
+    """levels: {묶음 번호: more|same|skip}(지금 교과서의 것), covers: [{page, no, box: [왼, 위, 오른, 아래] 0~1}], cuts: [쪽], link: 이어지는 평가(없으면 전에 고른 것 그대로)"""
     page = lambda p: isinstance(p, int) and not isinstance(p, bool) and 0 < p <= bookread.MAX_PAGES
     ok = (isinstance(levels, dict) and all(v in LEVELS for v in levels.values()) and isinstance(cuts, list) and all(map(page, cuts))
           and isinstance(covers, list) and len(covers) <= 200)
-    clean = []
+    was, now = _state(db, step)["plan"], bookread.pick(db, step) or {"book": None, "pages": []}
+    book, clean = now["book"], []
     for c in covers if ok else []:
         box = c.get("box") if isinstance(c, dict) else None
         if not (isinstance(box, list) and len(box) == 4 and all(isinstance(v, (int, float)) and 0 <= v <= 1 for v in box) and page(c.get("page"))):
             ok = False
             break
         no = c.get("no")
-        clean.append({"page": c["page"], "no": no.strip()[:20] if isinstance(no, str) else "", "box": [round(v, 4) for v in box]})
+        clean.append({"book": c["book"] if P_BOOK.fullmatch(str(c.get("book"))) else book, "page": c["page"], "no": no.strip()[:20] if isinstance(no, str) else "", "box": [round(v, 4) for v in box]})
     if not ok:
         raise DraftError("고른 것을 저장하지 못했어요. 창을 닫았다가 다시 열어 주세요")
-    _save(db, step, plan={"levels": {str(k)[:8]: v for k, v in list(levels.items())[:200]}, "covers": clean, "cuts": sorted(set(cuts)),
-                         "link": slideplan.clean(link) if link is not None else _state(db, step)["plan"].get("link", {})})
+    # 화면은 지금 고른 쪽의 가림만 보냄 → 잠깐 뺀 쪽·다른 교과서에서 가린 문제는 그대로 남김. 안 그러면 말없이 풀려 AI 로 갔음 (12-28 점검 49)
+    sent = [(c["book"], c["page"], c["box"]) for c in clean]
+    for c in was.get("covers", []):
+        c = {"book": was.get("book", book), **c}
+        if (c["book"] != book or c["page"] not in now["pages"]) and (c["book"], c["page"], c["box"]) not in sent:
+            clean.append(c)
+    clean = clean[:400]
+    _save(db, step, plan={"book": book, "levels": {str(k)[:8]: v for k, v in list(levels.items())[:200]}, "covers": clean, "cuts": sorted(set(cuts)),
+                         "link": slideplan.clean(link) if link is not None else was.get("link", {})})
 
 
 # ---------------------------------------------------------------- 어떤 AI 로
@@ -295,11 +302,14 @@ class Writer:
         why = who(self.config)["why"]
         if why:
             raise DraftError(why)
-        plan = view(self.db, self.config, step)["units"]
+        v = view(self.db, self.config, step)
+        plan = v["units"]
+        if set(keys) - {u["key"] for u in plan}:   # 책을 다 읽기 전의 묶음이거나 그사이 쪽을 바꿈: 말없이 빼지 않음 (12-28 점검 51)
+            raise DraftError("그사이 소단원이 바뀌었어요. 창을 닫았다가 다시 열어 주세요")
         chosen = [u for u in plan if u["key"] in keys and u["level"] != "skip"]
         if not chosen:
             raise DraftError("쓸 소단원을 골라 주세요")
-        covered = {c["page"] for c in _state(self.db, step)["plan"].get("covers", [])}
+        covered = {c["page"] for c in v["covers"]}
         with self.lock:
             pics = self.pics.pop(step, {})
             if any(p not in pics or (p in covered and p not in texts) for u in chosen for p in u["pages"]):
@@ -378,17 +388,21 @@ class Writer:
         texts = [(no, task["texts"].get(p, t)) for p, no, t in bookread.page_texts(self.config.data_dir, v["book"], pages)]
         deck = slidestore.for_step(db, step)
         doc = deck["doc"] if deck else {"v": 1, "title": v["title"], "slides": [], "symbols": [], "rules": [], "source": {"pages": []}, "skip": []}
-        others = [s for s in doc["slides"] if not _of(s["id"], pages)]
+        home = homes(doc, v["book"], v["picked"])
+        others = [s for s in doc["slides"] if home.get(s["id"]) not in pages]
         eqs = list({x["no"]: x["tex"] for s in lessonslides.core({"slides": others})["slides"] for c in s["cols"] for x in c if x.get("no") and not x.get("again")}.items())
         name = lambda u: u["title"] or f"교과서 {', '.join(str(n) for n in u['nos'])}쪽"
         link = slideplan.tell(v["link"])
+        taught = set(map(name, on))   # 긴 소단원의 한 조각만 뺐으면 그 쪽만 뺀다고 말함 (12-28 점검 45)
+        left = lambda u: f"{name(u)} 가운데 교과서 {', '.join(str(n) for n in u['nos'])}쪽 내용만" if name(u) in taught else name(u)
         prompt = slideprompt.lesson(
             course=v["course"], lesson=v["title"], title=" ".join(x for x in (name(me), f"({me['part']})" if me["part"] else "") if x),
             sections=list(dict.fromkeys(map(name, on))), level=me["level"], size=min(14, max(4, round(len(pages) * (3 if me["level"] == "more" else 2.4)))),
-            hidden=[f"{c['say']}" for c in v["covers"]], dropped=list(dict.fromkeys(name(u) for u in v["units"] if u["level"] == "skip")),
+            hidden=[f"{c['say']}" for c in v["covers"]], dropped=list(dict.fromkeys(left(u) for u in v["units"] if u["level"] == "skip")),
             link=link, first=me["key"] == on[0]["key"], last=me["key"] == on[-1]["key"], eqs=eqs[-60:], symbols=doc["symbols"][-80:] if others else [], pages=texts)
         got = loads(self._ask(prompt, slideprompt.rules(v["course"]), task["pics"]))
-        slides, symbols, said = tidy(got, me["key"])
+        key = key_for(doc, v["book"], me["key"])
+        slides, symbols, said = tidy(got, key)
         for s in slides:
             s["sec"] = me["title"]
             if link and s["kind"] == "goal":
@@ -396,13 +410,14 @@ class Writer:
         with db.lock:
             deck = slidestore.for_step(db, step)   # 묻는 동안 그림을 넣었을 수 있음 → 지금 판에 이어 붙임
             doc = deck["doc"] if deck else doc
-            said += merge(doc, slides, symbols, pages)
+            home, noted = homes(doc, v["book"], v["picked"]), units_of(doc)
+            said += merge(doc, slides, symbols, pages, home)
             nos = [n for u in on for n in u["nos"] if isinstance(n, int)]
-            doc.update(ai=True, source={"book": v["book"], "pages": nos, **({"area": link["area"], "std": link["std"]} if link else {})}, skip=[{"page": c["no_page"], "no": c["no"]} for c in v["covers"]])
+            doc.update(ai=True, source={"book": v["book"], "pages": nos, "units": {**noted, key: {"book": v["book"], "pages": pages}}, **({"area": link["area"], "std": link["std"]} if link else {})}, skip=[{"page": c["no_page"], "no": c["no"]} for c in v["covers"]])
             slidestore.put(db, self.config.data_dir, step, doc, f"AI 원고: {task['title'] or '교과서 쪽'}"[:80])
             s = _state(db, step)
-            fit = {k: n for k, n in s["fit"].items() if not _of(k, pages)}
-            _save(db, step, fit={**fit, **{x["id"]: 0 for x in slides}}, said=(s["said"] + [f"{task['title'] or '교과서 쪽'}: {t}" for t in said])[-30:])
+            fit = {k: n for k, n in s["fit"].items() if home.get(k) not in pages}
+            _save(db, step, fit={**fit, **{s["id"]: 0 for s in doc["slides"] if s["id"].startswith(f"{key}-")}}, said=(s["said"] + [f"{task['title'] or '교과서 쪽'}: {t}" for t in said])[-30:])
         db.log(f"차시 원고 AI 가 씀 ({len(slides)}장)")
 
     def _fit(self, task):
@@ -524,7 +539,7 @@ def view(db, config, step):
     row = db.one("SELECT s.title, COALESCE(NULLIF(c.title, ''), c.subj) course FROM lesson_steps s JOIN lesson_courses c ON c.id = s.course_id WHERE s.id = ?", (step,))
     if not row:
         raise DraftError("없는 차시예요. 진도표를 다시 열어 주세요")
-    out = {"title": row["title"], "course": row["course"], "book": None, "units": [], "covers": [], "cuts": []}
+    out = {"title": row["title"], "course": row["course"], "book": None, "units": [], "covers": [], "cuts": [], "homes": {}, "picked": []}
     pick, plan = bookread.pick(db, step), _state(db, step)["plan"]
     if not pick:
         return out
@@ -534,21 +549,27 @@ def view(db, config, step):
         return {**out, "lost": True}   # 다른 PC 에서 고른 쪽 → 같은 PDF 를 놓으면 이어짐
     out["link"] = slideplan.look(db, config.data_dir, step, plan.get("link", {}), [s["title"] for s in book["sections"] if any(s["first"] <= p <= s["last"] for p in pick["pages"])])
     deck = slidestore.for_step(db, step)
+    if plan.get("book", pick["book"]) != pick["book"]:   # 다른 교과서에서 고른 정도·나눈 자리는 쓰지 않음 (12-28 점검 46)
+        plan = {k: v for k, v in plan.items() if k not in ("levels", "cuts")}
     levels, nos, out["cuts"] = plan.get("levels", {}), book["nos"], plan.get("cuts", [])
+    out.update(picked=pick["pages"], homes=homes(deck["doc"], pick["book"], pick["pages"]) if deck else {})
     for u in units(pick["pages"], book, out["cuts"]):
         out["units"].append({**u, "nos": [nos[p - 1] or f"PDF {p}" for p in u["pages"]], "level": levels.get(u["key"], "same"),
-                             "done": sum(1 for s in deck["doc"]["slides"] if _of(s["id"], u["pages"])) if deck else 0})
+                             "done": sum(1 for p in out["homes"].values() if p in u["pages"])})
     for c in plan.get("covers", []):
-        if c["page"] in pick["pages"]:
+        if c.get("book", plan.get("book", pick["book"])) == pick["book"] and c["page"] in pick["pages"]:
             no = nos[c["page"] - 1]
             out["covers"].append({**c, "no_page": no, "say": f"{no or 'PDF ' + str(c['page'])}쪽" + (f" {c['no']}번" if c["no"] else "의 가린 문제")})
-    return {**out, "book": pick["book"], "blank": book["blank"]}
+    return {**out, "book": pick["book"], "blank": book["blank"], "read": book["read"], "total": book["pages"]}
 
 
 def restore_plan(db, step, raw):
     """지운 차시를 되살릴 때(desk/lessons.py) 고른 것도 되살림. 화면을 거쳐 온 글이라 다시 검사."""
     try:
         p = json.loads(raw)
-        set_plan(db, step, p.get("levels", {}), p.get("covers", []), p.get("cuts", []), p.get("link", {}))
+        now = bookread.pick(db, step) or {}
+        same = p.get("book", now.get("book")) == now.get("book")
+        covers = [{**({"book": p["book"]} if p.get("book") else {}), **c} for c in p.get("covers", [])]
+        set_plan(db, step, p.get("levels", {}) if same else {}, covers, p.get("cuts", []) if same else [], p.get("link", {}))
     except (ValueError, AttributeError, TypeError, DraftError):
         pass
