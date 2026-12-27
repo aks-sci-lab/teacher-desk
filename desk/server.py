@@ -454,7 +454,7 @@ def put_students(app, q, body):
     """명단 저장. 같은 번호의 이름이 달라졌으면 how(new·move·name)가 있어야 함 (desk/rosterchange.py)."""
     clean = roster_rows(body)
     try:
-        rosterchange.save(app.db, app.config, clean, body.get("how"))
+        rosterchange.save(app.db, app.config, clean, body.get("how"), body.get("same"))
     except classroom.ClassError as e:
         raise ApiError(409, str(e))
     app.db.log(f"학생 명단 {len(clean)}명 저장")

@@ -6,7 +6,7 @@ import { el, clear, guarded, markSaved, toast, longDate, todayIso, askConfirm, w
 import { openTab, openPopup, findPopup, findTab, on, showView, syncSide } from '../shell.js';
 import { store } from '../store.js';
 import { renderVotes, renderVoteSide } from './classvote.js';
-import { renderTasks, renderTaskSide, renderCounsel, renderCounselSide } from './classrecords.js';
+import { renderTasks, renderTaskSide, forgetTasks, renderCounsel, renderCounselSide } from './classrecords.js';
 import { renderClassHome, resetClassHome } from './classhome.js';
 import { sectionBar, redraw, drawn, refreshList as refreshSide, SEC_POPUP } from './classnav.js';
 import { inOrder } from './classredraw.js';
@@ -496,7 +496,7 @@ function renderDuty(body) {
                 el('td', d.off ? el('span.muted.small', d.off) : line(d.nums))))));
         const weekTable = el('table.cl-table',
             el('thead', el('tr', el('th', '주'), el('th', '주번'))),
-            el('tbody', r.weeks.map((w, k) => el('tr', { className: k === 0 ? 'today' : '' }, el('th', w.label), el('td', line(w.nums))))));
+            el('tbody', r.weeks.map((w, k) => el('tr', { className: k === 0 ? 'today' : '' }, el('th', w.label), el('td', w.nums.length ? line(w.nums) : el('span.muted.small', '쉬는 주'))))));
         clear(body,
             el('div.cl-head', el('h1', '주번 · 일일 당번'), el('span.muted', '번호 순서대로 돌아갑니다'),
                 el('span.spacer'),
@@ -659,6 +659,10 @@ for (const name of ['passes-changed', 'absences-changed']) {
 on('students', () => {
     seatState = null;
     groupState = null;
+    undo = [];            // 옛 명단의 자리로는 되돌리지 않음 (번호만 같은 다른 학생이 앉음). 명단까지 함께 되돌리기는 [학생 명단]의 '보관한 자료'
+    picked = null;
+    lastProblems = [];
+    forgetTasks();
     resetClassHome();
     for (const k of Object.keys(rotCache)) delete rotCache[k];
     findTab('classroom')?.rerender();

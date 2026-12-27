@@ -39,6 +39,9 @@ async function loadTasks() {
     if (taskSel != null && !taskData.tasks.some(t => t.id === taskSel)) taskSel = null;
 }
 
+// 명단이 바뀌면 다음에 그릴 때 다시 읽음 (옛 번호로 다른 학생에게 표시되지 않게)
+export const forgetTasks = () => { taskData = null; };
+
 export function renderTaskSide(body) {
     body.append(el('div.row.cl-side-p',
         el('button.btn.small', { className: `btn small${taskSel == null ? ' primary' : ''}`, onclick: () => { taskSel = null; refreshSide(); rerender(); } }, '전체 표'),
