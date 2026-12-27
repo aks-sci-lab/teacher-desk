@@ -8,8 +8,9 @@ const fakeNode = () => ({
     querySelector(sel) { return sel === '.cl-loading' && this.loading ? {} : null; },
     replaceChildren(...kids) { this.childNodes = kids; this.swaps = (this.swaps || 0) + 1; },
 });
-globalThis.document = { createElement: fakeNode, addEventListener() {}, activeElement: null };
-const { createRedraw, inOrder } = await import('../web/js/views/classredraw.js');
+const listeners = {};
+globalThis.document = { createElement: fakeNode, addEventListener(name, fn) { listeners[name] = fn; }, activeElement: null };
+const { createRedraw, handsFree, inOrder } = await import('../web/js/views/classredraw.js');
 const later = ms => new Promise(done => setTimeout(done, ms));
 
 function popup(render) {
@@ -59,4 +60,22 @@ test('기다리는 사이 다른 학생·항목으로 옮겨 가면 옛 다시 �
     drawn(tab.pane);
     await later(80);
     assert.deepEqual(tab.pane.childNodes, ['옮겨 간 화면']);
+});
+
+test('이달 출석부 옆 칸: 메모를 쓰는 동안은 기다리고, 저장하면 바로 이어 감', async () => {
+    const memo = { value: '', matches: sel => sel !== ':open' };
+    const pane = { contains: n => n === memo };
+    document.activeElement = memo;
+    listeners.focusin({ target: memo });
+    await handsFree(() => pane);              // 칸에 들어오기만 했으면 안 기다림
+    memo.value = '보건실';
+    let free = false;
+    const wait = handsFree(() => pane).then(() => { free = true; });
+    await later(100);
+    assert.equal(free, false);
+    listeners.change({ target: memo });       // 칸을 벗어나 저장됨
+    await wait;
+    assert.equal(free, true);
+    await handsFree(() => null);              // 옆 칸이 없으면 안 기다림
+    document.activeElement = null;
 });

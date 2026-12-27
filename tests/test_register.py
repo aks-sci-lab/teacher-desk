@@ -250,6 +250,19 @@ class RegisterTests(ApiBase):
         self.assertEqual(self.saved(), before)
         self.assertEqual(self.undo(gone)[0], 404)                            # 한 번만
 
+    def test_text_only_keeps_what_was_not_sent(self):
+        """교시를 저장하는 사이에 쓴 메모: 보낸 글만 바뀌고 종류·교시는 그대로 (12-28)."""
+        self.set("2099-03-02", "result", type="질병")
+        self.set("2099-03-02", "result", periods="3,4", text_only=True)
+        saved = self.set("2099-03-02", "result", note="가짜 메모", text_only=True)
+        row = lambda: {k: self.saved()[1][0][k] for k in ("mark_type", "periods", "note")}
+        self.assertEqual(row(), {"mark_type": "질병", "periods": "3,4", "note": "가짜 메모"})
+        self.set("2099-03-02", "result", periods="", text_only=True)
+        self.assertEqual(row(), {"mark_type": "질병", "periods": None, "note": "가짜 메모"})
+        self.assertEqual(self.undo(saved)[0], 409)                           # 그 뒤에 또 바꿨으면 안 덮음
+        for kind in ("late", "absent", "clear"):                             # 체크한 적 없는 출결에는 글을 못 붙임
+            self.assertEqual(self.set("2099-03-02", kind, note="가짜", text_only=True)[0], 400)
+
     def test_undo_does_not_overwrite_a_later_change(self):
         first = self.set("2099-03-02", "late")
         self.set("2099-03-02", "late", type="질병", type_only=True)
