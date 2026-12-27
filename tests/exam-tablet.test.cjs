@@ -110,6 +110,23 @@ test('주소 신호 모양: #take=번호&n=수 만, 다른 글은 무시', () =>
     assert.ok(!re.test('#take=1;alert(1)'));
 });
 
+test('브리핑에서 누른 반으로 채점 앱을 엶: 반 이름 모양이 달라도 찾고, 그 반이 없으면 전체로(12-28 점검 48)', () => {
+    const src = fs.readFileSync(path.join(__dirname, '..', 'web', 'exam', 'js', '17-desk-open.js'), 'utf8');
+    const re = new RegExp(src.match(/m=\/(\^#ws=.*?\$)\/\.exec/)[1]);
+    assert.deepEqual([...re.exec('#ws=w1')].slice(1), ['w1', undefined]);
+    assert.equal(decodeURIComponent(re.exec('#ws=w1&cls=' + encodeURIComponent('1-3'))[2]), '1-3');
+    assert.ok(!re.test('#ws=w1&x=1'));
+    const c = vm.createContext({ out: [], CL: [], S: { pages: [1] } });
+    vm.runInContext(`const classes=()=>CL,setCls=x=>out.push(x),msg=x=>out.push(x);${src.match(/^function deskClsKey[\s\S]*?\n(?=function)/m)[0]}${src.match(/^function deskCls\([\s\S]*?\.\`\)\}/m)[0]}`, c);
+    const go = (want, CL) => { c.out.length = 0; c.CL = CL; vm.runInContext(`deskCls(${JSON.stringify(want)})`, c); return [...c.out]; };
+    for (const name of ['1학년 3반', '1-3', '103', '3반', '1학년3반']) assert.deepEqual(go('1-3', ['1학년 1반', '2학년 3반', name]), [name], name);
+    assert.deepEqual(go('물리A', ['물리A', '물리B']), ['물리A']);
+    const none = go('1-3', ['1학년 1반', '2학년 3반']);
+    assert.equal(none[0], '');
+    assert.match(none[1], /1-3 답안은 아직 없어서/);
+    assert.deepEqual(go('', ['1-1']), [], '반을 안 눌렀으면 보던 대로');
+});
+
 test('태블릿 평가 채점 글 머리: 손글씨 전사본 → 태블릿에 직접 쓴 글(그 말만 바꿈)', () => {
     const c = vm.createContext({ llm: async x => x, WSCUR: { src: 'tablet' } });
     vm.runInContext(SRC, c);
