@@ -167,6 +167,29 @@ class MorningTests(DigestBase):
         self.assertEqual(self.box(), [])
         self.assertEqual(self.bot.remind_tick(thu.replace(minute=45)), [])   # 아침 일은 '보냄'으로 적힘
 
+    def test_night_red_rings_once_in_the_morning_one(self):
+        """12-28 점검 TG19: 밤·주말의 답장 부탁이 한 번도 안 울리던 것."""
+        night = WED.replace(hour=21, minute=30)
+        item = self.memo("내일 회의 참석 여부 회신 부탁드립니다.", at="2026-12-09 21:30:00")
+        self.bot.alert(A.RED, "짧은 쪽지", "📨 회신 부탁", item_id=item, now=night)
+        self.assertTrue(self.last()["disable_notification"])
+        thu = datetime(2026, 12, 10, 7, 31)
+        self.assertEqual(self.bot.digest_tick(thu), 1)
+        one = self.last()
+        self.assertIn("🔴 밤·쉬는 날에 온 답장할 쪽지·급한 것이 있습니다.", one["text"].splitlines()[1])
+        self.assertFalse(one.get("disable_notification"))
+        self.assertEqual(self.bot.digest_tick(thu.replace(minute=40)), 0)
+
+    def test_night_red_already_seen_is_not_repeated(self):
+        night = WED.replace(hour=21, minute=30)
+        opened, pressed = (self.memo("참석 여부 회신 부탁드립니다.", at="2026-12-09 21:30:00") for _ in range(2))
+        for i in (opened, pressed):
+            self.bot.alert(A.RED, "짧은 쪽지", "📨 회신 부탁", item_id=i, now=night)
+        self.assertEqual(len(self.box()), 2)
+        self.db.execute("UPDATE items SET status = 'read' WHERE id = ?", (opened,))
+        self.bot.nudge_drop(pressed)
+        self.assertEqual(self.bot.digest_tick(datetime(2026, 12, 10, 7, 31)), 0)
+
     def test_weekend_waits_for_next_school_day(self):
         sat = datetime(2026, 12, 12, 10, 0)
         self.bot.alert(A.QUIET, "공문 요약", "📄 토요일 공문", now=sat)

@@ -30,7 +30,8 @@ NUDGE_KEEP = 30          # 다시 알림 기다리는 쪽지 수 한도
 SLEPT = "😴"             # 꺼져 있던 동안 받은 명령에 다는 반응 (텔레그램이 허락한 이모지만 됨: ⏸ 은 안 됨)
 # 낱말 규칙: 데스크 '답장 필요' 규칙(replyneed)에 더해 급한 말. '긴급하지 않음' 은 뺌
 P_URGENT = re.compile(r"긴급(?!\s*하지\s*않|\s*하진\s*않|\s*아님)|즉시|급히|급합니다|시급|"
-                      r"오늘\s*(?:오전|오후)?\s*\d{1,2}\s*시[^\n]{0,8}?까지|오늘\s*(?:중|안)으로|오늘까지")
+                      r"오늘\s*(?:오전|오후)?\s*\d{1,2}\s*시[^\n]{0,8}?까지|오늘\s*(?:중|안)으로|오늘까지|"
+                      r"오늘\s*(?:오전|오후)?\s*\d{1,2}\s*(?:시|:\s*\d{2})[^\n.?!]{0,40}?(?:와\s*주|오세요|오십시오|오시기|모여\s*주|모이|참석\s*(?:해|바랍|부탁))")
 P_AI_URGENT = re.compile(r"긴급\s*여부\s*[:：]\s*\**\s*긴급(?!\s*하지\s*않)")
 P_MODE = re.compile(r"^(?:알림\s*)?(예전처럼|새\s*방식으로)\s*받기$")
 
@@ -189,6 +190,10 @@ class AlertMixin:
         mid = self.send(text, chat_id, buttons, keyboard=keyboard, silent=not sound)
         applog.event("tg.alert", kind, step=LEVEL_NAMES.get(level, level), where=where, sound="소리" if sound else "조용히",
                      why=why)
+        if item_id and self.digest_on:
+            self.digest_forget(item_id)   # 앞서 아침 한 통에 적어 둔 같은 쪽지: 지금 간 글이 새것
+            if mid and level == RED and where == "off":   # 밤·쉬는 날엔 소리 없이 갔으니 아침 한 통에서 한 번 울림
+                self.digest_add(level, kind, text, buttons, item_id, why, "morning", now)
         if mid and level == RED and item_id and where in ("desk", "class"):
             due = end if where == "class" else now + timedelta(seconds=NUDGE_AFTER)
             self.nudge_add(item_id, mid if isinstance(mid, int) and mid is not True else None, due, where, now)
@@ -215,7 +220,8 @@ class AlertMixin:
         return lock
 
     def nudge_drop(self, item_id):
-        """텔레그램에서 그 쪽지의 단추를 눌렀으면 본 것: 다시 알리지 않음."""
+        """텔레그램에서 그 쪽지의 단추를 눌렀으면 본 것: 다시 알리지 않음 (아침 한 통에서도 뺌)."""
+        self.digest_forget(item_id)
         with self.nudge_lock():
             waits = self.db.get_meta("telegram_nudges") or []
             left = [n for n in waits if n.get("item") != item_id]

@@ -61,6 +61,12 @@ class LevelTests(AlertTestBase):
         self.assertEqual(A.memo_level(self.db, info), (A.QUIET, None))
         self.assertEqual(A.memo_level(self.db, no_reply), (A.QUIET, None))
 
+    def test_come_now_is_urgent(self):
+        """12-28 점검 TG20: '오늘 3시 … 와 주세요' 가 조용히 오던 것."""
+        for text in ("오늘 3시 회의실로 와 주세요", "오늘 오후 4:30 교무실에 모여 주세요"):
+            self.assertEqual(A.memo_level(self.db, self.memo(text)), (A.RED, "긴급"), text)
+        self.assertEqual(A.memo_level(self.db, self.memo("오늘 3시 회의는 잘 마쳤습니다. 자료를 보냅니다")), (A.QUIET, None))
+
     def test_today_deadline_and_ai_only_raise(self):
         due = self.memo("방과후 수강 신청서 모아 주세요")
         self.db.execute("INSERT INTO events(item_id, date, kind, text) VALUES(?, ?, 'deadline', '신청서')", (due, "2026-12-09"))
