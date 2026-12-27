@@ -253,6 +253,23 @@ export function sideButton(label, title, onclick) {
 const P_LEAD_ICON = /^(?:\p{Extended_Pictographic}|[＋✎⚙☑✔↺])\uFE0F?\s*/u;
 const plainTitle = t => String(t).replace(P_LEAD_ICON, '');
 
+// 메뉴는 탭 하나를 같이 써서 다른 메뉴로 가면 앞 메뉴 화면을 지움. spec.keep() 이 참이면(채점이 도는 중) 지우지 않고 그 자리에 숨겨 뒀다가
+// 그 메뉴로 돌아오면 다시 그리지 않고 그대로 보임(12-28). 칸을 다른 자리로 옮겨 붙이면 그 안의 채점 앱이 다시 불려 오므로 옮기지 않음
+const newPane = spec => el(spec.wide ? 'div.pane.wide' : 'div.pane', { role: 'tabpanel' });
+const parked = new Map();   // spec.id → { spec, pane }
+function leaveMenu(tab) {
+    const { spec, pane } = tab;
+    if (!spec.menu || !spec.keep?.()) { spec.onClose?.(); pane.remove(); return; }
+    pane.classList.remove('on');
+    parked.set(spec.id, { spec, pane });
+    spec.onPark?.();
+}
+function takeParked(id) {
+    const p = parked.get(id);
+    parked.delete(id);
+    return p;
+}
+
 // openTab({ id, title, render(pane, tab), wide?, menu?, view?, background?, float?, floatable?, file? }) — 메뉴는 공용 탭 하나를 씀, view 를 주면 그 메뉴 안에서만 보임
 // float: 탭 대신 떠 있는 문서 창으로 (0.6.136, docwin.js). 좁은 화면이면 그냥 탭.
 export function openTab(spec) {
@@ -271,8 +288,9 @@ export function openTab(spec) {
     let tab = tabs.get(id);
     if (!tab) {
         logUse('tab', String(id).replace(/\d+/g, '#'));   // 사용 기록: 탭 종류만 (제목은 남기지 않음)
-        const pane = el('div.pane', { role: 'tabpanel' });
-        if (spec.wide) pane.classList.add('wide');
+        const back = spec.menu ? takeParked(spec.id) : null;
+        if (back) spec = back.spec;
+        const pane = back?.pane || newPane(spec);
         const label = el('span.t', plainTitle(spec.title));
         const head = el('button.tab', { role: 'tab', title: plainTitle(spec.title), onclick: () => activate(tab.id) },
             label, el('span.x', { title: '닫기', onclick: e => { e.stopPropagation(); closeTab(tab.id); } }, '✕'));
@@ -287,7 +305,7 @@ export function openTab(spec) {
             setFile(f) { tab.file = f && f.path ? f : null; tab.win?.setFile(tab.file); },
             setPreview(on) { head.classList.toggle('preview', !!on); },
             close: () => closeTab(tab.id),
-            rerender: () => { clear(pane); tab.spec.render(pane, tab); },
+            rerender: () => { clear(tab.pane); tab.spec.render(tab.pane, tab); },
         };
         tab.setPreview(spec.preview);
         tabs.set(id, tab);
@@ -295,21 +313,26 @@ export function openTab(spec) {
             pane.classList.add('on');
             floatHost.attach(tab);   // 창 틀 안으로 (렌더 전에 넣어 크기를 바로 잴 수 있게)
             syncTabBar();
-        } else {
+        } else if (!back) {
             $('editor').append(pane);
         }
         if (spec.floatable || spec.float) head.addEventListener('contextmenu', e => floatMenu?.(e, tab));   // ⧉ 창으로 띄우기
-        spec.render(pane, tab);
+        if (back) spec.onBack?.();
+        else spec.render(pane, tab);
     } else if (spec.menu && tab.spec.id !== spec.id) {
-        tab.spec.onClose?.();
+        const back = takeParked(spec.id);
+        if (back) spec = back.spec;
+        leaveMenu(tab);
+        tab.pane = back?.pane || newPane(spec);
+        if (!back) $('editor').append(tab.pane);
         tab.spec = spec;
         tab.itemId = spec.itemId;
         tab.doc = spec.doc || null;
         tab.view = null;
         tab.setTitle(spec.title);
         tab.setPreview(spec.preview);
-        tab.pane.classList.toggle('wide', !!spec.wide);
-        tab.rerender();
+        if (back) spec.onBack?.();
+        else spec.render(tab.pane, tab);
     } else if (spec.refresh) {
         tab.spec = spec;
         tab.itemId = spec.itemId;
@@ -410,11 +433,12 @@ export function closeTab(id) {
     const tab = tabs.get(id);
     if (!tab) return;
     if (tab.spec.beforeClose?.() === false) return;   // 저장 안 한 것이 있으면 물어보고 그대로 둘 수 있게 (한글 편집기)
-    tab.spec.onClose?.();
+    if (tab.spec.menu) leaveMenu(tab);
+    else tab.spec.onClose?.();
     if (tab.view && lastViewTab.get(tab.view) === id) lastViewTab.delete(tab.view);
     if (tab.float) floatHost?.detach(tab);
     tab.head.remove();
-    tab.pane.remove();
+    if (!tab.spec.menu) tab.pane.remove();
     tabs.delete(id);
     syncTabBar();
     if (floatFocus === id) {

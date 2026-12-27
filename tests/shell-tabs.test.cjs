@@ -387,3 +387,32 @@ test('12-09 학사: popup 화면(시간표·달력)은 메뉴 단추가 없고, 
     assert.equal(vm.runInContext("views.get('calendar').noMenu", context), true);
     assert.equal(vm.runInContext("menuList().some(m => m.id === 'calendar')", context), false);
 });
+
+test('12-28 채점이 도는 메뉴는 다른 메뉴로 가도 지우지 않고, 돌아오면 다시 그리지 않고 그대로', () => {
+    const { context, ids } = setup();
+    vm.runInContext(`
+        var log = [], run = true;
+        const exam = () => openTab({ id: 'exam', title: '평가', menu: true, wide: true, keep: () => run, onPark: () => log.push('숨김'), onBack: () => log.push('돌아옴'), onClose: () => log.push('닫음'), render(pane) { log.push('그림'); pane.mark = '채점'; } });
+        registerView({ id: 'exam', icon: '', label: '평가', noSide: true, renderSide() {}, open: exam });
+        registerView({ id: 'today', icon: '', label: '브리핑', noSide: true, renderSide() {}, open: () => openTab({ id: 'today', title: '브리핑', menu: true, render() {} }) });
+        showView('exam');
+        var pane = tabs.get('menu').pane;
+        showView('today');
+    `, context);
+    const get = s => vm.runInContext(s, context);
+    const panes = () => ids.get('editor').children;
+    assert.equal(get('log.join()'), '그림,숨김');
+    assert.equal(get("tabs.get('menu').spec.id"), 'today');
+    assert.deepEqual([panes().length, panes()[0] === get('pane'), panes()[0].classList.contains('on'), panes()[1].classList.contains('on')], [2, true, false, true]);
+    get("tabs.get('menu').rerender()");   // 지금 메뉴만 다시 그림
+    assert.equal(get('pane.mark'), '채점');
+    get("showView('exam')");
+    assert.equal(get('log.join()'), '그림,숨김,돌아옴');
+    assert.deepEqual([get("tabs.get('menu').pane === pane"), panes().length, get("pane.classList.contains('on')")], [true, 1, true]);
+    get("closeTab('menu')");   // 문서 작성은 공용 탭을 닫음 → 그때도 남김
+    assert.deepEqual([panes().length, get('log.at(-1)')], [1, '숨김']);
+    get("showView('exam')");
+    assert.deepEqual([panes().length, get("tabs.get('menu').pane === pane"), get('log.at(-1)')], [1, true, '돌아옴']);
+    get("run = false; showView('today')");   // 끝났으면 전처럼 지움
+    assert.deepEqual([panes().length, get('log.at(-1)'), panes()[0] === get('pane')], [1, '닫음', false]);
+});

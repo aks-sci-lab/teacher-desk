@@ -22,13 +22,15 @@ let live = null;         // 열려 있는 [평가] 화면 { wb, pane } — 다�
 on('tab', () => syncActive?.());
 // 평가 앱 옮기기 M2: 채점 앱(다른 주소 칸)의 [⚙ 업무 데스크 AI 설정 열기] → 설정 → AI 를 엶. 채점 주소에서 온 이 한 가지 알림만 받음
 window.addEventListener('message', e => {
-    if (e.origin !== examOrigin() || e.data?.type !== 'td-exam-open-ai-settings') return;
-    openSettings('ai');
+    if (e.origin !== examOrigin()) return;
+    if (e.data?.type === 'td-exam-open-ai-settings') openSettings('ai');
+    if (e.data?.type === 'td-exam-busy') live?.ai.setBusy(!!e.data.busy);   // 17-desk-open.js: 채점 등 오래 걸리는 일이 도는지
 });
 
 function evalAiPane() {
     const url = examUrl();
     let frame = null;
+    let busy = false;
     const back = el('button.btn.small', { type: 'button', hidden: true }, '← 평가 홈');
     const box = el('div.exam-evalai');
     const slot = el('span.exam-take');   // 태블릿 평가의 [📥 다시 넘기기] 자리(evalwb-take.js)
@@ -53,6 +55,13 @@ function evalAiPane() {
         },
         // 태블릿 답 넘기기(M4-3): 채점 앱이 작업대 평가 draft 의 답을 받아 감. n = 매번 새 수(같은 평가를 다시 넘겨도 주소가 바뀌게)
         take(draft) { go(`#take=${Number(draft)}&n=${Date.now().toString(36)}`); },
+        // 채점이 도는 중이면 다른 메뉴로 가도 이 화면을 지우지 않음(openExamTab 의 keep)
+        get busy() { return busy; },
+        setBusy(on) {
+            const done = busy && !on;
+            busy = on;
+            if (done && !box.offsetParent) toast('채점 앱에서 하던 일이 끝났어요.', 'success', 8000, { action: { label: '채점 보기', onClick: openExamTab } });
+        },
         setTake(node) { clear(slot, node); },
     };
     function go(hash) {
@@ -97,6 +106,13 @@ function openExamTab() {
         title: '평가',
         menu: true,
         wide: true,
+        // 채점이 도는 중에 다른 메뉴로 가면 화면을 숨겨만 두고(채점은 이어짐), 돌아오면 보던 그대로
+        keep: () => live?.pane === hostPane && !!live?.ai.busy,
+        onPark() {
+            wb?.flush();
+            wb?.setActive(false);
+        },
+        onBack() { live?.back(); },
         onClose() {
             if (live?.pane === hostPane) live = null;
             hostPane?.classList.remove('eval-pane');
@@ -160,7 +176,7 @@ function openExamTab() {
             clear(pane, dash.node, home.node, wb.node);
             wb.node.hidden = true;
             showHome();
-            live = { wb, pane, showEval, goHome: () => visible() && !(view === 'home' && homeView === 'dash') && (showHome('dash'), true) };
+            live = { wb, pane, ai, back: () => (view === 'home' ? showHome() : sync()), showEval, goHome: () => visible() && !(view === 'home' && homeView === 'dash') && (showHome('dash'), true) };
             // 다른 메뉴·탭으로 가면 채팅창의 '작업대' 단추를 내림
             syncActive = () => { if (hostPane === pane) sync(); };
             setTimeout(syncActive, 0);

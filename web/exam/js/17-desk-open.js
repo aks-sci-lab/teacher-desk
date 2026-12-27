@@ -35,6 +35,8 @@ function deskCls(want){if(!want||!Array.isArray(S?.pages)||!S.pages.length)retur
  setCls(c||'');if(!c)msg(`${want} 답안은 아직 없어서 전체 학급을 보여 드려요.`)}
 {const _homeOpen=homeOpen;homeOpen=function(...a){const r=_homeOpen.apply(this,a);if(!deskOpenWs.ready)Promise.resolve(r).then(()=>{deskOpenWs.ready=true;deskOpenWs()});return r}}
 window.addEventListener('hashchange',deskOpenWs);
+// 오래 걸리는 일(채점·전사)이 도는지 데스크에 알림 → 도는 동안 다른 메뉴로 가도 데스크가 이 칸을 지우지 않음(12-28). 켜짐은 바로, 꺼짐은 이어지는 일이 있을 수 있어 두 번 보고
+if(window.parent!==window){let told=null,off=0;setInterval(()=>{off=busy?0:off+1;if(busy===told||!busy&&off<2)return;told=busy;window.parent.postMessage({type:'td-exam-busy',busy},'*')},400)}
 
 // 명렬이 비었으면 업무 데스크에 넣어 둔 우리 반 학생으로 채움(2026-12-15 전체 점검 어색 1 '명렬 없음').
 // 그 학년 명렬이 이미 있으면 건드리지 않음. 데스크 안에서 열었을 때만(이 PC 안 두 번째 문 /desk/roster), AI 로는 안 보냄.
