@@ -34,6 +34,6 @@ test('15초 상태 읽기: 겹치지 않게·숨은 창은 1분에 한 번·기�
 test('브리핑: 1분마다는 받아 둔 자료로, 늦은 응답은 버림', () => {
     const t = read('views/today.js');
     assert.match(t, /if \(soft && last && last\.day === todayIso\(\)\) return drawToday\(pane, last\);/);
-    assert.match(t, /if \(my !== seq \|\| !pane\.isConnected\) return;/);
+    assert.match(t, /if \(my !== seq \|\| !pane\.isConnected \|\| !findTab\('today'\)\) return;/);
     assert.match(t, /setInterval\(\(\) => refreshToday\(true\), 60000\)/);
 });

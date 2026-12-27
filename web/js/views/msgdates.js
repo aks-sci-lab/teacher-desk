@@ -15,8 +15,9 @@ export const forgetDates = id => cache.delete(id);
 function ask(id) {
     if (!cache.has(id)) cache.set(id, api.post('/api/messenger/dates', { item_id: id }).catch(() => ({ dates: [] }))
         .then(r => {
-            // 같은 날짜가 글에 두 번('12/15', '12월 15일') 나오면 하나를 넣을 때 둘 다 ✓ (한 번 더 넣지 않게)
-            for (const d of r.dates || []) d.twins = r.dates.filter(x => x.date === d.date);
+            // 같은 일이 글에 두 번('12/15 협의회', '협의회는 12월 15일') 나오면 하나를 넣을 때 둘 다 ✓ (한 번 더 넣지 않게).
+            // 날짜만 같고 다른 일이면 따로 (서버가 same 번호로 알려 줌, 12-28)
+            for (const d of r.dates || []) d.twins = r.dates.filter(x => x.same === d.same);
             return r;
         }));
     return cache.get(id);
@@ -96,7 +97,10 @@ export function markDatesIn(it, root, { onChange = null } = {}) {
         };
         for (const d of dates) {
             const flat = n => n.data.replace(/\u00a0/g, ' ');   // 원문 빈칸(&nbsp;)도 같은 글자로 (자리 수는 같음)
-            const find = () => texts().find(n => flat(n).includes(d.match));
+            // 같은 글자가 여러 곳이면 그 날짜가 적힌 줄 안에서 먼저 (같은 날 다른 일이 서로 바뀌지 않게)
+            const words = s => s.replace(/\s+/g, '');
+            const inLine = n => words(n.parentElement?.closest('p, li, td, h1, h2, h3, h4')?.textContent || n.data).includes(words(d.line));
+            const find = () => { const all = texts().filter(n => flat(n).includes(d.match)); return all.find(inLine) || all[0]; };
             let node = find();
             if (!node) {   // 굵게 칠한 날짜(ui.js markDates)와 경계가 어긋나면 그 줄의 굵게를 풀고 다시
                 const line = [...root.querySelectorAll('.dt')].map(x => x.parentElement).find(p => flat({ data: p.textContent }).includes(d.match));

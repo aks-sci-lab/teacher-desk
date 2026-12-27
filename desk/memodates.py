@@ -4,7 +4,8 @@
 - 쪽지 글에서 날짜(12/15, 12월 15일(화), 2026. 12. 15., 다음 주 수요일, 내일 …)를 규칙으로 찾음 — 공문 일정 뽑기와 같은
   `extract.find_dates`·`extract_events`. 날짜 뒤 시각(15:30, 오후 3시)도 같이.
 - 날짜마다 미리 채운 일정(제목·날짜·끝 날짜·시각·마감/행사)을 줌. 제목은 그 줄의 내용(이름표 줄이면 행사 이름).
-- 이미 같은 날짜로 넣은 일정이 달력에 있으면 added=True (같은 쪽지에서 넣었거나, 같은 날 같은 내용) → 두 번 안 들어가게.
+- 같은 날짜에 일이 둘이면 날짜가 적힌 줄마다 따로. 날짜와 내용이 같은 것끼리는 same 번호가 같아 하나를 넣으면 함께 ✓ (12-28).
+- 그 일을 넣은 일정이 달력에 있으면 added=True (같은 쪽지에서 넣었거나, 같은 날 같은 내용) → 두 번 안 들어가게.
   받을 때 규칙이 찾아 둔 '일정 후보'(자료 미등록, 달력에 안 보임)는 넣은 것으로 치지 않음 (12-09).
 - 날짜가 없으면 빈 목록 → 화면에 아무것도 안 보임. AI 는 쓰지 않음(빠르고 밖으로 안 나감).
 """
@@ -34,43 +35,91 @@ def _ref(received_at):
 
 
 def memo_dates(db, item):
-    """item(id, title, body, received_at) → [{match, date, end_date, time, kind, category, text, added, event_id}]."""
+    """item(id, title, body, received_at) → [{match, line, date, end_date, time, kind, category, text, same, added, event_id, candidate}]."""
     body = extract.strip_who_line(item["body"] or "")
     text = extract.split_reply(body)[0]
     ref = _ref(item["received_at"])
-    events = extract.extract_events(text, ref)
-    by_date = {}
-    for e in events:
+    placed, by_date = {}, {}
+    for at, e in extract.placed_events(text, ref):
+        placed.setdefault(at, e)
         by_date.setdefault(e["date"], e)
     title = _norm(item["title"])[:80] or extract.make_title(text)
     out, seen = [], set()
-    lines = text.splitlines()
+    lines = [(line, True) for line in text.splitlines()]
     limit = MAX_DATES
     if item.get("source") not in (None, "cool", "cool_sent"):
         # 공문 창에는 AI 요약·규칙 요약이 먼저 보이므로 거기 적힌 날짜 글자('12. 15.'·'12/15')도 같이 (일정 내용은 원문에서)
-        lines += (item.get("ai_summary") or "").splitlines() + json.loads(item.get("summary") or "[]")
+        lines += [(line, False) for line in
+                  (item.get("ai_summary") or "").splitlines() + json.loads(item.get("summary") or "[]")]
         limit = MAX_DATES_DOC
-    for line in lines:
-        for start, end, d, end_d in extract.find_dates(line, ref):
+    for line, own in lines:
+        line = line.strip()
+        for i, (start, end, d, end_d) in enumerate(extract.find_dates(line, ref)):
             match = line[start:end].strip()
             iso = d.isoformat()
-            if not match or (match, iso) in seen:
+            if not match or (not own and (match, iso) in seen):
                 continue
             seen.add((match, iso))
-            e = by_date.get(iso) or {}
+            e = placed.get((line, i)) if own else None
+            e = e or by_date.get(iso) or {}
             t = e.get("time") or extract.find_time(line[end:end + 25])
-            txt = clean_title(e.get("text") or line, ref) or title   # 날짜를 빼고 남은 글이 이름이 못 되면 쪽지 제목
-            ev = {"match": match, "date": iso, "end_date": (end_d.isoformat() if end_d else e.get("end_date")),
+            first = (by_date.get(iso) or {}).get("text") or ""
+            txt = clean_title(e.get("text") or line, ref) or clean_title(first, ref) or title   # 날짜를 빼고 남은 글이 이름이 못 되면 쪽지 제목
+            ev = {"match": match, "line": line, "date": iso, "end_date": (end_d.isoformat() if end_d else e.get("end_date")),
                   "time": t, "kind": e.get("kind") or "event", "category": e.get("category") or "참고",
                   "text": txt[:120]}
-            got = _existing(db, item["id"], ev)
-            ev["added"] = bool(got)
-            ev["event_id"] = got["id"] if got else None
-            ev["candidate"] = None if got else _candidate(db, item["id"], iso)
             out.append(ev)
-            if len(out) >= limit:
-                return out
+    return _mark(db, item["id"], out[:limit], ref)
+
+
+def _same(a, b):
+    """같은 일인지: 날짜와 내용이 같고, 시각이 둘 다 적혔으면 시각도 같음 ('12/15 15:30 협의회' 와 '협의회는 12월 15일')."""
+    return a["date"] == b["date"] and a["text"] == b["text"] and (not a["time"] or not b["time"] or a["time"] == b["time"])
+
+
+def _mark(db, item_id, out, ref):
+    """일마다 same 번호, 달력에 넣은 일정(added·event_id), 없으면 받을 때 찾아 둔 후보(candidate)."""
+    jobs = []      # 서로 다른 일 하나씩
+    for ev in out:
+        ev["same"] = next((n for n, job in enumerate(jobs) if _same(job, ev)), len(jobs))
+        if ev["same"] == len(jobs):
+            jobs.append(ev)
+    for day in {job["date"] for job in jobs}:
+        mine = [job for job in jobs if job["date"] == day]
+        shown = _pair(mine, _shown(db, item_id, day), ref)
+        for job in mine:
+            if job["same"] not in shown:
+                row = db.one(f"SELECT e.id {_SHOWN} e.date = ? AND e.text = ?", (day, job["text"]))
+                if row:
+                    shown[job["same"]] = row
+        left = [job for job in mine if job["same"] not in shown]
+        found = _pair(left, _candidates(db, item_id, day), ref, only=len(mine) == 1)
+        for ev in out:
+            if ev["date"] == day:
+                got = shown.get(ev["same"])
+                ev.update(added=bool(got), event_id=got["id"] if got else None, candidate=found.get(ev["same"]))
     return out
+
+
+def _pair(jobs, rows, ref, only=True):
+    """그날의 일과 일정 줄을 짝지음: 내용이 같은 것 → 시각·종류가 같은 것 → (only) 하나씩만 남았으면 그것(제목을 고쳐 넣은 때)."""
+    jobs, rows, got = list(jobs), list(rows), {}
+
+    def text(job, row):
+        return job["text"] in (row["text"], clean_title(row["text"], ref)) and (
+            not job["time"] or not row["time"] or job["time"] == row["time"])
+
+    def when(job, row):
+        return bool(job["time"]) and (job["time"], job["kind"]) == (row["time"], row["kind"])
+
+    for fits in (text, when, lambda job, row: only and len(jobs) == 1):
+        for job in list(jobs):
+            row = next((r for r in rows if fits(job, r)), None)
+            if row:
+                got[job["same"]] = row
+                jobs.remove(job)
+                rows.remove(row)
+    return got
 
 
 def clean_title(line, ref):
@@ -103,15 +152,12 @@ _SHOWN = ("FROM events e LEFT JOIN items i ON i.id = e.item_id "
           "WHERE (i.status IS NULL OR i.status != 'archived') AND (i.id IS NULL OR i.registered = 1 OR e.picked = 1) AND ")
 
 
-def _candidate(db, item_id, day):
-    """그 날짜로 규칙이 찾아 둔 후보 한 줄 (아직 달력에 없음). 화면은 새로 만들지 않고 이 줄을 '넣음'으로 바꿔, 되돌리면 후보로 돌아옴."""
-    return db.one("SELECT id, date, end_date, time, kind, category, text FROM events "
-                  "WHERE item_id = ? AND date = ? AND done = 0 AND picked = 0 ORDER BY source IS NOT NULL, id LIMIT 1", (item_id, day))
+def _candidates(db, item_id, day):
+    """그 날짜로 규칙이 찾아 둔 후보 (아직 달력에 없음). 화면은 새로 만들지 않고 그 줄을 '넣음'으로 바꿔, 되돌리면 후보로 돌아옴."""
+    return db.query("SELECT id, date, end_date, time, kind, category, text FROM events "
+                    "WHERE item_id = ? AND date = ? AND done = 0 AND picked = 0 ORDER BY source IS NOT NULL, id", (item_id, day))
 
 
-def _existing(db, item_id, ev):
-    """같은 쪽지에서 그 날짜로 넣은 일정, 또는 같은 날 같은 내용 일정 — 달력에 보이는 것만."""
-    row = db.one(f"SELECT e.id {_SHOWN} e.item_id = ? AND e.date = ?", (item_id, ev["date"]))
-    if row:
-        return row
-    return db.one(f"SELECT e.id {_SHOWN} e.date = ? AND e.text = ?", (ev["date"], ev["text"]))
+def _shown(db, item_id, day):
+    """같은 쪽지에서 그 날짜로 넣은 일정 — 달력에 보이는 것만."""
+    return db.query(f"SELECT e.id, e.time, e.kind, e.text {_SHOWN} e.item_id = ? AND e.date = ? ORDER BY e.id", (item_id, day))
