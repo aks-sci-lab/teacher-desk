@@ -32,7 +32,7 @@ description: teacher-desk 의 평가 채점 앱(web/exam — 예전 EvalAI, 2026
 | 20-owner | 기록의 주인 `RK`: 세특·메모·보고서 열쇠 = 답안지의 안 바뀌는 번호 `p.pid`(저장할 때 `RK.touch`). **학생마다 붙는 새 기록은 `stuNo`(차례)로 묶지 말고 `pid` 로**, 파이썬은 `evalexport.page_key`. 옛 차례 기록은 `S.srold` 에서 물어봄. 시험 `tests/exam-owner.test.cjs` |
 | 21-elemsum | 요소 점수의 합 `ES`: AI 가 적은 총점을 안 믿고 앱이 더함(`gSet`→`ES.fix`), 요소가 빠지거나 배점과 안 맞으면 모호(`r.ambSum`), 저장된 점수가 합과 다르면 보기 'sum' 으로 보이기만(`r.sumOk` = 선생님이 맞다고 함). 시험 `tests/exam-grade.test.cjs` |
 | 22-keep-graded | 읽은 답 지키기 `KG`: 가림·채점할 쪽만 달라지면 이미 자른 답안은 다시 안 자름(`crop`→`KG.hold`), 고치면 물음(`KG.ask` → 열쇠 앞 `=` 그림만 다시, `~` 지우고 다시), 다시 읽기 전 점수·글은 `S.redoBak`. 시험 `tests/exam-keep-graded.test.cjs` |
-| 23-mask-pages | 이름 가림을 쪽마다 `g.mk={p,m,s}`(`PF` 에 더함): 확인 창 `PF.askMasks`, 밀린 만큼 옮겨 제안 `PF.propose`, 옛 자료 `PF.adopt`. `mk` 없는 쪽은 `crop` 이 안 자름 → **쪽 그림을 AI 로 보내는 새 길을 만들면 자른 그림(`r.crop`)만 쓰거나 `PF.askMasks` 를 먼저**. 시험 `tests/exam-mask-pages.test.cjs` |
+| 23-mask-pages | 이름 가림을 쪽마다 `g.mk={p,m,s}`(`PF` 에 더함): 확인 창 `PF.askMasks`, 밀린 만큼 옮겨 제안 `PF.plan`→`PF.propose`(가로줄 `shift` 로 밀린 정도, 칸 모양 `look` 으로 어느 쪽·거꾸로인지 — 가로줄만 보면 다른 쪽도 0.8 까지 닮아 보임, 까닭은 `PF.WHY`), 옛 자료 `PF.adopt`. `mk` 없는 쪽은 `crop` 이 안 자름 → **쪽 그림을 AI 로 보내는 새 길을 만들면 자른 그림(`r.crop`)만 쓰거나 `PF.askMasks` 를 먼저**. 시험 `tests/exam-mask-pages.test.cjs`·`tests/exam-mask-propose.test.cjs`, 스캔 쪽을 양식 자리에 맞추기 `PF.align` 은 `tests/exam-page-align.test.cjs`(손글씨가 가득하면 빈 활동지와 닮은 정도가 0 에 가까움 → `PF.nameTab` 이 이름 칸 줄 `lineMask().sure` 로 앞쪽을 정함) |
 | 18-ocr-test | 🎯 전사 정확도 시험 `OT`: 문맥 있음/없음·되풀이·심은 오답(과잉 교정)·묶음 비교(본 전사+대조 → 놓침·볼 낱말). 셈 시험 `tests/exam-ocrtest.test.cjs` |
 
 ## 2. 함정

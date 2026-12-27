@@ -195,7 +195,7 @@ var PF={
     2026-12-24: 이름 칸에 칸막이가 없으면 1번 문항의 표를 이름 칸으로 잡아 이름은 그대로 나가고 답이 지워졌음 → 칸막이가 같은 줄이 셋 이상 이어지면 문항 표로 보고, 가림은 그 위에서만 찾음 */
  async lineMask(u){try{const im=await load(u),W=600,H=Math.round(im.height*W/im.width),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0,W,H);const d=x.getImageData(0,0,W,H).data;c.width=0;
    return PF.nameBand((i,y)=>{const k=(y*W+i)*4;return d[k]*.3+d[k+1]*.59+d[k+2]*.11<225},W,H)}catch{return{pg:1,x:.03,y:0,w:.94,h:.14}}},
- two:({up,...m})=>up?[m,up]:[m],
+ two:({up,sure,...m})=>up?[m,up]:[m],
  /* dk(x,y) = 어두운 점인지. 화면 없이 셈만(tests/exam-ink.test.cjs) */
  nameBand(dk,W,H){const x0=Math.round(W*.04),x1=Math.round(W*.96),L=[];let on=-1;
   for(let y=0;y<H*.45;y++){let best=0,run=0,gap=0;for(let i=x0;i<x1;i++){if(dk(i,y)){run+=1+gap;gap=0}else if(++gap>2){run=0;gap=0}if(run>best)best=run}/* 가로선 = 길게 이어진 어두운 점(글씨는 짧게 끊김) */
@@ -207,7 +207,7 @@ var PF={
   const low=r=>r.g>=.012&&r.g<=.07,box=(a,b)=>({pg:1,x:.03,y:Math.max(0,a-.004),w:.94,h:b-Math.max(0,a-.004)+.004});
   let tab=1;/* 처음 만나는 문항 표의 위쪽 */
   for(let k=0;k<R.length;k++){if(R[k].cl<3)continue;let e=k;while(e+1<R.length&&R[e+1].cl===R[k].cl)e++;
-   if(e-k<2&&R[k].top<.25&&R.slice(k,e+1).every(low)){const m=box(R[k].top,R[e].bot),u=R.slice(0,k).find(r=>low(r)&&r.cl===2);/* 위에 한 칸짜리 네모가 또 있으면 어느 쪽이 이름 칸인지 모름(제목 네모+이름 표, 이름 네모+두 줄 표 문항) → 둘 다 가림(점검 60) */
+   if(e-k<2&&R[k].top<.25&&R.slice(k,e+1).every(low)){const m={...box(R[k].top,R[e].bot),sure:1},u=R.slice(0,k).find(r=>low(r)&&r.cl===2);/* 위에 한 칸짜리 네모가 또 있으면 어느 쪽이 이름 칸인지 모름(제목 네모+이름 표, 이름 네모+두 줄 표 문항) → 둘 다 가림(점검 60) */
     if(u)m.up=box(u.top,u.bot);return m}
    tab=R[k].top;break}
   /* v42.1: 칸 나눔 선이 없는 이름 줄(네모 한 칸)도: 문항 표보다 위에서 첫 '선과 선 사이 좁은 줄' */
@@ -306,6 +306,7 @@ JSON만: {"text":"전사(줄바꿈은 \\n)","unc":[{"i":1,"b":[0.1,0.2,0.15,0.03
   const sig=[],ink=[];for(const[t,a]of A.entries()){if(t%10==0)msg(`쪽 모양 비교 중… ${t+1}/${A.length}쪽`);sig.push(await pgSig(a.rec));ink.push(a.ink??(a.ink=await inkOf(a.rec.img)))}
   const tSig=[],tInk=[];for(let k=0;k<P;k++){if(TH[k]){tSig.push(await pgSig({img:TH[k],imgId:'th'+k+'@'+sh.at}));tInk.push(await inkOf(TH[k]))}else{tSig.push(null);tInk.push(1)}}
   const BLK=PF.blankT(ink),isB=t=>ink[t]<BLK,tB=k=>tInk[k]<.02&&!sh.use.includes(k+1);/* 빈 뒷면 자리(양식에서 거의 빈 쪽·채점 안 함) */
+  const NT=PF.nameTab(A,TH,P,isB);
   const norm=v=>{let q=0;for(const x of v)q+=x*x;q=Math.sqrt(q)||1;return v.map(x=>x/q)};
   const mean=I=>{if(!I.length)return null;const m=new Float32Array(D);for(const t of I){const v=sig[t];for(let k=0;k<D;k++)m[k]+=v[k]}return norm(m)};
   const LAM=.3,NEW=.05;
@@ -339,7 +340,7 @@ JSON만: {"text":"전사(줄바꿈은 \\n)","unc":[{"i":1,"b":[0.1,0.2,0.15,0.03
   const C=[];if(tSig.some(Boolean))C.push(runFrom(tSig));
   if(mode==='seq'&&A.length>=P*3){let R=[];for(let k=0;k<P;k++)R.push(mean(A.map((a,t)=>t%P===k&&!isB(t)?t:-1).filter(t=>t>=0)));
    /* v42: P쪽씩 자른 평균은 첫 학생의 장 순서가 바뀌었거나 중간에 빠진 쪽이 있으면 자리가 한 칸씩 돌아감 → 양식 그림과 가장 잘 맞게 돌려 놓음(안 그러면 모든 학생이 한 쪽씩 밀려 묶임) */
-   if(tSig.every(Boolean)){let br=0,bv=-1e9;for(let r=0;r<P;r++){let v=0;for(let k=0;k<P;k++)if(R[(k+r)%P])v+=corr(R[(k+r)%P],tSig[k]);if(v>bv){bv=v;br=r}}R=R.map((_,k)=>R[(k+br)%P])}
+   if(tSig.every(Boolean)){const V=[];for(let r=0;r<P;r++){let v=0;for(let k=0;k<P;k++)if(R[(k+r)%P])v+=corr(R[(k+r)%P],tSig[k]);V.push(v)}const br=await NT.turn(V);R=R.map((_,k)=>R[(k+br)%P])}
    C.push(runFrom(R))}
   if(!C.length)return null;const d=C.sort((a,b)=>a.cost-b.cost)[0];
   /* 믿을 만한지: 맞춘 쪽의 평균 유사도, 다른 자리와의 차이 */
@@ -349,7 +350,7 @@ JSON만: {"text":"전사(줄바꿈은 \\n)","unc":[{"i":1,"b":[0.1,0.2,0.15,0.03
   /* v42: 활동지 두 장의 순서가 바뀐 채 스캔된 학생(예: 3쪽·빈 뒷면·1쪽·2쪽)은 [_,_,3] [1,2,_]로 쪼개짐 → 둘 다 모자라고, 뒤 묶음이 모두 앞 묶음보다 앞 쪽이면 한 학생으로 합침 */
   if(mode==='seq')for(let g=0;g+1<G.length;g++){const ks=x=>x.map((v,k)=>v?k:-1).filter(k=>k>=0),ia=ks(G[g]),ib=ks(G[g+1]);
    if(ia.length<P&&ib.length<P&&ia.length&&ib.length&&Math.max(...ib)<Math.min(...ia)){ib.forEach(k=>G[g][k]=G[g+1][k]);G.splice(g+1,1)}}
-  return{G,drops}},
+  await NT.fix(G);return{G,drops}},
  /* ===== v27 한 번에 올리기: 파일을 한꺼번에 고르거나 끌어다 놓으면 평가계획서·활동지 양식·학생 스캔을 알아서 나누고, 쪽수·채점 쪽·가림 칸을 스캔에서 정한 뒤 끝까지 채점 =====
     평가계획서 = 한글·글 파일, 또는 글자가 있고 '성취기준·평가 요소·채점기준·배점·기본점수·미제출' 낱말이 3개 이상인 PDF
     활동지 양식 = 그 밖의 글자 있는 PDF(빈 활동지) · 학생 스캔 = 글자 없는 PDF·사진 */
