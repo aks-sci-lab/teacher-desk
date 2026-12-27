@@ -12,6 +12,7 @@ import { openCalendar } from './calendar.js';
 import { openDocuments } from './documents.js';
 import { openFolderWin } from '../lazyviews.js';   // 업무 폴더 창은 처음 열 때 받음 (12-11)
 import { openDocument } from './fileview.js';
+import { showTodo } from './today-todofind.js';
 import { openDock } from '../aidock.js';
 import { fileRow } from '../filerow.js';   // 업무 폴더 파일 한 줄 (이름 우선, 단추는 올릴 때 — 모든 파일 목록이 같은 부품, 12-09)
 import { findActions, actionList, starterActions } from './search-actions.js';   // 맨 위 '할 수 있는 일'·설정 (12-08 사용성 점검 ①)
@@ -25,7 +26,13 @@ let searchCtrl = null;   // 0.6.99 진행 중인 찾기 요청 (새로 찾으면
 
 // ⋯ [숨기기]한 받은 자료는 찾기에 안 나옴. 12-11 선생님 '숨긴 것 다시 보기는 필요 없는 기능' → 찾기의 '숨긴 것' 칸은 없앰
 // (숨기기는 알림 [되돌리기]로 되돌리고, 받은 자료 창 걸러 보기 '숨긴 것' 한 곳에만 남김)
-const KINDS = [['all', '전체'], ['items', '받은 자료'], ['events', '일정'], ['passes', '조퇴·외출'], ['students', '학생'], ['files', '파일']];
+const KINDS = [['all', '전체'], ['items', '받은 자료'], ['events', '일정'], ['todos', '할 일'], ['passes', '조퇴·외출'], ['students', '학생'], ['files', '파일']];
+
+// 걸러 보기 고르기 (열려 있는 칩 줄 모두). 찾기를 새로 열면 '전체' 로: 전에는 한 번 고른 칩이 남아 다음 찾기가 0건이었음
+function setKind(k) {
+    kind = k;
+    for (const b of document.querySelectorAll('.sr-kinds .chip')) b.classList.toggle('on', b.dataset.k === k);
+}
 
 // 찾은 낱말을 노란 칠로 (글자 그대로 넣고 칠만 더함)
 function hl(text, words) {
@@ -145,7 +152,7 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
             if (popup) return clear(results, group('할 수 있는 일', '', actionList(starterActions(), nav)),
                 el('p.small.muted', '쪽지·공문·일정·학생·파일 이름을 치면 바로 찾아요. ‘텔레그램’ 같은 설정 이름도 돼요.'));
             return clear(results, el('div.empty',
-                '받은 쪽지·공문(제목·내용·요약·문서번호), 일정, 조퇴·외출 기록, 학생 명단, 업무 폴더 파일(색인한 것)에서 찾습니다. 띄어 쓰면 모든 낱말이 들어간 것만 보여 줍니다. '
+                '받은 쪽지·공문(제목·내용·요약·문서번호), 일정, 내 할 일과 메모, 조퇴·외출 기록, 학생 명단, 업무 폴더 파일(색인한 것)에서 찾습니다. 띄어 쓰면 모든 낱말이 들어간 것만 보여 줍니다. '
                 + '‘조퇴증 쓰기’·‘텔레그램’처럼 할 일이나 설정 이름을 쳐도 맨 위에서 바로 열 수 있어요.'));
         }
         const words = q.split(/\s+/).filter(Boolean);
@@ -173,11 +180,12 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
         const counts = {
             items: r.items.length,
             events: r.events.length,
+            todos: (r.todos || []).length,
             passes: r.passes.length,
             students: r.students.length,
             files: files.length + outs.length,
         };
-        counts.all = counts.items + counts.events + counts.passes + counts.students + counts.files;
+        counts.all = counts.items + counts.events + counts.todos + counts.passes + counts.students + counts.files;
         setChipCounts(counts);
 
         const acts = kind === 'all' ? await findActions(q) : [];
@@ -207,6 +215,9 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
                     el('div.sr-row-top', el('span.ttl', hl(o.name, words)), el('span.sr-date', whenLabel(o.at.slice(0, 10)))))))),
             want('events') && r.events.length > 0 && group('일정', r.events.length, el('div',
                 r.events.map(e => eventLine(e, nav(ev => (ev.item_id ? openItem(ev.item_id) : openCalendar())))))),
+            want('todos') && r.todos?.length > 0 && group('내 할 일', r.todos.length, el('ul.list.sr-list', r.todos.map(t => el('li.sr-row', { onclick: nav(() => showTodo(t)) },
+                el('div.sr-row-top', el('span.ttl', hl(t.text, words)), el('span.sr-date', t.done ? '끝냄' : t.date ? dayLabel(t.date) : '')),
+                t.note && el('div.sr-row-sum', hl(t.note, words)))))),
             want('passes') && r.passes.length > 0 && group('조퇴·외출', r.passes.length, el('ul.list.sr-list', r.passes.map(p => el('li.sr-row', { onclick: nav(() => openPass(p)) },
                 el('div.sr-row-top', el('span.ttl', hl(`${p.student_name} ${p.kind === 'out' ? '외출' : '조퇴'}`, words)), el('span.sr-date', dayLabel(p.date))),
                 p.reason && el('div.sr-row-sum', hl(p.reason, words)))))),
@@ -304,10 +315,13 @@ export function focusQuickSearch() {
 }
 
 // 브리핑 [전체 보기]·상태줄: 지난 쪽지·공문은 찾기의 '받은 자료'로 (수신함 화면 대신, 12-08)
+let keepKind = false;
 export function searchItems() {
-    kind = 'items';
-    for (const b of document.querySelectorAll('.sr-kinds .chip')) b.classList.toggle('on', b.dataset.k === 'items');
+    closeQuickSearch();
+    keepKind = true;   // 여는 동안만: 새로 열 때 '전체' 로 돌리지 않게
+    setKind('items');
     focusQuickSearch();
+    keepKind = false;
     toast('찾을 낱말을 쓰면 지난 쪽지·공문(받은 자료)에서 찾아요', 'info', 4000);
 }
 
@@ -321,6 +335,7 @@ export function initQuickSearch() {
         const pop = ensureQuickPopup();
         pop.classList.remove('behind');
         if (pop.hidden) {
+            if (!keepKind) setKind('all');
             pop.hidden = false;
             quickDrag?.reset();
             placeUnderFind(pop);
@@ -362,4 +377,4 @@ export function openSearch() {
     tab.focusInput?.();
 }
 
-registerView({ id: 'search', icon: '찾기', label: '찾기', noSide: true, renderSide() {}, open: openSearch });
+registerView({ id: 'search', icon: '찾기', label: '찾기', noSide: true, renderSide() {}, open: () => { setKind('all'); openSearch(); } });

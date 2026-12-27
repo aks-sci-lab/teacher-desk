@@ -63,7 +63,7 @@ def week_plan(db, start, days):
             continue
         last = date.fromisoformat(e["end_date"] or e["date"])
         if e["kind"] == "deadline":
-            span = [min(last, end)] if last >= mon else []   # 마감은 끝나는 날에만 (D-day)
+            span = [last] if mon <= last <= end else []   # 마감은 끝나는 날에만 (D-day). 다음 주에 끝나면 그 주에 (이번 주 일요일 마감으로 보였음)
         else:
             span = [mon + timedelta(days=n) for n in range(days)
                     if date.fromisoformat(e["date"]) <= mon + timedelta(days=n) <= last]

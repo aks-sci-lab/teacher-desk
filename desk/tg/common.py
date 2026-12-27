@@ -371,8 +371,16 @@ def lesson_line(lessons):
         f"{l['p']}교시 {l['cls'] or l['subj']}" + ("(교체)" if l.get("moved") else "") + queries.note_text(l) for l in lessons)
 
 
+def event_day(e, today):
+    """일정의 날짜 글. 여러 날이면 마감은 끝나는 날, 일정은 '12/7~12/16' (시작일만 적으면 이미 지난 것처럼 보였음)."""
+    end = e.get("end_date") or e["date"]
+    if end == e["date"] or e["kind"] == "deadline":
+        return fmt_day(end, today)
+    return fmt_range(e["date"], end)
+
+
 def fmt_event(e, today, detail):
-    when = fmt_day(e["date"], today) + (f" {e['time']}" if e.get("time") else "")
+    when = event_day(e, today) + (f" {e['time']}" if e.get("time") else "")
     mark = "⏰" if e["kind"] == "deadline" else "•"
     if detail == "counts":
         return f"{mark} {when} {e['category'] or ''}".rstrip()

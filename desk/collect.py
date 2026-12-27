@@ -627,7 +627,7 @@ def memo_core(body):
 def memo_files(body):
     """수신함 쪽지 글의 첨부 파일 이름들."""
     m = re.search(re.escape(coolmsg.FILES_LABEL) + r" ([^\n]*)\)", body or "")
-    return {f.strip() for f in m.group(1).split(", ")} if m else set()
+    return set(coolmsg.split_names(m.group(1))) if m else set()
 
 
 def memo_for_file(db, name):

@@ -5,6 +5,15 @@
 // - 휴대폰 화면(좁음)은 CSS 가 전체 화면으로
 const NARROW = '(max-width: 760px)';
 const FORM = 'button, input, textarea, select, a, label';
+// 밀려나온 AI 채팅창(#dock)이 떠 있으면 그 왼쪽까지만 씀: 공문을 보면서 AI 에게 물을 수 있게 (12-28 점검 A18).
+// 창이 너무 좁아지면 비키지 않음 (채팅창이 앞에 뜸, desk.css)
+function rightEdge(minW, margin) {
+    const app = document.getElementById('app');
+    const dock = document.getElementById('dock');
+    if (!dock || !app?.classList.contains('dock-float') || !app.classList.contains('dock-slid')) return window.innerWidth;
+    const x = window.innerWidth - dock.offsetWidth;
+    return x >= minW + 2 * margin ? x : window.innerWidth;
+}
 const EDGE = 7;   // 가장자리에서 이만큼 안쪽까지 '크기 바꾸기' 자리
 const EDGE_CLASSES = ['fn-rs-e', 'fn-rs-w', 'fn-rs-s', 'fn-rs-se', 'fn-rs-sw'];
 
@@ -31,6 +40,7 @@ export function floatNote(box, { key, handle = '.mcol-head', margin = 8, default
         if (resize) store(`${key}-size`, size);
     }
     const curSize = () => size || resize?.defaultSize?.() || null;   // 기억한 크기, 없으면 처음 크기(기억은 안 함)
+    const right = () => rightEdge(resize?.minW || 320, margin);
     const narrow = () => !!window.matchMedia?.(NARROW).matches;
     const topLimit = () => 0 /* 0.6.163 위쪽 막대 없음(메뉴는 왼쪽) */ + margin;
     function applySize(y) {
@@ -42,7 +52,7 @@ export function floatNote(box, { key, handle = '.mcol-head', margin = 8, default
         }
         const minW = resize?.minW || 320;
         const minH = resize?.minH || 220;
-        box.style.width = `${Math.round(Math.min(Math.max(size.w, minW), window.innerWidth - 2 * margin))}px`;
+        box.style.width = `${Math.round(Math.min(Math.max(size.w, minW), right() - 2 * margin))}px`;
         box.style.height = size.h ? `${Math.round(Math.min(Math.max(size.h, minH), window.innerHeight - y - margin))}px` : '';
         box.classList.toggle('sized', !!size.h);
     }
@@ -57,7 +67,7 @@ export function floatNote(box, { key, handle = '.mcol-head', margin = 8, default
         const y = Math.min(Math.max(at.y ?? 0, topLimit()), Math.max(topLimit(), window.innerHeight - 140));
         applySize(y);
         const w = box.offsetWidth || 400;
-        const x = Math.min(Math.max(at.x, margin), Math.max(margin, window.innerWidth - w - margin));
+        const x = Math.min(Math.max(at.x, margin), Math.max(margin, right() - w - margin));
         box.style.left = `${Math.round(x)}px`;
         box.style.top = `${Math.round(y)}px`;
         box.style.maxHeight = `${Math.round(window.innerHeight - y - margin)}px`;
@@ -107,7 +117,7 @@ export function floatNote(box, { key, handle = '.mcol-head', margin = 8, default
         box.classList.add('resizing');
         const move = ev => {
             let { left: x, width: w, height: h } = r;
-            if (edge.includes('e')) w = Math.max(minW, Math.min(ev.clientX - r.left, window.innerWidth - r.left - margin));
+            if (edge.includes('e')) w = Math.max(minW, Math.min(ev.clientX - r.left, right() - r.left - margin));
             if (edge.includes('w')) {
                 const nx = Math.min(Math.max(margin, ev.clientX), r.right - minW);
                 w = r.right - nx;
@@ -156,5 +166,15 @@ export function floatNote(box, { key, handle = '.mcol-head', margin = 8, default
         toggleBig();
     });
     window.addEventListener('resize', place);
+    const app = document.getElementById('app');   // 채팅창이 밀려나오거나 들어가면 다시 자리 잡음 (기억한 자리는 그대로라 닫으면 제자리로)
+    if (app && window.MutationObserver) {
+        let open = app.classList.contains('dock-slid');
+        new MutationObserver(() => {
+            if (open === app.classList.contains('dock-slid')) return;
+            open = !open;
+            place();
+            setTimeout(place, 300);   // 가운데 칸이 다 넓어진 뒤 한 번 더 (크기를 그 너비로 정함)
+        }).observe(app, { attributes: true, attributeFilter: ['class'] });
+    }
     return { place, toggleBig, isBig: () => !!before };
 }

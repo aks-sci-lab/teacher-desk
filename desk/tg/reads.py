@@ -146,11 +146,6 @@ class ReadsMixin:
         if waiting:
             lines.append(f"\n■ 학부모 확인 대기 {len(waiting)}건: " + ", ".join(
                 f"{p['number']}번 {KIND[p['kind']]} {self.pass_when(p)}" for p in waiting[:10]))
-        mine = [t for t in queries.todos(self.db, today) if not t["done"]]
-        if mine:
-            lines.append(f"\n■ 꼭 할 일 (직접 넣은 것 {len(mine)})")
-            lines += [f"- {fmt_day(t['date'], today) + (' ' + t['time'] if t['time'] else '') + ' · ' if t['date'] else ''}{t['text'][:60]}"
-                      for t in mine[:15]]
         res = self.db.get_meta("ai_weekly") or {}   # weekly_summary 가 저장한 요약 그대로 ({at, text, ids, updates})
         hidden = set(self.db.get_meta("ai_hidden", []))
         refs = res.get("ids") or []
@@ -258,7 +253,8 @@ class ReadsMixin:
         for n, it in enumerate(items, 1):
             row = self.db.one("SELECT summary FROM items WHERE id = ?", (it["id"],))
             summary = json.loads(row["summary"] or "[]")
-            nxt = self.db.one("SELECT MIN(date) AS d FROM events WHERE item_id = ? AND kind = 'deadline' AND done = 0 AND date >= ?",
+            nxt = self.db.one("SELECT MIN(COALESCE(end_date, date)) AS d FROM events WHERE item_id = ? AND kind = 'deadline' "
+                              "AND done = 0 AND COALESCE(end_date, date) >= ?",
                               (it["id"], today.isoformat()))["d"]
             lines.append(f"\n{n}. [{SOURCE_NAMES.get(it['source'], it['source'])}] {it['received_at'][5:10].replace('-', '/')} · {it['category']}"
                          + (f" · ⏰ 마감 {fmt_day(nxt, today)}" if nxt else ""))
@@ -360,6 +356,13 @@ class ReadsMixin:
             out = sum(1 for p in s["passes"] if p["kind"] == "out")
             early = sum(1 for p in s["passes"] if p["kind"] == "early")
             lines.append(f"\n🎫 오늘 조퇴 {early}명 · 외출 {out}명")
+            mine = [t for t in queries.todos(self.db, today) if not t["done"]]   # 앱 브리핑 '할 일' 의 내 목록 (AI 채팅 '오늘 할 일 뭐야' 도 이 글)
+            if mine:
+                lines.append(f"\n✅ 내 할 일 {len(mine)}건")
+                if detail != "counts":
+                    lines += [f"- {self._when(t, today)}{self.mask(t['text'][:60])}" for t in mine[:15]]
+                    if len(mine) > 15:
+                        lines.append(f"… 외 {len(mine) - 15}건")
             found = ai_todos(self.db, today)   # 12-10 점검 고-5: 웹 브리핑처럼 AI 요약이 찾은 할 일도
             if found:
                 lines.append(f"\n🤖 AI 가 찾은 할 일 {len(found)}건")

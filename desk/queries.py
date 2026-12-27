@@ -228,10 +228,10 @@ def _terms_where(fields, terms):
 
 
 def search(db, q, limit=30):
-    """모든 자료에서 찾기: 수신 항목(제목·본문·요약·문서번호·분류·파일), 일정, 조퇴·외출, 학생 명단, 숨긴 자료."""
+    """모든 자료에서 찾기: 수신 항목(제목·본문·요약·문서번호·분류·파일), 일정, 조퇴·외출, 학생 명단, 내 할 일과 메모, 숨긴 자료."""
     terms = q.split()[:5]
     if not terms:
-        return {"items": [], "events": [], "passes": [], "students": [], "hidden": []}
+        return {"items": [], "events": [], "passes": [], "students": [], "todos": [], "hidden": []}
     w, a = _terms_where(["title", "body", "summary", "doc_numbers", "category", "file_path"], terms)
     items = db.query("SELECT id, source, title, received_at, category, status, summary FROM items "
                      f"WHERE {w} AND status != 'archived' ORDER BY received_at DESC LIMIT ?", (*a, limit))
@@ -246,4 +246,9 @@ def search(db, q, limit=30):
     passes = db.query(f"SELECT * FROM passes WHERE {w} ORDER BY date DESC, id DESC LIMIT ?", (*a, limit))
     w, a = _terms_where(["name", "CAST(number AS TEXT)"], terms)
     students = db.query(f"SELECT * FROM students WHERE {w} ORDER BY number LIMIT ?", (*a, limit))
-    return {"items": items, "events": events, "passes": passes, "students": students, "hidden": hidden}
+    # 내 할 일: 글과 붙여 둔 메모에서 (안 끝낸 것 먼저)
+    w, a = _terms_where(["t.text", "t.date", "(SELECT group_concat(n.text, ' ') FROM todo_notes n WHERE n.todo_id = t.id)"], terms)
+    todos = db.query("SELECT t.id, t.text, t.date, t.time, t.done, t.done_at, "
+                     "(SELECT group_concat(n.text, ' · ') FROM todo_notes n WHERE n.todo_id = t.id) AS note "
+                     f"FROM todos t WHERE {w} ORDER BY t.done, t.date IS NULL, t.date DESC, t.id DESC LIMIT ?", (*a, limit))
+    return {"items": items, "events": events, "passes": passes, "students": students, "todos": todos, "hidden": hidden}

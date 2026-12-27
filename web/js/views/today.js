@@ -82,7 +82,7 @@ function mustRow(m) {
     const from = { ev: '달력의 마감', ai: 'AI 가 받은 자료에서 찾은 할 일', todo: '내 할 일' }[m.type];
     const chip = m.over ? dueChip(m.date, m.time) : m.time ? el('span.due.today', m.time) : null;
     const open = ev => { ev.preventDefault(); if (itemId) openItem(itemId); else openCalendar(); };
-    return el('li', { className: `must-row${m.over ? ' over' : ''}`, title: from },
+    return el('li', { className: `must-row${m.over ? ' over' : ''}`, title: from, dataset: m.type === 'todo' ? { todo: m.todo.id } : {} },
         el('input', { type: 'checkbox', 'aria-label': '끝냄', onchange: done,
             title: m.type === 'ai' ? '끝냄 (요약에서 숨김)' : m.type === 'ev' ? '끝냄으로 표시 (달력에도)' : '끝냄으로 표시' }),
         el('span.must-txt', itemId || m.type !== 'todo' ? el('a', { href: '#', onclick: open }, text) : text),
