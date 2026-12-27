@@ -77,7 +77,7 @@ function stepRender(){const L=steps(),c=curStep(),I0=stepInfo();document.body.cl
  document.body.classList.toggle('pfq',S.kind=='perf'&&!S.pfAdv);
  if(S.kind=='perf'&&!S.pfAdv){document.body.classList.toggle('nolist',!I0.pages&&!LISTON);$('#stepPanel').innerHTML=PF.html()+TB.html();return}
  const mini=spMini();document.body.classList.toggle('spc',mini);
- $('#stepPanel').innerHTML=DUP.html()+(mini?spBar(L,c,run,wait):`<div class="spn">${stepPanelHtml(c)}${nav}</div>`)+TB.html(mini)}
+ $('#stepPanel').innerHTML=DUP.html()+KG.bar()+(mini?spBar(L,c,run,wait):`<div class="spn">${stepPanelHtml(c)}${nav}</div>`)+TB.html(mini)}
 /* v40: 한 줄 단계 막대 — 단계 번호·제목·상태 · 그 단계의 할 일 단추(안내 카드에서 가져옴) · 일괄 채점 · 이전/다음 · 자동 진행 · 안내 펼치기 */
 function spBar(L,c,run,wait){let acts='';try{const d=document.createElement('div');d.innerHTML=stepPanelHtml(c);const a=d.querySelector('.acts');if(a){a.querySelectorAll('.btn').forEach(b=>b.classList.add('sm'));acts=a.innerHTML}}catch{}
  return`<div class="spbar" role="group" aria-label="작업 단계"><span class="spn1" title="${esc(L[c-1].t)}${L[c-1].st?' · '+esc(L[c-1].st):''}"><span class="step-label">${c}/10</span> <b id="stepTitle">${L[c-1].t}</b>${L[c-1].st?` <small>${L[c-1].st}</small>`:''}</span><span class="spa">${acts}</span>${PJ.btn()}${DED.btn()}<span class="sp"></span>
@@ -88,7 +88,7 @@ let BONLY=false;
 const oldBlank=r=>S.blankV!==2&&!!r.blank&&!String(r.text||'').trim()&&!r.tok;
 async function scanBlank(){const J=[];S.pages.forEach((p,i)=>{if(p.skip||!inCls(p))return;for(const q of S.qs){const r=p.res[q.id];if(r?.crop&&!r.idk&&(!hasT(r)||oldBlank(r)))J.push([i,q])}});
  if(!J.length){S.blankScan=true;S.blankV=2;msg('찾을 답안이 없습니다(캡처가 없거나 이미 전사됨). 3·4단계에서 답안지와 영역을 먼저 준비하세요.');return}
- let n=0,b=0;await pool(J,4,async([i,q])=>{const r=S.pages[i].res[q.id];try{const P=await prep(r.crop);if(P.blank){r.blank=true;r.ocr=true;r.text='';r.autoBlank=true;r.tok=false;b++}else if(r.blank){r.blank=r.autoBlank=r.ocr=false;r.text='';delete r.rv;delete r.none;r.score='';r.comment=''}}catch{}n++;if(n%20==0){msg(`빈칸 찾는 중… ${n}/${J.length}`);setProg(n,J.length)}});
+ let n=0,b=0;await pool(J,4,async([i,q])=>{const r=S.pages[i].res[q.id];try{const P=await prep(r.crop);if(P.blank){r.blank=true;r.ocr=true;r.text='';r.autoBlank=true;r.tok=false;b++}else if(r.blank){r.blank=r.autoBlank=r.ocr=false;r.text='';delete r.none;KG.zap(r)}}catch{}n++;if(n%20==0){msg(`빈칸 찾는 중… ${n}/${J.length}`);setProg(n,J.length)}});
  S.blankScan=true;S.blankV=2;setProg(0,0);VIEW='blank';BONLY=true;msg(`빈칸 후보 ${b}건을 찾았습니다(${J.length}칸 검사, AI 호출 없음). 캡처를 보며 확인하세요.`)}
 function blankGrid(){const FP=$('#pf').value,SQ=S.qs.filter(q=>qIn(q.id)),T=[];
  S.pages.forEach((p,i)=>{if(p.skip||!inCls(p)||(FP&&+FP-1!==i))return;for(const q of SQ){const r=p.res[q.id];if(!r?.crop)continue;const bl=r.blank&&!r.text,idk=isIdk(r);if(BONLY&&!bl&&!idk)continue;T.push([i,q,r,bl,idk])}});
@@ -97,9 +97,9 @@ function blankGrid(){const FP=$('#pf').value,SQ=S.qs.filter(q=>qIn(q.id)),T=[];
    <div class="bb"><button class="btn sm ${bl&&!idk&&st!='cand'?'dark':'ghost'}" onclick="bMark(${a},'blank')">⬜ 빈칸</button><button class="btn sm ${idk?'dark':'ghost'}" onclick="bMark(${a},'idk')">🤷 모름</button><button class="btn sm ghost" onclick="bMark(${a},'has')">✏ 답 있음</button></div></div>`};
  return`<div class="pgr"><b>🖼 캡처 모아 보기</b><small>${T.length}칸${BONLY?' (빈칸·모름 후보만)':''} · 이미지를 누르면 크게 보기</small>${T.some(x=>x[2].autoBlank&&!x[2].tok&&x[3])?`<span style="flex:1"></span><button class="btn sm" onclick="bConfirmAll()">✔ 보이는 빈칸 후보 모두 빈칸으로 확정</button>`:''}</div><div class="bgrid">${T.map(tile).join('')||'<p style="padding:12px">표시할 칸이 없습니다.</p>'}</div>`}
 function bMark(i,qid,v){const q=S.qs.find(x=>x.id===qid),r=S.pages[i].res[qid];if(!r)return;
- if(v=='blank'){r.idk=false;r.blank=true;r.ocr=true;r.text='';r.tok=true;delete r.rv;r.score='';r.comment=''}
+ if(v=='blank'){r.idk=false;r.blank=true;r.ocr=true;r.text='';r.tok=true;KG.zap(r)}
  else if(v=='idk'){r.tok=true;idkTog(i,qid);return}/* 다시 누르면 해제 */
- else{r.idk=false;r.blank=false;r.autoBlank=false;if(!String(r.text||'').trim()){r.ocr=false;r.text=''}delete r.rv;r.score='';r.comment=''}
+ else{r.idk=false;r.blank=false;r.autoBlank=false;if(!String(r.text||'').trim()){r.ocr=false;r.text=''}KG.zap(r)}
  save();render()}
 function bConfirmAll(){let n=0;S.pages.forEach(p=>{if(p.skip||!inCls(p))return;for(const q of S.qs){const r=p.res[q.id];if(r?.autoBlank&&r.blank&&!r.text&&!r.tok){r.tok=true;n++}}});save();render();msg(`빈칸 ${n}건을 확정했습니다.`)}
 /* 7단계: 표본 채점 */
@@ -237,7 +237,7 @@ const inbPicked=sec=>[...document.querySelectorAll(`#inbb [data-sec="${sec}"] .i
 function inbTx(i,qid,v){const r=S.pages[i].res[qid];if(!r)return;r.text=v;const k=inbK(i,qid);INB.sel[k]=true;const c=document.querySelector(`#inbb .inbc[data-k="${CSS.escape(k)}"]`);if(c)c.checked=true;clearTimeout(tm);tm=setTimeout(save,300)}
 function inbTok(){const L=inbPicked('B');if(!L.length)return void appAlert('확인할 전사를 고르세요.');for(const[i,q]of L){S.pages[i].res[q.id].tok=true;delete INB.sel[inbK(i,q.id)]}save();render();inbRender();msg(`전사 ${L.length}건을 확인했습니다.`)}
 function inbBlank(v){const L=v==='all'?agPend().P.filter(([i,q,r])=>r.autoBlank&&r.blank&&!r.text&&!r.tok).map(([i,q])=>[i,q]):inbPicked('B1');if(!L.length)return void appAlert('항목을 고르세요.');
- for(const[i,q]of L){const r=S.pages[i].res[q.id];if(v==='has'){r.blank=false;r.autoBlank=false;r.ocr=false;r.text='';delete r.rv;r.score='';r.comment=''}else r.tok=true}
+ for(const[i,q]of L){const r=S.pages[i].res[q.id];if(v==='has'){r.blank=false;r.autoBlank=false;r.ocr=false;r.text='';KG.zap(r)}else r.tok=true}
  save();render();inbRender();msg(v==='has'?`${L.length}건을 "답 있음"으로 바꿨습니다 — 자동 진행이 전사합니다.`:`빈칸 ${L.length}건을 확정했습니다.`)}
 function inbChk(){const L=inbPicked('F');if(!L.length)return void appAlert('확인할 답안을 고르세요.');for(const[i,q]of L)S.pages[i].res[q.id].checked=true;save();render();inbRender();msg(`점수 변경 ${L.length}건을 확인 완료로 표시했습니다.`)}
 /* 모호 답안 일괄 판정(답안마다 교사 판정으로 다시 채점 — 카드의 ✔/◐/✘와 같은 처리, 규칙 저장 없음) */
@@ -373,7 +373,7 @@ const FS=(()=>{try{return CSS.supports('field-sizing','content')}catch{return fa
 function fitTa(t){if(FS||!t)return;t.style.height='auto';t.style.height=Math.min(t.scrollHeight+2,innerHeight*.4)+'px'}
 function fitAll(){if(FS)return;const L=[...document.querySelectorAll('#list .row textarea')];L.forEach(t=>t.style.height='auto');const H=L.map(t=>t.scrollHeight);L.forEach((t,k)=>t.style.height=Math.min(H[k]+2,innerHeight*(pfOn()?.72:.4))+'px')}
 function render(auto){if(auto===true&&typing()){needR=true;clsBar();return}needR=false;VIEW=curStep()==5?'blank':'normal';if(PAT&&!qIn(PAT.q))PAT=null;/* 5단계 빈칸·모름 확인 = 캡처 모아 보기 */clsBar();fillQf();fillTf();fillPf();navRender();qpRender();qstrip();
- const FF=$('#ff').value,[TQ,TT]=($('#tf').value||'').split('|||'),vis=(r,q)=>(!PAT||q.id===PAT.q&&!!r&&isGraded(r,q)&&gKey(r)===PAT.k)&&(!TT||(q.id===TQ&&(r?.tags||[]).includes(TT)))&&(!FF||(FF=='amb'?!!r?.amb&&!r.checked:FF=='unv'?hasT(r)&&!r.tok:FF=='regr'?needGrade(r,q):FF=='smp'?!!r?.sample:FF=='unc'?hasT(r)&&PF.uncT(r.text):FF=='sum'?ES.off(r,q):FF=='abs'?!!(r?.abs?.length||r?.none):needCheck(r))),tp=S.qs.reduce((s,q)=>s+q.pts,0),b=Math.max(0,num('blind')),F=$('#qf').value,F1=qOne(),FP=$('#pf').value,SQ=S.qs.filter(q=>qIn(q.id)),hasTpl=Object.keys(S.tpl).length;
+ const FF=$('#ff').value,[TQ,TT]=($('#tf').value||'').split('|||'),vis=(r,q)=>(!PAT||q.id===PAT.q&&!!r&&isGraded(r,q)&&gKey(r)===PAT.k)&&(!TT||(q.id===TQ&&(r?.tags||[]).includes(TT)))&&(!FF||(FF=='amb'?!!r?.amb&&!r.checked:FF=='unv'?hasT(r)&&!r.tok:FF=='regr'?needGrade(r,q):FF=='smp'?!!r?.sample:FF=='unc'?hasT(r)&&PF.uncT(r.text):FF=='sum'?ES.off(r,q):FF=='hand'?KG.old(r,q):FF=='abs'?!!(r?.abs?.length||r?.none):needCheck(r))),tp=S.qs.reduce((s,q)=>s+q.pts,0),b=Math.max(0,num('blind')),F=$('#qf').value,F1=qOne(),FP=$('#pf').value,SQ=S.qs.filter(q=>qIn(q.id)),hasTpl=Object.keys(S.tpl).length;
  $('#list').className=pfOn()?'pfv'+(chk('showcrit')&&!F1?'':' nocrit'):(chk('showcrit')&&!F1?'':'nocrit')+(chk('capTop')?'':' side');/* v31 수행평가: 스캔을 왼쪽에 크게, 전사·점수는 오른쪽 *//* 문항을 하나 고르면 기준은 위쪽 패널에만 */
  const IDX=S.pages.map((p,i)=>i).filter(i=>{const p=S.pages[i];if(!inCls(p)||(FP&&+FP-1!==i))return false;return!((FF||TT||PAT)&&(p.skip||!SQ.some(q=>vis(p.res[q.id],q))))}),CL=[...new Set(IDX.map(i=>clsOf(S.pages[i])))],big=!S.cur&&IDX.length>BIGN&&CL.length>1;
  {const on=!!(FP||F||FF||TT||PAT);$('#patf').innerHTML=PAT?`🧩 ${esc(PAT.q)}번 패턴 ${patChips(PAT.k)} <button class="lnk" onclick="PAT=null;render()" title="패턴 필터 해제">✕</button>`:'';$('#freset').hidden=!on;$('#fstat').textContent=on?`표시 학생 ${IDX.length}명`:''}const SHOW=big?IDX.filter(i=>clsOf(S.pages[i])===CL[0]):IDX,pgr=CL.length>1||S.cur?clsNav(IDX,CL,big):'';

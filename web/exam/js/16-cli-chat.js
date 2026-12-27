@@ -149,7 +149,7 @@ JSON 하나만 출력하세요:
   if(K){for(const k of K){if(k in o)r[k]=o[k];else delete r[k]}}else{const crop=r.crop;for(const k of Object.keys(r))delete r[k];Object.assign(r,o);if(crop)r.crop=crop}
   if(kind!=='text')q.learn=s.learn;try{DED.sync(r)}catch{}},
  apply(mi,k,quiet){const m=GA.L()[mi],a=m?.acts?.[k];if(!a||a.st)return false;const c=GA.check(m,a);if(c.err){if(!quiet)appAlert(c.err);return false}
-  if(a.do==='regrade'){appConfirm(`${c.X.length}개 답안을 이 판정으로 다시 채점할까요? (AI 호출 ${c.X.length}회)\n\n판정: ${a.rule}`).then(o=>o&&
+  if(a.do==='regrade'){appConfirm(`${c.X.length}개 답안을 이 판정으로 다시 채점할까요? (AI 호출 ${c.X.length}회)${KG.incl(c.X)}\n\n판정: ${a.rule}`).then(o=>o&&
    go(async()=>{a.prev=[];let d=0;for(const x of c.X){if(stop)break;a.prev.push(GA.snap(x));msg(`💬 채팅 판정으로 다시 채점 ${++d}/${c.X.length}…`);await step(x.r,()=>grade(x.p,x.q,a.rule,true));if(!x.r.err){x.r.ruling='채팅 판정';x.r.tEdit=true}}a.st='done';qpKey='';await save();GA.draw();msg(`채팅 판정으로 ${d}개 답안을 다시 채점했습니다 — 되돌리려면 채팅의 ↶를 누르세요.`)},null,'💬 채팅 판정으로 다시 채점'));return true}
   if(a.do==='crit'){a.prev={q:c.q.id,f:a.field,v:c.q[a.field]};c.q[a.field]=c.v;a.st='done';qpKey='';save();render();GA.draw();msg(`${c.q.id}번 채점기준을 고쳤습니다 — 이 문항은 다시 채점이 필요합니다(⑥ 채점 실행 또는 ↻ 재채점).`);return true}
   const x=c.x;a.prev=[GA.snap(x)];a.ov=c.old;if(a.why&&!String(x.r.tnote||'').trim()&&a.do!=='text')x.r.tnote='채팅 제안: '+a.why.slice(0,100);

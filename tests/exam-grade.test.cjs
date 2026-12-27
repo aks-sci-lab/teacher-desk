@@ -21,11 +21,11 @@ function block(lines, name) {
     assert.ok(j > i, `'${start}' 뒤에 '${until}' 줄이 있어야 함`);
     return lines.slice(i, j).join('\n');
 }
-const CORE = read('01-core.js'), PAGES = read('03-pages.js'), GRADE = read('04-grade.js'), REVIEW = read('07-review.js'), LIST = read('06-list.js'), SUM = read('21-elemsum.js');
+const CORE = read('01-core.js'), PAGES = read('03-pages.js'), GRADE = read('04-grade.js'), REVIEW = read('07-review.js'), LIST = read('06-list.js'), SUM = read('21-elemsum.js'), KEEP = read('22-keep-graded.js').join('\n');
 const PARTS = [
     [CORE, ['const num=', 'const r2=', 'let S=', 'const rv=', 'const TYPES=', 'const isRub=', 'const rubSum=', 'function rubFix(']],
     [PAGES, ['const half=', 'function normElems(', 'const normTag=', 'const isAmb=', 'const elemSum=', 'const textChanged=', 'const zeroLock=', 'const handLock=', 'const isGraded=', 'const needGrade=',
-        'const hasT=', 'const onlyMode=', 'let ocrN=0,errN=0,errSeq=0;']],
+        'const hasT=', 'const onlyMode=', 'function resetRes(', 'let ocrN=0,errN=0,errSeq=0;']],
     [REVIEW, ['const IDK=', 'const isIdk=']],
     [GRADE, ['const gRegr=', 'var HS=', 'function gSet(', 'function rndIds(', 'function chkBatch(', 'async function gradeBatch(>>const conc=',
         'async function pool(', 'const dupKey=', 'function copyRes(', 'async function gradeMany0(', "let LASTERR='',MXSKIP=0;",
@@ -41,8 +41,8 @@ const llm=(...a)=>H.llm(...a), grade=(...a)=>H.grade(...a);
 function load() {
     const H = { batch: 8, llm: async () => ({ results: [] }), grade: async () => {} };
     const ctx = vm.createContext({ H, setTimeout });
-    const src = FAKE + PARTS.map(([L, names]) => names.map(n => block(L, n)).join('\n')).join('\n') + `
-this.T={ES,HS,isGraded,needGrade,chkBatch,copyRes,gSet,rndIds,dupKey,gradeBatch,gradeMany0,rv,
+    const src = FAKE + PARTS.map(([L, names]) => names.map(n => block(L, n)).join('\n')).join('\n') + '\n' + KEEP + `
+this.T={ES,HS,KG,isGraded,needGrade,chkBatch,copyRes,gSet,rndIds,dupKey,gradeBatch,gradeMany0,rv,
  setS(v){S=v},get S(){return S},get LASTERR(){return LASTERR},setStop(v){stop=v},get stop(){return stop}};`;
     vm.runInContext(src, ctx, { filename: 'exam-grade-parts.js' });
     return { T: ctx.T, H };
@@ -373,4 +373,51 @@ test('채점이 도는 동안 선생님이 점수를 넣으면 늦게 온 AI 점
     T.gSet(r, q, { score: 4 }, 1, false); assert.equal(r.score, 4);
     Object.assign(r, { score: 2, tEdit: true }); T.gSet(r, q, { score: 5 }, 4, false); assert.equal(r.score, 2);
     T.HS.off(r);
+});
+
+/* 2026-12-28 점검: 요소를 일부만 고른 답까지 '직접 넣은 점수'로 잠겨, 나머지 요소를 채점하지 않은 채 낮은 점수로 끝났음 */
+const LV = [{ n: '상', pts: 3 }, { n: '하', pts: 1 }], QR = () => Q({ type: 'rubric', pts: 6, rub: [{ name: '자료', lv: LV }, { name: '결론', lv: LV }] });
+const some = (a, b, over = {}) => ({ text: '가', ocr: '가', tEdit: true, checked: true, score: (a?.[1] || 0) + (b?.[1] || 0),
+    elems: [a, b].map((x, k) => ({ no: `[${k + 1}]`, max: 3, got: x ? x[1] : null, lv: x ? x[0] : '' })), ...over });
+
+test('요소를 일부만 고른 답은 고른 요소를 지키고 나머지만 AI 가 채운다', async () => {
+    const { T, H } = load(), q = QR();
+    assert.equal(T.isGraded(some(['상', 3], null), q), false, '아직 채점이 안 끝난 답');
+    assert.equal(T.isGraded(some(['상', 3], ['하', 1]), q), true, '모두 고르면 선생님 점수');
+    for (const over of [{ score: 5, sumOk: 5 }, { score: 3, sumOk: 3 }, { score: 5 }])   // 총점을 직접 적음(셋째는 예전 자료)
+        assert.equal(T.isGraded(some(['상', 3], null, over), q), true);
+    const AI = { score: 4, elems: [{ no: '[1]', lv: '하', got: 1, why: '근거' }, { no: '[2]', lv: '상', got: 3, why: '근거' }] };
+    T.setS({ qs: [q], pages: [{ res: { 1: some(['상', 3], null) } }, { res: { 1: { text: '가', ocr: '가', score: '' } } }, { res: { 1: some(null, ['하', 1], { text: '나' }) } }, { res: { 1: some(null, ['하', 1]) } }] });
+    H.llm = async parts => ({ results: asked(parts[0].text).map(a => ({ id: a.id, ...AI })) });
+    H.grade = async (p, qq) => { const r = p.res[1]; T.gSet(r, qq, AI, '', false); r.rv = T.rv(qq); r.gt = r.text; };
+    await T.gradeMany0([[0, q], [1, q], [2, q], [3, q]]);
+    const R = T.S.pages.map(p => p.res[1]);
+    assert.deepEqual(plain(R.map(r => [r.score, r.elems.map(e => e.lv).join('')])), [[6, '상상'], [4, '하상'], [2, '하하'], [2, '하하']]);
+    assert.deepEqual(plain([R[0].elems[0].ai, !!R[0].tEdit, !!R[0].amb, T.isGraded(R[0], q)]), [1, true, false, true]);
+    // 베끼는 답도, AI 가 매긴 뒤 하나만 고치고 하나가 빈 답도 선생님이 고른 것만 지킴
+    const d = some(['상', 3], null), src = R[1];
+    T.copyRes(src, d, q); assert.deepEqual([d.score, d.elems[0].got, d.elems[1].got], [6, 3, 3]);
+    const m = some(['하', 1], null); m.elems[0].ai = 1; assert.equal(T.KG.picks(m), null, 'AI 가 고른 수준은 다시 채점');
+});
+
+test('점수를 직접 넣은 뒤 기준이나 글이 바뀐 답은 모아 보이고, 맞다고 하면 표시만 없어진다', () => {
+    const { T } = load(), q = Q(), r = over => ({ res: { 1: { text: '글', gt: '글', score: 3, tEdit: true, rv: T.rv(q), ...over } } });
+    T.setS({ qs: [q], pages: [r(), r({ rv: '옛 기준' }), r({ gt: '옛 글' }), r({ rv: '옛 기준', tEdit: false }), { skip: true, ...r({ rv: '옛 기준' }) }] });
+    assert.equal(T.KG.olds().length, 2, 'AI 점수는 전처럼 다시 채점');
+    assert.match(T.KG.oldTxt('1'), /2건은 바꾸지 않고 그대로/); assert.equal(T.KG.oldTxt('2'), '');
+    for (const [x, qq] of T.KG.olds()) T.KG.same(x, qq);
+    assert.deepEqual([T.KG.olds().length, T.S.pages[1].res[1].score], [0, 3]);
+});
+
+test('답안을 다시 읽거나 빈칸 표시를 바꿔도 직접 넣은 점수는 남는다', () => {
+    const { T } = load(), q = Q(), r = { text: '글', ocr: '글', gt: '글', score: 3, sumOk: 3, tEdit: true, checked: true, rv: T.rv(q), tnote: '까닭' };
+    T.setS({ qs: [q], pages: [{ res: { 1: r } }] });
+    T.KG.wipe(r);
+    assert.deepEqual([r.text, r.ocr, r.score, r.tEdit, r.checked, r.tnote], [undefined, undefined, 3, true, true, '까닭']);
+    assert.equal(T.isGraded(r, q), false, '글은 다시 읽음');
+    Object.assign(r, { text: '새 글', ocr: '새 글' });
+    assert.deepEqual([T.isGraded(r, q), T.KG.old(r, q)], [true, true], 'AI 로 다시 채점하지 않고, 글이 바뀐 것을 보임');
+    T.KG.zap(r); assert.equal(r.score, 3);
+    const ai = { text: '글', ocr: '글', score: 4, rv: 'x' }; T.KG.zap(ai); assert.deepEqual([ai.score, ai.rv], ['', undefined]);
+    T.KG.wipe(ai); assert.equal(ai.text, undefined);
 });

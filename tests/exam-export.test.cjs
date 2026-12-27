@@ -110,7 +110,7 @@ test('태블릿 평가(활동지 양식 없음)의 채점 결과 표: 오류 없
     const cut = (L, start) => { const i = L.findIndex(l => l.startsWith(start)); assert.ok(i >= 0, start); return L[i]; };
     const home = read('09-home.js'), perf = read('08-perf.js');
     const i = perf.findIndex(l => l.startsWith(' resHtml(tp){')), j = perf.findIndex((l, k) => k > i && l.includes('</table></div>`}'));
-    const ctx = vm.createContext({});
+    const ctx = vm.createContext({ KG: { chip: () => '' } });
     vm.runInContext(SRC.replace('PF={}', 'PF={uncT:()=>false,' + cut(home, ' absNote(p){') + perf.slice(i, j + 1).join('\n').replace(/,$/, '') + '}').replace('const typeOf', 'const labN=i=>lab(i),typeOf').replace('this.T=', 'this.R=t=>PF.resHtml(t);this.T='), ctx);
     ctx.T.S = { qs: [clone(QR)], pages: [pg('1-1', { score: 2.5, text: '답' }), pg('1-1', {}, { absent: true, tk: {} }), pg('1-1', { text: '답' })] };
     const cells = [...ctx.R(5).matchAll(/<td class="n">(.*?)<\/td>/g)].map(m => m[1]);

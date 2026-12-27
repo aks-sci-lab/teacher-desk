@@ -266,8 +266,8 @@ const hasT=r=>!!r&&!r.areaChanged&&!!(r.ocr||r.text);
 const textChanged=r=>r.gt!=null&&r.gt!==(r.text||'');
 /* 0점 확정: 이미 채점되어 0점인 답안은(설정이 켜져 있으면) 기준·전사가 바뀌어도 다시 채점하지 않음 */
 const zeroLock=r=>!!r&&!!r.rv&&r.score!==''&&r.score!=null&&+r.score===0&&(()=>{try{return $('#zeroKeep').checked}catch{return true}})();
-/* 선생님이 직접 넣은 점수: 글이나 기준이 바뀌어도 AI 가 덮지 않음. 그 답안의 [다시 채점]·판정을 콕 집어 누를 때만 */
-const handLock=r=>!!r&&!!r.tEdit&&r.score!==''&&r.score!=null;
+/* 선생님이 직접 넣은 점수: 글이나 기준이 바뀌어도, 답안을 다시 읽어도 AI 가 덮지 않음. 그 답안의 [채점]·판정을 콕 집어 누를 때만. 요소를 일부만 고른 답은 아직 아님(KG.part) */
+const handLock=r=>!!r&&!!r.tEdit&&r.score!==''&&r.score!=null&&!KG.part(r);
 const isGraded=(r,q)=>hasT(r)&&!onlyMode(q)&&(r.rv===rv(q)&&!textChanged(r)||zeroLock(r)||handLock(r));
 const isDone=(r,q)=>onlyMode(q)?hasT(r):isGraded(r,q);
 const needGrade=(r,q)=>hasT(r)&&!onlyMode(q)&&!!r.rv&&(r.rv!==rv(q)||textChanged(r))&&!zeroLock(r)&&!handLock(r);

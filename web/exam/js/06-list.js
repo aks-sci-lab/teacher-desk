@@ -3,7 +3,7 @@ function qSet(L){L=S.qs.map(q=>q.id).filter(id=>L.includes(id));if(L.length>=2){
 function qnGo(id){$('#qf').value=id;PG=0;render()}
 function qnTog(id,v){const cur=qSel()||[];qSet(v?[...cur,id]:cur.filter(x=>x!==id))}
 function fnGo(k){$('#ff').value=k;PG=0;render()}
-const FNAV=[['','전체 답안',null],['need','⚠ 모호·점수 변경',r=>needCheck(r)],['amb','⚠ 모호만',r=>!!r.amb&&!r.checked],['unv','✍ 전사 확인 전',r=>hasT(r)&&!r.tok],['regr','↻ 재채점 필요',(r,q)=>needGrade(r,q)],['smp','🎯 표본',r=>!!r.sample],['sum','🧮 요소 합과 다른 점수',(r,q)=>ES.off(r,q)]];
+const FNAV=[['','전체 답안',null],['need','⚠ 모호·점수 변경',r=>needCheck(r)],['amb','⚠ 모호만',r=>!!r.amb&&!r.checked],['unv','✍ 전사 확인 전',r=>hasT(r)&&!r.tok],['regr','↻ 재채점 필요',(r,q)=>needGrade(r,q)],['smp','🎯 표본',r=>!!r.sample],['sum','🧮 요소 합과 다른 점수',(r,q)=>ES.off(r,q)],['hand','✋ 직접 점수 · 기준·글 바뀜',(r,q)=>KG.old(r,q)]];
 function navRender(){const L=qSel(),FF=$('#ff').value,P=S.pages.filter(p=>!p.skip&&inCls(p)),cnt=(q,f)=>P.reduce((n,p)=>{const r=p.res[q.id];return n+(r&&f(r,q)?1:0)},0);
  $('#qnav').innerHTML=!S.qs.length?'<p class="sbe">문항이 없습니다 — 1단계에서 문제지를 올리세요.</p>':`<div class="nvr"><span class="nvx"></span><button class="nv${L?'':' on'}" onclick="qnGo('')"><span>전체 문항</span><span class="c">${S.qs.length}개</span></button></div>`+
   S.qs.map(q=>{const on=!!L&&L.includes(q.id),w=cnt(q,r=>needCheck(r)),g=cnt(q,(r,q)=>isGraded(r,q)),n=cnt(q,r=>hasT(r)||!!r.crop);
@@ -211,7 +211,7 @@ var PJ={U:null,
   go(async()=>{let n=0;errSeq=0;const e0=errN;
    await pool(T,conc(),async it=>{if(stop)return;const tmp=clone(it.r);delete tmp.pend;const P={...it.p,res:{[it.q.id]:tmp}};msg(`[⚡ 일괄 채점] ${lab(it.i)} · ${it.q.id}번 (${n+1}/${T.length}${conc()>1?` · 동시 ${conc()}건`:''})`);
     await step(tmp,()=>it.t?gradeElem(P,it.q,it.t):grade(P,it.q,it.pend?.mode=='one'?ruleNow(it.q,it.pend.rule):'',true));it.tmp=tmp;n++;setProg(n,T.length)});setProg(0,0);
-   PV={multi:true,items:T,held,tags:PJ.tags().map(([q,t])=>[q,t]),o:{note:`답안 판정 ${na}건 · 태그 ${nt}개${errN>e0?` · 오류 ${errN-e0}건`:''}`}};pvRender();$('#pvd').showModal();msg(`⚡ 일괄 채점 미리보기 — ${T.length}건. 적용할 답안을 고르세요.`)})},
+   const H=T.filter(x=>PJ.byHand(x.r));/* 도는 사이 손으로 고친 답안은 건너뜀 */PV={multi:true,items:T.filter(x=>!H.includes(x)),held:held.concat(H),tags:PJ.tags().map(([q,t])=>[q,t]),o:{note:`답안 판정 ${na}건 · 태그 ${nt}개${errN>e0?` · 오류 ${errN-e0}건`:''}`}};pvRender();$('#pvd').showModal();msg(`⚡ 일괄 채점 미리보기 — ${T.length}건. 적용할 답안을 고르세요.`)})},
  /* 미리보기 적용 뒤: 판정 표시를 다시 붙이고 대기 표시를 지움 */
  after(sel){const S2=new Set(sel);for(const x of PV.items){const r=x.r;if(S2.has(x)){if(x.pend){const o=x.pend;r.ambOrig={why:o.why||'',tag:o.tag||''};if(o.v)r.rulingV=o.v;r.ruling=o.label;r.tEdit=o.mode=='one'||r.tEdit;r.amb=false;r.ambWhy='';r.checked=true}
     else if(x.t&&(x.q.ruleV||{})[x.t]){const v=x.q.ruleV[x.t];r.ambOrig={why:r.ambOrig?.why||'',tag:x.t};r.rulingV=v;r.ruling=`${TL[v]} (#${x.t} 태그 판정)`;r.amb=false;r.ambWhy='';r.checked=true}}

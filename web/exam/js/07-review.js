@@ -255,7 +255,7 @@ function rvGo(i){$('#rvd').close();if($('#ed').open)$('#ed').close();S.cur=clsOf
 async function rvApply(){const q=S.qs.find(x=>x.id==RV.id),ks=RV.chg.filter(k=>$('#rvc_'+k).checked);if(!ks.length)return appAlert('적용할 항목을 고르세요.');
  for(const k of ks)q[k]=$('#rvt_'+k).value.trim();$('#rvd').close();qpKey='';if($('#ed').open){ED=edClone();edRender();edRead();ED0=edSig()}await save();render();
  const n=S.pages.filter(p=>!p.skip&&needGrade(p.res[q.id],q)).length;msg(`${q.id}번 ${ks.length}개 항목을 고쳤습니다.`);
- if(n&&await appConfirm(`고친 기준으로 ${q.id}번 답안 ${n}건을 모두 다시 채점할까요?\n(같은 기준을 모든 학생에게 적용 · 전사본으로 채점, 이미지 재전사 없음)`))go(async()=>{await regrade(q.id);
+ if(n&&await appConfirm(`고친 기준으로 ${q.id}번 답안 ${n}건을 모두 다시 채점할까요?\n(같은 기준을 모든 학생에게 적용 · 전사본으로 채점, 이미지 재전사 없음)${KG.oldTxt(q.id)}`))go(async()=>{await regrade(q.id);
   const P=S.pages.filter(p=>!p.skip).map(p=>p.res[q.id]).filter(Boolean),c=P.filter(r=>r.chg!=null&&!r.checked).length,a=P.filter(r=>r.amb&&!r.checked).length;
   $('#qf').value=q.id;$('#ff').value=c||a?'need':'';S.cur='';msg(`${q.id}번 재채점 완료 — 점수 바뀜 ${c}건 · 여전히 모호 ${a}건.${c||a?' "모호·점수 변경" 보기로 확인하세요.':''}`)})}
 async function qSuggest(id){msg('채점기준 제안 중…');try{const d=await suggest(S.qs.find(x=>x.id==id),$('#qpp').value,$('#qptx').value,$('#qpa').value);$('#qpc').value=d.crit||'';$('#qpk').value=[].concat(d.kw||[]).join(', ');msg('제안 완료 — 검토 후 "저장하고 이 문항 재채점"을 누르세요.')}catch(e){await appAlert(e.message)}}
