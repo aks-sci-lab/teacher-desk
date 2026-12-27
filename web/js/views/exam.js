@@ -45,10 +45,11 @@ function evalAiPane() {
         setBack(fn) { back.hidden = !fn; back.onclick = fn; },
         // 처음 볼 때만 불러옴(준비·만들기·진행만 쓰는 날엔 채점 앱을 켜지 않음)
         // ws = 바로 열 채점 평가(12-11 한눈에 보기 칸), cls = 그 안에서 볼 반(12-28) — 주소 끝 #ws=…&cls=… 를 채점 앱(17-desk-open.js)이 읽어 엶
-        // from = 종이 평가 { draft, area }: 여기서 새로 만드는 채점을 그 평가에 저절로 이음(점검 66)
+        // from = 이어 둔 채점이 없는 평가 { draft, area }: 앞에 열어 둔 다른 채점을 닫고 첫 화면을 보이며, 여기서 새로 만드는 채점을 그 평가에 이음(점검 66). 평가의 ④ 가 아니면 #from=0 으로 앞 평가 번호를 비움
+        // (안 비우면 다른 활동의 점수가 앞 평가로 감). 웹 화면은 창이 따로라 비우지 못할 수 있어 저절로 잇지 않음
         load(ws = '', cls = '', from = null) {
             askExamAi();   // AI 를 끈 채 한 번 열었다가 켜고 다시 와도 동의를 물음(점검 115)
-            go(ws ? `#ws=${encodeURIComponent(ws)}${cls ? `&cls=${encodeURIComponent(cls)}` : ''}` : from ? `#from=${Number(from.draft)}${from.area ? `.${Number(from.area)}` : ''}&n=${Date.now().toString(36)}` : '');
+            go(ws ? `#ws=${encodeURIComponent(ws)}${cls ? `&cls=${encodeURIComponent(cls)}` : ''}` : IS_WEB ? '' : `#from=${from ? Number(from.draft) : 0}${from?.area ? `.${Number(from.area)}` : ''}&n=${Date.now().toString(36)}`);
         },
         // 태블릿 답 넘기기(M4-3): 채점 앱이 작업대 평가 draft 의 답을 받아 감. n = 매번 새 수(같은 평가를 다시 넘겨도 주소가 바뀌게)
         take(draft) { go(`#take=${Number(draft)}&n=${Date.now().toString(36)}`); },
