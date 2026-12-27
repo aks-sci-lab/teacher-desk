@@ -378,6 +378,7 @@ P_LEAD = re.compile(r"^\s*(?:(?:\d{1,2}|[가-하])\s*[.)]\s+|[-·•♥♡★☆
 
 
 def event_text(line):
+    line = re.sub(r"^제\s*목\s*[:：]?\s+(?=\S)", "", line)   # 공문의 '제목' 칸 이름 (12-28 점검 G3)
     return P_LEAD.sub("", line).strip() or line
 
 
@@ -388,6 +389,12 @@ def find_doc_numbers(text):
         if num not in out:
             out.append(num)
     return out
+
+
+def name_number(file_path):
+    """에듀파인 파일 이름 '(교육과정과-1234 (본문) …) 제목.hwpx' 의 문서번호, 없으면 None."""
+    name = re.split(r"[\\/]", file_path or "")[-1]
+    return next(iter(find_doc_numbers(name)), None) if "#" not in (file_path or "") else None
 
 
 P_SUBJECT = re.compile(r"^제\s*목\s*[:：]?\s*(.{2,})")

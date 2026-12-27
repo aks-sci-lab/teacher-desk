@@ -84,7 +84,7 @@ export function itemReader(it, text, { openOriginal, beforeWin } = {}) {
             el('button.btn.rd-filechip', { type: 'button', title: '누르면 원본 모양으로 엽니다',
                 onclick: () => openItemFile(it, openOriginal, beforeWin).catch(e => openOriginal(it, { error: e.message })) },
             el('span.rd-fileicon', HWP.includes(it.file.ext) ? '📝' : '📄'),
-            el('span.rd-filename', it.file.name),
+            el('span.rd-filename', { title: it.file.name }, it.file.name),
             el('span.rd-fileopen', '원본 보기 ›')));
     }
     const body = el('div.rd-body');

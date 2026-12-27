@@ -12,7 +12,7 @@ import { el, clear, toast, guarded, dayLabel, ddayInfo, debounce, whenLabel } fr
 import { composer, fileMark, PERSON_TYPE, personKey } from './msgcompose.js';
 import { newDraft, isBlank, holding, waitingOf, idle, dropIdle, fillDraft } from './msgdraft.js';
 import { keepDrafts } from './msgkeep.js';
-import { reloadKeeping } from './msgsame.js';
+import { reloadKeeping, memoCount, memoLimit, moreMemos, noCool } from './msgsame.js';
 import { pickPeople } from './msgwho.js';
 import { on } from '../shell.js';
 import { itemActs, madeLine, finishItem } from './itemacts.js';
@@ -216,7 +216,7 @@ function renderPeople(box) {
 async function loadMemos() {
     state.detail = null;
     // memo=1: 쿨메신저 쪽지만 (받은 파일 폴더에서 읽은 첨부 파일은 '받은 일'에만, 0.6.134 선생님 "메시지가 아닌게 메시지로 나와있어")
-    const q = new URLSearchParams({ source: state.box, status: state.status === 'all' ? 'all' : 'active', memo: '1' });
+    const q = new URLSearchParams({ source: state.box, status: state.status === 'all' ? 'all' : 'active', memo: '1', ...memoLimit(state) });
     state.memos = await api.shared(`/api/items?${q}`);   // 새 쪽지 알림(msgnotify)과 같은 때 부르면 한 번만 받음
     if (state.pick && !state.memos.some(m => m.id === state.pick)) state.pick = null;
     showUnread();
@@ -296,9 +296,9 @@ function renderList(box) {
                 title: onlyUnread ? '다시 누르면 모든 쪽지를 봅니다' : '아직 열어 보지 않은 쪽지만 봅니다 (다시 누르면 모두)',
                 onclick: () => { state.unreadOnly = !state.unreadOnly; render(); },
             }, `● 안 읽음 ${unread}`) : null),
-        el('div.mm-list', shown.length ? shown.map(memoRow)
+        el('div.mm-list', shown.length ? [...shown.map(memoRow), moreMemos(state, async () => { await loadMemos(); render(); })]
             : el('div.empty', onlyUnread ? '안 읽은 쪽지가 없습니다. 👍' : status === 'reply' ? '답장할 쪽지가 없습니다. 👍'
-                : status === 'active' ? '끝내지 않은 쪽지가 없습니다.' : '쪽지가 없습니다.')));
+                : status === 'active' ? '끝내지 않은 쪽지가 없습니다.' : '쪽지가 없습니다.', state.memos.length ? null : noCool())));
     if (due) box.querySelector('.seg + .seg button:nth-child(2)')?.classList.add('due');
 }
 
@@ -610,7 +610,7 @@ function render(keepFocus = false, still = null) {   // still: 그대로 둘 쪽
     // 선생님 "왼쪽 칸에 조직도와 메세지를 전환": [💬 쪽지 | 👥 조직도]
     const stack = () => el('div.mcol-stack',
         // 12-09 결정 다: 이 수는 '안 읽은' 이 아니라 '안 끝낸' 쪽지 — 이름을 붙여 메신저 띠·브리핑의 안 읽은 수와 헷갈리지 않게
-        seg([['list', state.status === 'all' || state.box !== 'cool' ? `💬 쪽지 ${state.memos.length}` : `💬 안 끝낸 쪽지 ${state.memos.length}`], ['people', '👥 조직도']], state.side === 'people' ? 'people' : 'list',
+        seg([['list', state.status === 'all' || state.box !== 'cool' ? `💬 쪽지 ${memoCount(state)}` : `💬 안 끝낸 쪽지 ${memoCount(state)}`], ['people', '👥 조직도']], state.side === 'people' ? 'people' : 'list',
             v => { state.side = v; render(); }),
         state.side === 'people' ? people : list);
     const cols = mode === 'one' ? [stack()] : mode === 'two' ? [stack(), detail] : [people, list, detail];

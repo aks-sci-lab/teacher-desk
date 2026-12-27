@@ -46,6 +46,9 @@ def add_text_item(db, source, text, title=None, received_at=None, file_path=None
     received_at = received_at or now_str()
     ref = ref or datetime.strptime(received_at[:10], "%Y-%m-%d").date()
     analysis = extract.analyze(text, ref=ref, title=title)
+    own = extract.name_number(file_path)
+    if own:   # 파일 이름의 번호를 앞에: 본문과 붙임이 서로 '관련 항목' 으로 이어짐 (12-28 점검 G6·G14)
+        analysis = {**analysis, "doc_numbers": [own] + [n for n in analysis["doc_numbers"] if n != own]}
     if source == "cool_sent":
         analysis = {**analysis, "events": []}   # 내가 쓴 글의 날짜는 일정이 아님
     item_id = db.add_item(source, analysis["title"], text, received_at, analysis,

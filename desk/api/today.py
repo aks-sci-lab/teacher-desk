@@ -190,6 +190,13 @@ def undo_any(app, q, body):
     with app.db.lock:
         if kind == "item":
             itemdone.restore(app.db, data)
+        elif kind == "event_del":   # 지운 일정 (12-28 점검 G8). 번호는 새로 받음 — 그 사이 다른 일정이 이어받았을 수 있음
+            row = {k: v for k, v in data.items() if k != "id"}
+            if row.get("item_id") and not app.db.one("SELECT id FROM items WHERE id = ?", (row["item_id"],)):
+                row["item_id"] = None
+            app.db.execute(f"INSERT INTO events({', '.join(row)}) VALUES({', '.join('?' * len(row))})", tuple(row.values()))
+            queries.bump_events_rev(app.db)
+            app.gcal.poke()
         elif kind == slidestore.UNDO_KIND:
             slidestore.undelete(app.db, data)
         elif kind == sidechat.UNDO_KIND:

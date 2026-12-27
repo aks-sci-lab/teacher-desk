@@ -4,7 +4,7 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·check_date·api 등)와 기능 모듈
-from .. import eventsay, memodates
+from .. import eventsay, memodates, undo
 
 # ---- 일정 ----
 def event_fields(body, partial=False):
@@ -138,11 +138,13 @@ def delete_event(app, q, body, eid):
         schoolcal.remember_edit(app.db, school, None, text_field(q.get("note"), "지운 이유", 200))
         app.db.log("학사일정 한 줄을 지웠습니다")
     with app.db.lock:   # 일정 삭제·텔레그램 취소 목록 정리·변경 번호 올리기를 한 번에 (텔레그램 [방금 등록 취소] 와 엇갈리지 않게)
+        row = None if school else app.db.one("SELECT * FROM events WHERE id = ?", (eid,))
+        token = undo.stash(app.db, "event_del", dict(row)) if row else None
         app.db.execute("DELETE FROM events WHERE id = ?", (eid,))
         queries.forget_added_event(app.db, int(eid))
         queries.bump_events_rev(app.db)
     app.gcal.poke()
-    return {"ok": True}
+    return {"ok": True, "undo": token}
 
 
 # ---- 학사일정 ----
