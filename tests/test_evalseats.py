@@ -185,6 +185,12 @@ class SeatsTests(unittest.TestCase):
         self.assertEqual((d["status"], d["submittedAt"]), ("writing", None))
         with self.assertRaises(ec.EvalCloudError):
             self.seats.reopen(self.eid, "NOPE99")
+        self.fake.docs[key].update({"status": ec.enc("submitted")})
+        self.env.db.execute("UPDATE eval_cloud SET closes_at = '2020-01-01 00:00:00' WHERE eval_id = ?", (self.eid,))
+        with self.assertRaisesRegex(ec.EvalCloudError, "시간 늘리기"):       # 마감한 반: 제출 표시만 지우지 않고 길을 알려 줌(점검 22)
+            self.seats.reopen(self.eid, code)
+        self.assertEqual(ec.dec_fields(self.fake.docs[key])["status"], "submitted")
+        self.seats.extend(self.eid, 30)
 
         self.assertEqual(self.seats.give_questions(self.eid, code, 2), {"code": code, "extra": 2})
         self.assertEqual(ec.dec_fields(self.fake.docs[key])["aiExtra"], 2)

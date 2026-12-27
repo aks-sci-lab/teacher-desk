@@ -211,6 +211,11 @@ class RunAndExportTests(unittest.TestCase):
         self.assertEqual(evalrun.expand("1~3반, 5반", 1), ["1-1", "1-2", "1-3", "1-5"])
         self.assertEqual(evalrun.expand("2학년 6-7반"), ["2-6", "2-7"])
         self.assertEqual(evalrun.expand("물리A·화학B"), ["물리A", "화학B"])
+        for text in ("1,2,3반", "1·2·3반", "1 2 3반", "1반~3반", "1-1~1-3", "1-1, 1-2, 1-3", "1-1반, 1-2반, 1-3반", "1학년 1~3반", "1-3반", "1 ~ 3 반"):   # 점검 1
+            self.assertEqual((evalrun.expand(text, 1), evalplan.parse_classes(text)), (["1-1", "1-2", "1-3"], [1, 2, 3]), text)
+        self.assertEqual(evalrun.expand("2-1, 2-3", 2), ["2-1", "2-3"])
+        self.assertEqual(evalplan.parse_classes("2-1, 2-3"), [1, 3])
+        self.assertEqual(evalrun.expand("물리 A반, 3반", 2), ["물리 A반", "2-3"])
 
     def test_runs_per_class(self):
         aid = self.area["id"]

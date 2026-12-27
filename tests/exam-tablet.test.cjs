@@ -157,3 +157,18 @@ test('사진·그림: 열쇠만 적어 두고 선생님 화면에만 보임, 답
     TK.merge(S, pack([{ ...s, imgs: { e1: [{ key: 'q5', kind: 'draw' }] } }]));   // 예전에 넘긴 평가를 다시 넘기면 글이 같아도 열쇠가 채워짐
     assert.equal(S.pages[0].tk.figs.e1.length, 1);
 });
+
+test('지운 반을 다시 더한 학생(점검 144): 답안지가 둘로 늘지 않고 그 자리에서 이어지고, 이미 둘이면 하나만 남음', () => {
+    const S = { qs: [], pages: [] };
+    TK.merge(S, pack([STU('A', '1학년 1반', 1, '김가온', 'ok'), STU('B', '1학년 1반', 2, '이하늘', 'ok')]));
+    S.pages[0].res.e1.score = 3;
+    const again = { ...STU('N', '1학년 1반', 1, '김가온', 'ok', { eval_id: 'ev9', texts: { e1: '새 답', e2: '새 답' }, fp: 'fp-N' }), was: [['ev1', 'A']] };
+    const o = TK.merge(S, pack([again, STU('B', '1학년 1반', 2, '이하늘', 'ok')]));
+    assert.deepEqual([o.add, o.upd, o.same, S.pages.length], [0, 1, 1, 2]);
+    assert.equal(S.pages[0].tk.code, 'N');
+    assert.equal(S.pages[0].res.e1.text, '새 답');
+    // 예전 판에서 이미 둘로 들어온 것: 새 반에 답이 없는 답안지는 뺌
+    S.pages.push({ cls: '1학년 1반', skip: false, res: {}, stu: {}, tk: { eval_id: 'ev9', code: 'M', state: 'absent', fp: '' } });
+    TK.merge(S, pack([{ ...STU('B', '1학년 1반', 2, '이하늘', 'ok'), was: [['ev9', 'M']] }]));
+    assert.deepEqual(plain(S.pages.map(p => p.skip)), [false, false, true]);
+});

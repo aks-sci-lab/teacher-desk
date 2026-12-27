@@ -15,6 +15,12 @@ import { openSeteuk } from './evalseteuk.js';
 import { undoToast, trashButton } from './evaltrash.js';
 
 const SHOW_ABS = 2;   // 반 칸 하나에 결시자 칩을 이만큼까지, 넘으면 '+N'
+// '채점 남은 반' 이 0 일 때의 글: 아직 안 치른 반이 있으면 '모두 채점했어요'가 아님(점검 4)
+export function allGraded(cards) {
+    const rows = cards.filter(c => c.kind === 'perf').flatMap(c => c.rows);
+    const left = rows.filter(r => r.state !== 'done').length;
+    return left ? `지금 채점할 반 없음 · 시행 전 ${left}반` : rows.length ? '모두 채점했어요' : '채점할 반 없음';
+}
 const ST_CLASS = { done: 'done', now: 'now', open: 'now', soon: 'soon', plan: 'plan', none: 'plan' };
 
 // 과목마다 한 묶음(같은 과목·학년), 계획서 차례 그대로
@@ -372,7 +378,7 @@ export function createDash({ openEval, openWs, openPlan }) {
             type: 'button', 'data-k': key, disabled: !num && !extra, onclick: e => onClick(e),
         }, el('span.eb-tile-k', label), el('b.eb-tile-n', String(num), extra), el('span.eb-tile-s', detail));
         const out = [
-            tile('grading', '채점 남은 반', grading.length, grading.length ? byEval(grading) : '모두 채점했어요', () => grading[0] && openCard(grading[0][0])),
+            tile('grading', '채점 남은 반', grading.length, grading.length ? byEval(grading) : allGraded(cards), () => grading[0] && openCard(grading[0][0])),
             tile('absent', '결시 확인', absent.length, absent.length ? join(absent.map(([, r, a]) => a.name || `${r.cls} ${a.no}번`)) : '확인할 결시자 없음', absPop),
             tile('week', '이번 주 시행', week.length, week.length ? byEval(week) : '이번 주 수행평가 없음', () => week[0] && openCard(week[0][0])),
         ];
@@ -383,7 +389,8 @@ export function createDash({ openEval, openWs, openPlan }) {
     }
 
     // ---------------------------------------------------------------- 위 한 줄
-    const addSubject = () => editSubject(null, s => openPlan(s?.id, st.year, st.term), null, { year: st.year, term: st.term });   // 보고 있는 학기의 과목으로
+    const addSubject = () => editSubject(null, s => openPlan(s?.id, st.year, st.term), null, { year: st.year, term: st.term,
+        have: [...st.data.cards.map(c => ({ name: c.subject, grade: c.grade })), ...(st.data.todo || []), ...(st.data.others || [])] });   // 보고 있는 학기의 과목으로
     function header() {
         const d = st.data;
         const [y0, t0] = d.now;

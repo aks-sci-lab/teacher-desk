@@ -230,7 +230,7 @@ export function seatBoard(wb, take = null) {   // take: [📥 채점으로 넘�
                         `🤖 AI 대기 ${ai.waiting || 0}${ai.busy ? ` · 답하는 중 ${ai.busy}` : ''}`) : null),
                 el('div.row',
                     gone ? null : el('button.btn', { type: 'button', onclick: () => askExtend(min => call('class', { action: 'extend', minutes: min }, `${min}분 늘렸어요.`)) }, '⏱ 시간 늘리기'),
-                    data.status === 'open' ? el('button.btn', { type: 'button', onclick: async () => { if (await askConfirm({ title: '지금 마감', message: '학생은 더 쓸 수 없어요. 필요하면 학생마다 [제출 다시 열기]로 열 수 있어요.', ok: '마감하기' })) call('class', { action: 'close' }, '마감했어요.'); } }, '■ 마감') : null,
+                    data.status === 'open' ? el('button.btn', { type: 'button', onclick: async () => { if (await askConfirm({ title: '지금 마감', message: '학생은 더 쓸 수 없어요. 다시 쓰게 하려면 [⏱ 시간 늘리기]로 이 반을 먼저 열어 주세요.', ok: '마감하기' })) call('class', { action: 'close' }, '마감했어요.'); } }, '■ 마감') : null,
                     data.has_ai && !gone ? el('button.btn', { type: 'button', onclick: () => askMore('모두에게 AI 질문 더 주기', k => call('class', { action: 'more', k }, `모두에게 질문을 ${k}번 더 줬어요. 학생이 [🔄 질문 더 받았으면] 단추를 누르면 늘어나요.`)) }, '🤖 질문 더 주기(모두)') : null,
                     el('span.grow'),
                     gone ? null : el('button.btn', { type: 'button', title: '자리표를 지금 새로 고침', onclick: guarded(() => load()) }, '⟳'),

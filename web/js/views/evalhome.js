@@ -53,7 +53,7 @@ export function createHome({ openEval, openEvalAi, onDash = null }) {
     });
 
     // ---------------------------------------------------------------- 위 한 줄
-    const addSubject = () => editSubject(null, async s => { st.subject = s.id; st.view = 'plan'; remember(VIEW_KEY, 'plan'); await load(); }, null, { year: st.year, term: st.term });   // 새 과목은 바로 계획서 보기(작년 계획서 넣기부터)
+    const addSubject = () => editSubject(null, async s => { st.subject = s.id; st.view = 'plan'; remember(VIEW_KEY, 'plan'); await load(); }, null, { year: st.year, term: st.term, have: st.data?.subjects || [] });   // 새 과목은 바로 계획서 보기(작년 계획서 넣기부터)
     function header() {
         const d = st.data;
         const [y0, t0] = d.now;

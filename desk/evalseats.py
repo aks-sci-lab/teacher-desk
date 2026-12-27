@@ -195,8 +195,10 @@ class Seats:
         return code
 
     def reopen(self, eval_id, code):
-        """제출한 학생이 다시 쓸 수 있게: 제출 시각을 비우고 '쓰는 중'으로. 학생은 페이지를 새로고침해 같은 코드로 들어오면 이어 씀."""
-        self._row(eval_id)
+        """제출한 학생이 다시 쓸 수 있게: 제출 시각을 비우고 '쓰는 중'으로. 학생은 페이지를 새로고침해 같은 코드로 들어오면 이어 씀.
+        닫힌 반이면 학생이 못 들어오고 제출 표시만 사라지므로 막고 길을 알려 줌(점검 22)."""
+        if evalgone.class_state(self._row(eval_id)) != "open":
+            raise EvalCloudError("이 반은 마감되어 있어 학생이 들어올 수 없어요. [⏱ 시간 늘리기]로 반을 먼저 연 뒤 다시 눌러 주세요(이미 낸 다른 학생은 그대로예요).")
         code = self._seat(eval_id, code)
         self.cloud.commit([make_write(self.cloud._name(f"evals/{eval_id}/seats/{code}"),
                                       {"status": "writing", "submittedAt": None, "savedAt": SERVER, "updatedAt": SERVER}, merge=True)])

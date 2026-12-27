@@ -21,6 +21,7 @@ import re
 from datetime import datetime, timezone
 
 from . import evalfig, evalrun, studentai
+from .evalgone import class_state, when as _when
 from .evalseats import CHECK_AWAY, answer_text
 
 ANSWER_KINDS = ("lines", "choice", "scale", "table", "sort", "photo", "draw", "ai")
@@ -36,23 +37,6 @@ class TakeError(Exception):
     def __init__(self, msg, status=400, code="bad"):
         super().__init__(msg)
         self.status, self.code = status, code
-
-
-def _when(s):
-    try:
-        d = datetime.fromisoformat(str(s).replace("Z", "+00:00"))
-    except (TypeError, ValueError):
-        return None
-    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
-
-
-def class_state(row, now=None):
-    """클라우드 평가 한 줄 → draft(아직 안 엶) · open · closed · deleted. 열려 있어도 마감 시각이 지났으면 closed."""
-    st = row["status"]
-    if st == "open":
-        end = _when(row["closes_at"])
-        return "closed" if end and end <= (now or datetime.now(timezone.utc)) else "open"
-    return st if st in ("closed", "deleted") else "draft"
 
 
 def _sheet(text):
@@ -339,6 +323,28 @@ def students(db, c, els_n, grade=None):
     return out
 
 
+_RANK = {"ok": 2, "none": 1, "absent": 0}
+
+
+def merge_again(rows, gone, grade=None):
+    """클라우드에서 지운 반(gone)을 같은 이름으로 다시 더했으면 학생마다 한 줄만: 새로 답을 냈으면 새 답, 아니면 앞의 답(2026-12-28 점검 144).
+    뺀 줄의 (평가, 코드)는 was 에 적어, 이미 넘긴 답안지가 둘로 늘지 않고 그 자리에서 이어지게(채점 앱 TK.merge)."""
+    out, at = [], {}
+    for r in rows:
+        k = (evalrun.norm_class(r["cls"], grade), r["no"], r["name"]) if r["cls"] and r["no"] else None
+        i = at.get(k) if k else None
+        if i is None or out[i]["eval_id"] not in gone or out[i]["eval_id"] == r["eval_id"]:
+            if k:
+                at[k] = len(out)
+            out.append(r)
+            continue
+        old = out[i]
+        new = _RANK[r["state"]] >= _RANK[old["state"]]
+        keep, drop = (r, old) if new else (old, r)
+        out[i] = {**keep, "was": old.get("was", []) + [[drop["eval_id"], drop["code"]]]}
+    return out
+
+
 def pack(db, draft_id, now=None):
     """작업대 평가 하나 → 채점 앱이 읽는 꾸러미. 열린 반은 학생을 넣지 않고 목록에만(마감 뒤에 넘김)."""
     d = _draft(db, draft_id)
@@ -360,6 +366,7 @@ def pack(db, draft_id, now=None):
         out["classes"].append({k: c[k] for k in ("eval_id", "name", "state", "closes_at")})
         if c["state"] != "open":
             out["students"] += students(db, c, [e["n"] for e in els], info["grade"])
+    out["students"] = merge_again(out["students"], {c["eval_id"] for c in cls if c["state"] == "deleted"}, info["grade"])
     return out
 
 

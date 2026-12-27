@@ -88,13 +88,17 @@ def _tablet(db, draft_id, grade, config=None):
     """태블릿 평가 → {반: {state, done(낸 수), total, absent:[(who, 번호, 이름)], known}} (마감한 반만, 입장 안 한 학생을 결시 후보로)."""
     out = {}
     d = db.one("SELECT sheet FROM eval_draft WHERE id = ?", (draft_id,))
+    was = {}   # 지운 반에서 이미 답한 학생 {반: 이름표}
     common = config is not None and d is not None and evalselfseat.is_common(dict(d))
-    for c in db.query("SELECT eval_id, name FROM eval_class WHERE draft_id = ?", (draft_id,)):
+    for c in db.query("SELECT eval_id, name FROM eval_class WHERE draft_id = ? ORDER BY rowid", (draft_id,)):
         state = evalgone.shown(db, c["eval_id"])
         if not state:
             continue
-        if state == evalgone.GONE:   # 클라우드에서 지웠지만 답을 받아 둔 반 = 마감한 반과 같게
+        gone = state == evalgone.GONE
+        if gone:   # 클라우드에서 지웠지만 답을 받아 둔 반 = 마감한 반과 같게
             state = "closed"
+        elif state == "open":   # 응답 기간이 끝났으면 마감한 반(점검 35)
+            state = evalgone.class_state(db.one("SELECT status, closes_at FROM eval_cloud WHERE eval_id = ?", (c["eval_id"],)))
         board = evalselfseat.class_board(db, config, c["eval_id"], c["name"]) if common else []
         if board:   # 공통 QR 설문: 그 반 명렬 학생이 전체(미리 만든 옛 인증코드 자리는 세지 않음, 2026-12-21 '0/1'·'/36' 고침)
             out[evalrun.norm_class(c["name"], grade) or c["name"]] = {
@@ -106,10 +110,16 @@ def _tablet(db, draft_id, grade, config=None):
         if any(s["label"] for s in seats):   # 명렬을 넣었으면 명렬 학생이 전체(남는 인증코드는 세지 않음, 2026-12-16 '/35' 고침)
             seats = [s for s in seats if s["label"] or s["status"] == "submitted"]
         done = sum(1 for s in seats if s["status"] == "submitted")
+        # 클라우드에서 지운 반을 다시 더했으면 앞에서 낸 학생은 낸 것으로(채점으로 넘길 때와 같게, 점검 144)
+        key = evalrun.norm_class(c["name"], grade) or c["name"]
+        before = was.get(key, set()) if state != "open" else set()
+        done += sum(1 for s in seats if s["label"] in before and s["status"] != "submitted")
+        if gone:
+            was.setdefault(key, set()).update(s["label"] for s in seats if s["label"] and (s["uid"] or s["status"] == "submitted"))
         absent = []
         if state == "closed":   # 결시 후보 = 이름 있는 자리 가운데 입장하지 않은 학생(들어와 안 낸 학생은 미제출, 결시 아님 — 선생님 12-10)
-            absent = [(f"t:{c['eval_id']}:{s['code']}", s["serial"] or i + 1, s["label"] or "") for i, s in enumerate(seats) if s["label"] and not s["uid"] and s["status"] != "submitted"]
-        out[evalrun.norm_class(c["name"], grade) or c["name"]] = {
+            absent = [(f"t:{c['eval_id']}:{s['code']}", s["serial"] or i + 1, s["label"] or "") for i, s in enumerate(seats) if s["label"] and not s["uid"] and s["status"] != "submitted" and s["label"] not in before]
+        out[key] = {
             "state": state, "done": done, "total": len(seats), "absent": absent,
             "known": {f"t:{c['eval_id']}:{s['code']}" for s in seats}}
     return out
@@ -138,6 +148,15 @@ def plan_day(when_text, year):
         return date(y, mo, d).isoformat()
     except ValueError:
         return ""
+
+
+def _by_day(d, today, text):
+    """시행 날짜만 아는 반 → (state, 글). 날짜가 지났는데 채점 자료가 없으면 채점이 남은 반(점검 4: '모두 채점했어요'로 보였음)."""
+    if not d:
+        return "plan", text
+    if d < today:
+        return "now", f"{d.month}/{d.day} 지남"
+    return "soon" if d <= today + timedelta(days=3) else "plan", f"{d.month}/{d.day}"
 
 
 def _row(cls, run, g, t, today, marks, area_id, plan_when=("", "")):
@@ -172,13 +191,11 @@ def _row(cls, run, g, t, today, marks, area_id, plan_when=("", "")):
             d = date.fromisoformat(row["planned"])
         except ValueError:
             d = None
-        row["state"] = "soon" if d and today <= d <= today + timedelta(days=3) else "plan"
-        row["label"] = f"{d.month}/{d.day}" if d else row["planned"]
+        row["state"], row["label"] = _by_day(d, today, row["planned"])
     elif plan_when[0]:   # 반 날짜를 아직 안 넣었으면 계획서 '시기'(글, 날짜)를 예정으로 (반 날짜를 넣으면 그 날이 이김)
         row["planned"], row["from_plan"] = plan_when[1], True
         d = date.fromisoformat(row["planned"]) if row["planned"] else None
-        row["state"] = "soon" if d and today <= d <= today + timedelta(days=3) else "plan"
-        row["label"] = f"{d.month}/{d.day}" if d else plan_when[0]
+        row["state"], row["label"] = _by_day(d, today, plan_when[0])
     else:
         row["state"], row["label"] = "none", "날짜 없음"
     return row
@@ -199,6 +216,9 @@ def _headline(rows, kind):
         fin = sum(1 for r in rows if r["state"] == "done")
         word = "응답" if kind == "self" else "채점"
         return "ac", f"{word} {fin}/{len(rows)}반"
+    late = [r["cls"] for r in rows if r["state"] == "now"]
+    if late and kind == "perf":
+        return "warn", f"{late[0]}{f' 외 {len(late) - 1}반' if len(late) > 1 else ''} 채점 전"
     soon = [r for r in rows if r["state"] in ("soon", "open")]
     if soon:
         r = soon[0]
@@ -250,7 +270,7 @@ def board(db, year=None, term=None, today=None, config=None):
                 for r in rows:
                     r["absent"] = []
                     if r["state"] == "now":
-                        r["state"], r["label"] = ("done", "✓ 다 냄") if r["count"] >= (r["total"] or 0) else ("now", "받는 중")
+                        r["state"], r["label"] = ("done", "✓ 다 냄") if r["count"] >= (r["total"] or 0) else ("done", "마감")   # 닫은 반은 더 받지 않음(점검 78)
                     elif r["state"] == "open":
                         r["label"] = "받는 중"
                 done = sum(r["count"] or 0 for r in rows)

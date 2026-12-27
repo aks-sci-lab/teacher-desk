@@ -4,6 +4,7 @@
    - 채점 기준표 요소 하나 = 문항 하나(e1, e2 …, 루브릭 요소 하나짜리). 처음 넘길 때만 문항을 만들고, 뒤에 작업대 기준표가 바뀌면 물어봄
    - 학생 한 명 = 쪽 하나. 열쇠 = (클라우드 평가, 인증코드). 새 학생은 그 반 끝에만 붙이고, 있던 쪽은 지우거나 순서를 바꾸지 않음
      (학번을 모르는 학생의 번호는 차례에서 나오므로)
+   - 같은 반을 지우고 다시 더했으면 꾸러미의 was(앞 열쇠)로 같은 학생의 쪽을 찾음
    - 답 글은 전사 칸에 그대로(r.text, 출처 tablet, 확인함). 다시 넘겨 글이 바뀌면 채점 앱의 '재채점 필요'(textChanged)가 저절로 붙고 점수는 남음
    - 답 없는 학생은 둘로(선생님 2026-12-10): 입장 안 함 = 결시 후보 쪽(p.absent, 출결로 확정), 들어왔지만 답 없음 = 미제출(빈 답)
    - 제출을 안 눌러도 저장된 답은 채점하고 '제출 안 누름' 표시(결시 아님)
@@ -19,15 +20,19 @@ var TK={
  sig(qs){return JSON.stringify((qs||[]).map(q=>[String(q.id),+q.pts||0,(q.rub||[]).map(el=>[el.name||'',(el.lv||[]).map(l=>[String(l.n??''),+l.pts||0,String(l.d||'')])]),q.ans||'']))},
  cls(p){return p.cls||String(p.file||'').replace(/\.[^.]+$/,'')},
  /* S 에 꾸러미를 합침(순수 — 그림은 안 그림). → {add, upd, same, absent, none, nosub, rubDiff, draw:[바뀐 쪽]} */
+ scored:p=>Object.values(p.res||{}).some(r=>r&&r.score!=null&&r.score!==''),
  merge(S,pk){const o={add:0,upd:0,same:0,absent:0,none:0,nosub:0,rubDiff:false,draw:[]};
   const nq=TK.qsOf(pk);if(!S.qs.length)S.qs=nq;else if(TK.sig(S.qs)!==TK.sig(nq))o.rubDiff=true;
   const by=new Map();for(const p of S.pages)if(p.tk)by.set(TK.key(p.tk),p);
-  for(const s of pk.students||[]){const k=TK.key(s),cls=String(s.cls||'');let p=by.get(k),isNew=!p;
+  for(const s of pk.students||[]){const k=TK.key(s),cls=String(s.cls||'');const W=(s.was||[]).map(w=>TK.key({eval_id:w[0],code:w[1]}));let p=by.get(k);
+   /* 지운 반을 다시 더한 학생: 앞 답안지를 그 자리에서 이어 씀(점검 144), 그 전에 둘로 들어온 것은 하나만(점수가 앞 것에만 있으면 둘 다 보여 선생님이 고름) */
+   for(const w of W){const x=by.get(w);if(!x||x===p)continue;if(!p){p=x;by.delete(w);by.set(k,p)}else if(x.tk.state!=='ok'||!TK.scored(x)||TK.scored(p))x.skip=true}
+   const isNew=!p;
    if(s.state==='absent')o.absent++;else if(s.state==='none')o.none++;else if(!s.submitted)o.nosub++;
    if(isNew){p={file:(cls+' '+String(s.serial??'')).trim(),cls,idx:1,n:1,img:null,imgId:null,w:0,h:0,skip:false,layout:null,res:{},
      stu:{id:String(s.sid||''),name:String(s.name||''),man:true,conf:1,how:'tablet'}};
     let at=-1;S.pages.forEach((x,j)=>{if(TK.cls(x)===cls)at=j});if(at<0)S.pages.push(p);else S.pages.splice(at+1,0,p);by.set(k,p);o.add++}
-   else if(p.tk.fp===(s.fp||'')&&p.tk.state===s.state){p.tk.sub=!!s.submitted;p.tk.checks=(s.checks||[]).map(String);p.tk.figs=TK.figsOf(s);o.same++;continue}
+   else if(TK.key(p.tk)===k&&p.tk.fp===(s.fp||'')&&p.tk.state===s.state){p.tk.sub=!!s.submitted;p.tk.checks=(s.checks||[]).map(String);p.tk.figs=TK.figsOf(s);o.same++;continue}
    else o.upd++;
    p.tk={eval_id:String(s.eval_id),code:String(s.code),serial:s.serial??null,fp:String(s.fp||''),state:s.state,sub:!!s.submitted,checks:(s.checks||[]).map(String),trim:(s.trimmed||[]).map(String),figs:TK.figsOf(s)};
    p.stu={...(p.stu||{}),id:String(s.sid||p.stu?.id||''),name:String(s.name||p.stu?.name||''),man:true,conf:1,how:'tablet'};
@@ -89,9 +94,9 @@ var TK={
    pk.ready?'':'⚠ 채점 기준표에 점수가 빈 수준이 있어 채점은 아직 못 해요. 작업대 준비 단계에서 점수를 채워 주세요.'].filter(Boolean);
   msg(L[0]);TK.ask(L,!!pk.ready&&ok>0)},
  async ask(L,can){if(!can){appAlert('태블릿 답을 넘겨받았어요.\n\n'+L.join('\n'));return}
-  if(!await appConfirm('태블릿 답을 넘겨받았어요.\n\n'+L.join('\n')+'\n\n지금 채점을 시작할까요? (확인 = ⑤ 채점 실행 창 열기)'))return;
-  let b={open:0};try{b=await TK.get('/tablet/busy')}catch{}
-  if(b.open)return appAlert(`학생 평가가 ${b.open}개 열려 있어 수업 중이에요. 학생 AI 질문이 느려지지 않게, 평가가 끝난 뒤 ⑤ 채점 실행을 눌러 주세요.`);
+  const busy=async()=>{try{return(await TK.get('/tablet/busy')).open||0}catch{return 0}};let b=await busy();/* 열린 평가가 있으면 묻지 않고 알려만 줌(점검 149) */
+  if(!b){if(!await appConfirm('태블릿 답을 넘겨받았어요.\n\n'+L.join('\n')+'\n\n지금 채점을 시작할까요? (확인 = ⑤ 채점 실행 창 열기)'))return;b=await busy();L=[]}
+  if(b)return appAlert((L.length?'태블릿 답을 넘겨받았어요.\n\n'+L.join('\n')+'\n\n':'')+`학생 평가가 ${b}개 열려 있어 수업 중이에요. 학생 AI 질문이 느려지지 않게, 평가가 끝난 뒤 ⑤ 채점 실행을 눌러 주세요.`);
   go(startGrade)}};
 /* 채점 글 머리: 태블릿 평가에서는 '손글씨 전사본' 대신 '태블릿에 직접 쓴 글'로(04-grade.js 세 곳의 같은 말을 AI 로 보내기 직전에 바꿈 —
    그 파일은 글자 수 한도라 늘리지 않음). 문구는 평가마다 같아 채점 앞부분 캐시(examai._GRADE_MARKS)는 그대로 맞음 */

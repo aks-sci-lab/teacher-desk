@@ -13,6 +13,9 @@ test('받침에 따라 을/를·이/가·으로/로 를 고른다 (12-15 어색 
     assert.equal(josa('학교', '으로'), '학교로');
     assert.equal(josa('교실', '로'), '교실로');
     assert.equal(josa('강당', '로'), '강당으로');
+    assert.equal(josa("'통합과학1'", '을'), "'통합과학1'을");
+    assert.equal(josa('통합과학2', '을'), '통합과학2를');
+    assert.equal(josa('통합과학1', '으로'), '통합과학1로');
     assert.equal(josa('report.hwp', '을'), 'report.hwp을(를)');
     assert.equal(josa("'물리학'", '을'), "'물리학'을");
     assert.equal(josa("'비커'", '을'), "'비커'를");

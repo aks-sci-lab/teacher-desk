@@ -38,7 +38,7 @@ def brief(db, draft_id, now=None):
     """→ {taken, ws, other, ready, why, classes:[{name, state}], ok, none, absent, nosub, fresh}.
 
     taken = 답을 넘겨받은 채점 평가, ws = ④ 채점이 열 평가, other = 선생님이 ⋯ 로 이어 둔 '다른' 채점 평가 이름(없으면 '').
-    fresh = 아직 안 넘겼거나 넘긴 뒤 바뀐 학생 수. why = 지금 넘길 수 없는 까닭(evaltake.TakeError 의 code, 없으면 '')."""
+    fresh = 답이 있는데 아직 안 넘겼거나 넘긴 뒤 바뀐 학생 수(답 없는 학생은 안 셈, 점검 150). why = 지금 넘길 수 없는 까닭(evaltake.TakeError 의 code, 없으면 '')."""
     d = evaltake._draft(db, draft_id)
     taken, have = _taken(db, d["id"])
     ws = evalexport.linked_ws(db, d.get("area_id"), [d["id"]])
@@ -55,5 +55,5 @@ def brief(db, draft_id, now=None):
     for s in pk["students"]:
         out[s["state"]] += 1
         out["nosub"] += s["state"] == "ok" and not s["submitted"]
-        out["fresh"] += have.get((s["eval_id"], s["code"])) != (s["fp"], s["state"])
+        out["fresh"] += s["state"] == "ok" and have.get((s["eval_id"], s["code"])) != (s["fp"], s["state"])
     return out

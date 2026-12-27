@@ -26,7 +26,8 @@ export function ownerText(a) {
     return `나 ${mine} · ${a.teacher || '공동 교사'}`;
 }
 
-const field = (label, input, hint = '') => el('label.ep-field', el('span', label), input, hint ? el('span.ep-hint', hint) : null);
+// 단추가 여러 개인 줄(segPick)은 label 로 감싸지 않음: 글자를 누르면 첫 단추가 눌려 값이 말없이 바뀜(점검 5)
+const field = (label, input, hint = '') => el(input.matches?.('input, select, textarea') ? 'label.ep-field' : 'div.ep-field', el('span', label), input, hint ? el('span.ep-hint', hint) : null);
 const text = (value, attrs = {}) => el('input', { type: 'text', value: value || '', ...attrs });
 
 // 고르기 단추 줄(스마트폰 같은 칸 나눔 단추) → { node, get value() }
@@ -54,18 +55,22 @@ export function subjectPicks(courses) {   // 학년마다 하나씩: ['2-1','2-2
         return [...by].map(([g, nums]) => ({ name: c.subj, grade: `${g}학년`, classes: classText(nums) }));
     });
 }
-function subjectChips(fill) {
+const same = (a, b) => a.name.replace(/\s/g, '') === String(b.name || '').replace(/\s/g, '') && parseInt(a.grade, 10) === parseInt(b.grade, 10);
+function subjectChips(fill, have = []) {
     const box = el('div.ep-field', { hidden: true });
     api.get('/api/lessons').then(({ courses }) => {
         const picks = subjectPicks(courses);
         box.hidden = !picks.length;
-        box.append(el('span', '내 시간표에서'), el('div.ep-picks', picks.map(x => el('button.chip', { type: 'button', title: '누르면 아래 칸이 채워져요', onclick: () => fill(x) },
-            `${x.name} ${x.grade} ${x.classes}`))));
+        box.append(el('span', '내 시간표에서'), el('div.ep-picks', picks.map(x => {
+            const on = have.some(h => same(x, h));   // 이미 있는 과목을 또 권해 같은 과목이 둘 생기던 것(점검 152)
+            return el('button.chip', { type: 'button', disabled: on, title: on ? '이미 있는 과목이에요' : '누르면 아래 칸이 채워져요', onclick: () => fill(x) },
+                `${x.name} ${x.grade} ${x.classes}${on ? ' · 있음' : ''}`);
+        })));
     }).catch(() => {});   // 시간표가 없으면 손으로 씀
     return box;
 }
 
-// 과목 더하기·고치기 팝업. onDeleted 가 있으면 [과목 지우기](30일 보관함 → 알림 [되돌리기]). term = 새 과목을 넣을 학기 {year, term}
+// 과목 더하기·고치기 팝업. onDeleted 가 있으면 [과목 지우기](30일 보관함 → 알림 [되돌리기]). term = 새 과목을 넣을 학기 {year, term, have: 이미 있는 과목들}
 export function editSubject(s, onSaved, onDeleted, term = null) {
     const name = text(s?.name, { maxLength: 40, placeholder: '예) 통합과학1' });
     const grade = text(s?.grade, { maxLength: 20, placeholder: '예) 1학년' });
@@ -73,7 +78,7 @@ export function editSubject(s, onSaved, onDeleted, term = null) {
     const teachers = text(s?.teachers, { maxLength: 100, placeholder: '없으면 비워 두기 · 여럿이면 쉼표' });
     const save = guarded(async () => {
         if (!name.value.trim()) { name.focus(); toast('과목 이름을 써 주세요.', 'error'); return; }
-        const body = { name: name.value, grade: grade.value, classes: classes.value, teachers: teachers.value, ...(s ? {} : term || {}) };
+        const body = { name: name.value, grade: grade.value, classes: classes.value, teachers: teachers.value, ...(s || !term ? {} : { year: term.year, term: term.term }) };
         const r = s ? await api.put(`/api/evalplan/subject/${s.id}`, body) : await api.post('/api/evalplan/subject', body);
         m.close();
         toast(s ? '과목 정보를 고쳤어요.' : `${josa(`'${r.name}'`, '을')} 더했어요. 이 학기 평가계획서를 써 보세요.`);
@@ -91,7 +96,7 @@ export function editSubject(s, onSaved, onDeleted, term = null) {
     const m = modal({
         title: s ? '과목 정보' : '과목 더하기', size: 'small',
         body: el('form.modal-pad.ep-form', { onsubmit: e => { e.preventDefault(); save(); } },
-            s ? null : subjectChips(x => { name.value = x.name; grade.value = x.grade; classes.value = x.classes; name.focus(); }),
+            s ? null : subjectChips(x => { name.value = x.name; grade.value = x.grade; classes.value = x.classes; name.focus(); }, term?.have),
             field('과목 이름', name), field('학년', grade), field('이 과목을 듣는 반 전체', classes, '공동 교사 반까지 모두'),
             field('공동 교사', teachers, '계획서 영역 줄에서 누가 어느 몫인지 고를 때 써요')),
         foot: [s && onDeleted ? el('span.foot-left', el('button.btn.ghost.danger', { type: 'button', onclick: remove }, '과목 지우기')) : null,

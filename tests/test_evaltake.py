@@ -86,6 +86,21 @@ class PackTests(unittest.TestCase):
     def pack(self):
         return evaltake.pack(self.db, self.d["id"], now=NOW)
 
+    def test_class_added_again_keeps_one_row_per_student(self):
+        """점검 144: 답을 받은 반을 클라우드에서 지우고 다시 더하면 학생마다 한 줄 — 새 답이 있으면 새 답, 없으면 앞의 답."""
+        self.db.execute("UPDATE eval_cloud SET status = 'deleted' WHERE eval_id = 'ev-1'")
+        self.db.execute("INSERT INTO eval_cloud (eval_id, title, sheet, status, created_at) SELECT 'ev-9', title, sheet, 'closed', created_at FROM eval_cloud WHERE eval_id = 'ev-1'")
+        self.db.execute("INSERT INTO eval_class (draft_id, eval_id, name) VALUES (?, 'ev-9', '1학년 3반')", (self.d["id"],))
+        seat = "INSERT INTO eval_seat (eval_id, code, label, serial, uid, status, trace) VALUES ('ev-9',?,?,?,?,?,'{}')"
+        self.db.execute(seat, ("N1", "1 김가온", 1, None, "new"))
+        self.db.execute(seat, ("N5", "5 가짜다섯", 5, "u9", "submitted"))
+        answer(self.db, "N5", "q1", "이제 알겠다", eval_id="ev-9")
+        rows = [s for s in self.pack()["students"] if s["cls"] == "1학년 3반"]
+        self.assertEqual(sorted(s["no"] for s in rows), [1, 2, 3, 5])
+        by = {s["no"]: s for s in rows}
+        self.assertEqual((by[1]["code"], by[1]["was"]), ("AAA111", [["ev-9", "N1"]]))
+        self.assertEqual((by[5]["code"], by[5]["was"]), ("N5", [["ev-1", "EEE555"]]))
+
     def test_elements_from_rubric(self):
         p = self.pack()
         self.assertEqual((p["subj"], p["year"], p["sem"], p["area_label"]), ("통합과학1", 2027, 1, "수행 A"))

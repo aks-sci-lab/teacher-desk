@@ -537,12 +537,15 @@ class EvalCloud:
     def purge_old(self, days=PURGE_DAYS):
         """마감한 지 days 일이 지난 평가를 클라우드에서 지움(무료 요금제는 자동 삭제가 없어서). → 지운 평가 수
         지우기 전에 답을 이 PC 로 한 번 더 받음(수강신청 쪽과 같게) — 받지 못한 평가는 지우지 않고 다음 날 다시."""
-        n = 0
+        n = failed = 0
         for eval_id in evalgone.old_ones(self.db, days):
             try:
                 self.pull(eval_id)     # 마지막으로 받은 뒤 낸 답이 클라우드에만 있을 수 있음
                 self.delete_cloud(eval_id)
             except EvalCloudError:
+                failed += 1
                 continue
             n += 1
+        if failed:
+            self.db.log(f"평가 클라우드: 마감한 지 오래된 평가 {failed}개는 지우지 못함(내일 다시 해 봄)")
         return n
