@@ -89,27 +89,34 @@ function saveCard(title, plan, ctx, { fields, values, path, said, view, viewLabe
     const go = el('button.btn.primary.small', { type: 'button' }, '넣기');
     const form = el('div.dock-card-form', warnList(plan), ...fields, el('div.dock-card-btns', go, more));
     const c = card(title, form);
-    let row = null;
+    let row = null, settled = false;
     const showForm = label => { form.hidden = false; go.disabled = false; go.textContent = label; if (more) more.hidden = !!row; };
     const save = runner(c.status, ctx)(go, async () => {
         const body = values();
         const fixed = !!row;
-        row = row ? await api.patch(`${path}/${row.id}`, body) : await api.post(path, body);
+        const got = row ? await api.patch(`${path}/${row.id}`, body) : await api.post(path, body);
+        if (got.already) {   // 같은 일정이 이미 있음: 넣지 않았으니 되돌리기도 없음
+            form.hidden = true;
+            done(c.status, ctx, `📅 이미 달력에 있어요: ${said(got)}`, el('button.btn.small', { type: 'button', onclick: () => showView(view) }, viewLabel));
+            settled = true;
+            return;
+        }
+        row = got;
         emit('data-changed');   // 열린 브리핑·달력도 바로
         form.hidden = true;
         const fix = el('button.btn.small', { type: 'button', onclick: () => { clear(c.status); showForm('고친 대로 저장'); ctx.scroll(); } }, '고치기');
         done(c.status, ctx, `✅ ${said(row)}${fixed ? '을 고쳤습니다.' : '에 넣었습니다.'}`,
-            undoButton('되돌리기', async () => { await api.del(`${path}/${row.id}`); row = null; emit('data-changed'); showForm('넣기'); }, c.status, ctx), fix,
+            undoButton('되돌리기', async () => { for (const id of row.ids || [row.id]) await api.del(`${path}/${id}`); row = null; emit('data-changed'); showForm('넣기'); }, c.status, ctx), row.ids ? null : fix,
             el('button.btn.small', { type: 'button', onclick: () => showView(view) }, viewLabel));
     });
     go.onclick = save;
     if (sure) {
         form.hidden = true;
-        save().then(() => { if (!row) showForm('넣기'); });
+        save().then(() => { if (!row && !settled) showForm('넣기'); });
     }
     return c.node;
 }
-const isSure = plan => !plan.warn?.length && !!plan.date && !!plan.text?.trim();
+const isSure = plan => !plan.warn?.length && !plan.repeat && !!plan.date && !!plan.text?.trim();
 
 function eventCard(plan, ctx) {
     const date = el('input', { type: 'date', value: plan.date || '' });
@@ -118,18 +125,21 @@ function eventCard(plan, ctx) {
     const kind = el('select', el('option', { value: 'event', selected: plan.event_kind !== 'deadline' }, '일정'),
         el('option', { value: 'deadline', selected: plan.event_kind === 'deadline' }, '마감'));
     const text = input(plan.text, { maxLength: 300, placeholder: '예: 학년 협의회' });
+    const until = plan.repeat ? el('input', { type: 'date', value: plan.repeat.until || '' }) : null;   // '매주 월요일 …'
     return saveCard('📅 일정 넣기', plan, ctx, {
         clear: isSure(plan), path: '/api/events', view: 'calendar', viewLabel: '달력 열기',
-        fields: [el('div.dock-card-row', field('날짜', date), field('끝 날짜 (없어도 됨)', end), field('시각', time), field('종류', kind)), field('내용', text)],
+        fields: [el('div.dock-card-row', field('날짜', date), field('끝 날짜 (없어도 됨)', end), field('시각', time), field('종류', kind)),
+            until && el('div.dock-card-row', field(`${plan.repeat.name} · 언제까지 되풀이`, until)), field('내용', text)],
         more: el('button.btn.small', { type: 'button', onclick: () => openEventForm({ date: date.value, end_date: end.value, time: time.value,
             kind: kind.value, category: plan.category, text: text.value }) }, '일정 양식으로'),
         values() {
             if (!date.value) throw new Error('날짜를 골라 주세요.');
             if (!text.value.trim()) throw new Error('내용을 적어 주세요.');
-            return { date: date.value, end_date: end.value > date.value ? end.value : null, time: time.value || null, kind: kind.value, text: text.value.trim(),
+            if (until?.value && end.value > date.value) throw new Error('되풀이할 때는 끝 날짜를 비워 주세요.');
+            return { same_ok: false, ...(until?.value ? { repeat: { days: plan.repeat.days, until: until.value } } : {}), date: date.value, end_date: end.value > date.value ? end.value : null, time: time.value || null, kind: kind.value, text: text.value.trim(),
                 category: kind.value === 'deadline' ? '제출·마감' : (plan.category === '제출·마감' ? '참고' : plan.category || '참고') };
         },
-        said: ev => `${day(ev.date)}${ev.end_date ? `~${day(ev.end_date)}` : ''}${ev.time ? ' ' + ev.time : ''} ${ev.text} — ${ev.kind === 'deadline' ? '마감' : '일정'}`,
+        said: ev => `${day(ev.date)}${ev.end_date ? `~${day(ev.end_date)}` : ''}${ev.time ? ' ' + ev.time : ''} ${ev.text} — ${ev.ids ? `${ev.ids.length}번(${day(ev.last)}까지${ev.skipped ? `, 쉬는 날 ${ev.skipped}번 뺌` : ''}) ` : ''}${ev.kind === 'deadline' ? '마감' : '일정'}`,
     });
 }
 

@@ -49,6 +49,18 @@ class ServerTests(unittest.TestCase):
         except ValueError:
             return r.status, data
 
+    def test_same_event_is_not_added_twice_and_repeat(self):
+        """12-28 점검 A31·A32 (AI 채팅 카드가 보내는 모양)."""
+        ev = {"date": "2027-02-22", "time": "15:00", "text": "교과 회의", "same_ok": False}
+        first = self.req("POST", "/api/events", ev)[1]
+        again = self.req("POST", "/api/events", {**ev, "text": "교과회의"})[1]
+        self.assertEqual((again["id"], again["already"]), (first["id"], True))
+        self.assertNotIn("already", self.req("POST", "/api/events", {**ev, "time": "16:00"})[1])
+        st, many = self.req("POST", "/api/events", {**ev, "repeat": {"days": 7, "until": "2027-03-08"}})
+        self.assertEqual((st, len(many["ids"]), many["date"], many["last"], many["skipped"]), (200, 1, "2027-03-08", "2027-03-08", 1))   # 2/22 이미 있음, 3/1 삼일절
+        self.assertEqual(self.req("POST", "/api/events", {**ev, "repeat": {"days": 7, "until": "2027-02-01"}})[0], 400)
+        self.assertEqual(self.req("POST", "/api/events", {**ev, "repeat": {"days": 1, "until": "2028-02-20"}})[0], 400)
+
     def test_client_disconnect_during_response_is_quiet(self):
         """답을 쓰는 중 연결이 끊겨도(WinError 10053 등) 오류 기록을 남기지 않는다."""
         import time
