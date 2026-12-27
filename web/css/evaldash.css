@@ -52,7 +52,7 @@
 .eb-ev .ed-top { margin-bottom: .3em; }
 .eb-ev .ed-title { font-size: 1.05em; }
 .eb-link { font-size: max(var(--t-min), .78em) !important; }
-.eb-grid { flex: 1 1 0; min-height: 0; display: grid; grid-auto-rows: minmax(max-content, 1fr); gap: .3em; }   /* 결시·예전 표시가 겹쳐도 반 이름이 안 잘리게(점검 153) */
+.eb-grid { flex: 1 0 auto; min-height: 0; display: grid; grid-auto-rows: minmax(max-content, 1fr); gap: .3em; }   /* 결시·예전 표시가 겹쳐도 반 이름이 안 잘리게(점검 153) */
 .eb-cls { display: flex; flex-direction: column; justify-content: safe center; gap: .1em; min-width: 0; min-height: 2.6em; padding: .25em .5em; border-radius: .5em;
     background: var(--surface-2); color: var(--muted); overflow: hidden; }
 .eb-cls.done { background: var(--ok-soft); color: var(--ok); }

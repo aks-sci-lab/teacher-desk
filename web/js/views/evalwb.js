@@ -240,7 +240,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         const f = e.dataTransfer.files[0];
         if (f) planDrop(f);
     });
-    const planSteps = () => wb.cur && (wb.step === 'plan' || wb.step === 'build');
+    const planSteps = () => wb.cur && !wb.solo && (wb.step === 'plan' || wb.step === 'build');
 
     // ---------------------------------------------------------------- 치르는 방식 (D3b)
     const conflicts = s => s.pages.reduce((n, p) => n + p.acts.reduce((m, a) => m + a.items.filter(it => TABLET_ONLY.has(it.kind)).length, 0), 0);
@@ -398,7 +398,6 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         const grading = wb.step === 'grade';
         body.hidden = grading;
         if (side) {
-            if (grading && side.box.parentNode !== root) root.insertBefore(side.box, dropCover);   // 홈에서 따로 열었던 채점 앱 칸을 다시 데려옴
             side.box.hidden = !grading;
             side.setTake?.(null);
         }
@@ -450,6 +449,9 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
     Object.assign(wb, { go: show, render, flush: async () => { if (saveTimer) await saveNow(); } });
     return {
         node: root,
+        // 평가 홈·브리핑에서 채점 앱만 꽉 차게(on). 채점 칸(iframe)을 다른 자리로 옮겨 붙이면 앱이 다시 불려 와
+        // 하던 채점이 끊기므로, 자리는 그대로 두고 머리 줄·단계 막대·본문만 가림
+        solo(on) { wb.solo = on; root.classList.toggle('wb-solo', on); if (on && side) side.box.hidden = false; },
         get cur() { return wb.cur; },
         // 평가 홈 카드에서: 그 평가를 그 단계로 열기
         // cls = 브리핑에서 누른 반: 채점 앱을 그 반으로(한 번만 씀)

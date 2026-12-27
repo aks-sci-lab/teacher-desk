@@ -81,7 +81,7 @@ export async function gradeStep(wb, side, body) {
     side.box.hidden = true;
     let info = null;
     try { info = await api.get(url(wb)); } catch (e) { toast(e.message || String(e), 'warn'); }
-    if (my !== turn || wb.cur?.id !== id || wb.step !== 'grade') return;
+    if (wb.solo || my !== turn || wb.cur?.id !== id || wb.step !== 'grade') return;
     const ws = info ? info.ws : wb.cur.ws;
     if (ws || !info) {
         showApp();

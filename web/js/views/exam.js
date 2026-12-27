@@ -131,6 +131,7 @@ function openExamTab() {
                 home.node.hidden = true;
                 dash.node.hidden = true;
                 wb.node.hidden = false;
+                wb.solo(false);
                 ai.setBack(null);
                 sync();
             };
@@ -141,14 +142,14 @@ function openExamTab() {
                 onStep: id => { step = id; sync(); },
                 side: ai,
             });
-            // 채점 앱을 평가 홈 대신 꽉 차게(평가 하나의 채점 단계와 같은 칸을 옮겨 씀). ws 가 있으면 그 채점 평가를 바로 엶
+            // 채점 앱을 평가 홈 대신 꽉 차게(평가 하나의 채점 단계와 같은 칸을 그 자리에서 씀 — 옮겨 붙이면 하던 채점이 끊김). ws 가 있으면 그 채점 평가를 바로 엶
             const openEvalAi = (ws = '', cls = '') => {
                 view = 'evalai';
                 home.node.hidden = true;
                 dash.node.hidden = true;
-                wb.node.hidden = true;
-                pane.append(ai.box);
-                ai.box.hidden = false;
+                wb.node.hidden = false;
+                wb.solo(true);
+                ai.setTake(null);
                 ai.setBack(() => showHome());
                 ai.load(typeof ws === 'string' ? ws : '', cls);
                 sync();

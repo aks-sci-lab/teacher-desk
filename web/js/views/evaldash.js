@@ -229,7 +229,7 @@ export function createDash({ openEval, openWs, openPlan }) {
             el(`span.chip${c.tone ? `.${c.tone}` : ''}`, c.head),
             c.kind === 'perf' ? el('button.icon-btn.ed-more', { type: 'button', title: '채점 평가 잇기·끊기', 'aria-label': '더 보기',
                 onclick: e => { e.stopPropagation(); linkMenu(e.currentTarget, c); } }, '⋯') : null),
-        c.rows.length ? el('div.eb-grid', { style: `grid-template-columns:repeat(${cols}, minmax(0, 1fr)); grid-template-rows:repeat(${depthN}, minmax(2.6em, 1fr))` }, c.rows.map(r => clsTile(c, r)))
+        c.rows.length ? el('div.eb-grid', { style: `grid-template-columns:repeat(${cols}, minmax(0, 1fr)); grid-template-rows:repeat(${depthN}, minmax(max-content, 1fr))` }, c.rows.map(r => clsTile(c, r)))
             : el('p.ed-none', c.kind === 'self' ? '아직 학생에게 올리지 않았어요.'
                 : !c.draft_id && !c.ws ? '계획서에 내 반이 없어요. 눌러서 평가를 만들거나 계획서에서 반을 정해 주세요.'
                     : '계획서에 내 반이 없어요. 계획서에서 반을 정해 주세요.'));
@@ -431,7 +431,7 @@ export function createDash({ openEval, openWs, openPlan }) {
         // 위 끝은 반 칸 한 줄에 약 7em 까지 — 과목이 하나뿐일 때 반 칸이 화면 끝까지 세로로 길게 늘어나지 않게 (선생님 12-16 사진)
         board.style.gridTemplateRows = groups.map(g => {
             const w = depth(g);
-            return `minmax(${(4.6 + w * 4.8).toFixed(1)}em, ${(2.8 + w * 7.4).toFixed(1)}em)`;
+            return `minmax(max-content, ${(2.8 + w * 7.4).toFixed(1)}em)`;   // 아래 끝은 내용만큼 — 결시와 '예전 표시'가 겹쳐도 안 잘리게(점검 153)
         }).join(' ') + ` ${todoRows} minmax(5.5em, 1fr)`;   // 맨 아래 남는 곳은 과목 추가하기 칸이 채움
         clear(board, [...groups.map(subjectRow), ...todo.map(todoRow), addCard(false)]);
     }
