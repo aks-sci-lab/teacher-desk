@@ -3,14 +3,19 @@
 // - #take=<작업대 번호>&n=<매번 새 수>: 작업대 [📥 채점으로 넘기기](M4-3) → 태블릿 답을 받아 그 평가에 넣음(19-tablet.js 의 TK.take)
 // 첫 평가 목록(homeOpen)이 다 그려진 뒤에 읽음. 주소 끝만 읽으므로 다른 창의 알림(postMessage)은 받지 않음.
 // 읽은 뒤에는 주소 끝을 지워 같은 신호를 다시 보내도 받게 함(n 은 같은 작업대를 두 번 넘길 때 주소가 바뀌게 하는 수).
-async function deskOpenWs(){if(!deskOpenWs.ready)return;const h=location.hash,m=/^#ws=([A-Za-z0-9_-]{1,80})(?:&cls=([^&]{1,200}))?$/.exec(h),t=/^#take=(\d{1,9})(?:&n=[A-Za-z0-9]{1,24})?$/.exec(h);if(!m&&!t)return;
+async function deskOpenWs(){if(!deskOpenWs.ready)return;const h=location.hash,m=/^#ws=([A-Za-z0-9_-]{1,80})(?:&cls=([^&]{1,200}))?$/.exec(h),fr=/^#from=(\d{1,9})(?:\.(\d{1,9}))?(?:&n=[A-Za-z0-9]{1,24})?$/.exec(h),t=/^#take=(\d{1,9})(?:&n=[A-Za-z0-9]{1,24})?$/.exec(h);if(!m&&!t&&!fr)return;
  history.replaceState(null,'',location.pathname+location.search);
+ if(fr){deskOpenWs.from={draft:+fr[1],area:fr[2]?+fr[2]:null};return}
  if(t)return TK.take(t[1]).catch(e=>appAlert('태블릿 답을 넘겨받지 못했습니다: '+e.message));
  if(!WS.list.some(w=>w.id===m[1])){appAlert('이어 둔 채점 평가를 찾지 못했습니다. 업무 데스크 [평가] 칸의 ⋯ 에서 다시 이어 주세요.');return}
  let cls='';try{cls=decodeURIComponent(m[2]||'')}catch{}
  if(WSCUR&&WSCUR.id===m[1])return deskCls(cls);
  if(WSCUR||XC){await homeOpen();if(WSCUR||XC)return}   // 다른 평가가 열려 있으면 저장하며 목록으로 나온 뒤(작업 중이면 그대로 둠)
  await wsEnter(m[1]);if(WSCUR&&WSCUR.id===m[1])deskCls(cls)}
+// #from=<작업대 번호>.<계획서 줄>: 종이 평가의 ④ 채점에서 들어옴 → 이때 새로 만드는 첫 수행평가를 그 평가에 이음(점검 66, 데스크 linked_ws 가 draft·area 로 찾음).
+// 그 평가에 이은 채점이 이미 있으면 건드리지 않음
+function deskFrom(w){const f=deskOpenWs.from;if(!f||w.kind!=='perf')return w;deskOpenWs.from=null;
+ if(!WS.list.some(x=>x.draft!=null&&+x.draft===f.draft)){w.draft=f.draft;if(f.area)w.area=f.area}return w}
 // 데스크의 반 이름 '1-3' 과 채점 앱 학급 이름('1학년 3반'·'103'·'3반')을 견줌 — 데스크 desk/evalrun.py norm_class 와 같은 규칙
 function deskClsKey(t,g=''){t=String(t||'').replace(/\s+/g,' ').trim();const m=/^([1-3]) ?학년 ?(\d{1,2}) ?반?$/.exec(t)||/^([1-3]) ?[-–/] ?(\d{1,2})(?: ?반)?$/.exec(t)||/^([1-3])(\d{2})$/.exec(t),n=/^(\d{1,2}) ?반$/.exec(t);
  return m&&+m[2]>0?`${+m[1]}-${+m[2]}`:n?(g?`${g}-${+n[1]}`:`${+n[1]}반`):t}

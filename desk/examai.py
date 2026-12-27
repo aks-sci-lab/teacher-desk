@@ -54,6 +54,9 @@ def _configured(config):
 
 
 def models(config):
+    work = ai.work_provider(config)   # 데스크가 고른 AI 의 키·모델이 비었으면 말없이 다른 AI 로 채점하지 않음(점검 115)
+    if work in ai.WORK_API and not (config[f"ai_{work}_key"] and config[f"ai_{work}_model"]):
+        raise ExamAIError("업무 데스크에서 고른 AI 의 키나 모델이 비어 있어요. ⚙ 설정 → AI 에서 모델을 골라 주세요.", 400)
     return [f"{PREFIX}{p}.{m}" for p, names in _configured(config) for m in names]
 
 

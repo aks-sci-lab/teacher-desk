@@ -15,7 +15,7 @@ import json
 import re
 from datetime import date, datetime, timedelta
 
-from . import evalexport, evalgone, evalplan, evalrun, evalselfseat, evalterm
+from . import evalexport, evalgone, evalplan, evalroster, evalrun, evalselfseat, evalterm
 
 STATUSES = ("", "인정", "미인정", "재응시")
 
@@ -53,15 +53,22 @@ def _graded(p, qids):
     return all(isinstance(res.get(q), dict) and res[q].get("score") not in (None, "") for q in qids)
 
 
-def _grading(db, ws, grade):
+def _guess(name):
+    """'1학년 1반 중화 반응 스캔'처럼 파일 이름이 통째로 학급 이름이 된 옛 채점(점검 65) → '1-1', 모르면 ''."""
+    m = re.search(r"([1-3])\s*학년\s*(\d{1,2})\s*반", name)
+    return f"{m[1]}-{int(m[2])}" if m else ""
+
+
+def _grading(db, ws, grade, config=None):
     """채점 앱 평가 하나 → {반: {done, total, absent:[(who, 번호, 이름)], known:{반의 모든 who}}}."""
     S = _sheet(db, ws) or {}
     qids = [q.get("id") for q in S.get("qs") or [] if isinstance(q, dict) and q.get("id")]
-    out, pos, skipped = {}, {}, {}
+    out, pos, skipped, paper = {}, {}, {}, {}
     for p in S.get("pages") or []:
         if not isinstance(p, dict):
             continue
-        c = evalrun.norm_class(_cls_of(p), grade) or _cls_of(p)
+        c = _guess(_cls_of(p)) or evalrun.norm_class(_cls_of(p), grade) or _cls_of(p)
+        paper.setdefault(c, []).append(p)
         tk, key = p.get("tk") or {}, evalexport.page_key(p)
         who = f"t:{tk['eval_id']}:{tk['code']}" if tk.get("eval_id") and tk.get("code") else f"p:{key}" if key else ""
         if p.get("skip"):   # 뺀 답안지도 아는 학생(다시 넣으면 표시가 돌아옴)
@@ -78,10 +85,30 @@ def _grading(db, ws, grade):
             o["absent"].append((who or f"o:{c}:{pos[c]}", no, str(stu.get("name") or "")))
         elif _graded(p, qids):
             o["done"] += 1
+    for c, o in out.items():
+        for r in _no_paper(db, config, c, paper[c]) if o["done"] + len(o["absent"]) >= o["total"] else []:   # 다 채점한 반만(아직 덜 올렸을 수 있음)
+            who = f"r:{c}:{r['no']}"
+            o["absent"].append((who, r["no"], r["name"]))
+            o["total"] += 1
+        o["known"] |= {f"r:{c}:{n}" for n in range(1, 61)}
     for c, o in out.items():   # 결시는 채점할 답안이 없으므로 끝난 것으로 셈
         o["done"] += len(o["absent"])
         o["known"] |= skipped.get(c, set())
     return out
+
+
+def _no_paper(db, config, cls, pages):
+    """종이 채점: 그 반 명렬에는 있는데 답안지가 없는 학생(점검 67). 누구 것인지 모르는 답안지가 하나라도 있으면 빈 목록(그 학생일 수 있음)."""
+    if config is None or any(p.get("tk") for p in pages):
+        return []
+    nos = set()
+    for p in pages:
+        m = re.fullmatch(r"[1-3]\d\d(\d\d)", str((p.get("stu") or {}).get("id") or ""))
+        if m:
+            nos.add(int(m[1]))
+        elif not p.get("skip"):
+            return []
+    return [r for r in evalroster.for_class(db, config, cls) if r["no"] and r["no"] not in nos]
 
 
 def _tablet(db, draft_id, grade, config=None):
@@ -263,7 +290,7 @@ def board(db, year=None, term=None, today=None, config=None):
             runs = {r["cls"]: r for r in evalrun.runs(db, a["id"])["classes"]}
             drafts = db.query("SELECT id, title, sheet FROM eval_draft WHERE area_id = ? ORDER BY id", (a["id"],))
             ws = evalexport.linked_ws(db, a["id"], [d["id"] for d in drafts], exams)   # 태블릿 답을 넘겨받은 채점 평가는 저절로 이어짐
-            grading = _grading(db, ws, g) if ws else {}
+            grading = _grading(db, ws, g, config) if ws else {}
             took = next((w.get("draft") for w in exams if w["id"] == ws), None)   # 답을 넘긴 작업대 평가(한 줄에 평가가 둘 이상일 때 그것을 엶)
             tablet = {}
             for d in drafts:

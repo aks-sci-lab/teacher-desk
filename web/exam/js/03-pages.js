@@ -34,7 +34,7 @@ async function upPagesMulti(fs){const sc=+$('#scale').value||2,N=S.pps??1,G=S.gr
  const items=[];let ask=null;const C=[];
  for(const[k,f]of fs.entries()){if(stop){msg('업로드를 중지했습니다(앞의 파일은 등록됨).');break}
   const pre=fs.length>1?`[파일 ${k+1}/${fs.length}] `:'',im=await toImgs(f,sc,0,pre,true);let cls;
-  if(G=='seq'&&im.length>1)cls=base(f);/* 학급 전체를 스캔한 PDF: 파일 이름 = 학급 */
+  if(G=='seq'&&im.length>1)cls=clsGuess(f)||base(f);/* 학급 전체를 스캔한 PDF: 파일 이름의 반, 없으면 파일 이름 = 학급 */
   else if(clsGuess(f))cls=clsGuess(f);else if(S.kind=='perf')cls=ask=ask??(S.cur||'1반');
   else{if(ask===null){const d=S.cur||'학급'+(classes().length+1),a=await appPrompt('학생별 파일(이미지·PDF)을 넣을 학급 이름\n(학급 전체를 스캔한 여러 쪽 PDF는 "올린 순서대로" 방식에서 파일 이름이 학급 이름이 됩니다)',d);
    if(a===null){msg('나머지 업로드를 취소했습니다(앞의 파일은 등록됨).');break}ask=a.trim()||d}cls=ask}

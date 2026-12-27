@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest import mock
 
 from desk import evaldash, evalplan, evalrun, evalterm, examstore
 from desk.db import DB
@@ -75,6 +76,21 @@ class BoardTests(unittest.TestCase):
         self.assertEqual(evalwb.get_draft(self.db, d["id"])["ws"], "")
         evaldash.link(self.db, self.area, "ws-abc")
         self.assertEqual(evalwb.get_draft(self.db, d["id"])["ws"], "ws-abc")
+
+    def test_paper_class_name_and_missing_students(self):
+        """점검 65·67: 스캔 파일 이름이 학급 이름이 된 옛 채점도 그 반으로, 다 채점한 반의 답안지 없는 학생은 결시 확인으로."""
+        page = lambda no, **k: {"cls": "1학년 1반 중화 반응 스캔", "stu": {"id": f"101{no:02d}"}, "res": {"q1": {"score": 3}}, **k}   # noqa: E731
+        put = lambda pages: examstore.apply(self.db, self.dir, "essay-grader-ws", "k",   # noqa: E731
+                                            [{"op": "put", "key": "S:w1", "value": {"qs": [{"id": "q1"}], "pages": pages}}])
+        roster = [{"no": 1, "name": "김가온"}, {"no": 2, "name": "이하늘"}, {"no": 3, "name": "박나래"}]
+        with mock.patch.object(evaldash.evalroster, "for_class", lambda db, c, cls: roster if cls == "1-1" else []):
+            put([page(1), page(3)])
+            g = evaldash._grading(self.db, "w1", 1, {})
+            self.assertEqual((list(g), g["1-1"]["done"], g["1-1"]["total"], g["1-1"]["absent"]), (["1-1"], 3, 3, [("r:1-1:2", 2, "이하늘")]))
+            put([page(1), page(3, res={})])   # 아직 채점 중이면 결시로 보지 않음
+            self.assertEqual(evaldash._grading(self.db, "w1", 1, {})["1-1"]["absent"], [])
+            put([page(1), page(3, stu=None)])   # 누구 것인지 모르는 답안지가 있음
+            self.assertEqual(evaldash._grading(self.db, "w1", 1, {})["1-1"]["absent"], [])
 
     def test_unlink_stops_auto_link(self):
         """점검 54: 태블릿 답으로 저절로 이어진 채점 평가도 [잇기 끊기]로 끊김."""

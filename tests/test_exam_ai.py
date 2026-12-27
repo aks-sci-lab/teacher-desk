@@ -44,6 +44,13 @@ class ModelTests(unittest.TestCase):
             with self.assertRaises(examai.ExamAIError):
                 examai.parse_model(cfg, "desk-cli/anthropic.bad name;rm")
 
+    def test_chosen_api_without_model_is_told_not_replaced(self):
+        """점검 115: 데스크에서 고른 API 의 모델이 비었으면 말없이 다른 AI 로 채점하지 않음."""
+        cfg = fake_config(ai_work_provider="openai", ai_openai_key="sk-x", ai_openai_model="")
+        with mock.patch.object(examai.cliai, "find", lambda p: "/bin/claude"):
+            with self.assertRaisesRegex(examai.ExamAIError, "모델이 비어"):
+                examai.models(cfg)
+
     def test_split_messages_keeps_images_and_system(self):
         system, text, images = examai.split_messages([
             {"role": "system", "content": "채점 규칙"},
