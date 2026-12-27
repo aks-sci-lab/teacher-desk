@@ -268,7 +268,7 @@ const isGraded=(r,q)=>hasT(r)&&!onlyMode(q)&&(r.rv===rv(q)&&!textChanged(r)||zer
 const isDone=(r,q)=>onlyMode(q)?hasT(r):isGraded(r,q);
 const needGrade=(r,q)=>hasT(r)&&!onlyMode(q)&&!!r.rv&&(r.rv!==rv(q)||textChanged(r))&&!zeroLock(r);
 const zeroSkip=(r,q)=>hasT(r)&&!onlyMode(q)&&!!r.rv&&(r.rv!==rv(q)||textChanged(r))&&zeroLock(r);/* 바뀌었지만 0점이라 건너뛴 답안 */
-function resetRes(r){for(const k of['xd','xm','xerr','text','ocr','score','comment','rv','areaChanged','err','amb','ambWhy','chg','checked','tok','gt','blank','idk','tEdit','tnote','ruling','tags','ambTag','rulingV','ambOrig','elems','odd','autoBlank'])delete r[k]}
+function resetRes(r){for(const k of['xd','xm','xerr','text','ocr','score','comment','rv','areaChanged','err','amb','ambWhy','chg','checked','tok','gt','blank','idk','tEdit','tnote','ruling','tags','ambTag','rulingV','ambOrig','elems','odd','autoBlank','ambSum','sumOk'])delete r[k]}
 /* 확인이 필요한 답안: 모호 표시 또는 기준 변경으로 점수가 바뀜(교사가 '확인 완료'하면 빠짐) */
 const needCheck=r=>!!r&&!r.checked&&(!!r.amb||r.chg!=null);
 const isAmb=v=>v===true||/^(true|예|yes|y|1|모호)$/i.test(String(v??'').trim());

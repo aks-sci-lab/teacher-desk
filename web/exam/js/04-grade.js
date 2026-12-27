@@ -66,8 +66,8 @@ const SCH1={type:'object',properties:ISCH,required:Object.keys(ISCH)};
 const SCHB={type:'object',properties:{results:{type:'array',items:{type:'object',properties:{id:{type:'string'},...ISCH},required:['id',...Object.keys(ISCH)]}}},required:['results']};
 const gRegr=(r,q,cmp)=>!!cmp||!!r.rv&&(r.rv!==rv(q)||textChanged(r));
 /* AI 결과를 답안에 반영(단건·묶음 공통) */
-function gSet(r,q,d,before,regr){r.score=Math.max(0,Math.min(q.pts,Math.round(+d.score*2)/2||0));r.comment=String(d.comment||'');r.amb=isAmb(d.amb);r.ambWhy=r.amb?String(d.ambWhy||d.reason||''):'';{const aq=r.amb?String(d.ambQ||'').slice(0,60):'';if(aq!==r.ambQ){r.ambQ=aq;r.marks=(r.marks||[]).filter(m=>m.k!=='amb');delete r.ambLoc}}{const t=r.amb?normTag(d.ambTag):'';r.ambTag=t;if(t)r.tags=[...new Set([...(r.tags||[]),t])]}
- r.chg=regr&&before!==''&&before!=null&&+before!==r.score?+before:null;r.checked=false;r.tEdit=false;r.elems=normElems(d.elems,q);if(typeOf(q)=='math'&&q.mx){const c=mxCheck(q,r.text);if(c)r.mx=c;else delete r.mx}if(isRub(q))rubFix(r,q);else if(!r.comment&&r.elems)r.comment=elemSum(r.elems);DED.sync(r)}
+function gSet(r,q,d,before,regr){r.comment=String(d.comment||'');r.amb=isAmb(d.amb);r.ambWhy=r.amb?String(d.ambWhy||d.reason||''):'';{const aq=r.amb?String(d.ambQ||'').slice(0,60):'';if(aq!==r.ambQ){r.ambQ=aq;r.marks=(r.marks||[]).filter(m=>m.k!=='amb');delete r.ambLoc}}{const t=r.amb?normTag(d.ambTag):'';r.ambTag=t;if(t)r.tags=[...new Set([...(r.tags||[]),t])]}
+ r.checked=false;r.tEdit=false;r.elems=normElems(d.elems,q);if(typeOf(q)=='math'&&q.mx){const c=mxCheck(q,r.text);if(c)r.mx=c;else delete r.mx}if(isRub(q))rubFix(r,q);ES.fix(r,q,d);if(!r.comment&&r.elems)r.comment=elemSum(r.elems);r.chg=regr&&before!==''&&before!=null&&+before!==r.score?+before:null;DED.sync(r)}
 /* v38 감점 위치: 한 답안 채점 뒤(묶음 채점 중이 아니면) 감점 요소 자리를 스캔에서 찾음 */
 let GBULK=0;
 async function grade(p,q,extra,cmp){await grade0(p,q,extra,cmp);const r=p.res[q.id];if(!GBULK&&!stop&&DED.on()&&DED.need(r))try{await DED.loc(r,p)}catch(e){if(e.cap)throw e;console.warn('ded',e)}}
@@ -113,7 +113,7 @@ async function pool(items,n,worker){let k=0;const run=async()=>{while(k<items.le
 /* 여러 답안 채점: 동시 요청 + 전사문이 완전히 같은 답안은 한 번만 채점하고 결과 복사 */
 const dupKey=(r,q)=>q.id+'\u0001'+rv(q)+'\u0001'+String(r.text||'').replace(/\s+/g,' ').trim();
 function copyRes(src,dst,q){const before=dst.score,regr=!!dst.rv&&(dst.rv!==rv(q)||textChanged(dst));
- for(const k of['score','amb','ambWhy','ambTag','rv'])dst[k]=src[k];dst.comment=String(src.comment||'').replace(/ \(같은 답안 결과 재사용\)$/,'')+' (같은 답안 결과 재사용)';dst.elems=src.elems?clone(src.elems):null;
+ for(const k of['score','amb','ambWhy','ambTag','ambSum','rv'])dst[k]=src[k];delete dst.sumOk;dst.comment=String(src.comment||'').replace(/ \(같은 답안 결과 재사용\)$/,'')+' (같은 답안 결과 재사용)';dst.elems=src.elems?clone(src.elems):null;
  if(src.ambTag)dst.tags=[...new Set([...(dst.tags||[]),src.ambTag])];dst.gt=dst.text||'';dst.chg=regr&&before!==''&&before!=null&&+before!==dst.score?+before:null;dst.checked=false;delete dst.ruling;delete dst.rulingV;delete dst.ambOrig;dst.err='';DED.sync(dst)}
 async function gradeMany(L,o={}){let G;GBULK++;try{let ew=0;if(EW.on()&&!o.noEw){const X=await EW.run(L,o);ew=X.n;G=X.rest.length?await gradeMany0(X.rest,o):{n:0,dup:0,err:0,fb:0};G.n+=ew}else G=await gradeMany0(L,o)}finally{GBULK--}if(!stop&&DED.on())await DED.all(L);return G}
 /* v40: 요소별 채점(선택 기능, 설정 #elemMode · 기본 꺼짐) — 수행평가 루브릭 요소가 둘 이상이면, 학생 한 명씩 전체를 보는 대신
