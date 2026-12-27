@@ -36,6 +36,7 @@ import { editorKey, replayKey, saveKeyAnywhere } from './hwpkeys.js'; import { p
 import { mountStatus } from './hwpstatus.js';
 import { cleanText } from '../hwp/cleantext.js';
 import { fitAt } from '../hwp/fitpages.js';
+import { openDoc } from '../hwp/open.js';
 import { brokenText, exportChecked, lossText, lossFields } from '../hwp/exportcheck.js';
 
 const charKey = c => JSON.stringify([c?.fontFamily, c?.fontSize, c?.bold, c?.italic, c?.underline, c?.strikethrough, c?.textColor, c?.shadeColor]);
@@ -561,7 +562,7 @@ class Editor {
             try { this.docId = (await api.get(`/api/hwpedit/versions?${q}`)).doc || null; } catch { this.docId = null; }
         }
         try {
-            this.doc = new mod.HwpDocument(bytes);
+            this.doc = openDoc(mod, bytes);
         } catch (e) {
             throw new Error(`이 파일은 열 수 없습니다 (${e.message || e}). 암호가 걸렸거나 배포용 문서일 수 있어요.`);
         }
@@ -1519,7 +1520,7 @@ class Editor {
 
     async restoreVersion(v, bytes) {
         if (this.dirty) await this.save();   // 되돌리기 전 지금 내용도 판으로 (다른 창이 고쳤으면 물음)
-        const doc = new this.mod.HwpDocument(bytes);
+        const doc = openDoc(this.mod, bytes);
         for (const h of [...this.history, ...this.future]) try { this.doc.discardSnapshot(h.snap); } catch { /* 이미 닫힘 */ }
         this.doc.free?.();
         this.doc = doc;

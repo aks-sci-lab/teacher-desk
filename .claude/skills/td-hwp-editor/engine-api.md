@@ -93,3 +93,4 @@
 - (0.9.2, 12-24) `insertText` 는 **바로 앞 글자의 모양**을 따라감. 빨간 낱말을 바꿔도 줄 첫머리면 뒤 글 모양이 됨 → `getCharShapeRuns(InCellByPath)` 로 읽어 두고 `setCharShapeId(InCellByPath)` 로 되돌림(`hwp/writekeep.js`).
 - (0.9.2, 12-24) **글 넣는 함수는 제어 글자를 그대로 받아 hwp 저장 때 깨짐**(1~8·11·12·14~23번은 뒤 7글자를 먹고 한컴에서 안 열림, hwpx 는 그 글자만 빠짐) → `loadRhwp` 가 `guardText` 로 감쌈. node 시험에서 엔진을 직접 부르면 안 감싸지니 `guardText(HwpDocument)` 를 먼저. `createTable` 기본은 pageBreak 0(쪽을 못 넘김) → 만든 뒤 `letSplit`.
 - (0.9.2, 12-24) 표에 `cellzoneList`(셀 영역)가 있으면 **`getTableCellBboxesByPath` 의 cellIdx 가 1부터** 나옴(`getTableCellBboxes` 는 0부터) → `loadRhwp` 가 `guardBoxes` 로 바로잡음, node 에서 엔진을 직접 부르면 `fixBoxes`(`hwp/cellboxes.js`).
+- (0.9.2, 12-28) **표 전체 너비가 0 인 파일**(`<hp:sz width="0">`, 한컴을 화면 없이 돌려 만든 파일)은 표가 자리를 안 차지하는 줄 알고 쪽을 안 넘김(한컴 13쪽이 3쪽) → 열 때 `healWidths`(`hwp/open.js`). `setTableProperties` 의 tableWidth 는 `ok` 만 주고 안 바뀜, `resizeTableCells` 로 칸 너비를 바꾸면 표 너비를 다시 셈.
