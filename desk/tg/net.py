@@ -35,7 +35,7 @@ class NetMixin:
     def api(self, method, params=None, timeout=35):
         if method == "getUpdates":   # 25초마다 묻는 것은 기록하지 않음 (오류는 note_error 가 바뀔 때만 남김)
             return self._api(method, params, timeout)
-        start, params = time.monotonic(), params or {}
+        start, params = time.monotonic(), self.covered(params or {})
         text = params.get("text") or ""
         fields = {"chars": len(text) or None, "h": applog.fingerprint(text) if text else None,
                   "buttons": bool(params.get("reply_markup")) or None, "from": applog.caller(SEND_WRAPPERS)}
@@ -46,6 +46,22 @@ class NetMixin:
             raise
         applog.event("tg.out", method, ms=(time.monotonic() - start) * 1000, **fields)
         return result
+
+    def covered(self, params):
+        """보내기 직전 한 곳: 설정 '학생 이름 가리기'를 켰으면 글·단추의 이름을 가림 (12-28 점검 TG12: 글마다 따로 가려
+        검색·요약·브리핑이 빠져 있었음). AS_IS 가 든 글은 원문이라 표시만 떼고 그대로."""
+        text = params.get("text")
+        if isinstance(text, str) and AS_IS in text:
+            return {**params, "text": text.replace(AS_IS, "")}
+        if not self.config["telegram_mask_names"]:
+            return params
+        out = dict(params)
+        if isinstance(text, str):
+            out["text"] = self.mask(text)
+        rows = (params.get("reply_markup") or {}).get("inline_keyboard")
+        if rows:
+            out["reply_markup"] = {"inline_keyboard": [[{**b, "text": self.mask(b.get("text"))} for b in row] for row in rows]}
+        return out
 
     def _api(self, method, params=None, timeout=35):
         base = self.config['telegram_api_base'].rstrip('/')

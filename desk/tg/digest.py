@@ -71,9 +71,10 @@ class DigestMixin:
     def digest_label(self, item_id, text):
         """목록 한 줄: 쪽지면 '보낸 사람 · 제목', 아니면 글 첫 줄."""
         it = self.db.one("SELECT title, body FROM items WHERE id = ?", (item_id,)) if item_id else None
-        if it:
+        if it and self.config["telegram_detail"] != "counts":
             sender = self.memo_text(it["body"])[1]
             return cut((f"{self.mask(sender)} · " if sender else "") + self.mask(it["title"] or ""), 50)
+        text = (text or "").replace(AS_IS, "")
         titles = P_LISTED.findall(text or "")   # 새 자료 목록: '새 자료 1건' 대신 무엇이 왔는지 제목으로 (12-28 점검 TG21)
         if titles:
             first, n = text.splitlines()[0], len(titles)
