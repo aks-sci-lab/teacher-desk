@@ -54,7 +54,7 @@ class DocCardStudents(unittest.TestCase):
         self.db.execute("DELETE FROM folder_files")
         self.db.replace_students([{"number": i, "name": n} for i, n in enumerate(("김가온", "이하늘", "박기쁨", "정한결", "한별"), 1)])
         self.fill({f"동아리/물리 탐구반 가정통신문 {n}.hwpx": f"물리 탐구반 가정통신문 안내입니다. {t}" for n, t in files.items()})
-        one, many = ({f["path"].rsplit(" ", 1)[1][:-5]: f["student"] for f in c["files"]} for c in self.cards())
+        one, many = ({f["path"].rsplit(" ", 1)[1][:-5]: bool(f["student"]) for f in c["files"]} for c in self.cards())
         self.assertEqual(one, many)
         self.assertEqual(set(one), set(files))   # 목록에는 그대로 있음
         return one

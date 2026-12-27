@@ -150,7 +150,8 @@ test('같은 이름의 학생이 여럿이면 단추로 고르고, 학생 이름
     button(pass, /^1번 김가온$/).click();
     assert.match(pass.textContent, /1번 김가온 · /);
     const file = (path, student) => ({ path, name: path, student });
-    const doc = actionCard({ kind: 'doc', task: '안내문', files: [file('가', true), file('나', false), file('다', false)], left: 0, warn: [] }, ctx);
-    assert.deepEqual(doc.querySelectorAll('.check').map(l => !!l.querySelector('input').checked), [false, true, true]);
-    assert.match(doc.textContent, /가 · 학생 이름 있음/);
+    const doc = actionCard({ kind: 'doc', task: '안내문', files: [file('가', ['김가온', true]), file('나', null), file('다', ['지원', false])], left: 0, warn: [] }, ctx);
+    assert.deepEqual(doc.querySelectorAll('.check').map(l => !!l.querySelector('input').checked), [false, true, false]);
+    assert.match(doc.textContent, /가 · 학생 이름 있음: 김가온/);
+    assert.match(doc.textContent, /다 · 학생 이름일 수 있음: 지원/);
 });

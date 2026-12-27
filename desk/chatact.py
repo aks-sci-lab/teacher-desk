@@ -364,7 +364,7 @@ def doc_card(db, task, config=None):
                 left += i < DOC_FILES   # 뒤쪽에 스친 것까지 세면 늘 알림이 뜸
                 continue
             files.append({"path": f["path"], "name": f["path"].replace("\\", "/").rsplit("/", 1)[-1], "score": f.get("score", 0),
-                          "student": studentdoc.mentions_student(f["path"], text, names, staff)})
+                          "student": studentdoc.mentions_student(f["path"], text, names, staff)})   # [이름, 확실한지]
             if len(files) >= DOC_FILES:
                 break
     except Exception:   # 색인이 없어도 카드는 보여 줌

@@ -128,7 +128,7 @@ _TITLE = re.compile(r"\s*(?:\(?\s*)?(?:선생|교사|부장|교감|교장|쌤|�
 
 
 def mentions_student(path, text, names=(), staff=()):
-    """학생이 한 명이라도 나오는 글로 보이는지 — 뺄 만큼은 아니어도 미리 체크하지는 않을 파일.
+    """학생이 한 명이라도 나오면 (그 이름, 확실한지), 아니면 None — 뺄 만큼은 아니어도 미리 체크하지는 않을 파일.
     선생님과 이름이 같거나 낱말이기도 한 이름은 바로 옆에 '학생'·번호·반이 있을 때만 학생으로 봄."""
     text = f"{PurePosixPath(str(path).replace(chr(92), '/')).stem}\n{(text or '')[:TEXT_MAX]}"
     here = [n for n in names if n and len(n) >= 2 and n in text]
@@ -139,11 +139,15 @@ def mentions_student(path, text, names=(), staff=()):
                 continue
             unsure = n in staff or len(n) == 2 or n in privacynames.NOT_NAMES or n in privacynames.SUBJECT or n in privacynames.COMMON
             if not unsure or _PUPIL.match(text, m.end()) or _BEFORE.search(text, max(0, m.start() - 12), m.start()):
-                return True
-    if privacynames.called_by_given(text, names):   # '가온이는 …'
-        return True
-    return any(m.group(1) != "홍길동" and m.group(1) not in staff and m.group(1)[-1] not in VERB_END
-               and privacynames._looks_name(m.group(1), False) and privacynames.looks_given(m.group(1)) for m in TITLED.finditer(text))
+                return n, True
+    called = privacynames.called_by_given(text, names)   # '가온이는'·'가온 결석'
+    if called:
+        return called
+    short = privacynames.find_given(text, [n for n in here if len(n) == 2 and n not in staff], wordy=True)   # 두 글자 이름: '한별 결석'
+    if short:
+        return short[0][2], short[0][3] == 2
+    return next(((m.group(1), True) for m in TITLED.finditer(text) if m.group(1) != "홍길동" and m.group(1) not in staff
+                 and m.group(1)[-1] not in VERB_END and privacynames._looks_name(m.group(1), False) and privacynames.looks_given(m.group(1))), None)
 
 
 def has_students(path, text, names=()):
