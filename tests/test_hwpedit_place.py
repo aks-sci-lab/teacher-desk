@@ -146,10 +146,11 @@ class SavedFileFollowsTests(HwpEditBase):
         two = self.save("두 번째", doc=r["doc"], base_sha=r["sha"])
         self.assertEqual(two["path"], "2026학년도/과학과·협의회/새 이름.hwpx")
         self.assertFalse((self.root / r["path"]).exists())      # 옛 이름 파일이 다시 생기지 않음
-        st, x = self.req("POST", "/api/tidy/move-file", {"path": two["path"], "dir": "2026학년도/양식"})
+        (self.root / "2026학년도/학급").mkdir(exist_ok=True)   # '양식' 폴더로 옮긴 것은 서식이라 다시 열면 이어 쓰지 않음 (12-28)
+        st, x = self.req("POST", "/api/tidy/move-file", {"path": two["path"], "dir": "2026학년도/학급"})
         self.assertEqual(st, 200, x)
         three = self.save("세 번째", doc=r["doc"], base_sha=two["sha"])
-        self.assertEqual(three["path"], "2026학년도/양식/새 이름.hwpx")
+        self.assertEqual(three["path"], "2026학년도/학급/새 이름.hwpx")
         self.assertFalse((self.root / two["path"]).exists())
         self.assertEqual(self.req("GET", "/api/hwpedit/versions?path=" + quote(three["path"]))[1]["doc"], r["doc"])
 
@@ -167,7 +168,8 @@ class SavedFileFollowsTests(HwpEditBase):
 
     def test_moved_in_explorer_then_indexed(self):
         r = self.save("탐색기에서 옮길 글", path=self.SRC)
-        new = "2026학년도/양식/탐색기에서 바꾼 이름.hwpx"
+        new = "2026학년도/학급/탐색기에서 바꾼 이름.hwpx"
+        (self.root / new).parent.mkdir(exist_ok=True)
         (self.root / r["path"]).rename(self.root / new)
         folderdoc.index_folder(self.env.db, self.root)       # [다시 읽기]
         self.assertEqual(self.req("GET", "/api/hwpedit/versions?path=" + quote(new))[1]["doc"], r["doc"])

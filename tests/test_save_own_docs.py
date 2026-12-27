@@ -77,6 +77,36 @@ class OwnHwpTests(HwpEditBase):
         self.assertEqual([x["note"] for x in v["versions"]], ["", "고치기 전", ""])
         self.assertEqual(self.raw(f"/api/hwpedit/version?doc={r['doc']}&n=2")[1], hancom)
 
+    def made_in(self, dir_):
+        """앱에서 만들어 업무 폴더 dir_ 에 넣은 문서 → (경로, 문서 번호, 내용)"""
+        data = doc("앱에서 만든 안내")
+        _, r = self.req("POST", "/api/hwpedit/save", {"name": "안내.hwpx", "new": True, "data": b64(data)})
+        st, p = self.req("POST", "/api/hwpedit/place", {"doc": r["doc"], "dir": dir_, "make": True})
+        self.assertEqual(st, 200)
+        return p["path"], r["doc"], data
+
+    def reopen_doc(self, rel):
+        return self.req("GET", "/api/hwpedit/versions?path=" + quote(rel))[1]["doc"]
+
+    def test_own_form_is_still_a_form(self):
+        """12-28: 앱에서 만들어 '서식' 폴더에 넣은 것도 다시 열어 채우면 서식은 그대로, 채운 글은 '만든 문서'에."""
+        rel, _, data = self.made_in("교육연구부/서식")
+        self.assertIsNone(self.reopen_doc(rel))
+        st, r = self.req("POST", "/api/hwpedit/save", {"name": "안내.hwpx", "path": rel, "title": "김가온 안내", "data": b64(doc("김가온")), "base_sha": _sha(data), "auto": True})
+        self.assertEqual((st, r["where"], r["name"]), (200, "outputs", "김가온 안내.hwpx"))
+        self.assertEqual((self.root / rel).read_bytes(), data)
+
+    def test_other_file_with_same_name_is_original(self):
+        """12-28: 앱이 만든 문서 자리에 같은 이름의 다른 파일이 들어오면 원본으로 보고 '_고침' 으로."""
+        rel, num, data = self.made_in("2026학년도/학급")
+        self.assertEqual(self.reopen_doc(rel), num)   # 앱이 저장한 그대로면 이어 저장
+        other = doc("다른 선생님이 준 안내")
+        put(self.root, rel, other)
+        self.assertIsNone(self.reopen_doc(rel))
+        st, r = self.req("POST", "/api/hwpedit/save", {"name": "안내.hwpx", "path": rel, "data": b64(doc("고침")), "base_sha": _sha(other)})
+        self.assertEqual((st, r["name"], (self.root / rel).read_bytes()), (200, "안내_고침.hwpx", other))
+        self.assertIsNone(self.reopen_doc("../안내.hwpx"))
+
     def test_reopened_new_doc_keeps_its_name(self):
         """'제목 (2).hwpx' 를 다시 열어 저장해도 이름이 '제목 (2) (2)' 로 바뀌지 않음."""
         for _ in range(2):

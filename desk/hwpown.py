@@ -1,13 +1,14 @@
 """앱이 만든 한글 문서는 사본 없이 그 파일에 이어 저장 (2026-12-25, 점검 44번) — desk/api/hwpedit.py 저장이 부름.
 
-확실히 앱이 만든 것만: '만든 문서' 폴더(data/documents)에서 연 파일. 업무 폴더 파일은 편집기가 저장한 기록(문서 번호)이 있을 때만
-이어 저장하고(hwpedit._find_doc), 그 밖의 원본은 예전처럼 '이름_고침' 새 파일로.
+확실히 앱이 만든 것만: '만든 문서' 폴더(data/documents)에서 연 파일. 업무 폴더 파일은 편집기가 저장한 기록(문서 번호)이 있고
+내용도 그 판 그대로일 때만 이어 저장하고(folder_doc), 그 밖의 원본은 예전처럼 '이름_고침' 새 파일로.
 """
 
 import secrets
 from datetime import datetime
+from pathlib import Path
 
-from . import folderdoc
+from . import folderdoc, movedpaths
 
 
 def keep_disk(d, meta, target, ext):
@@ -22,6 +23,33 @@ def keep_disk(d, meta, target, ext):
     except OSError:
         pass
     hwpedit._add_version(d, meta, data, ext, False, "고치기 전")
+
+
+def folder_doc(app, rel):
+    """업무 폴더에서 연 파일이 앱이 저장한 바로 그 문서면 (문서 번호, 기록), 아니면 (None, None) = 원본으로 보고 새 파일로 (2026-12-28).
+    자리만 보면 같은 이름의 다른 파일까지 이어 써서 덮으므로 내용이 남은 판과 같은 것만. 서식 폴더의 것은 앱이 만들었어도 서식."""
+    from .api import hwpedit
+    base = app.config["folderdoc_folder"]
+    if not base or not rel:
+        return None, None
+    root = Path(base).resolve()
+    now = movedpaths.follow(app.db, root, rel) or rel
+    p = (root / now).resolve()
+    if hwpedit.is_form_rel(now) or not p.is_relative_to(root) or not p.is_file():
+        return None, None
+    data = p.read_bytes()
+    for at in dict.fromkeys((now, rel)):
+        for doc, meta in hwpedit._find_docs(app, "folder", at):
+            if any(v.get("size") == len(data) and _same(hwpedit._vers_root(app) / doc / v["file"], data) for v in reversed(meta.get("versions") or [])):
+                return doc, meta
+    return None, None
+
+
+def _same(p, data):
+    try:
+        return p.read_bytes() == data
+    except OSError:
+        return False
 
 
 def own_doc(app, body, ext):
