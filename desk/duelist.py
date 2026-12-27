@@ -8,7 +8,7 @@
 import re
 from datetime import date, timedelta
 
-from . import ai, aicarry, assist, datelines
+from . import ai, aicarry, assist, datelines, extract
 
 MAX_ROWS = 30
 TEXT_CHARS = 160
@@ -37,6 +37,29 @@ def _said(text, body, received_at, day):
     return text
 
 
+P_WEEK = re.compile(r"(이번\s*주|금주|다음\s*주|차주)\s*(?:까지|안에?|안으로|중에?|중으로|내로|내에)(?![가-힣])")
+P_ASK = re.compile(r"주세요|주시|주십시오|바랍니다|부탁|제출|회신")
+
+
+def week_asks(db, start, end):
+    """'이번 주 안에 알려 주세요' 처럼 날짜 없이 주로만 말한 부탁 — 그 주 금요일까지로 (aicarry.pin 과 같은 셈, 주말에 받았으면 받은 날)."""
+    out = []
+    for it in db.query("SELECT id, title, body, received_at FROM items WHERE source IN ('cool', 'edufine', 'paste') AND status NOT IN ('archived', 'done') "
+                       "AND received_at >= ? AND (body LIKE '%주%안%' OR body LIKE '%주%까지%' OR body LIKE '%주%중%' OR body LIKE '%주%내%')",
+                       ((start - timedelta(days=14)).isoformat(),)):
+        got = datelines.ref_of(it["received_at"])
+        for said in re.split(r"(?<=[.!?])\s+|\n+", extract.split_reply(it["body"] or "")[0]):
+            m = P_WEEK.search(said)
+            if not m or not P_ASK.search(said):
+                continue
+            friday = got - timedelta(days=got.weekday()) + timedelta(days=4 + 7 * (m.group(1)[0] in "다차"))
+            day = max(friday, got)
+            if start <= day <= end:
+                out.append({"day": day.isoformat(), "time": "", "text": f"{said.strip()} ('{(it['title'] or '')[:40]}')", "item": it["id"]})
+            break
+    return out
+
+
 def rows(db, start, end, today):
     """[{day, time, text, item}] — day 가 '' 이면 날짜 없는 할 일. 마감이 이른 것부터."""
     late = (today - timedelta(days=7)).isoformat() if start <= today else start.isoformat()   # 지난 한 주 안에 못 끝낸 것도
@@ -52,6 +75,7 @@ def rows(db, start, end, today):
         if any(r["item"] and r["item"] == e["item_id"] and r["day"] == day for r in out):
             continue
         out.append({"day": day, "time": e["time"] or "", "text": text, "item": e["item_id"]})
+    out += [w for w in week_asks(db, start, end) if not any(r["item"] == w["item"] and r["day"] == w["day"] for r in out)]
     for t in db.query("SELECT text, date, item_id FROM todos WHERE done = 0 ORDER BY sort IS NULL, sort, id"):
         day = (t["date"] or "")[:10]
         if day and not late <= day <= end.isoformat():

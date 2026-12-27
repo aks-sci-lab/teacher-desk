@@ -3,7 +3,7 @@ import unittest
 from datetime import date
 from unittest.mock import patch
 
-from desk import ai, aicarry, chatinbox, collect, datecancel, datelines, duelist, extract, foldersearch, sidechat
+from desk import ai, aicarry, chatinbox, collect, datecancel, datelines, datemoved, duelist, extract, foldersearch, sidechat
 from tests.test_collect import Env
 
 MON = date(2026, 12, 28)
@@ -134,6 +134,32 @@ class DeskTests(unittest.TestCase):
         self.assertNotIn("[받은 자료", answer)
         self.assertEqual(self.chat("사물함 열쇠 어디에 반납해?")[0].count("[앱이 모은 마감"), 0)
         self.assertFalse(duelist.asked("편제표 언제까지 내야 해?"))
+
+    def test_asks_that_only_name_the_week(self):
+        ask = self.add("새 학년도 실험실 배정을 짜고 있습니다. 급하지 않으니 이번 주 안에 편하실 때 알려 주시면 됩니다.", "2026-12-28 08:05:00")
+        self.add("이번 주 안에 도서관 책장이 새로 들어옵니다.", "2026-12-28 08:10:00")       # 부탁이 아님
+        self.add("다음 주까지 설문에 답해 주세요.", "2026-12-28 08:20:00")
+        got = duelist.rows(self.db, MON, date(2027, 1, 3), MON)
+        self.assertEqual([(r["day"], r["item"]) for r in got], [("2027-01-01", ask)])
+        self.assertIn("실험실 배정", got[0]["text"])
+
+    def test_moved_event_is_told_to_chat(self):
+        old = self.add("협의회 결과입니다.\n시상은 12. 29.(화) 종업식 때 하기로 함.", "2026-12-22 09:00:00")
+        other = self.add("12. 29.(화) 급식 검수", "2026-12-22 10:00:00")
+        self.add("[정정] 앞서 안내한 종업식 날짜가 바뀌었습니다. 공사 때문에 12. 31.(목) 10:00에 강당에서 합니다.", "2026-12-24 15:20:00")
+        items = [dict(self.db.one("SELECT * FROM items WHERE id = ?", (i,))) for i in (old, other)]
+        notes = chatinbox.gone_notes(self.db, items, MON)
+        self.assertEqual(list(notes), [old])
+        self.assertIn("'종업식' 날짜는 뒤에 온 자료에서 12/31(목) 10:00", notes[old][0])
+
+    def test_correction_summary_keeps_new_date(self):
+        it = {"source": "cool", "title": "[정정] 종업식", "received_at": "2026-12-24 15:20:00",
+              "body": "[정정] 앞서 안내한 종업식 날짜가 바뀌었습니다. 공사 때문에 12. 31.(목) 10:00에 강당에서 합니다."}
+        lost = "보낸 사람: 김가온\n업무 내용: 종업식 날짜 변경 안내\n마감 기한: 없음"
+        self.assertIn("업무 내용: 종업식 날짜 변경 안내 (바뀐 날: 12/31(목) 10:00)\n마감 기한: 없음", datemoved.keep_new_date(lost, it))
+        kept = lost.replace("변경 안내", "12/31(목)로 변경")
+        self.assertEqual(datemoved.keep_new_date(kept, it), kept)
+        self.assertEqual(datemoved.keep_new_date(lost, {**it, "title": "종업식", "body": "종업식은 12. 31.(목)에 합니다."}), lost)
 
     def test_cited_by_number_and_tidy(self):
         items = [{"id": 7, "title": "담임 선생님들께 학년 말 정리 사항을 안내합니다", "source": "cool"}, {"id": 8, "title": "다른 것", "source": "cool"}]

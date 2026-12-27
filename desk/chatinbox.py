@@ -8,7 +8,7 @@ AI 에게 쪽지가 하나도 가지 않아 '모른다' 로 답했음 (업무 �
 
 import re
 
-from . import assist, datecancel, datelines, queries
+from . import assist, datecancel, datelines, datemoved, queries
 
 LIMIT = 3              # 붙이는 받은 자료 수
 CHARS_LOCAL = 1500     # 받은 자료 글 전체 (LM Studio 기준)
@@ -70,8 +70,13 @@ def context(items, budget=CHARS_LOCAL, question="", today=None, notes=None):
 
 
 def gone_notes(db, items, today=None):
-    """붙이는 자료 가운데 뒤에 온 쪽지에서 취소·미룬 날이 있는 것."""
-    return datecancel.notes(items, datecancel.cancelled(db, today)) if items else {}
+    """붙이는 자료 가운데 뒤에 온 쪽지에서 취소·미루거나 바꾼 날이 있는 것."""
+    if not items:
+        return {}
+    out = datecancel.notes(items, datecancel.cancelled(db, today))
+    for i, more in datemoved.notes(items, datemoved.found(db, today)).items():
+        out[i] = out.get(i, []) + more
+    return out
 
 
 def _key(s):
