@@ -81,6 +81,18 @@ class SchoolYearTests(ApiBase):
         one = self.req("GET", "/api/class/student/3?year=2026")[1]     # 이름 없이 물어도 섞지 않음
         self.assertEqual((one["name"], len(one["records"])), ("이하늘", 1))
 
+    def test_archive_print_gets_every_record(self):
+        """화면은 최근 100개, 보관함 인쇄(all=1)는 모두. 모두 몇 건인지는 학생별 수를 더해 앎."""
+        self.at(date(2026, 5, 1))
+        self.req("POST", "/api/class/counsel", body(date="2026-04-01"))
+        cols = "number, student_name, date, method, with_whom, topic, created_at, updated_at"
+        for _ in range(104):
+            self.env.db.execute(f"INSERT INTO class_counsel({cols}) SELECT {cols} FROM class_counsel ORDER BY id LIMIT 1")
+        self.at(date(2027, 3, 2))
+        old = self.req("GET", "/api/class/counsel?year=2026")[1]
+        self.assertEqual((len(old["records"]), sum(s["count"] for s in old["students"])), (100, 105))
+        self.assertEqual(len(self.req("GET", "/api/class/counsel?year=2026&all=1")[1]["records"]), 105)
+
     def test_archive_not_in_search_or_today(self):
         self.at(date(2027, 2, 1))
         self.req("POST", "/api/class/counsel", body(date="2027-02-01", content="보관비밀내용"))

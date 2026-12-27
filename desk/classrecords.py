@@ -216,7 +216,7 @@ def _past_people(rows):
 
 
 def counsel_list(db, q):
-    """한 학년도(기본: 이번 학년도)의 상담. number 가 있으면 그 학생의 기록 전부, 없으면 최근 100개.
+    """한 학년도(기본: 이번 학년도)의 상담. number 가 있으면 그 학생의 기록 전부, 없으면 최근 100개(all=1 이면 모두, 보관함 인쇄용).
     지난 학년도는 읽기 전용(보관함): 후속 조치 알림 없음, 학생 목록은 그때 기록에 적힌 번호·이름 (새 명단과 잇지 않음).
     한 해에 같은 번호를 쓴 학생이 둘일 수 있어 지난 학년도는 name 도 함께 받아 그 학생 것만 준다."""
     sy = _year_of(q)
@@ -231,7 +231,8 @@ def counsel_list(db, q):
             who = _person({"number": int(q["number"]), "student_name": q["name"]})
             rows = [r for r in rows if _person(r) == who]
     else:
-        rows = db.query(f"SELECT * FROM class_counsel WHERE {span} ORDER BY date DESC, time DESC, id DESC LIMIT 100", (lo, hi))
+        rows = db.query(f"SELECT * FROM class_counsel WHERE {span} ORDER BY date DESC, time DESC, id DESC LIMIT ?",
+                        (lo, hi, -1 if q.get("all") == "1" else 100))
     counts = {r["number"]: r["n"] for r in db.query(f"SELECT number, COUNT(*) AS n FROM class_counsel WHERE {span}{mine} GROUP BY number", (lo, hi, *pairs))}
     last = {r["number"]: r["d"] for r in db.query(f"SELECT number, MAX(date) AS d FROM class_counsel WHERE {span}{mine} GROUP BY number", (lo, hi, *pairs))}
     cur = current_year()

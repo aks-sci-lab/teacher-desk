@@ -234,6 +234,16 @@ function counselLine(c, opts = {}) {
             c.followup && el('p', el('b', '후속 조치 '), c.followup, c.followup_date && el('span.muted', ` (${c.followup_date})`))));
 }
 
+// 보관함 인쇄: 화면에 보이는 최근 100개가 아니라 그 학년도 상담 모두
+async function printArchive(year) {
+    const { records } = await api.get(`/api/class/counsel?year=${year}&all=1`);
+    printNode(el('div',
+        el('h1', `상담 기록 — ${year}학년도 (보관함)`, el('small', ` 모두 ${records.length}건 · ${longDate(todayIso())} 인쇄`)),
+        el('table.cl-table', el('thead', el('tr', ['날짜', '학생', '방법·상대', '주제', '내용', '후속 조치'].map(h => el('th', h)))),
+            el('tbody', records.reverse().map(c => el('tr', el('td', `${c.date}${c.time ? ' ' + c.time : ''}`), el('td', `${c.number} ${plainName(c.student_name)}`),
+                el('td', `${c.method} · ${c.with_whom}`), el('td', c.topic), el('td.pre', c.content || ''), el('td.pre', c.followup || '')))))), true);
+}
+
 export function renderCounsel(pane) {
     const body = el('div', el('p.muted.cl-loading', '불러오는 중…'));
     pane.append(body);
@@ -260,17 +270,14 @@ export function renderCounsel(pane) {
                 s.records.length ? el('div.cl-cs-list', s.records.map(c => counselLine(c, { readonly: ro }))) : el('div.card.cl-empty', el('p', ro ? '이 학년도에 이 학생의 상담 기록이 없습니다.' : '아직 상담 기록이 없습니다.')));
         }
         const d = counselData;
+        const total = ro ? d.students.reduce((sum, s) => sum + s.count, 0) : 0;   // 화면은 최근 100개만, 인쇄는 모두
         clear(body,
             el('div.cl-head', el('h1', ro ? `상담 기록 · ${d.year}학년도 보관함` : '상담 기록'),
                 el('span.muted', ro ? `${d.year}.3.1 ~ ${d.year + 1}.2.말` : `${d.year}학년도 (${d.year}.3.1부터) · [📋 상담 목록]에서 학생을 고르면 그 학생의 기록을 모아 봅니다. 지난 학년도는 '학년도'에서 고릅니다.`),
                 el('span.spacer'),
                 !ro && el('button.btn', { onclick: () => openCallImport(), title: '휴대폰 백업 앱이 내보낸 통화·문자 파일로 상담 기록 초안 만들기' }, icon('phone'), '통화·문자 불러오기'),
                 !ro && el('button.btn.primary', { onclick: () => openCounselForm({}) }, '+ 상담 기록'),
-                ro && d.records.length > 0 && el('button.btn', { onclick: () => printNode(el('div',
-                    el('h1', `상담 기록 — ${d.year}학년도 (보관함)`, el('small', ` ${longDate(todayIso())} 인쇄`)),
-                    el('table.cl-table', el('thead', el('tr', ['날짜', '학생', '방법·상대', '주제', '내용', '후속 조치'].map(h => el('th', h)))),
-                        el('tbody', d.records.slice().reverse().map(c => el('tr', el('td', `${c.date}${c.time ? ' ' + c.time : ''}`), el('td', `${c.number} ${plainName(c.student_name)}`),
-                            el('td', `${c.method} · ${c.with_whom}`), el('td', c.topic), el('td.pre', c.content || ''), el('td.pre', c.followup || '')))))), true) }, '보관함 인쇄')),
+                ro && total > 0 && el('button.btn', { onclick: guarded(() => printArchive(d.year)) }, `보관함 인쇄 (${total}건)`)),
             archive, note,
             tgPending?.drafts.length > 0 && el('div.card.cl-tg-pending',
                 el('h3', `텔레그램으로 받은 초안 ${tgPending.drafts.length}건`),
@@ -285,7 +292,7 @@ export function renderCounsel(pane) {
             d.pending.length > 0 && el('div.card.cl-pending', el('h3', `후속 조치 남은 것 ${d.pending.length}`),
                 el('ul.list', d.pending.map(p => el('li', { onclick: () => { counselSel = p.number; refreshSide(); rerender(); } },
                     el('span.ttl', `${p.number} ${p.student_name} · ${p.topic}`), el('span.meta', p.followup.slice(0, 40), p.followup_date && ' · ', p.followup_date && dday(p.followup_date)))))),
-            el('h2', ro ? `${d.year}학년도 상담 (최근 100개)` : '최근 상담'),
+            el('h2', ro ? `${d.year}학년도 상담 ${total}건${total > d.records.length ? ` (화면에는 최근 ${d.records.length}건, 인쇄는 모두)` : ''}` : '최근 상담'),
             d.records.length ? el('div.cl-cs-list', d.records.map(c => counselLine(c, { withName: true, readonly: ro })))
                 : el('div.card.cl-empty', el('p', ro ? '이 학년도에는 상담 기록이 없습니다.' : `${d.year}학년도 상담 기록이 아직 없습니다. [+ 상담 기록]으로 시작하세요.`)));
     })();
