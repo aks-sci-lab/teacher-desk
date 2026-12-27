@@ -283,6 +283,31 @@ class TelegramAddEventTests(unittest.TestCase):
             self.start(text)
             self.assertEqual(self.bot.dialog["kind"], "event", text)
 
+    def test_date_and_time_in_one_line(self):
+        """12-28 점검 TG9: 글에 적은 날짜·시각을 읽어 달력 고르기를 건너뜀"""
+        d = self.day
+        self.bot.handle_update(msg(f"일정 추가 {d.month}/{d.day} 14:00 교과 협의회"))
+        self.assertIn("14:00 교과 협의회 — 등록할까요?", self.fake.sent[-1]["text"])
+        self.bot.handle_update(press(self.buttons(self.fake.sent[-1])["등록"] if "등록" in self.buttons(self.fake.sent[-1])
+                                     else self.buttons(self.fake.sent[-1])["그래도 등록"]))
+        e = self.events()[-1]
+        self.assertEqual((e["date"], e["time"], e["text"]), (d.isoformat(), "14:00", "교과 협의회"))
+
+    def test_time_after_picking_date(self):
+        did = self.start()
+        self.pick(did)
+        self.bot.handle_update(msg("3시부터 5시까지 교무회의"))
+        self.bot.handle_update(press(f"dlg:{did}:reg"))
+        e = self.events()[-1]
+        self.assertEqual((e["date"], e["time"], e["text"]), (self.day.isoformat(), "15:00", "교무회의 (~17:00)"))
+
+    def test_parts(self):
+        parts = self.bot.event_parts
+        self.assertEqual(parts("학년 협의회")["text"], "학년 협의회")
+        self.assertEqual(parts("3시")["text"], "3시")   # 내용이 없으면 받은 글 그대로
+        r = parts("12/15~12/17 기말고사")
+        self.assertEqual((r["text"], r["date"].day, r["end"].day), ("기말고사", 15, 17))
+
     def test_menu_button_and_preset_text_and_bad_preset(self):
         self.bot.handle_update(msg("🗓 시간표·일정"))                                    # 아래 단추 → 시간표·일정 화면
         self.bot.handle_update(press(self.buttons(self.fake.sent[-1])["➕ 일정 넣기"]))    # 화면 단추로 시작

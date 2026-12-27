@@ -87,6 +87,8 @@ def parse_command(text, today=None):
             parsed = date(year, int(match["month"]), int(match["day"]))
             if dates and not match["year"] and parsed < dates[0] and parsed.month < dates[0].month:
                 parsed = date(year + 1, parsed.month, parsed.day)
+            if not dates and not match["year"] and (today - parsed).days > 183:   # 12월에 쓴 '1/2' 는 다음 해 1월 (12-28 점검 TG10)
+                parsed = date(year + 1, parsed.month, parsed.day)
             dates.append(parsed)
     except ValueError as e:
         raise AbsenceError("달력에 없는 날짜입니다. 날짜를 다시 확인하세요.") from e

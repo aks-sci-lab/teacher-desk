@@ -3,6 +3,7 @@
 Bot 이 이 클래스를 물려받아 씁니다 (desk/telegram.py).
 """
 
+from .. import bell
 from .common import *  # noqa: F401,F403  명령 낱말·한도·도우미 함수
 
 
@@ -117,9 +118,7 @@ class TimetableMixin:
 
     def class_now_text(self, tt, cls, now):
         """지금(쉬는 시간이면 다음) 교시의 과목·선생님. 교시 시간은 시간표 화면에서 정한 것(meta.timetable_periods)."""
-        periods = self.db.get_meta("timetable_periods") or {}
-        if not periods:
-            return "교시 시간이 정해져 있지 않습니다. 업무 데스크 → 시간표에서 교시 시간을 정하세요. (시간표는 '2-3 시간표' 로 볼 수 있습니다)"
+        periods = self.db.get_meta("timetable_periods") or bell.DEFAULT_PERIODS   # 안 정했으면 화면처럼 기본 교시표
         today = now.date()
         if today.weekday() >= len(tt["days"]) or today.weekday() >= 5:
             return f"오늘은 주말이라 {cls} 수업이 없습니다."

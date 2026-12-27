@@ -4,9 +4,10 @@ Bot 이 이 클래스를 물려받아 씁니다 (desk/telegram.py).
 """
 
 from .common import *  # noqa: F401,F403  명령 낱말·한도·도우미 함수
+from .eventline import EventLineMixin
 
 
-class DialogMixin:
+class DialogMixin(EventLineMixin):
     def begin_dialog(self, cid, kind, **extra):
         if kind in ("coolmemo", "replynum") and not self.config["telegram_cool_send"]:
             self.dialog = None
@@ -164,8 +165,14 @@ class DialogMixin:
         preset = " ".join((preset or "").split())
         if preset and self.event_text_error(preset):
             return self.reply(cid, self.event_text_error(preset))
+        said = self.event_parts(preset) if preset else {}   # '일정 추가 12/15 14:00 교과 협의회' 는 날짜·시각을 먼저 읽음 (12-28 점검 TG9)
+        preset = said.get("text") or ""
         self.dialog = {"id": secrets.token_hex(6), "kind": "event", "step": "edate", "text": preset or None,
                        "expires": time.monotonic() + DIALOG_TTL}
+        self.dialog.update({k: said[k] for k in ("time", "until") if said.get(k)})
+        if preset and said.get("date"):
+            self.dialog.update(date=said["date"], end=said["end"], said=True)
+            return self.event_confirm(cid, self.dialog, None)
         today = date.today()
         return self.show_calendar(cid, self.dialog, None, today.year, today.month)
 
@@ -214,7 +221,7 @@ class DialogMixin:
                 picked = datetime.strptime(action[3:], "%Y%m%d").date()
             except ValueError:
                 return self.reply(cid, "달력에 없는 날짜입니다.")
-            dialog["date"] = picked
+            dialog.update(date=picked, end=None, said=False)
             if dialog.get("text"):   # '일정 추가 학년 협의회' 처럼 내용을 함께 보냈으면 바로 확인
                 return self.event_confirm(cid, dialog, message_id)
             dialog["step"] = "etext"
@@ -240,14 +247,17 @@ class DialogMixin:
         error = self.event_text_error(text)
         if error:
             return self.reply(cid, error)
-        dialog["text"] = text
+        said = self.event_parts(text, dated=True)
+        dialog.update(text=said["text"], time=said["time"], until=said["until"])
         return self.event_confirm(cid, dialog, None)
 
     def event_confirm(self, cid, dialog, message_id):
         d, text = dialog["date"], dialog["text"]
         dialog["step"] = "econfirm"
         dup = self.db.one("SELECT id FROM events WHERE date = ? AND text = ?", (d.isoformat(), text))
-        prompt = f"📅 {self.plain_day(d)} {self.mask(text)} — 등록할까요?"
+        prompt = f"📅 {self.event_when(dialog)} {self.mask(text)} — 등록할까요?"
+        if dialog.get("said") and d < date.today():
+            prompt += "\n⚠ 지난 날짜입니다."
         if dup:
             prompt += "\n⚠ 같은 날 같은 내용이 이미 있습니다."
         holiday = holidays.holiday_name(d)
@@ -262,9 +272,11 @@ class DialogMixin:
              {"text": "취소", "callback_data": f"dlg:{dialog['id']}:cancel"}]])
 
     def register_event(self, cid, dialog, kind, message_id):
-        d, text = dialog["date"], dialog["text"]
+        d, when = dialog["date"], self.event_when(dialog)
+        text = dialog["text"] + (f" (~{dialog['until']})" if dialog.get("time") and dialog.get("until") else "")
         self.dialog = None   # 중복 클릭으로 두 번 등록하지 않음
-        row = queries.insert_event(self.db, {"date": d.isoformat(), "kind": kind, "text": text,
+        row = queries.insert_event(self.db, {"date": d.isoformat(), "kind": kind, "text": text, "time": dialog.get("time"),
+                                             "end_date": dialog["end"].isoformat() if dialog.get("end") else None,
                                              "category": "제출·마감" if kind == "deadline" else "참고"})
         # 텔레그램에서 더한 것만 [방금 등록 취소] 로 지울 수 있음. 번호는 지우면 새 일정이 이어받을 수 있어 날짜·내용 앞 20자도 함께 적어 둠
         token = secrets.token_hex(3)   # 등록마다 하나 — 번호가 재사용돼도 옛 단추가 다른 일정을 지우지 못하게 단추에 함께 넣음
@@ -273,7 +285,7 @@ class DialogMixin:
         self.db.set_meta("telegram_added_events", entries)
         self.db.log(f"텔레그램에서 일정 추가 ({self.plain_day(d)} {'마감' if kind == 'deadline' else '일정'})")
         return self.show(cid, message_id,
-                         f"✅ {self.plain_day(d)} {self.mask(text)} 등록했습니다 ({'마감' if kind == 'deadline' else '일정'}). 달력에서 볼 수 있습니다.",
+                         f"✅ {when} {self.mask(dialog['text'])} 등록했습니다 ({'마감' if kind == 'deadline' else '일정'}). 달력에서 볼 수 있습니다.",
                          [[{"text": "방금 등록 취소", "callback_data": f"evu:{row['id']}:{token}"}]])
 
     def undo_event(self, cid, eid, message_id, token=""):

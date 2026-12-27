@@ -11,7 +11,7 @@ class ItemSendMixin:
         """자료마다 [n 원문] [📎 n 첨부] 단추 (번호는 ids 안의 순서). 첨부가 있는 쿨메신저 쪽지는 [📎 n 첨부 받기] (0.6.109).
         단추 이름은 하는 일 그대로 (텔레그램 개편 T5: '원본 파일 받기' → '첨부', 'PDF' → 'PDF 로 보기')."""
         rows = []
-        for iid in show_ids[:8]:
+        for iid in show_ids[:10]:
             n = ids.index(iid) + 1
             row = [{"text": f"{n} 원문", "callback_data": f"o:{iid}"}]
             fp = self.db.one("SELECT file_path FROM items WHERE id = ?", (iid,))
