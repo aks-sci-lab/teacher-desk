@@ -103,7 +103,7 @@ JSON만:
 /* ===== 📝 학생 활동 자기 보고서 받기 → 채점 근거 · 세특 초안(v15, 서술형·수행평가 평가 안) =====
    자료(같은 S 안, 백업에 포함): S.srep=[{id,cls,no,name,file,text,src,at,ai}] 보고서(한 학생 여러 개 가능)
    S.sek={열쇠:{t,basis,at,ed}} 세특 초안 · S.srmemo={열쇠:교사 메모}(열쇠 = 답안지 번호 p.pid, 20-owner.js) · S.srq 보고서 양식 문항 · S.srOpt={len,ocr,useAns}
-   학생 짝: 보고서의 학급·번호 → 답안지(20-owner.js RK.bind). 이름은 이 기기에만 두고 AI로 보낼 때는 '(학생)'으로 가립니다. */
+   학생 짝: 보고서의 학급·번호 → 답안지(20-owner.js RK.bind). 이름은 이 기기에만 두고 AI로 보낼 때는 '(이 학생)'·'(다른 학생)'으로 가립니다(SR.mask·SR.tidy 규칙은 desk/seteuk_text.py 와 같이 고침). */
 const SR_Q=`1. 활동 주제와 내가 맡은 역할
 2. 활동 과정 (무엇을, 어떻게 했는지 — 자료·실험·토의 내용을 구체적으로)
 3. 활동으로 알게 된 점 (교과 개념과 연결해서)
@@ -158,18 +158,21 @@ const SR={sel:'',
      if(!await SR.okAI('보고서 이미지를 글자로 옮기려고')){bad.push(f.name+': AI 전송을 취소함');continue}t=await SR.ocr(x.img);src='ocr';ocrN++}
     S.srep.push({id:uid(),cls:w.cls,no:w.no,name:w.name,file:f.name,text:t.trim(),src,at:Date.now()})}catch(e){bad.push(f.name+': '+e.message)}}
   await save();SR.render();msg(`보고서 ${F.length-bad.length}개를 받았습니다${ocrN?` (AI로 글자 읽기 ${ocrN}개 — 원본과 비교해 확인하세요)`:''}.`+(bad.length?` 못 읽음 ${bad.length}개`:''));if(bad.length)await appAlert('읽지 못한 파일:\n'+bad.join('\n'))},
- async okAI(why){if(SR._ok)return true;const c=await appConfirm(`${why} 학생이 쓴 보고서 내용을 설정한 AI로 보냅니다.\n학생 이름은 '(학생)'으로 가려 보내지만, 본문에 다른 개인정보가 있을 수 있습니다.\n학교 지침상 외부 AI 전송이 안 되면 로컬 AI(LM Studio·Ollama)나 CLI 중계를 쓰세요.\n\n이 창을 닫을 때까지 다시 묻지 않습니다. 계속할까요?`);if(c)SR._ok=true;return c},
- mask(t,k){let s=String(t||'');const N=[...new Set([...SR.reps(k).map(r=>r.name),...NM.R().map(r=>r.name)].filter(n=>n&&n.length>=2))].sort((a,b)=>b.length-a.length);for(const n of N){s=s.split(n).join('(학생)');if(n.length===3)s=s.split(n.slice(1)).join('(학생)')}return s.replace(/\d{1,2}\s*학년\s*\d{1,2}\s*반\s*\d{1,2}\s*번(\s*[가-힣]{2,3}(?=입니다|이고|이며|[은는이가와과의도]?(?![가-힣])))?/g,'(학년반번호)').replace(/\d{1,2}\s*반\s*\d{1,2}\s*번(\s*[가-힣]{2,3}(?=입니다|이고|이며|[은는이가와과의도]?(?![가-힣])))?/g,'(반번호)').replace(/(성명|이름|작성자)\s*[:：]\s*[가-힣]{2,4}/g,'$1: (학생)').replace(/학번\s*[:：]\s*\d{3,6}/g,'학번: (학번)').replace(/(?<!\d)[1-3]\d{4}(?!\d)/g,'(학번)').replace(/\b[\w.+-]+@[\w-]+\.[\w.]+\b/g,'(메일)').replace(/01[016789][-\s]?\d{3,4}[-\s]?\d{4}/g,'(전화)')},
+ async okAI(why){if(SR._ok)return true;const c=await appConfirm(`${why} 학생이 쓴 보고서 내용을 설정한 AI로 보냅니다.\n학생 이름은 '(이 학생)'·'(다른 학생)'으로 가려 보내지만, 본문에 다른 개인정보가 있을 수 있습니다.\n학교 지침상 외부 AI 전송이 안 되면 로컬 AI(LM Studio·Ollama)나 CLI 중계를 쓰세요.\n\n이 창을 닫을 때까지 다시 묻지 않습니다. 계속할까요?`);if(c)SR._ok=true;return c},
+ mask(t,k){let s=String(t||'');const N=[...new Set([...SR.reps(k).map(r=>r.name),...NM.R().map(r=>r.name)].filter(n=>n&&n.length>=2))].sort((a,b)=>b.length-a.length);const me=k?String(SR.nameOf(k)||'').trim():'';if(me.length>1&&!N.includes(me))N.unshift(me);const gv=n=>n.length===3?n.slice(1):'',lb=n=>!me?'(학생)':n===me?'(이 학생)':'(다른 학생)';for(const n of N)s=s.split(n).join(lb(n));for(const n of N)if(gv(n))s=s.split(gv(n)).join(me&&new Set(N.filter(x=>gv(x)===gv(n)).map(lb)).size>1?'(학생)':lb(n));return s.replace(/\d{1,2}\s*학년\s*\d{1,2}\s*반\s*\d{1,2}\s*번(\s*[가-힣]{2,3}(?=입니다|이고|이며|[은는이가와과의도]?(?![가-힣])))?/g,'(학년반번호)').replace(/\d{1,2}\s*반\s*\d{1,2}\s*번(\s*[가-힣]{2,3}(?=입니다|이고|이며|[은는이가와과의도]?(?![가-힣])))?/g,'(반번호)').replace(/(성명|이름|작성자)\s*[:：]\s*[가-힣]{2,4}/g,'$1: (학생)').replace(/학번\s*[:：]\s*\d{3,6}/g,'학번: (학번)').replace(/(?<!\d)[1-3]\d{4}(?!\d)/g,'(학번)').replace(/\b[\w.+-]+@[\w-]+\.[\w.]+\b/g,'(메일)').replace(/01[016789][-\s]?\d{3,4}[-\s]?\d{4}/g,'(전화)')},
+ /* 세특 글에서 성취기준 번호·이름 자리표·'근거가 부족함' 같은 문장을 뺌. 남는 글이 없으면 '' */
+ tidy(t){const LS='(?:부족함|부족합니다|충분하지 (?:않음|못함|않습니다)|충분치 않음|충분하지는 않음|없음|없습니다|없어요|적음|제한적임|제한됨)',V='(?:평가|판단|기술|서술|작성|기재)',TH=new RegExp(`(?:${V}하기(?:에|에는|는|가)?\\s?(?:매우 |다소 )?(?:어려움|어렵습니다|곤란함|불가함|불가능함|${LS})|${V}할 (?:만한 )?(?:수 없음|수 없습니다|(?:[가-힣]+ )?(?:근거|자료|내용|활동|기록|정보)\\S* (?:[가-힣]+ )?${LS})|(?:^|\\s)(?:근거|근거 자료|제출한 자료|제출된 자료|관찰 기록|활동 기록|평가 자료)[가는은이도] (?:거의 |매우 |다소 |아직 |많이 )?${LS})$`);
+  return String(t||'').replace(/\s*\n+\s*/g,' ').replaceAll('(다른 학생)','다른 학생').replace(/\((이 학생|학생|학번|반번호|학년반번호)\)\s*(은|는|이|가)?\s*/g,'').replace(/(?:성취기준\s*)?[\[(]\d{1,2}[가-힣ⅠⅡ]{1,8}\d{0,2}-?\d{2}-\d{2}[\])](?:에 따라|에 따른|에 맞추어|에 맞게|[과와] 관련하여|[을를] 바탕으로|의)?\s*/g,'').split(/(?<=[.!?])\s+/).filter(x=>!TH.test(x.trim().replace(/[.!?\s]+$/,''))).join(' ').replace(/[ \t]{2,}/g,' ').trim()},
  ctx(){const w=WSCUR||{};return[ctxTxt(),w.title?'평가: '+w.title:'',S.kind=='perf'?'수행평가':'서술형 평가'].filter(Boolean).join(' · ')},
  qsTxt(){return(S.qs||[]).map(q=>isRub(q)?`[${q.id}] ${q.text||'활동'} (루브릭, ${q.pts}점): ${(q.rub||[]).map((e,k)=>`[${k+1}]${e.name||''}`).join(' ')}`:`[${q.id}번] ${String(q.text||'').slice(0,160)} (${q.pts}점)`).join('\n')},
- stdAll(){const ids=new Set((S.qs||[]).flatMap(q=>q.std||[]));return(S.std||[]).filter(s=>ids.has(s.id)).map(s=>`${s.code||''} ${s.text||''}`.trim()).join('\n')},
+ stdAll(){const ids=new Set((S.qs||[]).flatMap(q=>q.std||[]));return(S.std||[]).filter(s=>ids.has(s.id)).map(s=>String(s.text||s.code||'').trim()).join('\n')},/* 번호를 보내면 세특에 따라 씀 */
  async sum1(r){const k=RK.key(r);const d=await llm([{type:'text',text:`학생 활동 자기 보고서 정리 보조(교사용). ${SR.ctx()}
 [평가 문항·요소]\n${SR.qsTxt()||'(없음)'}\n${SR.stdAll()?`[성취기준]\n${SR.stdAll()}\n`:''}
 [보고서 양식 문항]\n${S.srq||SR_Q}\n
 ${INJ}[학생 보고서]\n${stuT(SR.mask(r.text,k).slice(0,12000))}\n
-보고서에 실제로 쓰인 내용만 정리하세요(지어내지 말 것). 세특·채점 근거로 쓸 수 있게 구체적인 활동 사실과 원문 인용을 뽑습니다.
+보고서에 실제로 쓰인 내용만 정리하세요(지어내지 말 것). '(다른 학생)'이 한 일은 이 학생이 한 일로 적지 말고, 배운 점이 적혀 있지 않으면 learn은 빈 문자열로 두세요. 세특·채점 근거로 쓸 수 있게 구체적인 활동 사실과 원문 인용을 뽑습니다.
 flags에는 확인이 필요한 점만: 분량이 매우 적음, 구체적 사례 없음, 평가 과제와 관련 없음, 사실·개념 오류, 다른 학생 보고서와 문장이 같아 보임 등(없으면 빈 배열).
-JSON만: {"acts":["무엇을 어떻게 했는지 한 문장씩"],"role":"맡은 역할(없으면 빈 문자열)","learn":"알게 된 점·성장한 점 한두 문장","evid":[{"q":"보고서 원문 짧은 인용","use":"어떤 평가 요소·성취기준의 근거인지"}],"kw":["핵심 개념"],"flags":[]}`}],'think',false,{temp:.1});
+JSON만: {"acts":["무엇을 어떻게 했는지 한 문장씩"],"role":"맡은 역할(없으면 빈 문자열)","learn":"알게 된 점·성장한 점 한두 문장(보고서에 없으면 빈 문자열)","evid":[{"q":"보고서 원문 짧은 인용","use":"어떤 평가 요소·성취기준의 근거인지"}],"kw":["핵심 개념"],"flags":[]}`}],'think',false,{temp:.1});
   r.ai={acts:[].concat(d?.acts||[]).map(String).filter(Boolean),role:String(d?.role||''),learn:String(d?.learn||''),evid:[].concat(d?.evid||[]).filter(e=>e&&e.q).map(e=>({q:String(e.q),use:String(e.use||'')})),kw:[].concat(d?.kw||[]).map(String),flags:[].concat(d?.flags||[]).map(String).filter(Boolean),at:Date.now()}},
  scoreTxt(k){const st=SR.stus().get(k);if(!st)return'';const p=S.pages[st.i];const L=(S.qs||[]).map(q=>{const r=p.res[q.id];if(!r||r.score===''||r.score==null)return'';return`[${q.id}] ${r.score}/${q.pts}점${isRub(q)&&r.elems?' · '+r.elems.map((e,j)=>`${(q.rub[j]||{}).name||e.no} ${e.lv||'-'}`).join(', '):''}${r.comment&&!isRub(q)?' · 채점 의견: '+String(r.comment).slice(0,240):''}${S.srOpt.useAns&&r.text?' · 답안 요지: '+String(r.text).slice(0,200):''}`}).filter(Boolean);return L.join('\n')},
  async sek1(k){const R=SR.reps(k),sc=SR.scoreTxt(k),memo=String(S.srmemo[k]||'').trim();if(!R.length&&!sc&&!memo)throw new Error('보고서·채점 결과·교사 메모가 없습니다');
@@ -179,16 +182,19 @@ JSON만: {"acts":["무엇을 어떻게 했는지 한 문장씩"],"role":"맡은 
 ${SR.stdAll()?`[성취기준]\n${SR.stdAll()}\n`:''}[평가 문항·요소]\n${SR.qsTxt()||'(없음)'}
 [이 학생 채점 결과]\n${sc||'(없음)'}
 ${INJ}[학생 자기 보고서 정리 — 학생 글에서 뽑은 것]\n${stuT(rep||'(없음)')}
-${memo?`[교사 관찰 메모]\n${memo}\n`:''}
+${memo?`[교사 관찰 메모]\n${SR.mask(memo,k)}\n`:''}
 작성 규칙:
-- 위 자료에 있는 사실만 쓰세요. 없는 활동·성과·태도를 지어내지 마세요. 자료가 적으면 짧게 쓰세요.
-- 학생이 한 구체적 활동(무엇을·어떻게) → 드러난 역량·이해(성취기준과 연결) → 성장·변화 순서로, 관찰한 사실 중심으로.
+- 위 자료에 있는 사실만 쓰세요. 없는 활동·성과·태도를 지어내지 마세요. 자료가 적으면 한두 문장으로 짧게 쓰세요(글자 수를 채우지 않아도 됩니다).
+- '(이 학생)'만 이 세특의 학생이고 '(다른 학생)'은 다른 사람입니다. 메모에서 주어가 없는 문장은 이 학생이 한 일입니다. 다른 사람이 한 일·태도·말은 이 학생이 한 것으로 쓰지 말고 빼세요.
+- 배운 점·느낀 점·깨달음은 자료에 적힌 것만 쓰세요. '~의 중요성을 알게 됨'처럼 자료에 없는 마무리 문장을 덧붙이지 마세요.
+- 학생이 한 구체적 활동(무엇을·어떻게) → 드러난 역량·이해(성취기준과 연결) → 성장·변화(자료에 있을 때만) 순서로, 관찰한 사실 중심으로.
 - 문장 끝은 '~함.', '~임.', '~보임.' 같은 명사형 종결. 학생 이름·학번·'(학생)'·'이 학생'으로 시작하지 말고 주어 없이 쓰세요.
 - 점수·등급·석차, 교외 수상·대회, 논문·출판, 어학 시험, 특정 대학·기관·상호명, 부모 직업 등 학교생활기록부 기재 금지 내용은 쓰지 마세요. 도서는 '도서명(저자)' 형식만.
-- 부정적인 내용은 쓰지 말고, 부족한 점은 노력·개선 과정으로만.
+- 부정적인 내용은 쓰지 마세요. 부족한 점은 자료에 노력·개선한 과정이 적혀 있을 때만 그 과정으로 쓰고, 없으면 빼세요.
+- 성취기준 번호는 쓰지 마세요. '평가할 근거가 부족함', '기술하기 어려움'처럼 자료가 적다는 말도 글에 쓰지 마세요. 쓸 만한 활동이 하나도 없으면 t를 빈 문자열로 답하세요.
 - 분량: 공백 포함 ${len}자 안팎(넘지 않게), 한 문단.
 JSON만: {"t":"세특 초안","basis":["어느 자료의 어떤 내용을 근거로 썼는지 짧게"]}`}],'think',false,{temp:.3});
-  const t=String(d?.t||'').trim();if(!t)throw new Error('AI가 세특 초안을 만들지 않았습니다');S.sek[k]={t,basis:[].concat(d?.basis||[]).map(String),at:Date.now(),ed:false}},
+  const t=SR.tidy(d?.t);if(!t)throw new Error(d&&'t'in d?'쓸 근거가 없어요(보고서·채점 결과에 세특에 쓸 활동이 없음)':'AI가 세특 초안을 만들지 않았습니다');S.sek[k]={t,basis:[].concat(d?.basis||[]).map(String),at:Date.now(),ed:false}},
  async sumAll(only){const L=(S.srep||[]).filter(r=>String(r.text||'').trim()&&(!only||!r.ai));if(!L.length)return void appAlert(only?'정리할 새 보고서가 없습니다(모두 정리됨).':'보고서가 없습니다.');if(!await SR.okAI('보고서를 정리하려고'))return;
   go(async()=>{let n=0,bad=0;for(const r of L){if(stop)break;msg(`보고서 정리 ${++n}/${L.length}`);setProg(n,L.length);try{await SR.sum1(r)}catch(e){bad++;r.aiErr=e.message}if(n%3==0)await save()}setProg(0,0);await save();SR.render();msg(`보고서 ${n-bad}개 정리${bad?` · 실패 ${bad}`:''}.`)})},
  async sekAll(only){const K=SR.rows().map(x=>x.k).filter(k=>(SR.reps(k).length||SR.scoreTxt(k)||String(S.srmemo[k]||'').trim())&&(!only||!S.sek[k]));if(!K.length)return appAlert(only?'세특 초안이 없는 학생이 없습니다.':'보고서나 채점 결과가 있는 학생이 없습니다.');

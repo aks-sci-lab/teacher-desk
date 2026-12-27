@@ -18,9 +18,10 @@ export function neisBytes(text) {
 }
 const comma = n => Number(n).toLocaleString('ko-KR');
 const clsSort = (a, b) => String(a).localeCompare(String(b), 'ko', { numeric: true });
-const ST_LABEL = { empty: '아직 없음', ai: 'AI 초안', edited: '고침', stale: '자료 바뀜', held: '이름 확인', none: '근거 없음', absent: '결시' };
+const ST_LABEL = { empty: '아직 없음', ai: 'AI 초안', edited: '고침', stale: '자료 바뀜', held: '이름 확인', none: '근거 없음', nobasis: '쓸 근거 없음', absent: '결시' };
 function stateOf(s) {
     if (!s.text && s.absent && !s.memo) return 'absent';
+    if (!s.text && s.none) return 'nobasis';
     if (!s.text) return s.has.length || s.memo ? 'empty' : s.held.length ? 'held' : 'none';
     if (s.edited) return 'edited';
     return s.stale ? 'stale' : 'ai';
@@ -250,14 +251,15 @@ export function openSeteuk({ subject, year, term }) {
         st.run = { stop: false, one: true };
         renderFoot(`${s.no}번 쓰는 중…`);
         renderPane();
+        let none = false;
         try {
-            await writeOne(s);
+            none = (await writeOne(s)).none;
         } finally {
             st.run = null;
             renderAll();
         }
         if (prev.text) {
-            toast('다시 썼어요.', 'info', 8000, { action: { label: '되돌리기', onClick: guarded(async () => {
+            toast(none ? '쓸 근거가 없어 빈칸으로 두었어요.' : '다시 썼어요.', 'info', 8000, { action: { label: '되돌리기', onClick: guarded(async () => {
                 put(await api.put('/api/seteuk/text', { ...where(), cls: s.cls, no: s.no, ...prev }));
                 renderAll();
             }) } });
@@ -294,7 +296,7 @@ export function openSeteuk({ subject, year, term }) {
             count.textContent = `${comma(c)}/${comma(lim)}자 · ${comma(b)}/${comma(lim * 3)}바이트${c > lim || b > lim * 3 ? ' — 넘침' : ''}`;
         };
         const busy = !!st.run;
-        const ta = el('textarea.input.sk-text', { rows: 9, 'data-autosave': '1', disabled: busy, placeholder: busy ? '쓰는 중…' : '아직 세특이 없어요. 아래 [AI 로 쓰기]를 누르거나 직접 써 주세요.',
+        const ta = el('textarea.input.sk-text', { rows: 9, 'data-autosave': '1', disabled: busy, placeholder: busy ? '쓰는 중…' : s.none ? '쓸 근거가 없어요.' : '아직 세특이 없어요. 아래 [AI 로 쓰기]를 누르거나 직접 써 주세요.',
             oninput: e => { tick(e.target.value); saveText(s, { text: e.target.value }); } });
         ta.value = s.text;
         tick(s.text);
@@ -310,6 +312,7 @@ export function openSeteuk({ subject, year, term }) {
                 s.stale ? el('span.pill.warn', { title: '쓴 뒤에 근거 자료나 메모가 바뀌었어요' }, '자료 바뀜') : null,
                 s.edited ? el('span.pill.ok', '선생님이 고침') : null),
             s.absent ? el('p.small.muted', '켜 둔 근거의 평가를 모두 결시해서 AI 로 쓰지 않아요. 쓰려면 다른 자료를 켜거나 관찰 메모를 적어 주세요.') : null,
+            s.none ? el('p.small.muted', '쓸 근거가 없어요. 이 학생 자료에 세특에 쓸 활동이 없어 빈칸으로 두었어요. 다른 자료를 켜거나 관찰 메모를 적으면 다시 쓸 수 있어요.') : null,
             s.held.map(h => heldBox(s, h)),
             s.put.map(h => el('div.sk-row', el('span.small.muted', `「${h.name}」 이름으로 쓴 글(${h.title})을 이 학생 근거로 넣었어요`),
                 el('button.linkbtn.small', { type: 'button', onclick: () => putHeld(h, null) }, '빼기'))),
@@ -326,7 +329,7 @@ export function openSeteuk({ subject, year, term }) {
     }
 
     // ------------------------------------------------------------ 아래: 이 반 모두 쓰기 · 복사 · 내려받기
-    const targets = () => inClass().filter(s => (!s.absent || s.memo) && (s.has.some(k => st.data.sources.find(x => x.key === k)?.on) || s.memo) && (!s.text || (s.stale && !s.edited)));
+    const targets = () => inClass().filter(s => (!s.absent || s.memo) && (s.has.some(k => st.data.sources.find(x => x.key === k)?.on) || s.memo) && ((!s.text && !s.none) || (s.stale && !s.edited)));
     function renderFoot(msg = '') {
         prog.textContent = msg;
         const t = st.data ? targets() : [];
@@ -352,6 +355,7 @@ export function openSeteuk({ subject, year, term }) {
         st.run = { stop: false };
         renderFoot();
         let n = 0;
+        let blank = 0;
         let failed = null;
         try {
             for (const s of list0) {
@@ -360,7 +364,7 @@ export function openSeteuk({ subject, year, term }) {
                 st.pick = { cls: s.cls, no: s.no };
                 renderList();
                 renderPane();
-                await writeOne(s);
+                if ((await writeOne(s)).none) blank += 1;
                 n += 1;
                 renderList();
             }
@@ -371,7 +375,7 @@ export function openSeteuk({ subject, year, term }) {
             st.run = null;
             if (list.isConnected) renderAll();
             if (failed) toast(`${n}명 쓰고 멈췄어요: ${failed.message || failed}`, 'error', 8000);
-            else toast(stopped ? `${n}명 쓰고 멈췄어요.` : `${n}명 세특을 썼어요. 한 명씩 읽고 고쳐 주세요.`);
+            else toast(stopped ? `${n}명 쓰고 멈췄어요.` : `${n - blank}명 세특을 썼어요. 한 명씩 읽고 고쳐 주세요.${blank ? ` 쓸 근거가 없는 ${blank}명은 빈칸이에요.` : ''}`);
         }
     });
     copyBtn.onclick = guarded(async () => {

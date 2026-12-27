@@ -1,0 +1,81 @@
+"""세특 글 다듬기 (2026-12-28 진짜 AI 시험): 보낼 글의 이름 가리기, AI 답 읽기, 세특에 남으면 안 되는 말 빼기.
+desk/seteuk.py 가 씀. 채점 앱의 평가별 세특(web/exam/js/15-coach-report.js SR.mask·SR.tidy)도 같은 규칙 — 고치면 같이."""
+
+import json
+import re
+
+TEXT_MAX = 3000
+_GIVEN_TAIL = r"(?=(?:이|이가|이는|이와|이랑|이의|이를|이도|가|는|와|랑|의|를|도|아|야|에게|한테)?(?![가-힣]))"   # 토씨는 남김
+ME, OTHER, ANY = "(이 학생)", "(다른 학생)", "(학생)"
+_CODE = r"[\[(]\d{1,2}[가-힣ⅠⅡ]{1,8}\d{0,2}-?\d{2}-\d{2}[\])]"   # 성취기준 번호 [12물리01-04]·[10통과1-01-01]
+_CODE_OUT = re.compile(r"(?:성취기준\s*)?" + _CODE + r"(?:에 따라|에 따른|에 맞추어|에 맞게|[과와] 관련하여|[을를] 바탕으로|의)?\s*")
+_LESS = r"(?:부족함|부족합니다|충분하지 (?:않음|못함|않습니다)|충분치 않음|충분하지는 않음|없음|없습니다|없어요|적음|제한적임|제한됨)"
+_THIN = re.compile(   # '평가할 근거는 충분하지 않음'·'기술하기 어려움' — 자료가 적다는 말이지 학생 이야기가 아님
+    r"(?:(?:평가|판단|기술|서술|작성|기재)하기(?:에|에는|는|가)?\s?(?:매우 |다소 )?(?:어려움|어렵습니다|곤란함|불가함|불가능함|" + _LESS + ")"
+    r"|(?:평가|판단|기술|서술|작성|기재)할 (?:만한 )?(?:수 없음|수 없습니다|(?:[가-힣]+ )?(?:근거|자료|내용|활동|기록|정보)\S* (?:[가-힣]+ )?" + _LESS + ")"
+    r"|(?:^|\s)(?:근거|근거 자료|제출한 자료|제출된 자료|관찰 기록|활동 기록|평가 자료)[가는은이도] (?:거의 |매우 |다소 |아직 |많이 )?" + _LESS + ")$")
+
+
+def _given(n):
+    return n[1:] if len(n) == 3 else ""
+
+
+def mask(text, names, me=""):
+    """근거 글에서 이 과목 학생 이름(3글자 이름은 '가온이가' 같은 이름만도)·학번·'3반 15번'을 가림.
+    me(이 세특의 학생)를 주면 그 학생은 '(이 학생)', 나머지는 '(다른 학생)' — 모두 '(학생)'이면 AI 가 남이 한 일을 이 학생 일로 씀."""
+    s = str(text or "")
+    me = str(me or "").replace(" ", "")
+    if not re.fullmatch(r"[가-힣]{2,5}", me):
+        me = ""
+    if me and me not in names:
+        names = sorted([*names, me], key=len, reverse=True)
+    for n in names:
+        s = s.replace(n, ANY if not me else ME if n == me else OTHER)
+    for n in names:
+        g = _given(n)
+        if g:
+            same = {x == me for x in names if _given(x) == g}   # 이름만으로는 누구인지 모르면 '(학생)'
+            s = re.sub(re.escape(g) + _GIVEN_TAIL, ANY if not me or len(same) > 1 else ME if n == me else OTHER, s)
+    s = re.sub(r"(?<!\d)[1-3]\d{4}(?!\d)", "(학번)", s)
+    return re.sub(r"\d{1,2}\s*반\s*\d{1,2}\s*번", "(반번호)", s)
+
+
+def plain_labels(text):
+    """자료가 바뀌었는지 견줄 때: 이 학생·다른 학생 표시를 옛 '(학생)' 으로(전에 쓴 글이 모두 '자료 바뀜'이 되지 않게)."""
+    return str(text or "").replace(ME, ANY).replace(OTHER, ANY)
+
+
+def no_codes(text):
+    """AI 에 보낼 성취기준에서 번호만 뺌(보내면 세특 글에 따라 씀)."""
+    return re.sub(_CODE + r"[ \t]*", "", str(text or ""))
+
+
+def parse_answer(text):
+    """AI 답 → (글, [{src(번호), note}]). 글이 ""이면 AI 가 쓸 근거가 없다고 답한 것, None 이면 읽지 못한 답.
+    JSON 이 아니면 답 전체를 글로."""
+    raw = re.sub(r"^```\w*\n?|```$", "", str(text or "").strip()).strip()
+    m = re.search(r"\{.*\}", raw, re.S)
+    if m:
+        try:
+            d = json.loads(m.group(0), strict=False)
+        except ValueError:
+            d = None
+        if isinstance(d, dict) and ("t" in d or "text" in d):
+            return str(d.get("t") or d.get("text") or "").strip(), [b for b in d.get("basis") or [] if isinstance(b, dict)]
+    if raw.startswith("{"):   # 깨진 JSON: 글 칸만 온전하면 살리고, 아니면 컴퓨터용 글을 세특에 넣지 않음
+        m = re.match(r'\{\s*"(?:t|text)"\s*:\s*("(?:[^"\\]|\\.)*")', raw, re.S)
+        try:
+            return (json.loads(m.group(1), strict=False).strip(), []) if m else (None, [])
+        except ValueError:
+            return None, []
+    return raw.strip('"').strip() or None, []
+
+
+def tidy(t):
+    """한 문단으로: 줄바꿈·겹친 빈칸, 이름 자리표, 성취기준 번호, '근거가 부족함' 같은 문장을 뺌."""
+    t = re.sub(r"\s*\n+\s*", " ", str(t or "")).strip()
+    t = t.replace(OTHER, "다른 학생")
+    t = re.sub(r"\((이 학생|학생|학번|반번호)\)\s*(은|는|이|가)?\s*", "", t)
+    t = _CODE_OUT.sub("", t)
+    keep = [s for s in re.split(r"(?<=[.!?])\s+", t) if not _THIN.search(s.strip().rstrip(".!? "))]
+    return re.sub(r"[ \t]{2,}", " ", " ".join(keep)).strip()[:TEXT_MAX]
