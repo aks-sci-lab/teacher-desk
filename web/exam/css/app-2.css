@@ -307,3 +307,9 @@ body.spc #autoPanel{margin-top:6px}
 /* 태블릿 학생이 낸 사진·그림(19-tablet.js TK.figs) */
 .tkf{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.tkf img{height:110px;max-width:100%;min-width:60px;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:#fff}
 .tkf.big{flex-direction:column;align-items:flex-start;gap:10px;margin:12px 0}.tkf.big img{height:auto;max-height:80vh}.tkf.big small{color:var(--mut)}
+/* 🙈 이름 가림 확인 창(23-mask-pages.js) — 열려 있는 동안 ⏳ 실행 중 창은 확인 단추를 가려서 감춤 */
+body:has(#nmkd[open]) #runp{display:none!important}
+#nmkd,#nmke{width:min(1240px,97vw);max-height:94vh;padding:0}#nmkd[open],#nmke[open]{overflow:hidden}#nmkb,#nmkeb{display:flex;flex-direction:column;max-height:94vh}.nkh{padding:14px 18px 8px}.nkh h3{margin:0 0 4px}.nkh p{margin:0;font-size:15px}
+.nkl,.nkp{overflow:auto;padding:4px 18px 12px;flex:1;min-height:0}.nkl h4{margin:10px 0 6px}.nkl h4 small{font-weight:400;color:var(--mut)}.nkg{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:10px}
+.nkc{display:block;padding:0;border:1px solid var(--line2);border-radius:10px;overflow:hidden;background:#fff;text-align:left;cursor:pointer}.nkc img{display:block;width:100%}.nkc span{display:block;padding:5px 9px;font-size:14px;border-top:1px solid var(--line2)}.nkc.off span{background:#fef3c7;color:#92400e}.nkc .ok{color:#15803d}
+.nkf{display:flex;justify-content:flex-end;gap:8px;padding:10px 18px;border-top:1px solid var(--line2)}.nkp .pfei{width:min(760px,100%);margin:auto}.nkp .pfei i:not(.tmp){cursor:move}

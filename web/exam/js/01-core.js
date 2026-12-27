@@ -53,7 +53,7 @@ const r2=v=>Math.round(v*100)/100;
 /* CSV 한 칸: 학생 글이 = + - @ 로 시작하면 엑셀이 수식으로 읽어 링크가 되기도 함 → 앞에 ' (숫자는 그대로). 데스크 web/js/csv.js 와 같은 규칙 */
 const csvQ=v=>{const s=String(v??'');return`"${(/^\s*[=+\-@]/.test(s)&&!/^[+-]?\d+(\.\d+)?$/.test(s)?"'"+s:s).replace(/"/g,'""')}"`};
 const pgsOf=p=>[p,...(p.more||[])],pgN=p=>1+(p.more?.length||0);
-const PGF=['img','imgId','w','h','file','idx','n','absent','hx'],pgRec=x=>Object.fromEntries(PGF.map(k=>[k,x[k]]));
+const PGF=['img','imgId','w','h','file','idx','n','absent','hx','mk'],pgRec=x=>Object.fromEntries(PGF.map(k=>[k,x[k]]));
 function setPgs(p,L){const R=L.map(pgRec);Object.assign(p,R[0]);if(R.length>1)p.more=R.slice(1);else delete p.more}
 const segs=b=>{if(!Array.isArray(b)||b.length<4)return[];if(b.length==4)return[{x:+b[0],y:+b[1],w:+b[2],h:+b[3],pg:1}];const o=[];for(let k=0;k+4<b.length;k+=5)o.push({x:+b[k],y:+b[k+1],w:+b[k+2],h:+b[k+3],pg:Math.max(1,Math.round(+b[k+4])||1)});return o};
 const unseg=G=>G.length==1&&G[0].pg==1?[G[0].x,G[0].y,G[0].w,G[0].h]:G.flatMap(s=>[s.x,s.y,s.w,s.h,s.pg]);

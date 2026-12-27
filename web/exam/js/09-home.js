@@ -46,7 +46,7 @@ var NM={W:null,
   NM.W=await Promise.race([new Promise((_,no)=>setTimeout(()=>no(new Error('글자 인식 부품 준비가 너무 오래 걸립니다')),120000)),Tesseract.createWorker('kor',1,{workerPath:wk,corePath:core+'#.js',workerBlobURL:false,langPath:'https://cdn.jsdelivr.net/npm/@tesseract.js-data/kor@1.0.0/4.0.0_best_int',gzip:true,logger:()=>{},errorHandler:e=>console.warn('tesseract',e)})]);
   await NM.W.setParameters({tessedit_pageseg_mode:'7',preserve_interword_spaces:'0'});return NM.W},
  /* 학생 한 명의 이름 칸 그림(캔버스): 수행평가 = 가림 칸, 서술형 = 1쪽 위쪽 가림 띠 */
- async region(p){const G=pgsOf(p);if(pfOn()){const m=(KG.own(p)?.M||S.sheet.masks||[]).slice().sort((a,b)=>a.pg-b.pg||a.y-b.y)[0];if(!m)return null;const g=G[m.pg-1];if(!g?.img||g.absent)return null;const im=await load(g.img);return NM.cut(im,m.x,m.y,m.w,m.h)}
+ async region(p){const G=pgsOf(p);if(pfOn()){const N=PF.nameAt(p);if(!N)return null;const{g,m}=N;if(!g?.img||g.absent)return null;const im=await load(g.img);return NM.cut(im,m.x,m.y,m.w,m.h)}
   const b=Math.max(0,num('blind'))/100;if(!b)return null;const im=await load(p.img);return NM.cut(im,0,0,1,b)},
  cut(im,x,y,w,h){const c=document.createElement('canvas'),X=Math.floor(x*im.width),Y=Math.floor(y*im.height);c.width=Math.max(1,Math.ceil(w*im.width));c.height=Math.max(1,Math.ceil(h*im.height));c.getContext('2d').drawImage(im,X,Y,c.width,c.height,0,0,c.width,c.height);return c},
  /* 표 칸 나누기: 세로선(어두운 점이 높이의 60% 넘게 이어진 열) 사이를 한 칸으로 */
@@ -250,7 +250,7 @@ Object.assign(PF,{
    if(r&&r.G.length===1){const g=r.G[0],ok=have.every(h=>g.some(x=>x?.rec===h))&&N.every(n=>g.some(x=>x?.rec===n));if(ok){const T=[];g.forEach((x,k)=>{if(x&&N.includes(x.rec))T.push([k,x.rec])});if(T.every(([k])=>L[k].absent))put=T}}
    if(!put)put=slots.slice(0,N.length).map((k,j)=>[k,N[j]])}
   for(const[k,rec]of put)L[k]=rec;setPgs(p,L);const left=PF.absOf(p).filter(k=>(S.sheet.use||[]).includes(k));if(left.length)p.absMode='wait';else delete p.absMode;
-  ORD.delete(p);p.grp=1;for(const r of Object.values(p.res||{}))if(r.key)r.key='~'+r.key;if(layout(p))await crop(p);await save();
+  ORD.delete(p);p.grp=1;for(const r of Object.values(p.res||{}))if(r.key)r.key='~'+r.key;if(!await PF.askMasks()){await save();render();throw new Error(PF.NOASK)}if(layout(p))await crop(p);await save();
   PF.note(`${labN(i)}: 보강한 ${put.map(([k])=>k+1).join('·')}쪽을 넣었습니다${left.length?` (아직 ${left.join('·')}쪽 없음)`:''}. 이 학생을 다시 전사·채점합니다.`,'bg'+i);render();setTimeout(()=>agentGo(),30)}});
 
 /* ===== 첫 화면: 평가 목록(서술형 = 학년도·학기·중간/기말, 수행평가 = 제목) → 골라서 들어가기 ===== */

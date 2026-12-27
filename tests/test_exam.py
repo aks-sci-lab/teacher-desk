@@ -28,8 +28,10 @@ class ShippedCopyTests(unittest.TestCase):
         self.assertNotIn("api.anthropic.com", body.split("</head>")[0])
         # 활동지 양식 저장 전 '가린 모습' 확인(예전 exam_manage #38)
         self.assertIn("가린 모습 보기", body)
-        self.assertIn("if(E.masks.length&&!E.ok){E.pv=1;E.ask=1;", body)
+        self.assertIn("if(E.masks.length&&!E.ok&&!up){E.pv=1;E.ask=1;", body)
         self.assertIn("✓ 이름이 안 보여요 · 저장", body)
+        # 학생이 있으면 모두의 가린 모습을 보고 확인(23-mask-pages.js)
+        self.assertIn("🙈 이름이 다 가려졌나요?", body)
 
     def test_split_files_load_in_order_like_one_script(self):
         """M1: 원래 스크립트 자리에 평범한 <script src>(defer·async·module 없이)를 차례로 → 한 스크립트일 때와 같은 차례로 돎."""
