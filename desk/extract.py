@@ -10,7 +10,7 @@ AI 를 쓰지 않는 규칙 기반 분석이라 글이 이 PC 밖으로 나가�
 import re
 from datetime import date, timedelta
 
-from . import datecancel, daterange
+from . import datecancel, datedue, daterange
 
 WEEKDAYS = "월화수목금토일"
 
@@ -337,18 +337,15 @@ def extract_events(text, ref, name=None):
             continue
         text_line = label_title(line, dates, prev, ref, name) or event_text(line)
         prev = line
-        # 줄 전체에서 보는 단서는 한 번만 (날짜가 많은 긴 줄에서 날짜마다 줄 전체를 다시 훑지 않게)
-        line_deadline = any(w in line for w in ("마감", "기한", "회신")) or (
-            "까지" in line and any(w in line for w in ("제출", "신청", "등록", "보고")))
+        due, said = datedue.split(line, dates, ref)   # 마감인 날짜, 지난 일을 가리킬 뿐인 날짜
         line_category = classify_line(line, False)
         off = datecancel.dropped(line, dates)   # 취소·미룬 옛 날짜
         for i, (start, end, d, end_d) in enumerate(dates):
-            if is_document_date(line, start, end) or i in off:
+            if is_document_date(line, start, end) or i in off or i in said:
                 continue
             nxt = dates[i + 1][0] if i + 1 < len(dates) else len(line)
             after = line[end:min(nxt, end + 25)]
-            near = line[end:min(len(line), end + 20)]
-            is_deadline = "까지" in near or line_deadline
+            is_deadline = i in due
             # 기간이면 끝 뒤의 시각 ('~11. 13.(금) 17:00까지'), 행사는 없으면 시작 시각 ('11. 2. 9:00~11. 4.')
             t = find_time(after) or (None if is_deadline or not end_d else find_time(line[start:end]))
             kind = "deadline" if is_deadline else "event"
