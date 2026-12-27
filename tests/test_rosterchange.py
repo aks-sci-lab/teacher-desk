@@ -2,7 +2,7 @@
 import unittest
 from datetime import date
 
-from desk import classhome, classrecords, lessons, lessonyear, mydata, rosterchange
+from desk import classhome, classrecords, classroom, lessons, lessonyear, mydata, rosterchange
 from tests.test_classroom_api import ApiBase
 
 OLD = [{"number": n, "name": f"헌이름{chr(0xAC00 + n * 28)}"} for n in range(1, 13)]
@@ -91,11 +91,13 @@ class AskTests(Base):
         self.assertEqual(self.check([*OLD[:2], *NEW[2:]])["suggest"], "new")                  # 작년 학생 몇 명이 또 우리 반
         self.assertEqual(self.check(swap(OLD, 10, 11))["suggest"], "move")
         two = [*OLD[:10], {"number": 11, "name": "박전학"}, {"number": 12, "name": "최전입"}]   # 한두 명 전입·전출
-        self.assertEqual(self.check(two)["suggest"], "move")
+        self.assertIsNone(self.check(two)["suggest"])                                          # 이름을 바꾼 학생일 수도 있어 고르게 함
         pulled = [{"number": i + 1, "name": r["name"]} for i, r in enumerate(OLD[1:])]          # 1번이 전학 가 모두 한 칸씩 당김
         self.assertEqual(self.check(pulled)["suggest"], "move")
         typo = [{**r, "name": r["name"][:-1] + "윤"} if r["number"] == 10 else r for r in OLD]
         self.assertEqual(self.check(typo)["suggest"], "name")
+        short = [{**r, "name": r["name"][:1] + r["name"][2:]} if r["number"] == 10 else r for r in OLD]   # 한 글자 빠뜨림
+        self.assertEqual(self.check(short)["suggest"], "name")
 
     def test_same_number_twice_is_refused(self):
         st, r = self.put([*OLD, {"number": 10, "name": "겹침"}])
@@ -142,6 +144,22 @@ class ChangeTests(Base):
         self.assertEqual(self.home()["memo"], {"10": "방송부 · 앞자리 원함"})
         self.back()
         self.assertEqual(self.state(), after)
+
+    def test_last_year_kept_after_two_undos(self):
+        """두 번 되돌린 뒤에도 작년 자료는 30일짜리가 아니라 그 학년도 보관으로."""
+        self.put(NEW, "new")
+        self.back()
+        self.back()
+        a = self.req("GET", "/api/class/archive")[1]
+        self.assertEqual([(x["kind"], x["year"]) for x in a], [("new", 2026)])
+
+    def test_new_year_duty_starts_on_first_school_day(self):
+        self.req("PUT", "/api/class/duty", {"day": {"on": True, "per": 2, "start": "2026-11-09", "first": 5},
+                                            "week": {"on": True, "per": 3, "start": "2026-11-09", "first": 5}, "exclude": []})
+        self.put(NEW, "new")
+        cfg = classroom.get(self.db, "duty")
+        self.assertEqual(classroom.duty_on(self.db, cfg, "day", date(2027, 3, 2)), [1, 2])
+        self.assertEqual(classroom.duty_on(self.db, cfg, "week", date(2027, 3, 2)), [1, 2, 3])
 
     def test_swap_follows_the_student(self):
         day = self.DAY.isoformat()

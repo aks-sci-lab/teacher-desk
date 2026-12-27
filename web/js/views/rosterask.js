@@ -10,6 +10,7 @@ const CHOICES = [
     ['name', '이름만 고쳤어요', '같은 학생인데 글자가 틀렸거나 이름이 바뀜'],
 ];
 
+// 한두 명이 딴 이름으로 바뀌면 서버가 권하지 않음(suggest 없음): 고를 때까지 저장 단추를 잠가 둠
 // → 'new'·'move'·'name', 물을 것이 없으면 undefined, 그만두면 null
 export async function askRoster(rows) {
     const q = await api.post('/api/students/check', { rows });
@@ -17,10 +18,11 @@ export async function askRoster(rows) {
     return new Promise(resolve => {
         let how = q.suggest;
         let answer = null;
+        const ok = el('button.btn.primary', { type: 'button', disabled: !how, onclick: () => { answer = how; m.close(); } }, '이대로 저장');
         const shown = q.changed.slice(0, 5);
         const cards = el('div.ra-list', { role: 'radiogroup', 'aria-label': '무엇이 달라졌나요' }, CHOICES.map(([id, name, hint]) =>
             el('label.ra-card',
-                el('input', { type: 'radio', name: 'roster-how', value: id, checked: id === how, onchange: () => { how = id; } }),
+                el('input', { type: 'radio', name: 'roster-how', value: id, checked: id === how, onchange: () => { how = id; ok.disabled = false; } }),
                 el('span', el('b', id === 'new' ? `새 학년도예요 (${q.year}학년도)` : name), id === q.suggest ? el('span.ra-tip', '권함') : null,
                     el('span.ra-hint', hint),
                     el('ul', q.lines[id].map(t => el('li', t)))))));
@@ -28,13 +30,14 @@ export async function askRoster(rows) {
             title: `같은 번호의 이름이 ${q.changed.length}명 달라졌어요`, guard: false, backdropClose: false,
             body: el('div.modal-pad.ra',
                 el('p.ra-names', shown.map(c => el('span', `${c.number}번 ${c.old} → ${c.new}`)), q.changed.length > shown.length ? el('span', `등 ${q.changed.length}명`) : null),
+                !q.suggest && el('p', '이름을 바꾼 학생인가요, 새로 온 학생인가요? 하나를 골라 주세요.'),
                 cards,
                 el('p.small.muted', '무엇을 골라도 바꾸기 전 것을 보관해 두고, 나중에 [학생 명단] 맨 아래에서 되돌릴 수 있어요.')),
             foot: [el('button.btn', { type: 'button', onclick: () => m.close() }, '취소'),
-                el('button.btn.primary', { type: 'button', onclick: () => { answer = how; m.close(); } }, '이대로 저장')],
+                ok],
             onClose: () => resolve(answer),
         });
-        cards.querySelector('input:checked')?.focus();
+        cards.querySelector('input:checked, input')?.focus();
     });
 }
 
