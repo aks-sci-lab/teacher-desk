@@ -123,6 +123,17 @@ def _exam_ctx(S, title):
     return _clip(out.strip(), CTX_MAX) if out.strip() else ""
 
 
+def _hand(r, sc, pts):
+    """선생님이 손으로 넣은 점수가 요소 점수 합과 어긋나는가 → 옛 '상·중·하'는 점수와 반대라 안 보냄
+    (12-28 점검 145). 채점 앱의 ES.hand(web/exam/js/21-elemsum.js)와 같은 셈."""
+    ok = r.get("sumOk") is not None and _num(r.get("sumOk")) == sc
+    got = [_num(e.get("got")) for e in r.get("elems") or [] if isinstance(e, dict)]
+    if not (r.get("tEdit") or ok) or not any(g is not None for g in got):
+        return False
+    total = round(sum(g or 0 for g in got), 2)
+    return sc != total and sc != (total if pts is None else min(pts, total))
+
+
 def _exam_lines(S, p, k):
     """채점 앱 답안지 한 학생 → 근거 줄들(점수는 수준 판단용, 세특에는 안 씀)."""
     if evalexport.is_absent(p):
@@ -141,12 +152,15 @@ def _exam_lines(S, p, k):
         tot += sc
         bits = [f"{_fmt(sc)}/{_fmt(pts) if pts is not None else '?'}점"]
         rub = q.get("rub") or []
-        if rub and isinstance(r.get("elems"), list):
+        hand = _hand(r, sc, pts) and (rub or not r.get("ruling") or _num(r.get("sumOk")) == sc)
+        if hand:
+            bits.append("요소 수준 없음(선생님이 점수를 고침)")
+        elif rub and isinstance(r.get("elems"), list):
             lv = [f"{(rub[j] if j < len(rub) and isinstance(rub[j], dict) else {}).get('name') or e.get('no') or j + 1} {e.get('lv') or '-'}"
                   for j, e in enumerate(r["elems"]) if isinstance(e, dict)]
             if lv:
                 bits.append("요소 수준: " + ", ".join(lv))
-        if r.get("comment"):
+        if r.get("comment") and not hand:
             bits.append("채점 의견: " + _clip(r["comment"], 300))
         lines.append(f"{q.get('id')}번 " + " · ".join(bits))
     if any_score and mx:

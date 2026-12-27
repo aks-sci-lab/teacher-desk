@@ -27,5 +27,16 @@ var ES={
  show(){S.cur='';$('#qf').value='';$('#pf').value='';$('#tf').value='';PAT=null;fnGo('sum')},
  row(r,q,a){if(!ES.off(r,q))return'';const s=ES.sum(r.elems,q);
   return`<div class="ambw">🧮 요소 점수를 더하면 <b>${s}점</b>인데 저장된 점수는 <b>${r.score}점</b>이에요.<div class="ambd"><button class="btn sm grn" onclick="upd(${a},'score',${s})">${s}점으로 바꾸기</button><button class="btn ghost sm" onclick="ES.keep(${a})">지금 ${r.score}점이 맞아요</button></div></div>`},
+ /* 선생님이 손으로 넣은 점수가 요소 판정과 어긋난 답안(12-28 점검 145): 옛 '상 수준'은 점수와 반대로 읽히므로 근거표·확인집·세특에 쓰지 않음.
+    저장해 두지 않고 그때그때 셈 → 예전에 고친 답안도 함께 바로잡힘. 데스크 [세특 쓰기]도 같은 셈(desk/seteuk.py _hand) */
+ hand(r,q){if(!r?.tEdit&&!(r?.sumOk!=null&&+r.sumOk===+r.score)||!r.elems?.length)return false;if(r.score===''||r.score==null)return!!r.tEdit;
+  const s=r2(r.elems.reduce((a,e)=>a+(+e.got||0),0));return+r.score!==s&&+r.score!==Math.min(+q.pts,s)&&(isRub(q)||!r.ruling||+r.sumOk===+r.score)},
+ HAND:'선생님이 점수를 직접 정해, 그 점수와 맞지 않는 요소별 판정은 싣지 않았습니다.',
+ note:(r,q)=>ES.hand(r,q)?`<div class="ambw">✍ 선생님이 정한 점수가 요소 판정과 맞지 않아요. 근거표·감점자 확인집·세특에는 고친 점수만 나가요. 판정도 남기려면 요소 줄의 단추로 골라 주세요.</div>`:'',
+ /* 요소가 하나인 기준표에 그 수준의 점수를 넣으면 판정도 그 수준으로 */
+ lv(q,v){const L=isRub(q)&&q.rub?.length===1?q.rub[0].lv||[]:[];return L.find(l=>l.pts!==''&&+l.pts===+v)},
+ /* 빠른 점수 단추(151): 기준표는 그 수준의 점수만, 요소가 여럿이면 바로 옆 요소 줄 단추를 씀 */
+ qb(q,a,then=''){const V=isRub(q)?q.rub?.length===1?(q.rub[0].lv||[]).filter(l=>l.pts!=='').map(l=>+l.pts):[]:[q.pts,q.pts/2,0];
+  return V.length?`<div class="qb">${[...new Set(V)].map(v=>`<button onclick="upd(${a},'score',${v})${then}">${v}점</button>`).join('')}</div>`:''},
  keep(i,qid){const r=S.pages[i]?.res[qid];if(!r)return;r.sumOk=+r.score;if(r.ambSum)r.checked=true;save();render();msg(`${lab(i)} ${qid}번 ${r.score}점을 그대로 둡니다.`)}
 };

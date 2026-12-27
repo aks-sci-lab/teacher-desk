@@ -18,7 +18,7 @@ function app(S) {
         var save=async()=>{},appConfirm=async()=>ASK;
         ${line(/const clsOf=.*?classes=/s).replace(/,classes=$/, ';')} const classes=()=>[...new Set(S.pages.map(clsOf))];
         ${line(/^function stuNo\(.*$/m)}`, ctx);
-    vm.runInContext(`${src('15-coach-report.js').match(/^const SR_Q=[\s\S]*$/m)[0].replace('const SR=', 'var SR=')}\n${src('20-owner.js')}\nSR.render=()=>{};`, ctx);
+    vm.runInContext(`${src('15-coach-report.js').match(/^const SR_Q=[\s\S]*$/m)[0].replace('const SR=', 'var SR=')}\n${src('20-owner.js')}\n${src('21-elemsum.js')}\nvar isRub=q=>!!q.rub,r2=x=>Math.round(x*100)/100;SR.render=()=>{};`, ctx);
     ctx.S = { qs: [{ id: 'q1', pts: 9 }], ...S };
     return ctx;
 }
@@ -148,4 +148,18 @@ test('평가별 세특: 채점 기준의 수준 설명을 함께 보내고, 자�
     c.SR.sekSet(k, '3회 되풀이해 잼.');
     assert.equal(c.SR.numOdd(c.S.sek[k]), '');
     assert.equal(c.SR.numOdd({ t: '옛 글 9' }), '');
+});
+
+test('손으로 고친 점수와 어긋난 옛 수준 판정·의견은 세특 근거로 보내지 않음(12-28 점검 145)', () => {
+    const p = pg(1), rub = [{ name: '정리', lv: [{ n: '상', pts: 5, d: '자기 말로 씀' }, { n: '하', pts: 1, d: '나열만 함' }] }];
+    const c = app({ pages: [p], qs: [{ id: 'q1', pts: 5, text: '정리', rub }] });
+    c.SR.o();
+    const k = c.S.pages[0].pid, txt = r => { c.S.pages[0].res = { q1: r }; return c.SR.scoreTxt(k); };
+    assert.match(txt({ score: 5, elems: [{ no: '[1]', lv: '상', got: 5 }] }), /정리 상\(자기 말로 씀\)/);
+    const low = txt({ score: 2, tEdit: true, elems: [{ no: '[1]', lv: '상', got: 5 }] });
+    assert.match(low, /2\/5점 · 요소 수준 없음/);
+    assert.doesNotMatch(low, /상|자기 말로 씀/);
+    assert.doesNotMatch(txt({ score: 4, tEdit: true, elems: [{ no: '[1]', lv: '하', got: 1 }] }), /나열만/);
+    delete c.S.qs[0].rub;
+    assert.doesNotMatch(txt({ score: 1, tEdit: true, comment: '모두 맞음', elems: [{ no: '①', max: 5, got: 5 }] }), /모두 맞음/);
 });

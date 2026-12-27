@@ -54,6 +54,19 @@ class SeteukTests(unittest.TestCase):
                           seteuk_src.self_rows(SELF_SUBS, 1))
         self.sent = []
 
+    def test_hand_score_drops_old_level(self):
+        """손으로 고친 점수와 어긋난 옛 '상' 판정·의견은 근거로 안 보냄(12-28 점검 145)."""
+        q = {"id": "e1", "pts": 5, "rub": [{"name": "정리"}]}
+
+        def lines(**r):
+            el = [{"no": "[1]", "lv": "상", "got": 5, "max": 5}]
+            return "\n".join(seteuk._exam_lines({"qs": [q]}, {"res": {"e1": {"elems": el, "comment": "[1]상(5)", **r}}}, None))
+        self.assertIn("정리 상", lines(score=5))
+        self.assertIn("정리 상", lines(score=5, tEdit=True))
+        low = lines(score=2, tEdit=True)
+        self.assertIn("2/5점 · 요소 수준 없음", low)
+        self.assertNotIn("상", low)
+
     def test_tablet_grading_links_itself(self):
         """태블릿 답을 넘겨받은 채점 평가는 ⋯ 로 잇지 않아도 근거로 나옴(12-25 전체 점검 53). 손으로 이은 것이 있으면 그것이 먼저."""
         page = {"pid": "t1", "cls": "1학년 2반", "stu": {"id": "10203", "name": "박나래"}, "tk": {"eval_id": "e", "code": "C", "serial": 3}, "res": {}}

@@ -324,3 +324,22 @@ test('이미 저장된 점수가 합과 다르면 바꾸지 않고 보여 주기
     assert.ok(h.includes('3.5점으로 바꾸기') && h.includes('지금 3점이 맞아요'));
     assert.equal(T.ES.row(T.S.pages[1].res[1], q, ''), '');
 });
+
+test('손으로 고친 점수가 요소 판정과 어긋난 것을 알아본다 · 빠른 점수 단추는 기준표 점수만(12-28 점검 145·151)', () => {
+    const { T } = load(), lv = [{ n: '상', pts: 5 }, { n: '중', pts: 3 }, { n: '하', pts: 1 }];
+    const q = Q({ type: 'rubric', rub: [{ name: '정리', lv }] }), el = (l, got) => [{ no: '[1]', max: 5, lv: l, got }];
+    assert.ok(T.ES.hand({ score: 2, tEdit: true, elems: el('상', 5) }, q));
+    assert.ok(T.ES.hand({ score: '', tEdit: true, elems: el('상', 5) }, q), '점수를 지운 답안도 옛 판정을 안 씀');
+    assert.ok(!T.ES.hand({ score: 5, elems: el('상', 5) }, q));
+    assert.ok(!T.ES.hand({ score: 3, tEdit: true, elems: el('중', 3) }, q), '요소 줄에서 고친 것은 판정도 맞음');
+    assert.ok(!T.ES.hand({ score: 4, tEdit: true }, q), '판정이 없는 답안');
+    assert.equal(T.ES.lv(q, 3).n, '중');
+    assert.equal(T.ES.lv(q, 2), undefined);
+    const btn = h => [...h.matchAll(/>([\d.]+)점</g)].map(m => +m[1]);
+    assert.deepEqual(btn(T.ES.qb(q, "0,'1'")), [5, 3, 1]);
+    assert.deepEqual(btn(T.ES.qb(Q3(), "0,'1'")), [5, 2.5, 0]);
+    assert.equal(T.ES.qb(Q({ type: 'rubric', rub: [{ lv }, { lv }] }), ''), '', '요소가 여럿이면 요소 줄 단추로');
+    const s = Q3(), E = E3(2, 2, 1);
+    assert.ok(T.ES.hand({ score: 2, tEdit: true, elems: E }, s));
+    assert.ok(!T.ES.hand({ score: 2, tEdit: true, ruling: '인정', elems: E }, s), '판정만 한 답안은 AI 점수');
+});
