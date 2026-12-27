@@ -77,6 +77,10 @@ export async function holding(draft, work) {
     }
 }
 
+// 저장해 둔 쪽지 되살리기 (msgkeep.js)
+export function addWaiting(draft, memo) { waiting.set(draft, [...waitingOf(draft), { ...newDraft(), ...memo }]); }
+export function refill(draft, memo) { put(draft, { ...newDraft(), ...memo }); }
+
 function put(draft, memo) {
     for (const k of FIELDS) draft[k] = memo[k];
 }

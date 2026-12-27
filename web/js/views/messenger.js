@@ -11,6 +11,7 @@ import { api } from '../api.js';
 import { el, clear, toast, guarded, dayLabel, ddayInfo, debounce, whenLabel } from '../ui.js';
 import { composer, fileMark, PERSON_TYPE, personKey } from './msgcompose.js';
 import { newDraft, isBlank, holding, waitingOf, idle, dropIdle, fillDraft } from './msgdraft.js';
+import { keepDrafts } from './msgkeep.js';
 import { pickPeople } from './msgwho.js';
 import { on } from '../shell.js';
 import { itemActs, madeLine, finishItem } from './itemacts.js';
@@ -43,6 +44,8 @@ function draftFor(key) {
     if (!state.drafts.has(key)) state.drafts.set(key, newDraft());
     return state.drafts.get(key);
 }
+
+const kept = keepDrafts({ drafts: state.drafts, draftFor, writing: () => state.writing, resume: () => { startWrite([]); showHere(); } });   // 쓰던 글을 저장해 두고 되살림
 
 // ---- 주소록 ----
 async function loadPeople(force = false) {
@@ -531,7 +534,7 @@ const observer = new ResizeObserver(() => applyMode());
 observer.observe(root);
 
 function ensureLoaded() {
-    loading ??= Promise.all([loadPeople(), loadMemos()]).then(() => { state.loaded = true; render(); });
+    loading ??= Promise.all([loadPeople(), loadMemos(), kept.restore()]).then(() => { state.loaded = true; render(); });
     return loading;
 }
 

@@ -12,6 +12,7 @@ import { openOriginal, openFile, imageGrid } from './inbox-original.js';
 import { undoToast } from '../undo.js';
 import { josa } from '../josa.js';
 import { openEventPop } from '../eventpop.js';
+import { eventEditor } from './evcedit.js';
 
 let filter = { status: 'active', source: '' };
 let items = [];
@@ -378,7 +379,7 @@ function renderItem(pane, tab, it) {
     const bodyText = (it.who ? stripWhoLine(it.body) : it.body || '').trim();
     // 12-08 표·제목·글머리를 살려 읽기 좋게 (한글·ODT 원본은 표 모양 그대로, readable.js)
     const bodyBox = itemReader(it, bodyText, { openOriginal, beforeWin: toWin });
-    const aiBox = aiSummaryBox(it, tab);
+    const aiBox = aiSummaryHost(it, tab);
     const sumSec = el('section.item-sec.content-sec',
         el('div.sec-head', el('h2', '내용'), el('span.spacer'),
             el('button.btn.small', { onclick: () => openItemFile(it, openOriginal, toWin).catch(() => openOriginal(it)) }, icon('doc'), '원문 보기')),
@@ -388,7 +389,7 @@ function renderItem(pane, tab, it) {
 
     // 글 속 날짜를 누르면 같은 일정 창 (쪽지와 같음, msgdates.js)
     forgetDates(it.id);
-    for (const part of [aiBox, bodyBox, rules]) if (part) markDatesIn(it, part, { onChange: again });
+    for (const part of [aiBox, bodyBox, rules]) markDatesIn(it, part, { onChange: again });
 
     // ---- 오른쪽: 원문·파일·문서번호·관련 항목·사진
     const f = it.file;
@@ -422,14 +423,31 @@ function renderItem(pane, tab, it) {
 // 이 항목의 AI 요약 (이 PC 의 LM Studio, 원문은 그대로 두고 따로 보여 줌).
 // 자동 요약이 켜져 있으면 새 항목은 뒤에서 저절로 만들고, 연 항목은 맨 앞으로 끌어올림
 const askedAi = new Set();
-function aiSummaryBox(it, tab) {
+// 요약이 도는 동안에는 이 칸만 다시 그림 (12-28 점검 G4: 화면을 통째로 그려 고치던 일정·제목 칸이 3초마다 사라졌음).
+// 요약이 끝나면 AI 가 찾은 날짜도 보이게 통째로 그리되, 무엇을 고치는 중이면 이 칸만.
+const editing = pane => !!pane.querySelector('.evc-edit') || !!pane.querySelector('.item-title')?.querySelector('input');
+function aiSummaryHost(it, tab) {
+    const host = el('div');
+    const redraw = guarded(async () => {
+        const got = await api.get(`/api/items/${it.id}`);
+        if (!host.isConnected) return;
+        if (!got.ai?.running && !got.ai?.queued && !editing(tab.pane)) return tab.rerender();
+        it.ai = got.ai;
+        clear(host, aiSummaryBox(it, redraw));
+        markDatesIn(it, host, { onChange: () => tab.rerender() });
+    });
+    clear(host, aiSummaryBox(it, redraw));
+    return host;
+}
+
+function aiSummaryBox(it, redraw) {
     if (!store.settings.ai_enabled || it.ai?.short) return null;   // 짧은 쪽지는 원문만
     const a = it.ai || {};
     const auto = store.settings.ai_auto_item !== false;
-    const again = () => { setTimeout(() => { if (tab.pane.isConnected) tab.rerender(); }, 3000); };   // 끝났는지 몇 초마다 확인
+    const again = () => { setTimeout(redraw, 3000); };   // 끝났는지 몇 초마다 확인
     const start = (force = false) => guarded(async () => {
         await api.post(`/api/items/${it.id}/ai-summary`, { force });
-        tab.rerender();
+        redraw();
     });
     if (a.running) {
         again();
@@ -454,7 +472,7 @@ function aiSummaryBox(it, tab) {
     }
     if (auto && !askedAi.has(it.id)) {   // 아직 없으면 이 항목을 맨 앞에 세우고 곧 결과를 보여 줌
         askedAi.add(it.id);
-        api.post(`/api/items/${it.id}/ai-summary`, {}).then(r => { if (r.started && tab.pane.isConnected) tab.rerender(); }).catch(() => {});
+        api.post(`/api/items/${it.id}/ai-summary`, {}).then(r => { if (r.started) redraw(); }).catch(() => {});
         return el('div.ai-item-sum', el('span.spin'), ' AI 요약을 준비하는 중…');
     }
     return el('div.ai-item-sum', el('button.btn.small', { onclick: start(false) }, icon('spark'), 'AI 로 요약하기'),
@@ -505,29 +523,8 @@ function eventCard(e, it, tab) {
                 emit('data-changed');
                 tab.rerender();
             }) }, icon('trash'))));
-    const edit = () => {
-        const f = {
-            date: el('input', { type: 'date', value: e.date }),
-            end: el('input', { type: 'date', value: e.end_date || '' }),
-            time: el('input', { type: 'time', value: e.time || '' }),
-            kind: el('select', el('option', { value: 'deadline', selected: e.kind === 'deadline' }, '마감'),
-                el('option', { value: 'event', selected: e.kind === 'event' }, '일정')),
-            category: el('select', CATEGORIES.map(c => el('option', { value: c, selected: c === e.category }, c))),
-            text: el('input', { type: 'text', value: e.text }),
-        };
-        clear(card,
-            el('div.evc-edit', { dataset: { ownEsc: '' }, onkeydown: ev => { if (ev.key === 'Escape') { ev.stopPropagation(); view(); } } },
-                el('label.field', el('span', '날짜'), f.date),
-                el('label.field', { title: '기간이면 끝나는 날 (마감은 이 날이 기준)' }, el('span', '끝 날짜 (기간)'), f.end),
-                el('label.field', el('span', '시각'), f.time),
-                el('label.field', el('span', '종류'), f.kind),
-                el('label.field', el('span', '분류'), f.category),
-                el('label.field.wide', el('span', '내용'), f.text),
-                el('div.row',
-                    el('button.btn.primary.small', { onclick: () => save({ date: f.date.value, end_date: f.end.value || null, time: f.time.value || null, kind: f.kind.value, category: f.category.value, text: f.text.value }) }, '저장'),
-                    el('button.btn.small', { onclick: view }, '취소'))));
-        f.text.focus();
-    };
+    // 고치는 대로 저장, 끝나면 다시 그림 (evcedit.js)
+    const edit = () => { clear(card, eventEditor(e, { onEnd: () => tab.rerender() })); };
     view();
     return card;
 }
