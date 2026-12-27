@@ -179,18 +179,22 @@ const METHODS = ['대면', '전화', '문자', '온라인', '기타'];
 const WITH = ['학생', '학부모', '학생·학부모', '기타'];
 let counselData = null;
 let counselSel = null;       // 고른 학생 번호 (null: 최근 상담)
+let counselName = '';        // 보관함에서 고른 학생 이름: 한 해에 같은 번호를 쓴 학생이 둘일 수 있음 (이번 학년도는 늘 빈 글)
 let studentView = null;
 let sideFilter = '';
 
 let tgPending = null;   // 텔레그램으로 받은 초안 (0.5.84)
 let counselYear = null; // 보는 학년도 (null: 이번 학년도). 지난 학년도는 보관함 — 읽기·인쇄만 (0.5.90)
-const yq = () => (counselYear ? `?year=${counselYear}` : '');
+const yq = (name = '') => (counselYear ? `?year=${counselYear}${name && `&name=${encodeURIComponent(name)}`}` : '');
+const pickCounsel = (number, name = '') => { counselSel = number; counselName = name; refreshSide(); rerender(); };
+const isPicked = s => s.number === counselSel && (!counselName || s.name === counselName);
 async function loadCounsel() {
     counselData = await api.get(`/api/class/counsel${yq()}`);
     tgPending = counselData.readonly ? null : await api.get('/api/class/calllog/pending');
     setStudents(counselData.students);
-    if (counselSel != null && !names.has(counselSel)) counselSel = null;
-    studentView = counselSel != null ? await api.get(`/api/class/student/${counselSel}${yq()}`) : null;
+    if (!counselData.readonly) counselName = '';
+    if (counselSel != null && !counselData.students.some(s => isPicked(s))) counselSel = null;
+    studentView = counselSel != null ? await api.get(`/api/class/student/${counselSel}${yq(counselName)}`) : null;
 }
 
 export function renderCounselSide(body) {
@@ -204,10 +208,13 @@ export function renderCounselSide(body) {
     if (!counselData) return;
     const filter = el('input', { type: 'search', placeholder: '번호·이름 찾기', value: sideFilter, 'data-autosave': '', style: 'margin: 8px 12px; width: calc(100% - 24px)',
         oninput: e => { sideFilter = e.target.value; for (const li of ul.children) li.hidden = sideFilter && !li.dataset.key.includes(sideFilter); } });
-    const ul = el('ul.list', [...names.keys()].map(n => el('li', {
-        className: n === counselSel ? 'on' : '', dataset: { key: `${n} ${names.get(n)}` }, hidden: sideFilter && !`${n} ${names.get(n)}`.includes(sideFilter),
-        onclick: () => { counselSel = n; refreshSide(); rerender(); },
-    }, el('span.ttl', who(n)), el('span.meta', counselData.counts[n] ? `상담 ${counselData.counts[n]}회 · 마지막 ${counselData.last[n].slice(5).replace('-', '/')}` : '상담 없음'))));
+    const ul = el('ul.list', counselData.students.map(s => {
+        const label = `${s.number} ${s.name || ''}`, count = ro ? s.count : counselData.counts[s.number], last = ro ? s.last : counselData.last[s.number];
+        return el('li', {
+            className: isPicked(s) ? 'on' : '', dataset: { key: label }, hidden: sideFilter && !label.includes(sideFilter),
+            onclick: () => pickCounsel(s.number, ro ? s.name : ''),
+        }, el('span.ttl', label), el('span.meta', count ? `상담 ${count}회 · 마지막 ${last.slice(5).replace('-', '/')}` : '상담 없음'));
+    }));
     body.append(filter, ul);
 }
 
