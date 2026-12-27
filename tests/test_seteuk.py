@@ -215,6 +215,17 @@ class SeteukTests(unittest.TestCase):
                 ("(이 학생)은 (다른 학생)과 함께 잼.", "다른 학생과 함께 잼.")):
             self.assertEqual(seteuk.tidy(t), want)
 
+    def test_numbers_not_in_evidence_are_shown(self):
+        n = seteuk.strange_nums
+        src = "(1) 수행평가\n- q7번 4/5점 · 세 번 재어 평균 1.60 m/s², 1,500 g"
+        self.assertEqual(n("3회 재어 1.6 m/s²를 얻고 1500 g 수레를 씀. CO2를 다룸.", src), [])
+        self.assertEqual(n("7번 재어 0.35초, 5 N, 0.35초를 얻음.", src), ["7", "0.35", "5"])   # 문항 번호·점수는 근거로 안 침
+        seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", 1, ask=self.ask(['{"t":"42초 간격으로 잼."}']))
+        self.assertEqual(self._st(1)["nums"], ["42"])
+        self.assertEqual(seteuk.save_text(self.db, self.sub, 2026, 2, "1-1", 1, text="일정한 간격으로 잼.")["nums"], [])
+        self.assertEqual(seteuk.save_text(self.db, self.sub, 2026, 2, "1-1", 1, text="42초 간격으로 잼.", memo="42초마다 잼")["nums"], [])
+        self.assertIn("제안만 적힌 일은", self.sent[0])
+
     def test_long_answer_is_shortened_once(self):
         long = "탐구함. " * 200
         r = seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", 1, ask=self.ask([long, "짧게 줄인 글임."]))

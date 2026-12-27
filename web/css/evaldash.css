@@ -114,6 +114,8 @@
 .sk-stu small { font-size: var(--t-sm); color: var(--muted); white-space: nowrap; }
 .sk-stu.ai small { color: var(--accent); }
 .sk-stu.edited small { color: var(--ok); }
+.sk-stu.nums small, .sk-nums { color: var(--warn); }
+.sk-nums { margin: 0; }
 .sk-stu.stale small { color: var(--warn); }
 .sk-stu.none { color: var(--muted); }
 .sk-stu.over small { color: var(--danger); font-weight: 700; }

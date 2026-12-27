@@ -163,6 +163,9 @@ const SR={sel:'',
  /* 세특 글에서 성취기준 번호·이름 자리표·'근거가 부족함' 같은 문장을 뺌. 남는 글이 없으면 '' */
  tidy(t){const LS='(?:부족함|부족합니다|충분하지 (?:않음|못함|않습니다)|충분치 않음|충분하지는 않음|없음|없습니다|없어요|적음|제한적임|제한됨)',V='(?:평가|판단|기술|서술|작성|기재)',TH=new RegExp(`(?:${V}하기(?:에|에는|는|가)?\\s?(?:매우 |다소 )?(?:어려움|어렵습니다|곤란함|불가함|불가능함|${LS})|${V}할 (?:만한 )?(?:수 없음|수 없습니다|(?:[가-힣]+ )?(?:근거|자료|내용|활동|기록|정보)\\S* (?:[가-힣]+ )?${LS})|(?:^|\\s)(?:근거|근거 자료|제출한 자료|제출된 자료|관찰 기록|활동 기록|평가 자료)[가는은이도] (?:거의 |매우 |다소 |아직 |많이 )?${LS})$`);
   return String(t||'').replace(/\s*\n+\s*/g,' ').replaceAll('(다른 학생)','다른 학생').replace(/\((이 학생|학생|학번|반번호|학년반번호)\)\s*(은|는|이|가)?\s*/g,'').replace(/(?:성취기준\s*)?[\[(]\d{1,2}[가-힣ⅠⅡ]{1,8}\d{0,2}-?\d{2}-\d{2}[\])](?:에 따라|에 따른|에 맞추어|에 맞게|[과와] 관련하여|[을를] 바탕으로|의)?\s*/g,'').split(/(?<=[.!?])\s+/).filter(x=>!TH.test(x.trim().replace(/[.!?\s]+$/,''))).join(' ').replace(/[ \t]{2,}/g,' ').trim()},
+ /* 글에 있는데 보낸 자료에 없는 숫자(desk/seteuk_text.py strange_nums 와 같은 규칙) */
+ nums(t,src){const C={한:1,두:2,세:3,네:4,다섯:5,여섯:6,일곱:7,여덟:8,아홉:9,열:10},v=n=>+n.replace(/,/g,''),s=String(src||'').replace(/^\[[^\]\n]*\] |[\d.]+\/[\d.?]+점|\([\d.]+점\)/gm,' '),H=new Set((s.match(/\d+(?:,\d{3})*(?:\.\d+)?/g)||[]).map(v));
+  for(const m of s.matchAll(/(?<![가-힣])(한|두|세|네|다섯|여섯|일곱|여덟|아홉|열)\s?(?:번|개|명|가지|차례|장|권|회|종|배|시간|모둠|단계|달|주)/g))H.add(C[m[1]]);return[...new Set(String(t||'').match(/(?<![A-Za-z\d.])\d+(?:,\d{3})*(?:\.\d+)?/g)||[])].filter(n=>!H.has(v(n)))},
  ctx(){const w=WSCUR||{};return[ctxTxt(),w.title?'평가: '+w.title:'',S.kind=='perf'?'수행평가':'서술형 평가'].filter(Boolean).join(' · ')},
  qsTxt(){return(S.qs||[]).map(q=>isRub(q)?`[${q.id}] ${q.text||'활동'} (루브릭, ${q.pts}점): ${(q.rub||[]).map((e,k)=>`[${k+1}]${e.name||''}`).join(' ')}`:`[${q.id}번] ${String(q.text||'').slice(0,160)} (${q.pts}점)`).join('\n')},
  stdAll(){const ids=new Set((S.qs||[]).flatMap(q=>q.std||[]));return(S.std||[]).filter(s=>ids.has(s.id)).map(s=>String(s.text||s.code||'').trim()).join('\n')},/* 번호를 보내면 세특에 따라 씀 */
@@ -174,7 +177,7 @@ ${INJ}[학생 보고서]\n${stuT(SR.mask(r.text,k).slice(0,12000))}\n
 flags에는 확인이 필요한 점만: 분량이 매우 적음, 구체적 사례 없음, 평가 과제와 관련 없음, 사실·개념 오류, 다른 학생 보고서와 문장이 같아 보임 등(없으면 빈 배열).
 JSON만: {"acts":["무엇을 어떻게 했는지 한 문장씩"],"role":"맡은 역할(없으면 빈 문자열)","learn":"알게 된 점·성장한 점 한두 문장(보고서에 없으면 빈 문자열)","evid":[{"q":"보고서 원문 짧은 인용","use":"어떤 평가 요소·성취기준의 근거인지"}],"kw":["핵심 개념"],"flags":[]}`}],'think',false,{temp:.1});
   r.ai={acts:[].concat(d?.acts||[]).map(String).filter(Boolean),role:String(d?.role||''),learn:String(d?.learn||''),evid:[].concat(d?.evid||[]).filter(e=>e&&e.q).map(e=>({q:String(e.q),use:String(e.use||'')})),kw:[].concat(d?.kw||[]).map(String),flags:[].concat(d?.flags||[]).map(String).filter(Boolean),at:Date.now()}},
- scoreTxt(k){const st=SR.stus().get(k);if(!st)return'';const p=S.pages[st.i];const L=(S.qs||[]).map(q=>{const r=p.res[q.id];if(!r||r.score===''||r.score==null)return'';return`[${q.id}] ${r.score}/${q.pts}점${isRub(q)&&r.elems?' · '+r.elems.map((e,j)=>`${(q.rub[j]||{}).name||e.no} ${e.lv||'-'}`).join(', '):''}${r.comment&&!isRub(q)?' · 채점 의견: '+String(r.comment).slice(0,240):''}${S.srOpt.useAns&&r.text?' · 답안 요지: '+String(r.text).slice(0,200):''}`}).filter(Boolean);return L.join('\n')},
+ scoreTxt(k){const st=SR.stus().get(k);if(!st)return'';const p=S.pages[st.i];const L=(S.qs||[]).map(q=>{const r=p.res[q.id];if(!r||r.score===''||r.score==null)return'';return`[${q.id}] ${r.score}/${q.pts}점${isRub(q)&&r.elems?' · '+r.elems.map((e,j)=>{const R=q.rub[j]||{},d=(R.lv||[]).find(l=>l.n===e.lv)?.d;return`${R.name||e.no} ${e.lv||'-'}${d?`(${String(d).slice(0,120)})`:''}`}).join(', '):''}${r.comment&&!isRub(q)?' · 채점 의견: '+String(r.comment).slice(0,240):''}${S.srOpt.useAns&&r.text?' · 답안 요지: '+String(r.text).slice(0,200):''}`}).filter(Boolean);return L.join('\n')},
  async sek1(k){const R=SR.reps(k),sc=SR.scoreTxt(k),memo=String(S.srmemo[k]||'').trim();if(!R.length&&!sc&&!memo)throw new Error('보고서·채점 결과·교사 메모가 없습니다');
   const rep=R.map(r=>r.ai?`활동: ${r.ai.acts.join(' / ')}${r.ai.role?`\n역할: ${r.ai.role}`:''}${r.ai.learn?`\n알게 된 점: ${r.ai.learn}`:''}${r.ai.evid.length?`\n근거 인용: ${r.ai.evid.map(e=>`"${e.q}"(${e.use})`).join(' / ')}`:''}`:SR.mask(r.text,k).slice(0,4000)).join('\n---\n');
   const len=+S.srOpt.len||500;
@@ -187,14 +190,16 @@ ${memo?`[교사 관찰 메모]\n${SR.mask(memo,k)}\n`:''}
 - 위 자료에 있는 사실만 쓰세요. 없는 활동·성과·태도를 지어내지 마세요. 자료가 적으면 한두 문장으로 짧게 쓰세요(글자 수를 채우지 않아도 됩니다).
 - '(이 학생)'만 이 세특의 학생이고 '(다른 학생)'은 다른 사람입니다. 메모에서 주어가 없는 문장은 이 학생이 한 일입니다. 다른 사람이 한 일·태도·말은 이 학생이 한 것으로 쓰지 말고 빼세요.
 - 배운 점·느낀 점·깨달음은 자료에 적힌 것만 쓰세요. '~의 중요성을 알게 됨'처럼 자료에 없는 마무리 문장을 덧붙이지 마세요.
+- '~하면 좋겠다', '다음에는 ~하겠다', '~을 제안함'처럼 계획·제안만 적힌 일은 해 본 일로 쓰지 말고 '~을 제안함', '~할 계획을 세움'으로 쓰세요. 숫자는 자료에 적힌 그대로만 쓰고, 뜻이 분명하지 않으면 빼세요.
 - 학생이 한 구체적 활동(무엇을·어떻게) → 드러난 역량·이해(성취기준과 연결) → 성장·변화(자료에 있을 때만) 순서로, 관찰한 사실 중심으로.
 - 문장 끝은 '~함.', '~임.', '~보임.' 같은 명사형 종결. 학생 이름·학번·'(학생)'·'이 학생'으로 시작하지 말고 주어 없이 쓰세요.
 - 점수·등급·석차, 교외 수상·대회, 논문·출판, 어학 시험, 특정 대학·기관·상호명, 부모 직업 등 학교생활기록부 기재 금지 내용은 쓰지 마세요. 도서는 '도서명(저자)' 형식만.
 - 부정적인 내용은 쓰지 마세요. 부족한 점은 자료에 노력·개선한 과정이 적혀 있을 때만 그 과정으로 쓰고, 없으면 빼세요.
-- 성취기준 번호는 쓰지 마세요. '평가할 근거가 부족함', '기술하기 어려움'처럼 자료가 적다는 말도 글에 쓰지 마세요. 쓸 만한 활동이 하나도 없으면 t를 빈 문자열로 답하세요.
+- 성취기준 번호는 쓰지 마세요. '평가할 근거가 부족함', '기술하기 어려움'처럼 자료가 적다는 말도 글에 쓰지 마세요.
+- 채점 결과(점수를 받은 문항·요소의 수준과 채점 의견)도 활동의 근거입니다. 보고서가 '재미있었다'뿐이거나 없어도 채점 결과에 해낸 것이 있으면 그것으로 짧게 쓰세요. 채점 결과·보고서·메모 어디에도 해낸 일이 없을 때만 t를 빈 문자열로 답하세요.
 - 분량: 공백 포함 ${len}자 안팎(넘지 않게), 한 문단.
 JSON만: {"t":"세특 초안","basis":["어느 자료의 어떤 내용을 근거로 썼는지 짧게"]}`}],'think',false,{temp:.3});
-  const t=SR.tidy(d?.t);if(!t)throw new Error(d&&'t'in d?'쓸 근거가 없어요(보고서·채점 결과에 세특에 쓸 활동이 없음)':'AI가 세특 초안을 만들지 않았습니다');S.sek[k]={t,basis:[].concat(d?.basis||[]).map(String),at:Date.now(),ed:false}},
+  const t=SR.tidy(d?.t);if(!t)throw new Error(d&&'t'in d?'쓸 근거가 없어요(보고서·채점 결과에 세특에 쓸 활동이 없음)':'AI가 세특 초안을 만들지 않았습니다');S.sek[k]={t,basis:[].concat(d?.basis||[]).map(String),nums:SR.nums(t,[SR.stdAll(),SR.qsTxt(),sc,rep,memo].join('\n')),at:Date.now(),ed:false}},
  async sumAll(only){const L=(S.srep||[]).filter(r=>String(r.text||'').trim()&&(!only||!r.ai));if(!L.length)return void appAlert(only?'정리할 새 보고서가 없습니다(모두 정리됨).':'보고서가 없습니다.');if(!await SR.okAI('보고서를 정리하려고'))return;
   go(async()=>{let n=0,bad=0;for(const r of L){if(stop)break;msg(`보고서 정리 ${++n}/${L.length}`);setProg(n,L.length);try{await SR.sum1(r)}catch(e){bad++;r.aiErr=e.message}if(n%3==0)await save()}setProg(0,0);await save();SR.render();msg(`보고서 ${n-bad}개 정리${bad?` · 실패 ${bad}`:''}.`)})},
  async sekAll(only){const K=SR.rows().map(x=>x.k).filter(k=>(SR.reps(k).length||SR.scoreTxt(k)||String(S.srmemo[k]||'').trim())&&(!only||!S.sek[k]));if(!K.length)return appAlert(only?'세특 초안이 없는 학생이 없습니다.':'보고서나 채점 결과가 있는 학생이 없습니다.');
@@ -228,6 +233,7 @@ JSON만: {"t":"세특 초안","basis":["어느 자료의 어떤 내용을 근거
     <small class="hint">AI에는 보고서 본문(이름·학번·연락처는 가림)·채점 결과·문항·성취기준만 보냅니다. 세특은 초안이며 교사가 확인·수정해야 합니다.</small></div></div>
    ${R.length?`<table class="srt"><thead><tr><th>학급</th><th>번호</th><th>이름</th><th>채점</th><th>보고서</th><th>세특 초안</th><th></th></tr></thead><tbody>${R.map(row).join('')}</tbody></table>`:'<p class="hint">아직 학생이 없습니다. 답안지를 올리거나 보고서를 올리세요.</p>'}`},
  tog(k){SR.sel=SR.sel===k?'':k;SR.render()},
+ numOdd(z){const N=(z?.nums||[]).filter(n=>SR.nums(z.t,'').includes(n));return N.length?`<div class="warnl">자료에 없는 숫자가 있어요: ${esc(N.join(', '))} — 맞는지 보고 고쳐 주세요.</div>`:''},
  detail(st){const k=st.k,P=SR.reps(k),z=S.sek[k],C=[...new Set([...classes(),...P.map(r=>r.cls)])].filter(Boolean),sc=SR.scoreTxt(k);
   const rep=r=>`<div class="srrep"><div class="f"><b>📝 ${esc(r.file)}</b>${r.src==='ocr'?' <small class="warnl">AI로 읽은 글 — 원본과 비교하세요</small>':''}<span class="sp"></span>학급 <select onchange="SR.set(${ja(r.id)},'cls',this.value)">${C.map(c=>`<option${c===r.cls?' selected':''}>${esc(c)}</option>`).join('')}<option value="">(모름)</option></select> 번호 <input class="w4" type="number" value="${esc(r.no)}" onchange="SR.set(${ja(r.id)},'no',this.value)"> 이름 <input style="width:90px" value="${esc(r.name||'')}" onchange="SR.set(${ja(r.id)},'name',this.value)"><button class="btn ghost sm" style="color:var(--red)" onclick="SR.del(${ja(r.id)})">🗑</button></div>
    <textarea rows="6" style="width:100%" onchange="SR.set(${ja(r.id)},'text',this.value)">${esc(r.text||'')}</textarea>
@@ -236,6 +242,6 @@ JSON만: {"t":"세특 초안","basis":["어느 자료의 어떤 내용을 근거
    ${sc?`<details><summary><b>채점 결과</b> <small class="hint">(세특 초안에 함께 씀)</small></summary><pre class="srpre">${esc(sc)}</pre></details>`:''}
    <label class="flab">교사 관찰 메모 <small>(선택 — 수업 중 본 모습 등, 세특 초안에 씀)</small></label><textarea rows="2" style="width:100%" onchange="SR.memo(${ja(k)},this.value)">${esc(S.srmemo[k]||'')}</textarea>
    <div class="f"><b>세특 초안</b><small class="hint" id="srby_${esc(k)}">${z?SR.bLab(z.t):''}</small><span class="sp"></span>${P.length?`<button class="btn amb sm" onclick="SR.one(${ja(k)},'sum')">✨ 보고서 정리</button>`:''}<button class="btn vio sm" onclick="SR.one(${ja(k)},'sek')">✨ 세특 초안 ${z?'다시 ':''}만들기</button></div>
-   <textarea rows="5" style="width:100%" placeholder="✨ 세특 초안 만들기를 누르거나 직접 쓰세요" oninput="SR.sekSet(${ja(k)},this.value)">${esc(z?.t||'')}</textarea>${z?.basis?.length?`<small class="hint">근거: ${z.basis.map(esc).join(' · ')}</small>`:''}</div>`}
+   <textarea rows="5" style="width:100%" placeholder="✨ 세특 초안 만들기를 누르거나 직접 쓰세요" oninput="SR.sekSet(${ja(k)},this.value)">${esc(z?.t||'')}</textarea>${SR.numOdd(z)}${z?.basis?.length?`<small class="hint">근거: ${z.basis.map(esc).join(' · ')}</small>`:''}</div>`}
 };
 

@@ -132,3 +132,20 @@ test('세특으로 보내는 글: 이 학생과 다른 학생을 구별해 가�
     assert.equal(c.S.sek[k].t, '바퀴에 윤활제를 발라 마찰을 줄임.', '있던 글은 지우지 않음');
     assert.equal(c.SR.tidy('판단할 때 근거가 부족하여 0.5초 간격으로 다시 잼. 구체적으로 기술하기 어려움.'), '판단할 때 근거가 부족하여 0.5초 간격으로 다시 잼.');
 });
+
+test('평가별 세특: 채점 기준의 수준 설명을 함께 보내고, 자료에 없는 숫자를 알림(12-28)', async () => {
+    const p = pg(1);
+    p.res = { q1: { score: 4, elems: [{ no: 1, lv: '상' }] } };
+    const c = app({ pages: [p], qs: [{ id: 'q1', pts: 4, text: '보고서', rub: [{ name: '자료 처리', lv: [{ n: '상', pts: 4, d: '세 번 되풀이해 재고 평균을 씀' }] }] }] });
+    vm.runInContext(`var NM={R:()=>[]},SENT=[],ANS,INJ='',ctxTxt=()=>'',isRub=q=>!!q.rub,stuT=t=>t,esc=x=>x;var llm=async p=>{SENT.push(p[0].text);return ANS};`, c);
+    c.SR.o();
+    const k = c.S.pages[0].pid;
+    c.ANS = { t: '3회 되풀이해 재고 0.35초를 얻음.' };
+    await c.SR.sek1(k);
+    assert.ok(c.SENT[0].includes('자료 처리 상(세 번 되풀이해 재고 평균을 씀)'));
+    assert.deepEqual([...c.S.sek[k].nums], ['0.35']);
+    assert.match(c.SR.numOdd(c.S.sek[k]), /0\.35/);
+    c.SR.sekSet(k, '3회 되풀이해 잼.');
+    assert.equal(c.SR.numOdd(c.S.sek[k]), '');
+    assert.equal(c.SR.numOdd({ t: '옛 글 9' }), '');
+});

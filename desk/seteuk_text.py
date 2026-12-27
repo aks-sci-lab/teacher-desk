@@ -79,3 +79,18 @@ def tidy(t):
     t = _CODE_OUT.sub("", t)
     keep = [s for s in re.split(r"(?<=[.!?])\s+", t) if not _THIN.search(s.strip().rstrip(".!? "))]
     return re.sub(r"[ \t]{2,}", " ", " ".join(keep)).strip()[:TEXT_MAX]
+
+
+_COUNT = {"한": 1, "두": 2, "세": 3, "네": 4, "다섯": 5, "여섯": 6, "일곱": 7, "여덟": 8, "아홉": 9, "열": 10}
+_COUNT_RE = re.compile(rf"(?<![가-힣])({'|'.join(_COUNT)})\s?(?:번|개|명|가지|차례|장|권|회|종|배|시간|모둠|단계|달|주)")   # '세 번' = 3회
+_NUM = re.compile(r"(?<![A-Za-z\d.])\d+(?:,\d{3})*(?:\.\d+)?")   # H2O 같은 화학식 숫자는 뺌
+_MARKS = re.compile(r"^\(\d+\) |[\d.]+/[\d.?]+점|\([\d.]+점\)|(?<=- )\w+번", re.M)   # 자료 차례·점수·문항 번호는 학생이 한 일의 숫자가 아님
+
+
+def strange_nums(text, evidence):
+    """세특 글에 있는데 보낸 자료에는 없는 숫자(글에 적힌 모양 그대로, 차례대로) — 화면이 '확인해 주세요'로 보임. 고치거나 지우지는 않음."""
+    src = _MARKS.sub(" ", str(evidence or ""))
+    have = {float(n.replace(",", "")) for n in re.findall(r"\d+(?:,\d{3})*(?:\.\d+)?", src)}
+    have |= {_COUNT[w] for w in _COUNT_RE.findall(src)}
+    out = [n for n in _NUM.findall(str(text or "")) if float(n.replace(",", "")) not in have]
+    return list(dict.fromkeys(out))

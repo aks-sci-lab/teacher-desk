@@ -18,11 +18,12 @@ export function neisBytes(text) {
 }
 const comma = n => Number(n).toLocaleString('ko-KR');
 const clsSort = (a, b) => String(a).localeCompare(String(b), 'ko', { numeric: true });
-const ST_LABEL = { empty: '아직 없음', ai: 'AI 초안', edited: '고침', stale: '자료 바뀜', held: '이름 확인', none: '근거 없음', nobasis: '쓸 근거 없음', absent: '결시' };
+const ST_LABEL = { empty: '아직 없음', ai: 'AI 초안', edited: '고침', stale: '자료 바뀜', held: '이름 확인', none: '근거 없음', nobasis: '쓸 근거 없음', absent: '결시', nums: '숫자 확인' };
 function stateOf(s) {
     if (!s.text && s.absent && !s.memo) return 'absent';
     if (!s.text && s.none) return 'nobasis';
     if (!s.text) return s.has.length || s.memo ? 'empty' : s.held.length ? 'held' : 'none';
+    if (s.nums.length && !s.stale) return 'nums';
     if (s.edited) return 'edited';
     return s.stale ? 'stale' : 'ai';
 }
@@ -212,7 +213,7 @@ export function openSeteuk({ subject, year, term }) {
             return el(`button.sk-stu.${k}${on ? '.on' : ''}${over ? '.over' : ''}`, { type: 'button', role: 'option', ariaSelected: on ? 'true' : 'false', title: ST_LABEL[k],
                 onclick: async () => { await flush(); st.pick = { cls: s.cls, no: s.no }; renderList(); renderPane(); } },
             el('b', String(s.no)), el('span.sk-stu-name', s.name || `${s.no}번`),
-            el('small', over ? `${s.chars}자 넘침` : k === 'stale' ? ST_LABEL[k] : s.text ? `${s.chars}자` : ST_LABEL[k]));
+            el('small', over ? `${s.chars}자 넘침` : ['stale', 'nums'].includes(k) ? ST_LABEL[k] : s.text ? `${s.chars}자` : ST_LABEL[k]));
         }));
     }
 
@@ -319,6 +320,7 @@ export function openSeteuk({ subject, year, term }) {
             ta,
             el('div.sk-row', count, el('span.grow'),
                 s.model && s.text ? el('span.small.muted', `AI ${s.model}${s.at ? ` · ${s.at.slice(5, 16).replace('T', ' ')}` : ''}`) : null),
+            s.nums.length ? el('p.small.sk-nums', `자료에 없는 숫자가 있어요: ${s.nums.join(', ')} — 맞는지 보고 고쳐 주세요.`) : null,
             s.basis.length ? el('div.sk-basis', el('span.small.muted', '쓴 근거'), s.basis.map(b => el('span.tag', { title: b.note || '' }, b.title || titles[b.src] || b.src, b.note ? el('small', ` ${b.note}`) : null))) : null,
             memo,
             el('div.sk-row',

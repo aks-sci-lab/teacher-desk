@@ -18,7 +18,7 @@ import threading
 from datetime import datetime
 
 from . import ai, evalexport, evalplan, evalrun, seteuk_who
-from .seteuk_text import TEXT_MAX, mask, no_codes, parse_answer, plain_labels, tidy
+from .seteuk_text import TEXT_MAX, mask, no_codes, parse_answer, plain_labels, strange_nums, tidy
 
 DEF_CHARS = 500           # 나이스 과목 세특 한도(공백 포함 500자 = 1,500바이트)
 MAX_CHARS = 1500
@@ -325,7 +325,8 @@ def _row(db, sid, year, term, cls, no):
                   (sid, year, term, cls, no))
 
 
-def _out(r, ev_sig, titles):
+def _out(r, ev_text, titles):
+    ev_sig = sig_of(ev_text, r["memo"] if r else "")
     try:
         basis = json.loads(r["basis"] or "[]") if r else []
     except ValueError:
@@ -335,6 +336,7 @@ def _out(r, ev_sig, titles):
         text = parse_answer(text)[0] or ""
     return {"text": text, "none": bool(r and not text and r["sig"] and r["sig"] == ev_sig), "memo": r["memo"] if r else "", "edited": bool(r and r["edited"]),
             "at": r["updated_at"] if r else "", "model": r["model"] if r else "",
+            "nums": strange_nums(text, f"{ev_text}\n{r['memo']}") if text else [],   # 자료에 없는 숫자
             "chars": len(text), "bytes": neis_bytes(text),
             "stale": bool(r and text and not r["edited"] and r["sig"] and r["sig"] != ev_sig),
             "basis": [{"src": b.get("src", ""), "title": titles.get(b.get("src", ""), b.get("title", "")), "note": b.get("note", "")}
@@ -363,10 +365,10 @@ def board(db, sid, year, term, config=None):
     for cls, no in sorted(keys, key=lambda k: (cls_key(k[0]), k[1])):
         blocks, name = evidence(ctx, cls, no, opts["off"])
         r = saved.get((cls, no))
-        ev_sig = sig_of(evidence_text(blocks, names, name), r["memo"] if r else "")
+        ev_text = evidence_text(blocks, names, name)
         has = [s["key"] for s in ctx["sources"] if (cls, no) in s["students"]]
         students.append({"cls": cls, "no": no, "name": name, "has": has, "held": held.get((cls, no), []),
-                         "put": put.get((cls, no), []), "absent": only_absent(blocks), **_out(r, ev_sig, titles)})
+                         "put": put.get((cls, no), []), "absent": only_absent(blocks), **_out(r, ev_text, titles)})
     sources = [{k: s.get(k) for k in ("key", "kind", "id", "title", "sub", "ok", "note", "at")}
                | {"count": len(s["students"]), "held": len(s.get("held") or []), "on": s["key"] not in opts["off"]} for s in ctx["sources"]]
     sub = ctx["subject"]
@@ -410,12 +412,14 @@ def prompt(ctx, ev_text, memo, opts):
 - 위 자료에 있는 사실만 쓰세요. 없는 활동·성과·태도를 지어내지 마세요. 자료가 적으면 한두 문장으로 짧게 쓰세요(글자 수를 채우지 않아도 됩니다).
 - '(이 학생)'만 이 세특의 학생입니다. '(다른 학생)'이나 '[학생N]'·'[이름N]' 같은 표시는 다른 사람이고, 메모에서 주어가 없는 문장은 이 학생이 한 일입니다. 다른 사람이 한 일·태도·말은 이 학생이 한 것으로 쓰지 말고 빼세요.
 - 배운 점·느낀 점·깨달음은 자료에 적힌 것만 쓰세요. '~의 중요성을 알게 됨', '~의 필요성을 느낌'처럼 자료에 없는 마무리 문장을 덧붙이지 마세요.
+- '~하면 좋겠다', '다음에는 ~하겠다', '~을 제안함'처럼 계획·제안만 적힌 일은 해 본 일로 쓰지 말고 '~을 제안함', '~할 계획을 세움'으로 쓰세요. 숫자는 자료에 적힌 그대로만 쓰고, 뜻이 분명하지 않으면 빼세요.
 - 여러 수행평가와 자기 평가서를 평가 이름별로 나열하지 말고, 한 학기 동안의 활동 → 드러난 역량·이해(성취기준과 연결) → 성장·변화(자료에 있을 때만)가 이어지는 한 편의 글로 엮으세요.
 - 학생이 스스로 쓴 글(자기 평가서)은 교사가 관찰한 사실처럼 단정하지 말고, 수행평가에서 드러난 활동과 맞닿는 성찰·성장의 근거로 쓰세요.
 - 문장 끝은 '~함.', '~임.', '~보임.' 같은 명사형 종결. 학생 이름·학번·'(학생)'·'이 학생'으로 시작하지 말고 주어 없이 쓰세요.
 - 점수·등급·석차, 교외 수상·대회, 논문·출판, 어학 시험, 특정 대학·기관·상호명, 부모 직업 등 학교생활기록부에 쓰면 안 되는 내용은 쓰지 마세요. 도서는 '도서명(저자)' 모양만.
 - 부정적인 내용은 쓰지 마세요. 부족한 점은 자료에 노력·개선한 과정이 적혀 있을 때만 그 과정으로 쓰고, 없으면 빼세요.
 - 성취기준 번호(예: [12물리01-04])는 쓰지 마세요. '평가할 근거가 부족함', '기술하기 어려움'처럼 자료가 적다는 말도 글에 쓰지 마세요.
+- 채점 의견·점수를 받은 요소와 수준도 활동의 근거입니다. 학생이 쓴 글이 '재미있었다'뿐이어도 채점 결과에 해낸 것이 있으면 그것으로 짧게 쓰세요.
 - 쓸 만한 활동이 하나도 없으면(빈 답안·결시뿐) "t"를 빈 글("")로 답하세요.
 - 분량: 공백 포함 {chars}자 안팎(넘지 않게), 한 문단, 줄바꿈 없이.
 JSON 하나로만 답하세요:
