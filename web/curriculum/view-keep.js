@@ -246,6 +246,8 @@ let viewKeepLastLayoutStep = null;
 // renderWorkflowLayout이 부른다: 지난번과 다른 단계를 그리면 true(단계 이동).
 function workflowStepEntering(step) {
   const entering = viewKeepLastLayoutStep !== Number(step);
+  // 새 단계는 맨 위부터 보인다(앞 단계에서 내려 본 높이가 남지 않게).
+  if (entering && viewKeepLastLayoutStep && typeof window !== "undefined" && typeof window.scrollTo === "function") window.scrollTo(0, 0);
   viewKeepLastLayoutStep = Number(step);
   return entering;
 }

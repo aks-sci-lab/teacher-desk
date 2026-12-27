@@ -1536,7 +1536,7 @@ function hoursYearChangeSection(stats) {
   const tools = hoursPreviousUploadTools(stats);
   if (!change.hasPrevious) {
     return `<section class="hours-year-change" aria-label="전년도 대비 증감 순위"><h4>전년도 대비 1인당 시수 증감 순위</h4>
-      <p class="note" id="hoursYearChangeEmpty">전년도 자료 없음 — 시수표 W 열 '전년도 평균'을 입력하거나 '전년도 설정 불러오기', 또는 '전년도 교사시수표 올리기'를 하면 교과별 증감 순위를 보여 드립니다.</p>${tools}</section>`;
+      <p class="note" id="hoursYearChangeEmpty">전년도 자료 없음 — 시수표의 '전년도 평균' 칸을 채우거나 '전년도 설정 불러오기', 또는 '전년도 교사시수표 올리기'를 하면 교과별 증감 순위를 보여 드립니다.</p>${tools}</section>`;
   }
   const body = change.rows.map((row) => `<tr>
       <th scope="row" class="closure-subject">${escapeHtml(row.group ? row.label : hoursDepartmentName(row.id))}</th>

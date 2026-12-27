@@ -1566,7 +1566,7 @@ test("the step-4 screen draws the same school sheet as the Excel file: cells, me
       if (colspan > 1 || rowspan > 1) spans.push(`${ctx.columnName(column)}${rowIndex + 1}:${ctx.columnName(column + colspan - 1)}${rowIndex + rowspan}`);
       const input = cell[2].match(/<input[^>]*value="([^"]*)"/);
       // 칸 글자: 모서리 표시·단추·목표 안내를 빼고 엑셀 칸 값만 본다.
-      const value = input ? input[1] : cell[2].replace(/<span class="af-corner[\s\S]*?<\/span><\/span>|<span class="af-corner[\s\S]*?<\/span>/g, "")
+      const value = input ? input[1] : cell[2].replace(/<span class="af-under">[\s\S]*?<\/span>/g, "")
         .replace(/<span class="af-total-target">[\s\S]*?<\/span>|<button type="button" class="af-mini-button"[\s\S]*?<\/button>|<span class="af-group-(?:diff|ok)">[\s\S]*?<\/span>/g, "")
         .replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").trim();
       grid.set(`${ctx.columnName(column)}${rowIndex + 1}`, { value, attrs: cell[1] });

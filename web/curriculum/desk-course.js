@@ -139,17 +139,55 @@ var updateRetakeReadiness = () => {};
     act(async () => {
       pendingRoster = null;
       if (!file.name.toLowerCase().endsWith(".xlsx")) throw new Error("학생 명렬은 .xlsx 형식이어야 합니다.");
-      const all = parseApplicationRoster(await parseWorkbook(await file.arrayBuffer()));
-      if (menuGrade() !== grade || schoolYear() !== year) throw new Error("파일을 읽는 중 학년 메뉴 또는 학년도가 바뀌었습니다. 해당 학년에서 다시 올려 주세요.");
-      const roster = validateApplicationRosterGrade(all, grade);
-      const subjects = getGroupedApplicationSubjects();
-      if (!subjects?.[targetGrade()]?.length) throw new Error(`${targetGrade()}학년 학생선택교육과정 과목을 찾지 못했습니다. 편제표를 확인하세요.`);
-      setApplicationTargetGrades([targetGrade()]);
-      pendingRoster = roster;
-      byId("cloudRosterSummary").textContent = `${file.name} · 현재 ${grade}학년 ${roster.length}명 · 신청 대상: ${targetGrade()}학년`;
-      say("명렬을 확인했습니다. ① 과목·그룹 확인 탭에서 그룹·선택 수를 확인한 뒤 '수강신청 생성'을 누르세요. 이름은 이 PC 에만 남아요.");
+      takeRoster(parseApplicationRoster(await parseWorkbook(await file.arrayBuffer())), file.name, grade, year);
     });
   });
+  function takeRoster(all, source, grade, year) {
+    if (menuGrade() !== grade || schoolYear() !== year) throw new Error("파일을 읽는 중 학년 메뉴 또는 학년도가 바뀌었습니다. 해당 학년에서 다시 올려 주세요.");
+    const roster = validateApplicationRosterGrade(all, grade);
+    const subjects = getGroupedApplicationSubjects();
+    if (!subjects?.[targetGrade()]?.length) throw new Error(`${targetGrade()}학년 학생선택교육과정 과목을 찾지 못했습니다. 편제표를 확인하세요.`);
+    setApplicationTargetGrades([targetGrade()]);
+    pendingRoster = roster;
+    byId("cloudRosterSummary").textContent = `${source} · 현재 ${grade}학년 ${roster.length}명 · 신청 대상: ${targetGrade()}학년`;
+    say("명렬을 확인했습니다. ① 과목·그룹 확인 탭에서 그룹·선택 수를 확인한 뒤 '수강신청 생성'을 누르세요. 이름은 이 PC 에만 남아요.");
+  }
+
+  // ---- 업무 데스크 설정의 전체 명렬 쓰기: 같은 명렬 엑셀을 또 올리지 않게 ----
+  let wholeRoster = {};   // {학년: 학생 수}
+  async function deskGet(path) {
+    const response = await fetch(path, { cache: "no-store", headers: { "X-Desk-Token": token } });
+    if (!response.ok) throw new Error("업무 데스크의 전체 명렬을 읽지 못했어요.");
+    return response.json();
+  }
+  const deskRoster = async (grade) => (await deskGet(`/api/roster/names?grade=${grade}`)).students;
+  const rosterButtons = [];
+  function drawRosterButtons() {
+    const count = wholeRoster[menuGrade()] || 0;
+    for (const el of rosterButtons) { el.classList.toggle("hidden", !count); el.textContent = `설정의 명렬 쓰기(${count}명)`; }
+  }
+  function addRosterButton(inputId, cls, work) {
+    const el = button("", () => act(work), cls);
+    el.title = "업무 데스크 설정에 올려 둔 전체 명렬에서 이 학년을 가져옵니다(이 PC 안에서만).";
+    el.classList.add("hidden");
+    rosterButtons.push(el);
+    byId(inputId).after(el);
+  }
+  addRosterButton("cloudRosterInput", "button button-secondary", async () => {
+    const grade = menuGrade();
+    const year = schoolYear();
+    pendingRoster = null;
+    takeRoster(await deskRoster(grade), "업무 데스크 설정의 명렬", grade, year);
+  });
+  addRosterButton("cloudRosterLocalInput", "button file-button-small", async () => {
+    const grade = menuGrade();
+    const saved = storeApplicationRoster(await deskRoster(grade), { grade, year: schoolYear(), source: "업무 데스크 설정의 명렬" });
+    say(`현 ${grade}학년 명렬 ${saved.students.length}명을 설정에서 가져왔어요.`);
+  });
+  deskGet("/api/roster").then((r) => {
+    wholeRoster = Object.fromEntries(Object.entries(r.grades || {}).map(([grade, x]) => [grade, x.students]));
+    drawRosterButtons();
+  }).catch(() => { /* 못 읽으면 엑셀로 올리면 됨 */ });
 
   // 지금 편제표·그룹으로 데스크에 보낼 설정(이름 없음). 옛 applicationSetup + courseCheckAttachToSetup 과 같은 과목·그룹·점검 정보.
   function buildSetup(roster) {
@@ -219,12 +257,14 @@ var updateRetakeReadiness = () => {};
     return qr.createSvgTag({ cellSize: 4, margin: 16, scalable: true, alt: "내 수강신청 페이지로 가는 QR코드" });
   }
   function slipMarkup(list) {
-    return list.map((c) => `<section class="print-page"><h2>수강신청 안내</h2>
-      <p>${escapeHtml(String(Number(c.grade) - 1))}학년 ${escapeHtml(String(c.classroom))}반 ${escapeHtml(String(c.number))}번 <strong>${escapeHtml(c.name || "")}</strong> · ${escapeHtml(c.grade)}학년 과목 신청</p>
-      <p>휴대폰·태블릿 카메라로 QR코드를 찍으면 바로 내 신청 화면이 열려요.</p>
-      <figure class="code-qr">${qrSvg(c.url)}<figcaption>내 수강신청 페이지</figcaption></figure>
-      <p style="font-size:28px">내 코드: <strong>${escapeHtml(c.code)}</strong></p>
-      <p>이 쪽지는 나만 쓰세요. 마감 전까지는 다시 들어가 바꿀 수 있어요. 다른 기기로 바꾸려면 선생님께 말해 주세요.</p></section>`).join("");
+    const slip = (c) => `<section class="code-slip"><figure class="code-slip-qr">${qrSvg(c.url)}</figure><div>
+      <h2>${escapeHtml(c.grade)}학년 과목 수강신청</h2>
+      <p>${escapeHtml(String(Number(c.grade) - 1))}학년 ${escapeHtml(String(c.classroom))}반 ${escapeHtml(String(c.number))}번 <strong>${escapeHtml(c.name || "")}</strong></p>
+      <p class="code-slip-code">내 코드 <strong>${escapeHtml(c.code)}</strong></p>
+      <p>카메라로 QR코드를 찍으면 내 신청 화면이 열려요. 마감 전까지 바꿀 수 있어요. 나만 쓰고, 기기를 바꾸려면 선생님께 말해 주세요.</p></div></section>`;
+    const pages = [];
+    for (let i = 0; i < list.length; i += 8) pages.push(`<div class="print-page code-slip-page">${list.slice(i, i + 8).map(slip).join("")}</div>`);
+    return pages.join("");
   }
   const printList = () => {
     const room = byId("cloudPrintClass").value;
@@ -318,86 +358,9 @@ var updateRetakeReadiness = () => {};
     }
   }
 
-  // 신청 현황: 반·번호·이름(이 PC 명렬)·낸 과목·그룹 수 확인 + 학생마다 [대신 고르기] [다른 기기로 풀기] [코드 다시 주기]
-  async function showStatus(c, parent) {
-    await api("pull", { id: c.id });
-    const r = await api("results", { id: c.id });
-    parent.querySelector(".cloud-application-status")?.remove();
-    const panel = document.createElement("section");
-    panel.className = "cloud-application-status";
-    const head = document.createElement("h5");
-    const late = r.rows.filter((x) => !x.submitted).length;
-    const bad = r.rows.filter((x) => x.check.length).length;
-    // 위계(선이수) 경고: 옛 판과 같은 계산(course-checks.js). 경고만 하고 막지 않음
-    const prereq = new Map(r.rows.map((x) => {
-      if (!x.submitted || typeof courseCheckTeacherReview !== "function") return [x.code, []];
-      const cur = String(Number(x.grade) - 1);
-      const review = courseCheckTeacherReview({ subjects: r.courses, groups: r.groups, entries: [{ grade: cur, selections: x.sel, submittedAt: x.submitted_at }] }, cur);
-      return [x.code, review.available ? (review.rows[0]?.violations || []) : []];
-    }));
-    const warned = [...prereq.values()].filter((v) => v.length).length;
-    head.textContent = `신청 현황 · 낸 학생 ${r.rows.length - late}/${r.rows.length}${bad ? ` · 그룹 수 다시 확인 ${bad}명` : ""}${warned ? ` · ⚠ 위계 경고 ${warned}명` : ""} · 받은 시각 ${r.pulled_at.slice(11, 16)}`;
-    panel.appendChild(head);
-    const cardTitle = parent.querySelector(".cloud-event-title");
-    if (cardTitle) cardTitle.textContent = cardTitle.textContent.replace(/낸 학생 \d+\/\d+/, `낸 학생 ${r.rows.length - late}/${r.rows.length}`);
-    const table = document.createElement("table");
-    table.className = "cloud-status-table";
-    table.innerHTML = "<thead><tr><th>반</th><th>번호</th><th>이름</th><th>낸 과목</th><th>확인</th><th></th></tr></thead>";
-    const body = document.createElement("tbody");
-    for (const x of r.rows) {
-      const tr = document.createElement("tr");
-      const name = nameOf(r, x.grade, x.classroom, x.number);
-      const cells = [x.classroom, x.number, name || "(명렬 없음)", x.submitted ? x.sel.join(", ") : "아직 안 냄",
-        [x.check.length ? `그룹 수 다름: ${x.check.join(", ")}` : "", ...prereq.get(x.code).map((v) => `⚠ 위계 경고 ${v.course}: ${v.brief}`), x.by === "teacher" ? "교사가 고침" : "", x.entered ? "" : "기기 없음", x.can_change ? "" : "이번 차수 그대로"].filter(Boolean).join(" · ")];
-      for (const v of cells) { const td = document.createElement("td"); td.textContent = String(v); tr.appendChild(td); }
-      const tools = document.createElement("td");
-      if (!c.deleted && !r.deleted) {
-        tools.append(button("대신 고르기", () => editFor(c, r, x, tr)),
-          button("다른 기기로 풀기", () => act(async () => { await api("release", { id: c.id, code: x.code }); say(`${x.classroom}반 ${x.number}번: 다른 기기에서 같은 코드로 들어갈 수 있어요.`); })),
-          button("코드 다시 주기", () => act(async () => {
-            if (!(await confirmBox(`${x.classroom}반 ${x.number}번 ${name}의 코드를 새로 줄까요? 옛 코드는 못 써요. 고른 과목은 그대로예요.`, "코드 다시 주기", "새 코드"))) return;
-            const n = await api("reissue", { id: c.id, code: x.code });
-            latestCodes = { id: c.id, title: c.title, codes: [{ ...n, name }] };
-            openCodes(latestCodes);
-            await showStatus(c, parent);
-          })));
-      }
-      tr.appendChild(tools);
-      body.appendChild(tr);
-    }
-    table.appendChild(body);
-    panel.appendChild(table);
-    parent.appendChild(panel);
-    say("신청 현황을 받아 왔어요. 이름은 이 PC 명렬에서 붙였어요.");
-  }
-
-  // 교사가 대신 고르기: 그 학년 과목 칩을 눌러 고르고 [저장](바꾼 사람 = 교사로 남음)
-  function editFor(c, r, x, row) {
-    row.parentElement.querySelector(".cloud-teacher-edit")?.remove();
-    const tr = document.createElement("tr");
-    tr.className = "cloud-teacher-edit";
-    const td = document.createElement("td");
-    td.colSpan = 6;
-    let sel = [...x.sel];
-    const chips = document.createElement("div");
-    chips.className = "cloud-edit-chips";
-    const draw = () => {
-      chips.replaceChildren(...(r.subjects[x.grade] || []).map((s) => {
-        const b = button(s, () => { sel = sel.includes(s) ? sel.filter((v) => v !== s) : [...sel, s]; draw(); }, `button ${sel.includes(s) ? "button-primary" : "button-quiet"}`);
-        b.setAttribute("aria-pressed", String(sel.includes(s)));
-        return b;
-      }));
-    };
-    draw();
-    td.append(chips, button("저장", () => act(async () => {
-      await api("select", { id: c.id, code: x.code, sel });
-      say(`${x.classroom}반 ${x.number}번 과목을 바꿨어요(교사가 고침으로 남아요).`);
-      await showStatus(c, row.closest(".cloud-event-card"));
-      if (links.has(c.id)) await syncLinked();
-    }), "button button-primary"), button("닫기", () => tr.remove()));
-    tr.appendChild(td);
-    row.after(tr);
-  }
+  // 신청 현황·대신 고르기는 desk-course-status.js
+  const showStatus = deskCourseStatus({ act, api, button, confirmBox, nameOf, say, printCodes: (data) => { latestCodes = data; openCodes(data); },
+    synced: async (id) => { if (links.has(id)) await syncLinked(); } });
 
   // ---- 집계표 연동(연동한 신청만, 2분마다 바뀐 자리만 받아 이름을 붙여 applyCloudApplicationResults) ----
   async function syncLinked() {
@@ -429,6 +392,9 @@ var updateRetakeReadiness = () => {};
       if (snapshots.get(round) !== snap) {
         applyCloudApplicationResults(round, entries, subjects, groups);
         snapshots.set(round, snap);
+        // 새 차수가 저절로 생겼으면 맨 위 '결과 차수' 목록에도 바로 보이게 한다.
+        const picker = byId("workspaceRound");
+        if (picker && ![...picker.options].some((option) => option.value === String(round)) && typeof renderWorkflowLayout === "function") renderWorkflowLayout();
       }
     }
     byId("cloudSyncStatus").textContent = linked.length
@@ -530,13 +496,19 @@ var updateRetakeReadiness = () => {};
     pendingRoster = null;
     byId("cloudCreateEvent").disabled = true;
     byId("cloudRosterSummary").textContent = `현재 ${menuGrade()}학년 명렬을 올리세요.`;
+    drawRosterButtons();
     renderList();
     updateRetakeReadiness();
   };
   window.updateRetakeReadiness = updateRetakeReadiness;
   window.deskCourseCloud = { refresh, syncLinked, buildSetup, api };   // 시험·확인용
 
-  byId("cloudRefreshEvents").addEventListener("click", () => act(async () => { await refresh(); say("목록을 새로 받아 왔어요."); }));
+  byId("cloudRefreshEvents").addEventListener("click", () => act(async () => {
+    await refresh();
+    for (const c of visibleCourses().filter((x) => !x.deleted && x.status === "open")) await api("pull", { id: c.id });   // 낸 학생 수는 받아 와야 바뀐다
+    await refresh();
+    say("목록을 새로 받아 왔어요.");
+  }));
   setupChrome();
   refresh().catch((error) => say(`업무 데스크에 연결하지 못했어요: ${error.message}`));
 })();

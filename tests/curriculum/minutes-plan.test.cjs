@@ -58,6 +58,8 @@ test("옮기기·바꾸기·이름 고치기·빼기", () => {
   const { ctx, layouts } = layout();
   const run = (values) => ctx.minutesBuild(layouts[2026], item(values)).layout;
   assert.deepEqual(places(ctx, run({ do: "move", subject: "문학", to_grade: "2", to_semester: "2" }), "문학"), [["22", 4]]);
+  // 묶음 칸에 '지금 들어 있는 묶음'이 적혀 와도 옮긴다(점검 102)
+  assert.deepEqual(places(ctx, run({ do: "move", subject: "물리학", grade: "2", semester: "1", to_grade: "2", to_semester: "2", group: "2-1 택2" }), "물리학"), [["22", 3]]);
   const replaced = run({ do: "replace", subject: "세계사", to_subject: "사회와 문화" });
   assert.equal(places(ctx, replaced, "세계사"), null);
   assert.deepEqual(places(ctx, replaced, "사회와 문화"), [["21", 3]]);

@@ -236,7 +236,10 @@ async function buildCurriculumDataWorkbook(sourceLayout) {
         if (font.fc) runs = [{ t: value, ...(font.b ? { b: 1 } : {}), ...(font.i ? { i: 1 } : {}), ...(font.sz ? { sz: font.sz } : {}), ...(font.fn ? { fn: font.fn } : {}) }];
       }
       planExportWriteCell(sheet, cell, value, formula === undefined ? "" : shiftPlanFormula(formula, offsetRow, offsetColumn), runs);
-      if (layout.wrapCells?.has(`${index}:${local}`)) cell.setAttribute("s", String(wrapStyles.wrap(cell.getAttribute("s"))));
+      if (layout.wrapCells?.has(`${index}:${local}`)) {
+        const style = wrapStyles.wrap(cell.getAttribute("s"));
+        if (style !== null) cell.setAttribute("s", String(style));   // 서식 표가 없는 원본은 서식 번호도 없다
+      }
     }
     sheetData.appendChild(rowNode);
   });

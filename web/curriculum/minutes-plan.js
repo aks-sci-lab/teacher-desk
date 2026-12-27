@@ -177,8 +177,11 @@ function minutesBuild(layout, item) {
   if (item.do === "move") {
     if (!item.to_grade || !item.to_semester) throw minutesAsk("어느 학기로 옮길지 적혀 있지 않아요.");
     const division = MINUTES_DIVISIONS[item.division] || entry.division;
-    const target = minutesTargetGroup(layout, item, item.to_grade, item.to_semester, division);
-    if (target && target === group) return { layout, where: where(place), before: "", after: "" };
+    const already = String(place.grade) === String(item.to_grade) && String(place.semester) === String(item.to_semester);
+    let target = minutesTargetGroup(layout, item, item.to_grade, item.to_semester, division);
+    // 협의록(AI)이 '지금 들어 있는 묶음'을 적기도 한다: 옮길 학기의 묶음이 아니면 그 이름은 빼고 다시 찾는다.
+    if (target && !already && !target.fields.includes(`sem${item.to_grade}${item.to_semester}`)) target = minutesTargetGroup(layout, { ...item, group: "", groupId: "" }, item.to_grade, item.to_semester, division);
+    if (already && target && target === group) return { layout, where: where(place), before: "", after: "" };
     const credit = Number(item.credit) || Number(place.credit);
     if (target && planDataGroupCredit(layout.planData, target) !== credit) {
       throw minutesAsk(`${credit}학점 과목인데 옮길 묶음은 과목당 ${planDataGroupCredit(layout.planData, target)}학점이에요.`);

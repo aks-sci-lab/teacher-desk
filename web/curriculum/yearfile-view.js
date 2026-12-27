@@ -31,7 +31,8 @@ function yearfileDialog() {
   dialog.querySelector("#yearfileInput").addEventListener("change", (event) => { const files = [...(event.target.files || [])]; event.target.value = ""; yearfileLoad(files); });
   dialog.querySelector("#yearfileApply").addEventListener("click", () => yearfileApply());
   dialog.querySelector("#yearfileUndo").addEventListener("click", () => yearfileUndo());
-  dialog.addEventListener("close", () => { if (typeof renderClassSections === "function") renderClassSections(); });
+  // 닫으면 읽은 파일을 비운다: 안 쓰고 닫은 파일이 다음 파일과 함께 들어가지 않게. 넣은 뒤 [되돌리기]는 그대로 남는다.
+  dialog.addEventListener("close", () => { YEARFILE_VIEW.read = null; if (typeof renderClassSections === "function") renderClassSections(); });
   return dialog;
 }
 

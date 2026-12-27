@@ -497,6 +497,9 @@ function classSectionsStudentTimetable(info) {
   const student = `${info.key}${info.name ? ` ${info.name}` : ""}${next}`;
   const cellText = (entry) => [`${entry.courseName}${entry.sectionNo ? ` ${classSectionsPrintCircled(entry.sectionNo)}` : ""}`, entry.roomLabel || "교실 미정", entry.teacher || ""].filter((line, i) => i < 2 || line);
   const entries = (info.entries || []).map((entry) => ({ ...entry, slots: (entry.times || []).map(classSectionsPrintTime).filter(Boolean) }));
+  // 묶음이 둘이면 블록 글자가 겹친다(둘 다 a): 겹치는 글자에만 묶음 이름을 붙인다.
+  const groupsOf = (letter) => new Set(entries.filter((entry) => entry.blockLetter === letter).map((entry) => entry.groupLabel || "")).size;
+  for (const entry of entries.filter((item) => item.groupLabel && groupsOf(item.blockLetter) > 1)) entry.blockName = `${String(entry.groupLabel).split(" · ").pop()} ${entry.blockLetter}`;
   const timed = entries.filter((entry) => entry.slots.length);
   const untimed = entries.filter((entry) => !entry.slots.length).map((entry) => `${entry.blockLetter}블록: ${cellText(entry).join(" · ")}`);
   let grid = null;
@@ -517,8 +520,8 @@ function classSectionsStudentTimetable(info) {
         if (cell.kind === "move" || cell.kind === "clash") {
           cell.kind = "clash";
           cell.lines = [...cell.lines, ...cellText(entry)];
-          cell.block = `${cell.block}/${entry.blockLetter}`;
-        } else Object.assign(cell, { kind: cell.kind === "fixed" ? "clash" : "move", lines: cell.kind === "fixed" ? [...cell.lines, ...cellText(entry)] : cellText(entry), block: entry.blockLetter });
+          cell.block = `${cell.block}/${entry.blockName || entry.blockLetter}`;
+        } else Object.assign(cell, { kind: cell.kind === "fixed" ? "clash" : "move", lines: cell.kind === "fixed" ? [...cell.lines, ...cellText(entry)] : cellText(entry), block: entry.blockName || entry.blockLetter });
       }
     }
     // 7단계 시간표의 반 수업: 비어 있는 칸에만 채운다

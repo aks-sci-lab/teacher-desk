@@ -38,6 +38,10 @@ class ApiTests(test_server.ServerTests):
         self.assertEqual(len(self.roster()), 2)
         self.req("GET", "/api/roster")
         self.assertEqual(len(self.roster()), 2)   # 두 번 옮기지 않음
+        # 교육과정 창이 읽는 한 학년 명렬(점검 96): 이 PC 안에서만, 학년을 꼭 적어야 함
+        self.assertEqual(self.req("GET", "/api/roster/names?grade=1")[1]["students"][0], {"grade": "1", "classroom": "3", "number": "1", "name": "김가온"})
+        self.assertEqual(self.req("GET", "/api/roster/names?grade=2")[1]["students"], [])
+        self.assertEqual(self.req("GET", "/api/roster/names")[0], 400)
         # 붙여 넣기·CSV(CP949)·엑셀 — 올린 학년만 바뀜
         self.assertEqual(self.req("POST", "/api/roster", {"text": "아무 글"})[0], 400)
         self.assertEqual(self.req("POST", "/api/roster", {})[0], 400)
