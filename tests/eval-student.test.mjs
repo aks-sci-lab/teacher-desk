@@ -6,13 +6,13 @@ import { guardPaste } from '../pass/eval/js/guard.js';
 import { createStore, draftKey, normCode, pickDraft } from '../pass/eval/js/store.js';
 import { fitSize } from '../pass/eval/js/image.js';
 import { addPoint, newStroke, toUnit, UNIT } from '../pass/eval/js/drawing.js';
-import { placeCard } from '../pass/eval/js/blocks/sort.js';
+import { placeCard, tapTarget } from '../pass/eval/js/blocks/sort.js';
 import { DEMO_SHEET, DEMO_BLOCKS } from '../pass/eval/js/demo.js';
 
 // ---------------------------------------------------------------- 가짜 화면(최소한)
 class FNode {
     constructor(tag) {
-        this.tagName = tag.toUpperCase(); this.children = []; this.attrs = {}; this.style = {}; this.listeners = {};
+        this.tagName = tag.toUpperCase(); this.children = []; this.attrs = {}; this.style = { setProperty(k, v) { this[k] = v; } }; this.listeners = {};
         this.parentNode = null; this._text = ''; this.className = ''; this.value = ''; this.disabled = false;
         const self = this;
         this.classList = {
@@ -247,6 +247,11 @@ test('분류 끌어 놓기: 카드 하나만 칸을 옮기고 원래 답은 그�
     assert.deepEqual(a, [-1, -1, 1]);
     assert.deepEqual(placeCard(b, 0, -1), [-1, -1, 1]);
     assert.deepEqual(placeCard(a, 9, 0), a);
+    // 고른 채 다른 칸에 놓인 카드 위를 눌러도 그 칸에 놓음(점검 17). 같은 칸·카드 모음의 카드는 바꿔 고르기
+    assert.equal(tapTarget([-1, 2, 2], 0, 1), 2);
+    assert.equal(tapTarget([2, 2, -1], 0, 1), null);
+    assert.equal(tapTarget([0, -1, -1], 0, 1), null);
+    assert.equal(tapTarget([-1, 2, 2], -1, 1), null);
 });
 
 // ---------------------------------------------------------------- 블록 그리기(가짜 화면)
@@ -631,6 +636,7 @@ test('척도 블록: 눌러서 고르고 다시 누르면 풀린다', async () =
     mountSheet(root, sheet, { answers: { s1: [-1, 2] }, onChange: (x) => changes.push(JSON.parse(JSON.stringify(x))) });
     const opts = root.querySelectorAll('.scale-opt');
     assert.equal(opts.length, 8);
+    assert.equal(root.querySelectorAll('.scale-opts')[0].style['--n'], '4');   // 칸 수는 코드로 넣어야 함(보안 설정이 style 글을 막음, 점검 16)
     assert.ok(opts[6].hasClass('on'));              // 저장한 답(둘째 줄 '아니다')
     opts[0].fire('click');
     assert.deepEqual(changes.at(-1).s1, [0, 2]);
