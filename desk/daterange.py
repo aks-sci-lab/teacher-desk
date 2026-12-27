@@ -41,6 +41,30 @@ def _number_end(start, m):
     return end
 
 
+# 달 없이 적은 '18일까지'·'18일(금)' (12-28). '연가 3일까지 가능'·'최대 5일까지' 는 며칠 동안이고, '지난달 25일' 은 지난 날
+P_DAY_ONLY = re.compile(r"(?<![\d가-힣./~∼～\-–])(\d{1,2})\s*일(?:\s*\(\s*([월화수목금토일])(?:요일)?\s*\)|"
+                        r"(?=\s*(?:(?:오전|오후)?\s*\d{1,2}(?::\d{2}|\s*시(?:\s*\d{1,2}\s*분|\s*반)?)\s*)?까지(?!\s*(?:만\s*)?(?:가능|쓸|쓰실|사용|연장|허용|인정))))")
+P_NOT_DAY = re.compile(r"(?:박|최대|최장|총|연속|지난\s*달|전월|매월|매달|다음\s*달|휴가|연가|병가|공가|출장|결석)(?:은|는|을|를)?\s*$")
+
+
+def day_only(text, ref):
+    """[(match, 날짜)]. 요일이 적혔으면 요일이 맞는 달(이번 달·다음 달), 없으면 가장 가까운 앞날. 막 지난 날(사흘 안)은 지난 일을 말한 것이라 뺌."""
+    out = []
+    after = ref.replace(day=1) + timedelta(days=32)
+    for m in P_DAY_ONLY.finditer(text):
+        if P_NOT_DAY.search(text, max(0, m.start() - 12), m.start()):
+            continue
+        near = [d for d in (_day(ref.year, ref.month, m[1]), _day(after.year, after.month, m[1])) if d]
+        if m[2]:
+            day = next((d for d in near if "월화수목금토일"[d.weekday()] == m[2]), None)
+        else:
+            day = next((d for d in near if (ref - d).days <= 3), None)
+            day = None if day and day < ref else day
+        if day:
+            out.append((m, day))
+    return out
+
+
 P_JOIN = re.compile(r"[\s,(（\[]*(?:(?:즉|곧)\s*)?")
 P_CLOSE = re.compile(r"\s*[)）\]]")
 

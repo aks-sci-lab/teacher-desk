@@ -3,6 +3,7 @@
 menu.py 가 600줄을 넘어 나눔(텔레그램 개편 T5 앞). MenuMixin 이 이 클래스를 물려받아 씁니다 (desk/tg/menu.py).
 """
 
+from .. import memodates
 from .common import *  # noqa: F401,F403  명령 낱말·한도·도우미 함수
 
 
@@ -34,11 +35,16 @@ class ItemSendMixin:
 
     def register_item(self, cid, item_id):
         """수신함에서 체크하는 것과 같음: 이 자료의 일정을 달력·브리핑에 넣음."""
-        it = self.db.one("SELECT id, title, registered FROM items WHERE id = ?", (item_id,))
+        it = self.db.one("SELECT id, title, body, source, received_at, registered FROM items WHERE id = ?", (item_id,))
         if not it:
             return self.reply(cid, "없는 자료입니다.")
         if it["registered"]:
             return self.reply(cid, "이미 달력에 들어 있습니다.")
+        if it["source"] == "cool":   # 쪽지는 날짜마다 그 일의 이름으로 (쪽지 제목 하나로 모두 똑같이 보였음, 12-28). 쪽지 창에서 날짜를 누른 것과 같은 이름
+            for d in memodates.memo_dates(self.db, it):
+                if d["candidate"] and not d["added"]:
+                    self.db.execute("UPDATE events SET text = ?, time = COALESCE(time, ?), picked = 1 WHERE id = ? AND picked = 0",
+                                    (d["text"], d["time"], d["candidate"]["id"]))
         self.db.execute("UPDATE items SET registered = 1 WHERE id = ?", (item_id,))
         n = self.db.one("SELECT COUNT(*) AS n FROM events WHERE item_id = ?", (item_id,))["n"]
         return self.reply(cid, f"📅 '{cut(self.mask(it['title']), 30)}' 일정 {n}건을 달력에 넣었습니다. (취소는 업무 데스크 달력에서 지우세요)")

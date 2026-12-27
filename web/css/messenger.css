@@ -179,7 +179,7 @@ body.desk-file-dragging #mdock-rail { position: relative; z-index: 36; }
 #ipop .item-side { position: static; }
 #ipop .item-kicker > :first-child { display: none; }   /* 출처는 머리에 있음 */
 @container (min-width: 960px) { #ipop .item-grid { grid-template-columns: minmax(0, 1fr) 300px; } }
-@container (max-width: 760px) { #ipop .evc { grid-template-columns: 130px minmax(0, 1fr); } #ipop .evc-tools { grid-column: 2; } }
+@container (max-width: 760px) { #ipop .evc { grid-template-columns: 156px minmax(0, 1fr); } #ipop .evc-tools { grid-column: 2; } }
 .item-head .made-line { margin-top: var(--sp-3); }
 #mpop.moving { opacity: .94; box-shadow: 0 20px 50px rgba(16, 24, 40, .3); }
 #mpop .mcol-detail { flex: 1 1 auto; min-height: 0; border: 0; border-radius: 0; }
