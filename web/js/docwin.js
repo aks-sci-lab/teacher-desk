@@ -67,8 +67,10 @@ function clampRect(r) {
 
 function defaultRect(o) {
     const b = bounds();
+    const dock = document.querySelector('#mdock.slid')?.getBoundingClientRect().right || 0;   // 밀려나온 메신저 칸 밑에 깔리지 않게 (12-28 점검 M12)
+    if (dock > b.left && b.right - dock >= MIN_W + 24) Object.assign(b, { left: dock, w: b.right - dock });
     const n = [...wins.values()].filter(x => !x.min && x.mode === 'normal').length % 6;
-    const w = Math.min(b.w - 24, Math.max(560, Math.round(b.w * (o.wide ? 0.68 : 0.58))));
+    const w = Math.min(b.w - 24, Math.max(Math.min(560, b.w - 24), Math.round(b.w * (o.wide ? 0.68 : 0.58))));
     const h = b.h - 20 - n * STEP;
     return clampRect({ x: b.left + (b.w - w) / 2 + (n - 2) * STEP, y: b.top + 10 + n * STEP, w, h });
 }

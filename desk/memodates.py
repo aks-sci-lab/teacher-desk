@@ -64,7 +64,10 @@ def memo_dates(db, item):
             e = e or by_date.get(iso) or {}
             t = e.get("time") or extract.find_time(line[end:end + 25])
             first = (by_date.get(iso) or {}).get("text") or ""
-            txt = clean_title(e.get("text") or line, ref) or clean_title(first, ref) or title   # 날짜를 빼고 남은 글이 이름이 못 되면 쪽지 제목
+            txt = clean_title(e.get("text") or line, ref)
+            if len(txt) > MAX_TITLE:   # 한 줄로 길게 쓴 쪽지: 그 날짜가 든 문장만 (12-28 점검 M20)
+                txt = short_title(line, start, end, ref) or txt
+            txt = txt or clean_title(first, ref) or title   # 날짜를 빼고 남은 글이 이름이 못 되면 쪽지 제목
             ev = {"match": match, "line": line, "date": iso, "end_date": (end_d.isoformat() if end_d else e.get("end_date")),
                   "time": t, "kind": e.get("kind") or "event", "category": e.get("category") or "참고",
                   "text": txt[:120]}
@@ -120,6 +123,26 @@ def _pair(jobs, rows, ref, only=True):
                 jobs.remove(job)
                 rows.remove(row)
     return got
+
+
+MAX_TITLE = 30
+P_JOINED = re.compile(r"(?:해)?\s*주시(?:고|며|기)?$|\s*(?:이|가)?\s*있으니$")   # 마디 끝의 이음말
+
+
+def short_title(line, start, end, ref):
+    """긴 줄에서 날짜(start~end)가 든 문장, 그래도 길면 날짜가 든 마디만 일정 제목으로. 못 정하면 앞 30자(낱말 끝에서)와 '…'."""
+    best, a, b = "", 0, len(line)
+    for cut in (r"(?<=[다요죠])[.!?~]*\s+|[.!?]\s+|\n", r"[,;]\s*|(?<=[고며니])\s+|(?<=[아어여]서|지만)\s+"):
+        a = max([m.end() for m in re.finditer(cut, line) if a < m.end() <= start], default=a)
+        b = min([m.start() for m in re.finditer(cut, line) if end <= m.start() < b], default=b)
+        got = P_JOINED.sub("", re.sub(r"(?<=\s)(?:에|에는|까지|부터)\s+", "", clean_title(line[a:b], ref)))
+        if len(got) >= 4:
+            best = got
+        if 4 <= len(got) <= MAX_TITLE:
+            return got
+    if len(best) <= MAX_TITLE:
+        return best
+    return best[:MAX_TITLE].rsplit(" ", 1)[0].rstrip(" ,.") + "…"
 
 
 def clean_title(line, ref):

@@ -111,6 +111,8 @@
 .msgr .mc-title:focus, .msgr .mc-body:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
 .msgr .mc-files { display: flex; flex-wrap: wrap; gap: 6px; }
 .msgr .mc-files:empty { display: none; }
+.msgr .mc-files .mc-fname { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* 이름이 길어도 크기와 [×] 는 늘 보임 */
+.msgr .mc-files .md-file > :not(.mc-fname) { flex: none; }
 .msgr .mc-foot { display: flex; align-items: center; gap: 8px; }
 .msgr .mc-status { flex: 1; min-width: 0; margin: 0; }
 .msgr .mc-send { flex: none; max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

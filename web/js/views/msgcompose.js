@@ -76,6 +76,14 @@ function restartButton(status, fix) {
     clear(fix, again);
 }
 
+const MAX_BODY = 4000;   // 쪽지 하나에 넣는 글자 수 (서버도 같음)
+// 긴 글을 붙여 넣어 뒤가 잘리면 알림 (전에는 앞 4,000자만 남고 말이 없었음, 12-28 점검 M15)
+function warnCut(e) {
+    const t = e.target, put = (e.clipboardData?.getData('text') || '').replace(/\r\n/g, '\n');
+    const all = t.value.length - (t.selectionEnd - t.selectionStart) + put.length;
+    if (all > MAX_BODY) toast(`글이 길어 뒤 ${(all - MAX_BODY).toLocaleString()}자가 잘렸어요 (쪽지 하나에 ${MAX_BODY.toLocaleString()}자까지). 긴 글은 파일로 붙여 주세요.`, 'error', 10000);
+}
+
 /**
  * 쪽지 쓰는 칸.
  * opts.draft: msgdraft.js newDraft() — 다른 쪽지를 봤다 와도 쓰던 것이 남게 부르는 쪽이 들고 있음
@@ -97,7 +105,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, open 
         oninput: e => { draft.title = e.target.value; },
     });
     const text = el('textarea.mc-body', {
-        rows: 3, maxLength: 4000, value: draft.body,
+        rows: 3, maxLength: MAX_BODY, value: draft.body, onpaste: warnCut,
         placeholder: reply ? `${reply.sender} 선생님께 답장 (Ctrl+Enter 로 보내기)` : '내용 (Ctrl+Enter 로 보내기)',
     });
     const files = el('div.mc-files');
@@ -133,7 +141,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, open 
                 }, '×'))),
             add);
         clear(files, draft.files.map(f => el('span.md-file', { title: f.note ? `${f.name} (${f.note})` : f.name },
-            fileMark(f.name), ' ', f.name, el('span.muted.small', ` ${sizeText(f.size)}${f.note ? ` · ${f.note}` : ''}`),
+            fileMark(f.name), ' ', el('span.mc-fname', f.name), el('span.muted.small', ` ${sizeText(f.size)}${f.note ? ` · ${f.note}` : ''}`),
             el('button.mc-x', {
                 type: 'button', title: '빼기', 'aria-label': `${f.name} 빼기`,
                 onclick: () => { draft.files = draft.files.filter(x => x.id !== f.id); paint(); },

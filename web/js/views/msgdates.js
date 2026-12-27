@@ -5,12 +5,14 @@
 // - 날짜 찾기는 서버 규칙(desk/memodates.py, 공문 일정 뽑기와 같은 규칙), 넣기는 원래 /api/events.
 import { api } from '../api.js';
 import { el, clear } from '../ui.js';
+import { on } from '../shell.js';
 import { openEventPop, shortDay } from '../eventpop.js';
 
 const cache = new Map();   // 쪽지마다 한 번만 물어봄
 
 // 자료를 다시 그릴 때(달력에 넣거나 뺀 뒤) 새로 묻게
 export const forgetDates = id => cache.delete(id);
+on('data-changed', () => cache.clear());   // 달력에서 지운 일정이 '✓ 넣었어요' 로 남아 다시 못 넣던 것 (12-28 점검 M5)
 
 function ask(id) {
     if (!cache.has(id)) cache.set(id, api.post('/api/messenger/dates', { item_id: id }).catch(() => ({ dates: [] }))
