@@ -49,6 +49,9 @@ export function aiFooter(st, ai, hiddenCount) {
     const foot = el('div.brief-ai');
     let timer = null;
     const res = st?.result || {};
+    // 덧붙인 '새로 들어온 것' 까지 합쳐 마지막 시각과 읽은 건수 (12-28 점검 B16: 새 것 11건을 요약해도 '0건')
+    const lastAt = res.updates?.[0]?.at || res.at || '';
+    const read = (res.used ?? res.count ?? 0) + (res.updates || []).reduce((n, u) => n + (u.used || 0), 0);
     const draw = (running, note) => {
         const more = el('button.btn.small', { title: '요약 다시 만들기·범위·숨긴 줄', onclick: () => popMenu(more, [
             st.new_count ? el('button', { onclick: () => run('new') }, `새 것만 요약 (${st.new_count}건)`) : null,
@@ -56,13 +59,13 @@ export function aiFooter(st, ai, hiddenCount) {
             res.range === 'week' ? el('button', { onclick: () => run('full', 'visit') }, '마지막으로 닫은 이후로 요약')
                 : el('button', { onclick: () => run('full', 'week') }, '지난 1주일로 요약'),
             hiddenCount ? el('button', { onclick: () => hiddenModal(ai, st.hidden || []) }, `숨긴 줄 ${hiddenCount}개 보기`) : null,
-            el('p', res.at ? `${res.at} · ${res.range === 'visit' ? `${atLabel(res.since)} 이후` : '지난 1주일'} 자료 ${res.used ?? res.count ?? 0}건${res.model ? ` · ${res.model}` : ''}` : '아직 요약이 없습니다.'),
+            el('p', res.at ? `${res.at} · ${res.range === 'visit' ? `${atLabel(res.since)} 이후` : '지난 1주일'} 자료 ${read}건${res.model ? ` · ${res.model}` : ''}` : '아직 요약이 없습니다.'),
             st.auto_window && !st.auto_window.allowed ? el('p', st.auto_window.mode === 'eval' ? st.auto_window.text : `자동 요약은 수업 시간에만 · ${st.auto_window.text}`) : null,
         ]) }, '요약 ⋯');
         clear(foot,
-            running ? el('span.ai-run', el('span.spin'), running) : el('span', res.at ? `AI 요약 ${res.at.slice(11, 16)}${dayLabel(res.at.slice(0, 10)).includes('오늘') ? '' : ` (${dayLabel(res.at.slice(0, 10), false)})`} · ${res.used ?? res.count ?? 0}건` : 'AI 요약 아직 없음',
+            running ? el('span.ai-run', el('span.spin'), running) : el('span', res.at ? `AI 요약 ${lastAt.slice(11, 16)}${dayLabel(lastAt.slice(0, 10)).includes('오늘') ? '' : ` (${dayLabel(lastAt.slice(0, 10), false)})`} · ${read}건` : 'AI 요약 아직 없음',
                 st.new_count && !running ? el('b', ` · 새 자료 ${st.new_count}건`) : '',
-                !running && !st.new_count && res.checked && !res.checked.added && res.checked.at > (res.updates?.[0]?.at || res.at || '')
+                !running && !st.new_count && res.checked && !res.checked.added && res.checked.at > lastAt
                     ? el('span.muted', ` · ${res.checked.at.slice(11, 16)} 뒤 새 자료 없음`) : ''),
             note ? el('span.bad', note) : null,
             el('span.spacer'), more);

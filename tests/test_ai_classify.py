@@ -54,8 +54,7 @@ class ApplyTests(unittest.TestCase):
 
     def test_parse_and_year(self):
         rows = ai.parse_summary("## 꼭 할 일\n- **01/05(월)** · 결과 보고 [1, 2]\n- 상시 · 이수증 제출 [3]\n- 없음")
-        self.assertEqual(rows, [("todo", "01/05(월)", "결과 보고", [1, 2]), ("todo", "상시", "이수증 제출", [3]),
-                                ("todo", "", "없음", [])])
+        self.assertEqual(rows, [("todo", "01/05(월)", "결과 보고", [1, 2]), ("todo", "상시", "이수증 제출", [3])])   # '- 없음' 은 줄로 세지 않음 (12-28 TG2)
         self.assertEqual(ai.row_date("01/05(월)", date(2026, 12, 20)), date(2027, 1, 5))   # 12월에 받은 1월은 다음 해
         self.assertIsNone(ai.row_date("상시", date(2026, 12, 20)))
 

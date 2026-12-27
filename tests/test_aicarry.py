@@ -74,7 +74,8 @@ class CarryTests(unittest.TestCase):
         self.assertCountEqual(self.whats(), [
             "연수 이수증 내기", "방과후 신청서 학년부 제출",                       # 새 요약. 같은 날 같은 일은 새 줄 하나로
             "가정통신문 회신 수합", "성적 처리 계획서 제출", "교실 비품 점검", "학급 문고 정리",
-            "과학 주간", "교과협의회"])                                         # 지난 줄(12/10·12/8)과 '없음' 은 빠짐
+            "출석부 확인",                                                      # 못 끝낸 어제 할 일은 '지남'으로 며칠 더 (12-28 B22)
+            "과학 주간", "교과협의회"])                                         # 지난 행사(12/8)와 '없음' 은 빠짐
         items = {x["what"]: x["items"] for x in self.rows()}
         self.assertEqual(items["성적 처리 계획서 제출"], [self.old[0], self.old[2]])   # 번호를 다시 매겨도 같은 자료
         self.assertEqual(items["연수 이수증 내기"], [self.night[0]])
@@ -84,7 +85,11 @@ class CarryTests(unittest.TestCase):
         got = self.whats(FRI + timedelta(days=1))
         self.assertEqual(len(got), len(set(got)))
         self.assertIn("연수 이수증 내기", got)
-        self.assertNotIn("가정통신문 회신 수합", got)
+        self.assertIn("가정통신문 회신 수합", got)
+        self.morning("## 꼭 할 일\n- 없음", date(2026, 12, 17))
+        self.assertIn("출석부 확인", self.whats(date(2026, 12, 17)))
+        self.morning("## 꼭 할 일\n- 없음", date(2026, 12, 18))
+        self.assertNotIn("출석부 확인", self.whats(date(2026, 12, 18)))           # 7일 지나면 뺌
 
     def test_finished_and_hidden_do_not_come_back(self):
         self.evening()
@@ -95,7 +100,7 @@ class CarryTests(unittest.TestCase):
         self.db.execute("UPDATE items SET status = 'done' WHERE id = ?", (self.old[2],))   # [3] 만 근거인 할 일은 끝난 일
         self.morning("## 꼭 할 일\n- 없음")
         got = self.whats()
-        self.assertCountEqual(got, ["성적 처리 계획서 제출", "학급 문고 정리", "과학 주간", "교과협의회"])
+        self.assertCountEqual(got, ["출석부 확인", "성적 처리 계획서 제출", "학급 문고 정리", "과학 주간", "교과협의회"])
         ai.set_hidden(self.db, "todo|상시|교실비품점검", False)                    # [숨긴 줄 보기] 에서 되돌리면 다시 나옴
         self.assertIn("교실 비품 점검", self.whats())
 
@@ -154,7 +159,7 @@ class CarryTests(unittest.TestCase):
             self.assertEqual(pin(same), same)
 
     def test_periods_last_until_end_day(self):
-        for when, keep in (("12/9(수)~12/12(토)", True), ("12/9~12", True), ("12/9(수)~12/10(목)", False)):
+        for when, keep in (("12/9(수)~12/12(토)", True), ("12/9~12", True), ("12/9(수)~12/10(목)", True), ("12/1(화)~12/3(목)", False)):
             r = {"text": "", "ids": []}
             aicarry.carry(self.db, r, [{"at": "2026-12-10 18:00", "text": f"## 꼭 할 일\n- {when} · 신청", "ids": []}], today=FRI)
             self.assertEqual("신청" in r["text"], keep, when)

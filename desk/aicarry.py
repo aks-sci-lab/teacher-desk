@@ -4,6 +4,7 @@
 - 아직 안 지난 할 일·행사와 날짜 없는 할 일을 골라 새 요약 글 끝에 '이어 온 것' 칸으로 붙인다. 글과 자료 번호 모양이 같아
   브리핑·텔레그램 '오늘'·알림이 고치지 않고 그대로 읽는다.
 - 줄의 글은 바꾸지 않는다. 숨긴 줄(끝냄·✕)과 할 일로 옮긴 줄은 '칸|날짜|내용' 이름표로 기억하므로 글이 같아야 계속 숨는다.
+- 날짜가 지났어도 끝내지 않은 할 일은 PAST_DAYS 일 더 가져가 '지남'으로 보이게 한다(12-28 점검 B22). 지난 행사는 뺀다.
 - 날짜 없는 할 일은 처음 나온 날부터 UNDATED_DAYS 일, 가장 새것 UNDATED_MAX 개까지만.
 '내일·이번 주' 같은 말은 날이 바뀌면 틀리므로 요약을 받자마자 날짜로 바꾼다(pin).
 """
@@ -14,6 +15,7 @@ from datetime import date, timedelta
 from . import ai, extract
 
 UNDATED_DAYS = 14
+PAST_DAYS = 7
 UNDATED_MAX = 10
 DATED_MAX = 60
 HEADS = {"todo": "## 꼭 할 일 (이어 온 것)", "event": "## 다가오는 행사·회의 (이어 온 것)"}
@@ -192,7 +194,7 @@ def carry(db, result, blocks, first=None, today=None, reread=()):
             if r["key"] in keys:
                 continue
             last = _last_day(r, today)
-            if (last and last < today) or (not last and r["kind"] != "todo") or _finished(db, r):
+            if (last and last < today - timedelta(days=PAST_DAYS if r["kind"] == "todo" else 0)) or (not last and r["kind"] != "todo") or _finished(db, r):
                 continue
             if r["items"] and set(r["items"]) <= reread:
                 continue
@@ -206,7 +208,7 @@ def carry(db, result, blocks, first=None, today=None, reread=()):
             keys.add(r["key"])
             r["last"] = last
             (tucked if gone else dated if last else undated).append(r)   # 숨긴 줄도 가져감: [숨긴 줄 보기]·할 일 지우기로 되돌릴 수 있게
-    dated.sort(key=lambda r: r["last"])
+    dated.sort(key=lambda r: (r["last"] < today, r["last"]))   # 많아서 자를 때 안 지난 것부터 남김
     undated.sort(key=lambda r: r["first"], reverse=True)
     rows = dated[:DATED_MAX] + undated[:UNDATED_MAX] + tucked
     ids = list(result.get("ids") or [])
