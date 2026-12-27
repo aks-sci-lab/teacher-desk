@@ -71,7 +71,7 @@ class ItemSendMixin:
                 self.send("아래 단추로 답장하거나 PDF 로 볼 수 있습니다." if self.pdf_ready(item_id)
                           else "이 쪽지에 답장하려면 아래 단추를 누르세요.", cid, buttons)
             return head + f"(원문 {len(body):,}자 — 글 파일로 보냄)"
-        parts = chunks(head + body)
+        parts = [AS_IS + p for p in chunks(head + body)]   # 달라고 한 원문은 이름도 그대로
         for i, part in enumerate(parts):
             self.send(part, cid, buttons if i == len(parts) - 1 else None)   # 단추는 마지막 조각에만
         return head + body

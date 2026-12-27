@@ -99,7 +99,7 @@ export function telegramBox() {
         !linked && item('텔레그램 연결 방법 BotFather 봇 만들기', TELEGRAM_STEPS()),
         secretField('telegram_token', '봇 토큰', '', 'BotFather 가 준 토큰'),
         item('텔레그램 상태 연결 코드 시험 알림 연결 끊기', telegramStatus()),
-        line('새 자료 알림에 담을 내용', '', pick('telegram_detail', '새 자료 알림에 담을 내용', [['counts', '개수만'], ['titles', '제목까지'], ['summary', '요약까지']], 'titles')),
+        line('새 자료 알림에 담을 내용', '‘개수만’이면 쪽지 요약·원문·사진도 보내지 않아요', pick('telegram_detail', '새 자료 알림에 담을 내용', [['counts', '개수만'], ['titles', '제목까지'], ['summary', '요약까지']], 'titles')),
         switchLine('telegram_cool_summary', '쪽지를 AI 로 요약해 받기', '', '새 쪽지마다 AI 가 보낸 사람·업무 내용·마감·첨부·긴급 여부로 요약해 보냅니다(AI 쓰기를 켠 경우만, 한 번에 3건까지). 학생 이름은 가려서 AI 에 보내고 요약에서도 가립니다. 3분 안에 요약하지 못하면 [원문] 단추만 보냅니다.'),
         switchLine('telegram_photos', '쪽지 사진 받기', '', '새 쪽지의 사진을 한 번에 10장까지 보냅니다. 사진 속 내용은 가릴 수 없으니 학생 정보가 든 사진이 걱정되면 끄세요.'),
         switchLine('telegram_remind', '다가오는 일정·할 일 알림', '', '시각이 정해진 일은 30분 전에, 날짜만 있는 일은 그날 아침 7시 30분에 한 번 묶어서 보냅니다. 같은 일은 두 번 보내지 않고, 끝낸 일은 보내지 않습니다.'),

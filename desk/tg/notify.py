@@ -276,7 +276,7 @@ class NotifyMixin:
             buttons = self.cool_reply_buttons({"id": r["id"], "source": "cool", "body": r["body"]})
             level, why = memo_level(self.db, r["id"])
             for k in range(0, len(body), 3500):
-                text = (head + "\n\n" if k == 0 else "") + body[k:k + 3500]
+                text = AS_IS + (head + "\n\n" if k == 0 else "") + body[k:k + 3500]
                 if k + 3500 >= len(body):   # 소리·단추는 마지막 조각에만
                     self.alert(level, "쪽지 원문", text, buttons=buttons, item_id=r["id"], why=why, again=True)
                 else:
@@ -315,7 +315,8 @@ class NotifyMixin:
     def cool_summary_targets(self, stats):
         """AI 요약 글로 보낼 새 쿨메신저 쪽지 (최신 것부터). 켜져 있지 않으면 []."""
         ids = list(stats.get("new_ids") or [])
-        if not (ids and self.chat_id and self.item_ai and self.config["telegram_cool_summary"] and self.config["ai_enabled"]):
+        if not (ids and self.chat_id and self.item_ai and self.config["telegram_cool_summary"] and self.config["ai_enabled"]
+                and self.config["telegram_detail"] != "counts"):
             return []
         rows = self.db.query(
             f"SELECT id FROM items WHERE source = 'cool' AND TRIM(body) != '' AND id IN ({','.join('?' * len(ids))}) "
@@ -399,6 +400,8 @@ class NotifyMixin:
         head = f"📨 쿨메신저 쪽지{' ' + str(n) + '번' if isinstance(n, int) else ''}" + (f" · 👤 {sender}" if sender else "")
         if not self.config["telegram_cool_text"]:
             text = self.mask(text)
+        else:
+            text = AS_IS + text
         level, why = memo_level(self.db, item_id)
         self.alert(level, "짧은 쪽지", f"{head}\n{text}", item_id=item_id, why=why, again=True,
                    buttons=self.cool_buttons(item_id, it["body"], original=False, files=bool(coolmsg.files_in_text(it["body"]))))
@@ -417,7 +420,7 @@ class NotifyMixin:
         fields = None if failed else ai.cool_fields(it["ai_summary"], it["body"])
         has_files = bool(coolmsg.files_in_text(it["body"]) or (fields and fields["files"]))
         buttons = self.cool_buttons(item_id, it["body"], original=not with_text, files=has_files)
-        original = f"\n\n📨 원문\n{body}" if with_text else ""   # 원문은 가리지 않고 그대로 (원문 규칙), 긴 글은 send 가 나눔
+        original = f"{AS_IS}\n\n📨 원문\n{body}" if with_text else ""   # 원문은 가리지 않고 그대로 (원문 규칙), 긴 글은 send 가 나눔
         n = self.ref_number(item_id)
         head = f"🤖 쿨메신저 쪽지{' ' + str(n) + '번' if isinstance(n, int) else ''} · {cut(self.mask(it['title']), 40)}"
         level, why = memo_level(self.db, item_id, ai_text="" if failed else it["ai_summary"])   # 낱말 규칙 먼저, AI 는 올리기만
@@ -441,6 +444,8 @@ class NotifyMixin:
         return 1
 
     def notify_collect(self, stats, reason):
+        if self.config["telegram_detail"] == "counts":   # '개수만': 쪽지 요약·원문·사진도 보내지 않음 (12-28 점검 TG15)
+            return self.notify_counts(stats, reason)
         try:
             skip = self.cool_summary_targets(stats)[:COOL_SUMMARY_LIMIT]   # AI 요약 글로 따로 가는 쪽지 (0.6.12)
         except Exception:
@@ -469,16 +474,6 @@ class NotifyMixin:
             self.send_cool_attached_photos(stats)   # 그림 파일이 붙은 쪽지: 쿨메신저로 받아 그림만 (0.6.17, 뒤에서)
         except Exception as e:
             self.note_error(e, "쪽지 그림 첨부")
-
-    def list_level(self, ids):
-        """새 자료 목록 알림의 (단계, 🔴 쪽지 id, 까닭): 목록에만 나오는(따로 원문 글이 가지 않는) 쪽지 중 급한 것이 있으면 🔴.
-        없으면 📦 (모아 보내기 전까지는 소리 없이 바로)."""
-        if not self.config["telegram_cool_text"]:
-            for i in ids:
-                level, why = memo_level(self.db, i)
-                if level == RED:
-                    return RED, i, why
-        return BUNDLE, None, None
 
     def _refresh_text(self):
         stats = self.collector.run("telegram")

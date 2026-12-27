@@ -101,6 +101,8 @@ class AlertMixin:
         keyboard = keyboard or bool(board)
         quiet = {"disable_notification": True} if silent else {}
         parts = chunks(text) if len(text) > TEXT_LIMIT else [text]
+        if AS_IS in text:   # 원문: 나눈 조각마다 표시
+            parts = [AS_IS + p for p in parts]
         for part in parts[:-1]:   # 긴 글은 줄 단위로 나눠 보내고, 단추는 마지막 조각에만
             self.api("sendMessage", {"chat_id": chat_id, "text": part[:4000], **quiet}, timeout=15)
         params = {"chat_id": chat_id, "text": parts[-1][:4000], **quiet}
@@ -124,7 +126,7 @@ class AlertMixin:
         """파일 하나 보내기 (sendDocument, photo=True 면 sendPhoto, multipart). 표준 라이브러리만. 보낸 메시지 번호(못 알면 True)."""
         boundary = uuid.uuid4().hex
         parts = []
-        fields_ = [("chat_id", str(chat_id)), ("caption", caption[:1000])]
+        fields_ = [("chat_id", str(chat_id)), ("caption", self.mask(caption)[:1000])]
         if silent:
             fields_.append(("disable_notification", "true"))
         for k, v in fields_:
@@ -204,6 +206,22 @@ class AlertMixin:
             due = end if where == "class" else now + timedelta(seconds=NUDGE_AFTER)
             self.nudge_add(item_id, mid if isinstance(mid, int) and mid is not True else None, due, where, now)
         return mid
+
+    def notify_counts(self, stats, reason):
+        msg = self.collect_message(stats) if reason != "telegram" else None
+        if msg and self.chat_id:
+            level, red_id, why = self.list_level(list(stats.get("new_ids") or []))
+            self.alert(level, "새 자료 목록", msg, item_id=red_id, why=why, again=True)
+
+    def list_level(self, ids):
+        """새 자료 목록 알림의 (단계, 🔴 쪽지 id, 까닭): 목록에만 나오는(따로 원문 글이 가지 않는) 쪽지 중 급한 것이 있으면 🔴.
+        없으면 📦 (모아 보내기 전까지는 소리 없이 바로)."""
+        if not self.config["telegram_cool_text"] or self.config["telegram_detail"] == "counts":
+            for i in ids:
+                level, why = memo_level(self.db, i)
+                if level == RED:
+                    return RED, i, why
+        return BUNDLE, None, None
 
     def alert_file(self, kind, name, data, caption="", photo=False):
         """쪽지 사진·그림 같은 파일 알림: 소리는 그 쪽지 글(카드)이 내므로 늘 소리 없이."""
