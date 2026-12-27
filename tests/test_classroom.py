@@ -141,6 +141,15 @@ class DutyAndApiTests(ApiBase):
         self.assertEqual(cr.duty_on(db, cfg, "day", date(2026, 11, 16)), [12, 1])   # 수업일 5일 뒤, 끝에서 처음으로
         self.assertEqual(cr.duty_on(db, cfg, "week", date(2026, 11, 12)), [2])
 
+    def test_week_duty_stops_in_vacation(self):
+        """점검 25: 방학 주에는 주번이 없고, 개학하면 이어서."""
+        db = self.env.db
+        item = db.execute("INSERT INTO items(source, title, body, status, received_at, created_at) VALUES('school', '학사일정', '', 'new', '2026-12-01', 'x')")
+        db.execute("INSERT INTO events(item_id, date, end_date, kind, text) VALUES(?, '2026-12-28', '2027-01-29', 'event', '겨울방학')", (item,))
+        cfg = cr.clean_duty({"day": {"on": False}, "week": {"on": True, "per": 2, "start": "2026-12-21"}}, set(range(1, 13)))
+        week = lambda d: cr.duty_on(db, cfg, "week", d)
+        self.assertEqual((week(date(2026, 12, 22)), week(date(2027, 1, 6)), week(date(2027, 2, 1))), ([1, 2], [], [3, 4]))
+
     def test_seats_api_record_and_history(self):
         st, r = self.req("POST", "/api/class/seats/shuffle", {"seats": {"rows": 3, "cols": 4}})
         self.assertEqual(st, 200)

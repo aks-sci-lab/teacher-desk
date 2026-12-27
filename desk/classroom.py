@@ -530,13 +530,21 @@ def _school_days_between(db, start, end):
     return sum(1 for n in range((end - start).days) if is_school_day(start + timedelta(days=n), closed))
 
 
+def _school_weeks_between(db, start, end):
+    """start 주부터 end 앞 주까지(둘 다 월요일) 수업일이 하루라도 있는 주의 수. 방학 주에는 주번 순서도 멈춤."""
+    if end < start:
+        return -_school_weeks_between(db, end, start)
+    closed = absence.closed_days(db, start, end)
+    return sum(any(is_school_day(start + timedelta(days=w + n), closed) for n in range(5)) for w in range(0, (end - start).days, 7))
+
+
 def _duty_order(db, cfg):
     ex = set(cfg.get("exclude", []))
     return [n for n in numbers_of(db) if n not in ex]
 
 
 def duty_on(db, cfg, mode, d):
-    """그 날(일일)·그 주(주번)의 당번 번호들. 쉬는 날이면 []."""
+    """그 날(일일)·그 주(주번)의 당번 번호들. 쉬는 날·쉬는 주면 []."""
     c = cfg[mode]
     order = _duty_order(db, cfg)
     if not c["on"] or not order:
@@ -547,7 +555,10 @@ def duty_on(db, cfg, mode, d):
             return []
         steps = _school_days_between(db, start, d)
     else:
-        steps = ((d - timedelta(days=d.weekday())) - (start - timedelta(days=start.weekday()))).days // 7
+        mon = d - timedelta(days=d.weekday())
+        if not _school_weeks_between(db, mon, mon + timedelta(days=7)):
+            return []
+        steps = _school_weeks_between(db, start - timedelta(days=start.weekday()), mon)
     first = order.index(c["first"]) if c["first"] in order else 0
     per = min(c["per"], len(order))
     return [order[(first + steps * per + k) % len(order)] for k in range(per)]

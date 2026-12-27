@@ -12,8 +12,8 @@
 import json
 from datetime import date, datetime, timedelta
 
-from . import lessonyear, mydata
-from .classroom import ClassError, need
+from . import absence, lessonyear, mydata
+from .classroom import ClassError, is_school_day, need
 from .db import now_str
 from .queries import bump_attendance_rev
 
@@ -66,18 +66,23 @@ def _match(old, new):
 
 
 def _close(a, b):
-    """한 글자만 다르면 오타·개명으로 봄 (김가온 → 김가윤)."""
-    a, b = _norm(a), _norm(b)
-    return len(a) == len(b) >= 3 and sum(x != y for x, y in zip(a, b)) == 1
+    """한 글자만 다르거나(김가온 → 김가윤) 한 글자가 빠졌던 것이면(김온 → 김가온) 이름 고침으로 봄."""
+    a, b = sorted((_norm(a), _norm(b)), key=len)
+    if len(a) == len(b):
+        return len(a) >= 3 and sum(x != y for x, y in zip(a, b)) == 1
+    return len(a) >= 2 and len(b) == len(a) + 1 and any(b[:i] + b[i + 1:] == a for i in range(len(b)))
 
 
-def _suggest(old, new, changed, match):
-    """권하는 답: 예전 학생이 절반 넘게 안 보이면 새 학년도, 바뀐 이름이 모두 한 글자 차이면 이름 고침, 나머지는 번호·전입."""
+def _suggest(old, new, changed, match, here_now):
+    """권하는 답: 예전 학생이 절반 넘게 안 보이면 새 학년도, 바뀐 이름이 모두 한 글자 차이면 이름 고침, 나머지는 번호·전입.
+    한두 명이 딴 이름으로만 바뀌었으면 이름을 바꾼 학생인지 새로 온 학생인지 알 수 없어 권하지 않음(None)."""
     here = len(match)
     if len(changed) >= 3 and here * 2 < len(old):
         return "new"
     if all(match.get(n) is None and _close(old[n], new[n]) for n in changed):
         return "name"
+    if len(changed) <= 2 and all(n in here_now and n not in match and n not in match.values() for n in changed):
+        return None
     return "move"
 
 
@@ -161,7 +166,7 @@ def check(db, rows):
         "name": ["메모·자리·역할·제출물은 지금 번호에 그대로 있어요."]
         + ([f"올해 출결·상담 기록 {len(renamed)}건에 적힌 이름을 새 이름으로 바꿔요."] if renamed else []),
     }
-    return {"ask": True, "suggest": _suggest(old, new, p["changed"], match), "year": year, "lines": lines,
+    return {"ask": True, "suggest": _suggest(old, new, p["changed"], match, {s["number"] for s in db.students()}), "year": year, "lines": lines,
             "changed": [{"number": n, "old": old[n], "new": new[n]} for n in p["changed"]], "total": len(new)}
 
 
@@ -244,8 +249,17 @@ def _remap(conn, to):
     _put_rows(conn, "class_task_marks", [{**m, "number": to(m["number"])} for m in marks if to(m["number"]) is not None])
 
 
-def _empty(conn):
-    """새 학년도: 틀(교실 모양·구역 이름·당번 인원·모둠 수)만 남기고 비움."""
+def _duty_start(db, year):
+    """새 학년도 당번을 세기 시작할 날: 3월 전에 저장하면 3월 첫 수업일(남은 2월을 세지 않게), 3월부터는 오늘."""
+    first = date(year, 3, 1)
+    if today() >= first:
+        return today()
+    closed = absence.closed_days(db, first, first + timedelta(days=31))
+    return next((d for d in (first + timedelta(days=n) for n in range(31)) if is_school_day(d, closed)), first)
+
+
+def _empty(conn, start):
+    """새 학년도: 틀(교실 모양·구역 이름·당번 인원·모둠 수)만 남기고 비움. start: 당번을 1번부터 셀 날."""
     _remap(conn, lambda n: None)
     conn.execute("DELETE FROM class_data WHERE kind IN ('memo', 'rot_clean', 'rot_role')")
     row = conn.execute("SELECT data FROM class_data WHERE kind = 'groups'").fetchone()
@@ -255,7 +269,7 @@ def _empty(conn):
     if row:
         d = json.loads(row["data"])
         for k in ("day", "week"):
-            d[k] = {**(d.get(k) or {}), "start": today().isoformat()}
+            d[k] = {**(d.get(k) or {}), "start": start.isoformat()}
         conn.execute("UPDATE class_data SET data = ? WHERE kind = 'duty'", (json.dumps(d, ensure_ascii=False),))
     for t in ("class_history", "class_tasks", "class_task_marks", "class_call_drafts"):
         conn.execute(f"DELETE FROM {t}")
@@ -305,6 +319,7 @@ def save(db, config, rows, how=None):
             raise ClassError(str(e))
         year = _new_year()
         lessons = how == "new" and lessonyear.count(db, year) > 0
+        duty_start = _duty_start(db, year)
         data = _snapshot(db, lessons)
         match = p["match"] if how == "move" else {n: n for n in p["old"]}
         rows = _with_phones(db, rows, how, {n: o for o, n in match.items()})
@@ -316,7 +331,7 @@ def save(db, config, rows, how=None):
             data["records"] = _set_records(c, moving, "before", "after")
             aid = _archive(db, how, year - 1 if how == "new" else lessonyear.school_year(today()), data)
             if how == "new":
-                _empty(c)
+                _empty(c, duty_start)
                 if lessons:
                     lessonyear.roll(db, year)
             elif how == "move":
@@ -359,7 +374,12 @@ def restore(db, aid):
             c = db.conn
             back = _set_records(c, d.get("records", []), "after", "before")
             now["records"] = [{**x, "before": x["after"], "after": x["before"]} for x in back]
-            undo = _archive(db, "undo", lessonyear.school_year(today()), now)
+            kind, year = "undo", lessonyear.school_year(today())
+            if r["kind"] in ("new", "lesson"):   # 작년 자료를 꺼냄: 다시 되돌리면 그 학년도 보관으로 돌아가게 적어 둠
+                now["back"] = [r["kind"], r["year"]]
+            elif d.get("back"):
+                kind, year = d["back"]
+            undo = _archive(db, kind, year, now)
             for t, rows in d.get("tables", {}).items():
                 if t in TABLES:
                     _put_rows(c, t, rows)
