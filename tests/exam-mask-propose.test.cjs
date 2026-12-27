@@ -1,0 +1,38 @@
+/* 채점 앱: 가림 자리 제안(web/exam/js/23-mask-pages.js plan·propose·look) — 거꾸로 되거나 바뀌어 들어온 쪽, 양식이 다른 쪽을 알아채 이름을 가림 */
+const test=require('node:test'),assert=require('node:assert'),fs=require('fs'),path=require('path'),vm=require('vm');
+const JS=f=>fs.readFileSync(path.join(__dirname,'..','web','exam','js',f),'utf8');
+const W=150,H=848,NAME={x:.03,y:60/H,w:.94,h:40/H,k:'name'};
+/* 가짜 쪽: box=[위,아래,왼,오른] 네모들, ink=손글씨 자리. 점은 0(흰색)~1 */
+function sheet(box,seed=1,ink=[]){const A=new Float32Array(W*H),dot=(x,y,v=1)=>{if(x>=0&&x<W&&y>=0&&y<H)A[y*W+x]=Math.max(A[y*W+x],v)};let r=seed*7919;const rnd=()=>(r=(r*1103515245+12345)&0x7fffffff)/0x7fffffff;
+ for(const[a,b,l,n]of box){for(let x=l;x<n;x++)for(const y of[a,a+1,b,b+1])dot(x,y);for(let y=a;y<b;y++){dot(l,y);dot(n-1,y)}}
+ for(const[a,b,l,n]of ink)for(let k=0;k<(b-a)*(n-l)*.12;k++)dot(l+Math.floor(rnd()*(n-l)),a+Math.floor(rnd()*(b-a)),.8);return A}
+const down=(A,d)=>{const B=new Float32Array(W*H);for(let y=0;y<H;y++)if(y-d>=0&&y-d<H)B.set(A.subarray((y-d)*W,(y-d+1)*W),y*W);return B},turn=A=>A.slice().reverse();
+/* 양식: 앞쪽은 이름 칸(60~100)과 답 칸 둘, 뒤쪽은 답 칸 셋 */
+const F1=[[60,100,12,138],[60,100,40,70],[60,100,90,110],[130,330,12,138],[360,520,12,138]],F2=[[40,150,12,138],[190,470,12,138],[500,560,12,60]],
+ OTHER=[[30,75,12,138],[105,135,12,138],[105,135,50,80],[170,240,12,75],[170,240,80,138],[300,700,12,138]];
+const front=(s,F=F1)=>sheet(F,s,[[66,96,42,68],[140,170+s*9%60,16,120],[370,400+s*13%60,16,110]]),back=s=>sheet(F2,s,[[50,80+s*11%50,16,120],[200,240+s*17%90,16,120]]);
+function mk(pages){const P=JS('08-perf.js'),IMG={},c=vm.createContext({console,NMK:null,S:{sheet:{th:['F1','F2'],masks:[{pg:1,...NAME}],use:[1,2]}},wsEnter:async()=>{},msg(){},clsOf:()=>'1반',load:async u=>({u,width:W,height:H}),
+  document:{createElement:()=>{let u;return{width:0,height:0,getContext:()=>({fillRect(){},drawImage(im){u=im.u},getImageData:()=>{const A=IMG[u],d=new Uint8ClampedArray(W*H*4);for(let i=0;i<W*H;i++)d[i*4]=d[i*4+1]=d[i*4+2]=255-A[i]*255;return{data:d}}})}}}});
+ vm.runInContext('var PF={nameKind:m=>m,'+P.slice(P.indexOf(' two:('),P.indexOf(' /* dk(x,y)'))+'};'+JS('23-mask-pages.js')+';this.PF=PF',c);
+ Object.assign(IMG,{F1:front(0),F2:back(0)});pages.forEach((A,i)=>IMG['p'+i]=A);c.PF.lineMask=async u=>({pg:1,x:.03,y:100/H,w:.94,h:40/H,...(u==='F2'?{}:{sure:1})});
+ const st=pages.map(()=>({}));return{c,L:pages.map((_,i)=>({g:{img:'p'+i,file:'2반.pdf',n:pages.length},p:st[i>>1],i:i>>1,k:i%2+1}))}}
+const near=(m,y)=>Math.abs(m.y*H-y)<=6,cls=(n,f=()=>0)=>Array.from({length:n},(_,i)=>[down(front(i+1),f(i)),down(back(i+1),f(i))]).flat();
+const plan=async pages=>{const{c,L}=mk(pages);await c.PF.plan(L);return L};
+
+test('보통 반과 조금 밀린 반은 살펴볼 표시 없이 밀린 만큼 옮겨 가린다',async()=>{const L=await plan(cls(5,()=>17));
+ assert.deepEqual(L.map(x=>x.why+(x.off?'!':'')),Array(10).fill(''));for(const x of L)x.k===1?assert.ok(x.m.length===1&&near(x.m[0],77),JSON.stringify(x.m)):assert.equal(x.m.length,0)});
+
+test('거꾸로 스캔된 앞쪽은 맨 아래의 이름을 가리고 알린다',async()=>{const P=cls(4);P[2]=turn(P[2]);const L=await plan(P);
+ assert.deepEqual([L[2].why,L[2].tn,L[2].off],['flip',1,true]);assert.ok(near(L[2].m[0],H-100),JSON.stringify(L[2].m));assert.equal(L.filter(x=>x.off).length,1)});
+
+test('이름이 있는 앞쪽이 뒤쪽 자리에 들어오면 거기서도 가리고 알린다',async()=>{const P=cls(4);[P[4],P[5]]=[P[5],P[4]];const L=await plan(P);
+ assert.deepEqual([L[4].why,L[5].why],['pg','pg']);assert.ok(near(L[5].m[0],60),JSON.stringify(L[5].m));assert.equal(L.filter(x=>x.off).length,2)});
+
+test('뒤쪽 자리에 다른 종이가 끼면 그 종이의 이름 줄을 짐작해 가린다',async()=>{const P=cls(4);P[3]=sheet(OTHER,9);const L=await plan(P);
+ assert.equal(L[3].why,'odd');assert.equal(L[3].off,true);assert.ok(L[3].m.some(m=>near(m,100)),JSON.stringify(L[3].m))});
+
+test('반 전체가 다른 활동지면 본보기 한 장만 살펴보게 하고 나머지는 그 장에 맞춰 옮긴다',async()=>{const P=Array.from({length:5},(_,i)=>[down(sheet(OTHER,i+1,[[310,340+i*20,16,120]]),i*3),back(i+1)]).flat(),L=await plan(P);
+ const F=L.filter(x=>x.why);assert.deepEqual(F.map(x=>[x.k,x.why]),[[1,'rep']]);for(const x of L)if(x.k===1)assert.ok(x.alt&&x.m.some(m=>near(m,100+(x.i-F[0].i)*3)),JSON.stringify([x.i,x.m]))});
+
+test('같이 스캔한 학생 모두는 모양이 같은 쪽끼리만 고친다',()=>{const{c}=mk([]),g={file:'2반.pdf',n:30},L=[{g,p:{},k:1,why:''},{g,p:{},k:1,why:'rep'},{g,p:{},k:1,why:'odd'},{g,p:{},k:2,why:''},{g:{file:'3반.pdf',n:30},p:{},k:1,why:''}];
+ c.NMK={L};vm.runInContext('NMK=this.NMK',c);assert.deepEqual([...c.PF.mkSame(L[1])].map(x=>L.indexOf(x)),[0,1],'본보기를 고치면 나머지도');assert.deepEqual([...c.PF.mkSame(L[2])].map(x=>L.indexOf(x)),[2])});

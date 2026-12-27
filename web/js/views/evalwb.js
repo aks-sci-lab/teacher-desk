@@ -397,6 +397,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         header();
         const grading = wb.step === 'grade';
         body.hidden = grading;
+        if (wb.solo) { if (!grading) { clear(body, wb.step === 'plan' ? planView() : wb.step === 'build' ? buildView() : el('div.wb-scroll', runView())); preview.refresh(); } syncTask(); return; }   // 채점 앱만 보는 동안 늦게 온 고침(AI 초안 등)은 가려 둔 본문만 다시 그림
         if (side) {
             side.box.hidden = !grading;
             side.setTake?.(null);

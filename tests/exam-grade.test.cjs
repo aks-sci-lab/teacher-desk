@@ -21,13 +21,13 @@ function block(lines, name) {
     assert.ok(j > i, `'${start}' 뒤에 '${until}' 줄이 있어야 함`);
     return lines.slice(i, j).join('\n');
 }
-const CORE = read('01-core.js'), PAGES = read('03-pages.js'), GRADE = read('04-grade.js'), REVIEW = read('07-review.js'), LIST = read('06-list.js'), SUM = read('21-elemsum.js');
+const CORE = read('01-core.js'), PAGES = read('03-pages.js'), GRADE = read('04-grade.js'), REVIEW = read('07-review.js'), LIST = read('06-list.js'), SUM = read('21-elemsum.js'), KEEP = read('22-keep-graded.js').join('\n');
 const PARTS = [
     [CORE, ['const num=', 'const r2=', 'let S=', 'const rv=', 'const TYPES=', 'const isRub=', 'const rubSum=', 'function rubFix(']],
-    [PAGES, ['const half=', 'function normElems(', 'const normTag=', 'const isAmb=', 'const elemSum=', 'const textChanged=',
-        'const hasT=', 'const onlyMode=', 'let ocrN=0,errN=0,errSeq=0;']],
+    [PAGES, ['const half=', 'function normElems(', 'const normTag=', 'const isAmb=', 'const elemSum=', 'const textChanged=', 'const zeroLock=', 'const handLock=', 'const isGraded=', 'const needGrade=',
+        'const hasT=', 'const onlyMode=', 'function resetRes(', 'let ocrN=0,errN=0,errSeq=0;']],
     [REVIEW, ['const IDK=', 'const isIdk=']],
-    [GRADE, ['const gRegr=', 'function gSet(', 'function rndIds(', 'function chkBatch(', 'async function gradeBatch(>>const conc=',
+    [GRADE, ['const gRegr=', 'var HS=', 'function gSet(', 'function rndIds(', 'function chkBatch(', 'async function gradeBatch(>>const conc=',
         'async function pool(', 'const dupKey=', 'function copyRes(', 'async function gradeMany0(', "let LASTERR='',MXSKIP=0;",
         'async function step(']],
     [LIST, ['const CIRC=', 'const dedMode=']], [SUM, ['var ES=>>};']],
@@ -41,8 +41,8 @@ const llm=(...a)=>H.llm(...a), grade=(...a)=>H.grade(...a);
 function load() {
     const H = { batch: 8, llm: async () => ({ results: [] }), grade: async () => {} };
     const ctx = vm.createContext({ H, setTimeout });
-    const src = FAKE + PARTS.map(([L, names]) => names.map(n => block(L, n)).join('\n')).join('\n') + `
-this.T={ES,chkBatch,copyRes,gSet,rndIds,dupKey,gradeBatch,gradeMany0,rv,
+    const src = FAKE + PARTS.map(([L, names]) => names.map(n => block(L, n)).join('\n')).join('\n') + '\n' + KEEP + `
+this.T={ES,HS,KG,isGraded,needGrade,chkBatch,copyRes,gSet,rndIds,dupKey,gradeBatch,gradeMany0,rv,
  setS(v){S=v},get S(){return S},get LASTERR(){return LASTERR},setStop(v){stop=v},get stop(){return stop}};`;
     vm.runInContext(src, ctx, { filename: 'exam-grade-parts.js' });
     return { T: ctx.T, H };
@@ -342,4 +342,82 @@ test('손으로 고친 점수가 요소 판정과 어긋난 것을 알아본다 
     const s = Q3(), E = E3(2, 2, 1);
     assert.ok(T.ES.hand({ score: 2, tEdit: true, elems: E }, s));
     assert.ok(!T.ES.hand({ score: 2, tEdit: true, ruling: '인정', elems: E }, s), '판정만 한 답안은 AI 점수');
+});
+
+/* 2026-12-28 점검: 글을 고치고 점수도 직접 넣은 답을 이어서 채점하면 선생님 점수가 AI 점수로 바뀌고 '확인함'이 풀렸음 */
+test('선생님이 직접 넣은 점수는 글이나 기준이 바뀌어도 다시 채점할 답안이 아니다', () => {
+    const { T } = load(), q = Q(), hand = over => ({ text: '고친 글', score: 3, tEdit: true, checked: true, rv: T.rv(q), gt: '옛 글', ...over });
+    for (const r of [hand(), hand({ rv: '옛 기준' }), hand({ rv: undefined, gt: undefined })])
+        assert.deepEqual([T.isGraded(r, q), T.needGrade(r, q)], [true, false]);
+    for (const r of [hand({ tEdit: false }), hand({ score: '' })])   // AI 점수·지운 점수는 전처럼
+        assert.deepEqual([T.isGraded(r, q), T.needGrade(r, q)], [false, true]);
+    const run = block(GRADE, 'async function startGrade(');
+    assert.match(run, /mode=='restart'\?!zeroLock\(R\(x\)\)&&!handLock\(R\(x\)\):!isGraded/);
+});
+
+test('채점이 도는 동안 선생님이 점수를 넣으면 늦게 온 AI 점수를 버린다', async () => {
+    const { T, H } = load(), q = Q();
+    T.setS({ qs: [q], pages: [page('가'), page('나'), page('가'), page('가')] });
+    H.grade = async (p, qq) => { T.gSet(p.res[1], qq, { score: 4, comment: '1건' }, '', false); };
+    const R = T.S.pages.map(p => p.res[1]);
+    H.llm = async parts => {
+        Object.assign(R[0], { score: 1, tEdit: true, checked: true }); Object.assign(R[2], { score: 2, tEdit: true, checked: true });
+        return { results: asked(parts[0].text).map(a => ({ id: a.id, score: 5, comment: 'AI' })) };
+    };
+    await T.gradeMany0([[0, q], [1, q], [2, q], [3, q]]);
+    // 넷째는 첫째와 같은 글이지만 선생님 점수를 베끼지 않고 따로 채점
+    assert.deepEqual(plain(R.map(r => [r.score, !!r.checked, !!r.tEdit])), [[1, true, true], [5, false, false], [2, true, true], [4, false, false]]);
+    // 콕 집어 다시 채점: 시작할 때 넣어 둔 점수는 바뀌고, 그 사이 새로 넣은 점수는 지킴
+    const r = { text: '가', score: 1, tEdit: true };
+    assert.equal(T.HS.on(r), true); assert.equal(T.HS.on(r), false);
+    T.gSet(r, q, { score: 4 }, 1, false); assert.equal(r.score, 4);
+    Object.assign(r, { score: 2, tEdit: true }); T.gSet(r, q, { score: 5 }, 4, false); assert.equal(r.score, 2);
+    T.HS.off(r);
+});
+
+/* 2026-12-28 점검: 요소를 일부만 고른 답까지 '직접 넣은 점수'로 잠겨, 나머지 요소를 채점하지 않은 채 낮은 점수로 끝났음 */
+const LV = [{ n: '상', pts: 3 }, { n: '하', pts: 1 }], QR = () => Q({ type: 'rubric', pts: 6, rub: [{ name: '자료', lv: LV }, { name: '결론', lv: LV }] });
+const some = (a, b, over = {}) => ({ text: '가', ocr: '가', tEdit: true, checked: true, score: (a?.[1] || 0) + (b?.[1] || 0),
+    elems: [a, b].map((x, k) => ({ no: `[${k + 1}]`, max: 3, got: x ? x[1] : null, lv: x ? x[0] : '' })), ...over });
+
+test('요소를 일부만 고른 답은 고른 요소를 지키고 나머지만 AI 가 채운다', async () => {
+    const { T, H } = load(), q = QR();
+    assert.equal(T.isGraded(some(['상', 3], null), q), false, '아직 채점이 안 끝난 답');
+    assert.equal(T.isGraded(some(['상', 3], ['하', 1]), q), true, '모두 고르면 선생님 점수');
+    for (const over of [{ score: 5, sumOk: 5 }, { score: 3, sumOk: 3 }, { score: 5 }])   // 총점을 직접 적음(셋째는 예전 자료)
+        assert.equal(T.isGraded(some(['상', 3], null, over), q), true);
+    const AI = { score: 4, elems: [{ no: '[1]', lv: '하', got: 1, why: '근거' }, { no: '[2]', lv: '상', got: 3, why: '근거' }] };
+    T.setS({ qs: [q], pages: [{ res: { 1: some(['상', 3], null) } }, { res: { 1: { text: '가', ocr: '가', score: '' } } }, { res: { 1: some(null, ['하', 1], { text: '나' }) } }, { res: { 1: some(null, ['하', 1]) } }] });
+    H.llm = async parts => ({ results: asked(parts[0].text).map(a => ({ id: a.id, ...AI })) });
+    H.grade = async (p, qq) => { const r = p.res[1]; T.gSet(r, qq, AI, '', false); r.rv = T.rv(qq); r.gt = r.text; };
+    await T.gradeMany0([[0, q], [1, q], [2, q], [3, q]]);
+    const R = T.S.pages.map(p => p.res[1]);
+    assert.deepEqual(plain(R.map(r => [r.score, r.elems.map(e => e.lv).join('')])), [[6, '상상'], [4, '하상'], [2, '하하'], [2, '하하']]);
+    assert.deepEqual(plain([R[0].elems[0].ai, !!R[0].tEdit, !!R[0].amb, T.isGraded(R[0], q)]), [1, true, false, true]);
+    // 베끼는 답도, AI 가 매긴 뒤 하나만 고치고 하나가 빈 답도 선생님이 고른 것만 지킴
+    const d = some(['상', 3], null), src = R[1];
+    T.copyRes(src, d, q); assert.deepEqual([d.score, d.elems[0].got, d.elems[1].got], [6, 3, 3]);
+    const m = some(['하', 1], null); m.elems[0].ai = 1; assert.equal(T.KG.picks(m), null, 'AI 가 고른 수준은 다시 채점');
+});
+
+test('점수를 직접 넣은 뒤 기준이나 글이 바뀐 답은 모아 보이고, 맞다고 하면 표시만 없어진다', () => {
+    const { T } = load(), q = Q(), r = over => ({ res: { 1: { text: '글', gt: '글', score: 3, tEdit: true, rv: T.rv(q), ...over } } });
+    T.setS({ qs: [q], pages: [r(), r({ rv: '옛 기준' }), r({ gt: '옛 글' }), r({ rv: '옛 기준', tEdit: false }), { skip: true, ...r({ rv: '옛 기준' }) }] });
+    assert.equal(T.KG.olds().length, 2, 'AI 점수는 전처럼 다시 채점');
+    assert.match(T.KG.oldTxt('1'), /2건은 바꾸지 않고 그대로/); assert.equal(T.KG.oldTxt('2'), '');
+    for (const [x, qq] of T.KG.olds()) T.KG.same(x, qq);
+    assert.deepEqual([T.KG.olds().length, T.S.pages[1].res[1].score], [0, 3]);
+});
+
+test('답안을 다시 읽거나 빈칸 표시를 바꿔도 직접 넣은 점수는 남는다', () => {
+    const { T } = load(), q = Q(), r = { text: '글', ocr: '글', gt: '글', score: 3, sumOk: 3, tEdit: true, checked: true, rv: T.rv(q), tnote: '까닭' };
+    T.setS({ qs: [q], pages: [{ res: { 1: r } }] });
+    T.KG.wipe(r);
+    assert.deepEqual([r.text, r.ocr, r.score, r.tEdit, r.checked, r.tnote], [undefined, undefined, 3, true, true, '까닭']);
+    assert.equal(T.isGraded(r, q), false, '글은 다시 읽음');
+    Object.assign(r, { text: '새 글', ocr: '새 글' });
+    assert.deepEqual([T.isGraded(r, q), T.KG.old(r, q)], [true, true], 'AI 로 다시 채점하지 않고, 글이 바뀐 것을 보임');
+    T.KG.zap(r); assert.equal(r.score, 3);
+    const ai = { text: '글', ocr: '글', score: 4, rv: 'x' }; T.KG.zap(ai); assert.deepEqual([ai.score, ai.rv], ['', undefined]);
+    T.KG.wipe(ai); assert.equal(ai.text, undefined);
 });

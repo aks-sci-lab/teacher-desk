@@ -35,6 +35,13 @@ function deskCls(want){if(!want||!Array.isArray(S?.pages)||!S.pages.length)retur
  setCls(c||'');if(!c)msg(`${want} 답안은 아직 없어서 전체 학급을 보여 드려요.`)}
 {const _homeOpen=homeOpen;homeOpen=function(...a){const r=_homeOpen.apply(this,a);if(!deskOpenWs.ready)Promise.resolve(r).then(()=>{deskOpenWs.ready=true;deskOpenWs()});return r}}
 window.addEventListener('hashchange',deskOpenWs);
+// 오래 걸리는 일(채점·전사, AI 채팅 답)이 도는지 데스크에 알림 → 도는 동안 다른 메뉴로 가도 데스크가 이 칸을 지우지 않음(12-28).
+// - 켜짐은 go() 가 켜는 그 자리에서: 시작할 때 화면 계산이 바빠 시계(0.4초)가 1~2초 밀리는 사이 다른 메뉴로 가면 끊겼음. 꺼짐은 이어지는 일이 있을 수 있어 두 번 보고
+// - ask: 답을 기다리는 창(물음·오류·이름 가림 확인·비밀번호)이 떠서 멈춰 있는지. 이 칸이 숨어 있으면 데스크가 알려 줌
+const deskAsk=()=>!!document.querySelector('dialog.appdlg[open],#nmkd[open],#rd[open],#xpwd[open]');
+if(window.parent!==window){let told='',off=0;const run=()=>busy||GA.busy||XA.busy||QC.busy,tell=()=>{const on=!!run(),ask=on&&deskAsk();if(told===on+'|'+ask)return;told=on+'|'+ask;window.parent.postMessage({type:'td-exam-busy',busy:on,ask},'*')};
+ setInterval(()=>{off=run()?0:off+1;if(!off||off>1)tell()},400);
+ const _begin=RUN.begin;RUN.begin=function(...a){tell();return _begin.apply(this,a)}}
 
 // 명렬이 비었으면 업무 데스크에 넣어 둔 우리 반 학생으로 채움(2026-12-15 전체 점검 어색 1 '명렬 없음').
 // 그 학년 명렬이 이미 있으면 건드리지 않음. 데스크 안에서 열었을 때만(이 PC 안 두 번째 문 /desk/roster), AI 로는 안 보냄.
