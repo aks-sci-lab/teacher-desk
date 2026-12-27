@@ -74,6 +74,12 @@ def today_summary(db, today=None):
         "WHERE e.kind = 'deadline' AND e.done = 0 AND COALESCE(e.end_date, e.date) < ? AND COALESCE(e.end_date, e.date) >= ? "
         f"AND (i.status IS NULL OR i.status NOT IN ('archived', 'done')) AND {REGISTERED} ORDER BY COALESCE(e.end_date, e.date)",
         (today.isoformat(), (today - timedelta(days=14)).isoformat()))
+    old_overdue = db.query(   # 그보다 오래 지난 마감은 화면에서 한 줄로 접어 둠 (끝냈다고 누른 적이 없는데 사라졌음)
+        f"SELECT {EVENT_COLS} FROM events e LEFT JOIN items i ON i.id = e.item_id "
+        "WHERE e.kind = 'deadline' AND e.done = 0 AND COALESCE(e.end_date, e.date) < ? AND COALESCE(e.end_date, e.date) >= ? "
+        f"AND (i.status IS NULL OR i.status NOT IN ('archived', 'done')) AND {REGISTERED} "
+        "ORDER BY COALESCE(e.end_date, e.date) DESC LIMIT 50",
+        ((today - timedelta(days=14)).isoformat(), (today - timedelta(days=180)).isoformat()))
     # 마감은 기간이면 끝나는 날 기준 (11.2~11.13 마감은 13일에 '오늘 마감')
     due_today = [e for e in events_between(db, today, today, include_done=False)
                  if e["kind"] == "deadline" and (e["end_date"] or e["date"]) == today.isoformat()]
@@ -106,7 +112,7 @@ def today_summary(db, today=None):
                           "ORDER BY read_at DESC LIMIT 20", (today.isoformat(),))
     inbox = inbox_counts(db)
     last_run = db.one("SELECT * FROM runs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1")
-    return {"date": today.isoformat(), "overdue": overdue, "due_today": due_today, "today": todays, "week_deadlines": week,
+    return {"date": today.isoformat(), "overdue": overdue, "old_overdue": old_overdue, "due_today": due_today, "today": todays, "week_deadlines": week,
             "week_events": week_events,
             "passes": passes, "new_items": new_items, "more_items": more_items, "recent_unread": recent_unread, "old_items": old_items, "old_total": old_total,
             "seen_today": seen_today, "new_total": inbox["total"], "new_memos": inbox["memos"], "inbox": inbox,

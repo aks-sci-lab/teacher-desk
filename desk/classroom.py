@@ -15,6 +15,7 @@ from datetime import date, timedelta
 
 from . import absence, holidays
 from .db import now_str
+from .josa import josa
 
 MAX_SIDE = 12          # 좌석 줄·칸 최대
 HISTORY_KEEP = 30      # 좌석 임시 기록 개수 (직접 남긴 기록과 날마다 첫 임시 기록은 세지 않고 남김)
@@ -117,10 +118,10 @@ def _pairs(v, valid):
 
 
 def _text(v, name, limit, required=True):
-    need(isinstance(v, str), f"{name}은(는) 글자여야 합니다")
+    need(isinstance(v, str), f"{josa(name, '은/는')} 글자여야 합니다")
     v = v.strip()
-    need(v or not required, f"{name}을(를) 입력하세요")
-    need(len(v) <= limit, f"{name}이(가) 너무 깁니다 ({limit}자 이하)")
+    need(v or not required, f"{josa(name, '을/를')} 입력하세요")
+    need(len(v) <= limit, f"{josa(name, '이/가')} 너무 깁니다 ({limit}자 이하)")
     return v
 
 

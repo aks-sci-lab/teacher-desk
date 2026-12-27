@@ -1,9 +1,9 @@
 // 브리핑: 오늘 수업이 모두 끝나면 '오늘 수업' 넓은 칸이 '오늘 남은 것'으로 바뀜 (12-25)
-// 세 칸 = 체크 안 한 수업(그 자리에서 ✓) · 오늘 마감 할 일 · 안 읽은 자료. 끝난 교시 카드는 머리의 [오늘 수업 보기]로 다시 봄.
+// 세 칸 = 체크 안 한 수업(그 자리에서 ✓) · 오늘까지 할 일 · 안 읽은 자료. 끝난 교시 카드는 머리의 [오늘 수업 보기]로 다시 봄.
 // 같은 화면의 작은 '오늘 남은 것' 위젯은 그동안 '오늘 수업' 요약이 되어 같은 것이 두 번 나오지 않음
 import { el, SOURCE_NAMES } from '../ui.js';
 import { openItem } from './inbox.js';
-import { uncheckedLessons, uncheckedList, whenSlots } from './today-lessons.js';
+import { hasPlan, uncheckedLessons, uncheckedList, whenSlots } from './today-lessons.js';
 import { isOff } from './today-merge.js';
 import { loadBoard } from './today-widgets.js';
 
@@ -32,8 +32,8 @@ export function leftBoard(r, redraw, { openMust, openInbox }) {
     const must = r.must.map(m => (m.type === 'ev' ? [m.ev.text || m.ev.item_title, m.ev.item_id, m] : m.type === 'ai' ? [m.ai.text, m.ai.itemIds[0], m] : [m.todo.text, m.todo.item_id, m]));
     const u = r.unread?.unread ?? r.inbox.length + (r.inboxMore || 0);
     const lessons = el('div');
-    whenSlots(() => { const n = uncheckedLessons(r).length; lessons.replaceChildren(col('체크 안 한 수업', n, n ? uncheckedList(r, redraw, true) : none('모두 체크했어요'))); });
+    whenSlots(() => { lessons.hidden = !hasPlan(r);   /* 진도표를 안 만들었으면 칸을 뺌: 체크한 적이 없는데 '모두 체크했어요' 였음 (12-28 점검 B24) */ const n = uncheckedLessons(r).length; lessons.replaceChildren(col('체크 안 한 수업', n, n ? uncheckedList(r, redraw, true) : none('모두 체크했어요'))); });
     return el('div.lb', lessons,
-        col('오늘 마감 할 일', must.length, must.length ? el('ul', must.map(([text, id, m]) => line(text, m.over ? '지남' : m.time || '', id ? () => openItem(id) : e => openMust(e.currentTarget)))) : none('오늘까지 할 일이 없어요'), must.length ? openMust : null),
+        col('오늘까지 할 일', must.length, must.length ? el('ul', must.map(([text, id, m]) => line(text, m.over ? '지남' : m.time || '', id ? () => openItem(id) : e => openMust(e.currentTarget)))) : none('오늘까지 할 일이 없어요'), must.length ? openMust : null),
         col('안 읽은 자료', u, r.inbox.length ? el('ul', r.inbox.map(x => line(x.item.title, x.item.sender || SOURCE_NAMES[x.item.source] || '', () => openItem(x.item.id)))) : none('모두 읽었어요'), u ? () => openInbox() : null));
 }

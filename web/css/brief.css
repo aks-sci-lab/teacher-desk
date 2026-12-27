@@ -70,6 +70,8 @@
 .must-hint { margin-left: auto; font-size: var(--b-meta); font-weight: 400; color: var(--muted); }
 .must-list { list-style: none; margin: 0; padding: 0; display: grid; }
 .must-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-top: 1px solid color-mix(in srgb, var(--danger) 14%, var(--danger-soft)); font-weight: 700; font-size: 1.03em; }
+.must-old { margin-top: 6px; font-size: var(--b-meta); color: var(--muted); }
+.must-old > summary { cursor: pointer; }
 .must-row:first-child { border-top: 0; }
 .must-row.found, .todo.found { background: var(--accent-soft); outline: 2px solid var(--accent); outline-offset: -1px; border-radius: var(--r-sm); }   /* 찾기에서 고른 할 일 (today-todofind.js) */
 .must-row input { flex: none; margin: 0; width: 18px; height: 18px; cursor: pointer; }
@@ -104,6 +106,7 @@
 /* 12-08 지침 '같은 글 되풀이 없애기': 종일 일정이 이어지면 '종일'은 첫 줄에만 (휴대폰 대화의 시각처럼) */
 .tl-row.allday + .tl-row.allday .tl-at { visibility: hidden; }
 .tl-body { min-width: 0; overflow-wrap: anywhere; }
+.tl-row.ev .tl-body { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }   /* 좁은 칸의 긴 일정은 세 줄까지 (전체는 누르면) */
 .tl-body .badge { margin-left: 6px; }
 .tl-row.ev .tl-body, .tl-row.ai .tl-body { font-weight: 600; }   /* 남은 일정은 굵게 */
 .tl-row.past { opacity: .5; }
@@ -185,6 +188,9 @@ li.todo:hover > .todo-open, li.todo.open > .todo-open, .todo-open:focus-visible 
     .brief3 .todo-list li.todo > .due { grid-column: 3 / 5; grid-row: 2; justify-self: start; margin-left: 2px; }
     .brief3 .todo-list li.todo:has(> .due-none) > .ai-txt { grid-column: 3; }   /* 날짜가 없으면 [+ 날짜] 는 같은 줄에 (줄이 두 배로 늘지 않게) */
     .brief3 .todo-list li.todo > .due-none { grid-column: 4; grid-row: 1; }
+}
+@container (max-width: 300px) {   /* 아주 좁으면 '+ 날짜' 는 올렸을 때만 (글 끝 위에 얹혔음, 12-28 점검 B23) */
+    .brief3 .todo-list li.todo:not(:hover, :focus-within) > .due-none { display: none; }
 }
 /* 날짜 표시를 누르면 그 자리에서 고침 (12-24, js/views/tododue.js) */
 .due-btn { border: 0; background: none; padding: 2px 4px; border-radius: var(--r-sm); font-family: inherit; cursor: pointer; }

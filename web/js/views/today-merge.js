@@ -57,8 +57,11 @@ const isoOf = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate(
 const dateOf = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); };
 
 // '11/04(화) 13:30' → { date: '2026-11-04', time: '13:30' } (반년 넘게 지난 날은 다음 해로 봄)
-export function whenToDate(when, today) {
-    const m = (when || '').match(/(\d{1,2})\s*[\/.월]\s*(\d{1,2})/);
+// due: 할 일·마감이면 '12/7(월)~12/16(수)' 는 끝나는 날로 (전에는 첫날이 지나면 '지남', 12-28 점검 B6)
+export function whenToDate(when, today, due = false) {
+    const days = [...(when || '').matchAll(/(\d{1,2})\s*[\/.월]\s*(\d{1,2})/g)];
+    const last = days.at(-1);
+    const m = due && days.length > 1 && when.slice(days[0].index, last.index).includes('~') ? last : days[0];
     if (!m) return { date: null, time: null };
     const t0 = dateOf(today);
     let d = new Date(t0.getFullYear(), Number(m[1]) - 1, Number(m[2]));
@@ -92,7 +95,7 @@ export function mergeAi(blocks, today) {
             seen.add(key);
             const ids = b.ids || [];
             const itemIds = r.refs.map(n => ids[n - 1]).filter(id => id != null);
-            out[s.cls].push({ ...r, cls: s.cls, key, itemIds, fresh: b.fresh || null, ...whenToDate(r.when, today) });
+            out[s.cls].push({ ...r, cls: s.cls, key, itemIds, fresh: b.fresh || null, ...whenToDate(r.when, today, s.cls === 'todo') });
         }
     }
     const order = r => r.date || '9999';
@@ -264,7 +267,7 @@ export function arrange(s, todos, ai, hidden, now, today) {
         unread: s.inbox?.unread ?? null, todoLeft: s.inbox?.todo_left || 0 };
     const old = { rows: s.old_items || [], total: s.old_total || 0 };
     const seen = s.seen_today || [];
-    return { must, timeline, allDay, nowAt, curLesson, nextLesson, todos, mine, soon, checks, upcoming, later, inbox, inboxMore, moreItems: s.more_items || [], unread, old, seen,
+    return { must, oldOver: keepEv(s.old_overdue, true), timeline, allDay, nowAt, curLesson, nextLesson, todos, mine, soon, checks, upcoming, later, inbox, inboxMore, moreItems: s.more_items || [], unread, old, seen,
              notes: restNotes, noteGroups, hiddenCount };
 }
 
