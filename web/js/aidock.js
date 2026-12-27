@@ -452,7 +452,7 @@ function build() {
                     try { await copyAnswer(answer); e.target.textContent = '복사됨'; } catch { e.target.textContent = '복사 안 됨'; }
                 } }, '복사')));
         } catch (e) {
-            showFail(pending, e);
+            showFail(pending, e); if (!redo && !question.value.trim()) question.value = text;   // 쓴 질문을 돌려줌 (12-28 A26)
         } finally {
             busy = false;
             send.disabled = false;

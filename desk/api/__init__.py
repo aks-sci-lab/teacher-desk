@@ -43,6 +43,7 @@ MODULES = (
     "lessonslides",
     "messenger",
     "msgdates",
+    "msgdrafts",
     "msgrelated",
     "mydata",
     "pumui",

@@ -202,15 +202,17 @@ def _outbox(app):
     return Path(app.config.data_dir) / OUTBOX
 
 
-def _clean_outbox(folder, now=None):
-    """하루 지난 보낼 파일 꾸러미는 지움 (보낸 뒤 남은 것)."""
+def _clean_outbox(app, now=None):
+    """하루 지난 보낼 파일 꾸러미는 지움 (보낸 뒤 남은 것). 쓰던 쪽지에 붙어 있는 것은 둠."""
     import shutil
+    from .. import msgdrafts
+    folder, keep = _outbox(app), msgdrafts.kept_files(app.db)
     now = now or time.time()
     if not folder.is_dir():
         return
     for d in folder.iterdir():
         try:
-            if d.is_dir() and now - d.stat().st_mtime > OUTBOX_KEEP_HOURS * 3600:
+            if d.name not in keep and d.is_dir() and now - d.stat().st_mtime > OUTBOX_KEEP_HOURS * 3600:
                 shutil.rmtree(d, ignore_errors=True)
         except OSError:
             pass
@@ -226,7 +228,7 @@ def messenger_upload(app, q, body):
     name = coolcompose.clean_file_name(text_field(body.get("name"), "파일 이름", 200, True))
     need(name and Path(name).suffix.lower() != ".udb", "이 파일 이름은 붙일 수 없습니다")
     folder = _outbox(app)
-    _clean_outbox(folder)
+    _clean_outbox(app)
     key = secrets.token_hex(6)
     dest = folder / key / name
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -265,7 +267,7 @@ def messenger_attach_work(app, q, body):
     name = coolcompose.clean_file_name(src.name)
     need(name and Path(name).suffix.lower() != ".udb", "이 파일은 붙일 수 없습니다")
     out = _outbox(app)
-    _clean_outbox(out)
+    _clean_outbox(app)
     key = secrets.token_hex(6)
     dest = out / key / name
     dest.parent.mkdir(parents=True, exist_ok=True)
