@@ -6,6 +6,15 @@ menu.py 가 600줄을 넘어 나눔(텔레그램 개편 T5 앞). MenuMixin 이 �
 from .common import *  # noqa: F401,F403  명령 낱말·한도·도우미 함수
 
 
+def plain(text):
+    """AI 답의 마크다운 표시(**굵게**·### 제목·`코드`)를 뗌 — 텔레그램에는 글자 그대로 보임 (12-28 점검 TG14)."""
+    text = re.sub(r"^\s*```.*$\n?", "", text, flags=re.M)
+    text = re.sub(r"^#{1,6}\s+", "", text, flags=re.M)
+    text = re.sub(r"\*\*(\S(?:.*?\S)?)\*\*", r"\1", text)
+    text = re.sub(r"`([^`\n]+)`", r"\1", text)
+    return re.sub(r"^(\s*)\*\s+", r"\1- ", text, flags=re.M)
+
+
 class AskMixin:
     def offer_choices(self, cid, text):
         request_id = secrets.token_hex(6)
@@ -112,7 +121,7 @@ class AskMixin:
     def _general_ask(self, cid, question, provider):
         try:
             answer = providers.ask(self.db, self.config, question, provider=provider, confirmed=True)
-            answer = ai.blank_names(answer, [s["name"] for s in self.db.students()])
+            answer = plain(ai.blank_names(answer, [s["name"] for s in self.db.students()]))
             for part in chunks("일반 질문 답변 (업무자료 검색 아님)\n" + answer):
                 self.send(part, cid)
             return answer

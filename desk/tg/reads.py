@@ -11,6 +11,13 @@ BRIEF_AI = "\n━━ 지난 1주일 요약"   # 브리핑에서 이 줄부터는
 FOLDER_HITS = 5                     # 찾기 결과에 붙이는 업무 폴더 파일 수 (이름만, 파일은 보내지 않음)
 
 
+def _told(row, shown):
+    """같은 날(날짜 없는 할 일은 아무 날)의 같은 글이 shown [(날짜, 글…)] 에 이미 있는지 (띄어쓰기만 다르거나 한쪽이 다른 쪽을 품으면 같은 글)."""
+    a = re.sub(r"\W+", "", row["text"])
+    return any((not row.get("date") or row["date"] == d) and any(a == b or min(len(a), len(b)) >= 6 and (a in b or b in a) for b in (re.sub(r"\W+", "", t or "") for t in texts))
+               for d, *texts in shown)
+
+
 class ReadsMixin:
     def week_text(self, nxt=False, today=None):
         """주간 계획 (웹 '주간 계획' 과 같은 자료, 읽기만). 오늘·마감·브리핑과 같은 조회 답이라 일정 제목은 가리지 않음 (2026-11-06 결정)."""
@@ -63,7 +70,7 @@ class ReadsMixin:
 
     def unread_text(self, offset=0):
         """안 읽은 자료 (수신함 '안 읽음'), 제목까지. (글, 단추)"""
-        rows = self.db.query("SELECT id, source, received_at, category, title FROM items "
+        rows = self.db.query("SELECT id, source, received_at, category, title, body FROM items "
                              "WHERE status = 'new' AND source != 'paste' ORDER BY received_at DESC, id DESC")
         if not rows:
             self.set_refs([])
@@ -82,7 +89,8 @@ class ReadsMixin:
         self.set_refs(ids)
         lines = [f"🆕 안 읽은 자료 {len(rows)}건" + (f" ({offset + 1}~{offset + len(page)})" if len(rows) > UNREAD_PAGE else "")]
         for n, r in enumerate(page, offset + 1):
-            lines.append(f"\n{n}. [{SOURCE_NAMES.get(r['source'], r['source'])}] {r['received_at'][5:10].replace('-', '/')} · {r['category']}")
+            lines.append(f"\n{n}. [{SOURCE_NAMES.get(r['source'], r['source'])}] {r['received_at'][5:10].replace('-', '/')} · {r['category']}"
+                         + (f" · {self.mask(who)}" if (who := sender_of(r["body"]) if r["source"] == "cool" else "") else ""))
             lines.append(cut(self.mask(r["title"]), 70))
         lines.append("\n읽음 처리는 업무 데스크 받은 자료에서 합니다. 원문은 단추나 '원문 n'.")
         buttons = self.item_buttons([r["id"] for r in page], ids) or []
@@ -356,14 +364,17 @@ class ReadsMixin:
             out = sum(1 for p in s["passes"] if p["kind"] == "out")
             early = sum(1 for p in s["passes"] if p["kind"] == "early")
             lines.append(f"\n🎫 오늘 조퇴 {early}명 · 외출 {out}명")
-            mine = [t for t in queries.todos(self.db, today) if not t["done"]]   # 앱 브리핑 '할 일' 의 내 목록 (AI 채팅 '오늘 할 일 뭐야' 도 이 글)
+            shown = [(e["end_date"] or e["date"], e["item_title"] or e["text"], e["text"])   # 위에 이미 나온 마감과 같은 할 일은 또 쓰지 않음 (12-28 점검 TG1)
+                     for e in s["overdue"][:5] + s["due_today"][:10] + s["week_deadlines"][:5]]
+            mine = [t for t in queries.todos(self.db, today) if not t["done"] and not _told(t, shown)]   # 앱 브리핑 '할 일' 의 내 목록 (AI 채팅 '오늘 할 일 뭐야' 도 이 글)
             if mine:
                 lines.append(f"\n✅ 내 할 일 {len(mine)}건")
                 if detail != "counts":
                     lines += [f"- {self._when(t, today)}{self.mask(t['text'][:60])}" for t in mine[:15]]
                     if len(mine) > 15:
                         lines.append(f"… 외 {len(mine) - 15}건")
-            found = ai_todos(self.db, today)   # 12-10 점검 고-5: 웹 브리핑처럼 AI 요약이 찾은 할 일도
+            shown += [(t["date"], t["text"], t["text"]) for t in mine[:15]]
+            found = [r for r in ai_todos(self.db, today) if not _told(r, shown)]   # 12-10 점검 고-5: 웹 브리핑처럼 AI 요약이 찾은 할 일도
             if found:
                 lines.append(f"\n🤖 AI 가 찾은 할 일 {len(found)}건")
                 lines += [f"- {self._when(r, today)}{self.mask(r['text'][:60])}" for r in found[:8]]
@@ -396,7 +407,7 @@ class ReadsMixin:
                 return "🔄 지금 수집합니다. 끝나면 알려 드립니다. (그동안에도 다른 명령은 받습니다)"
             return self._refresh_text()
         if cmd == "summary":
-            rows = self.db.query("SELECT * FROM items WHERE source != 'paste' ORDER BY received_at DESC LIMIT 3")
+            rows = self.db.query("SELECT * FROM items WHERE source NOT IN ('paste', 'cool_sent') ORDER BY received_at DESC LIMIT 3")
             self.set_refs([r["id"] for r in rows] if detail != "counts" else [])
             if not rows:
                 return "아직 받은 자료가 없습니다."

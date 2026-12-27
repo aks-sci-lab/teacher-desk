@@ -85,7 +85,7 @@ class TelegramTimetableTests(unittest.TestCase):
         self.assertIn("수업 없음", cls(at(9, 0), "2-2"))                       # 2-2 는 월요일 1교시 수업이 없음
         self.assertIn("주말", cls(datetime(2026, 11, 7, 9, 0)))
         self.env.db.set_meta("timetable_periods", None)
-        self.assertIn("교시 시간이 정해져 있지 않습니다", cls(at(9, 0)))
+        self.assertIn("🔔 지금 2-3 1교시", cls(at(9, 0)))   # 안 정했으면 기본 교시표 (12-28 점검 TG18)
 
     def test_routing_through_messages_and_help(self):
         self.assertIn("📚", self.bot.handle_update(msg("2-3 시간표")))   # 주말에는 앞에 '주말이라 다음 월요일…' 이 붙음

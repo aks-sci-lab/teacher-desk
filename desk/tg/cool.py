@@ -121,6 +121,9 @@ class CoolMixin:
         it = self.db.one("SELECT id, source, title, body, received_at FROM items WHERE id = ?", (item_id,))
         if not it or it["source"] != "cool":
             return self.reply(cid, "쿨메신저로 받은 쪽지만 첨부를 받을 수 있습니다.")
+        # 쿨메신저 창을 띄우기 전에 (12-28 점검 TG6). 파일 이름 줄이 없는 옛 쪽지는 글에 '첨부·붙임' 이 있으면 찾아봄
+        if not coolmsg.files_in_text(it["body"]) and not re.search(r"첨부|붙임", it["title"] + (it["body"] or "")):
+            return self.reply(cid, "이 쪽지에는 첨부 파일이 없습니다.")
         m = P_COOL_SENDER.search(it["body"] or "")
         note = ""
         if item_id not in self.cool_read_warned:   # 쪽지마다 한 번만 (0.6.109 선생님 "쿨메신저 직접 봐야 읽음")

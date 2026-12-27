@@ -3,7 +3,7 @@
 // - 잘못된 값은 칸 바로 아래에 빨간 글로 안내, 저장 상태는 화면 위 '저장됨 ✓' 로 표시
 // - 비밀값(텔레그램 토큰·나이스 인증키)은 화면에 다시 보여 주지 않음: '설정됨'만, 바꿀 때 입력 후 [저장]
 import { api } from '../api.js';
-import { el, clear, toast, guarded } from '../ui.js';
+import { el, clear, toast, guarded, askConfirm } from '../ui.js';
 import { store, loadState, saveSettings } from '../store.js';
 import { checkValue, tidyValue } from '../setup-rules.js';
 import { AUTO, kept } from '../setauto.js';
@@ -370,7 +370,7 @@ export function telegramStatus() {
             tg.last_error ? el('p.small.muted', `최근 오류: ${tg.last_error}`) : null,
             el('div.row',
                 tg.linked && el('button.btn.small', { type: 'button', onclick: act('test') }, '시험 알림'),
-                tg.linked && el('button.btn.small.danger', { type: 'button', onclick: act('unpair') }, '연결 끊기'),
+                tg.linked && el('button.btn.small.danger', { type: 'button', onclick: async () => { if (await askConfirm({ title: '텔레그램 연결을 끊을까요?', message: '알림과 봇 명령이 멈춥니다. 다시 쓰려면 새 코드로 연결해야 합니다.', ok: '연결 끊기', danger: true })) act('unpair')(); } }, '연결 끊기'),
                 !tg.linked && s.telegram_token_set && el('button.btn.small', { type: 'button', onclick: act('renew') }, '코드 새로 만들기')));
     };
     box.redraw = draw;
