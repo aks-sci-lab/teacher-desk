@@ -1,6 +1,7 @@
 """2026-12-25 점검 16·35·44번: 앱이 만든 문서('만든 문서')는 사본 없이 그 파일에 이어 저장, 고치기 전 내용은 판 기록에."""
 
 import base64
+import json
 import os
 import unittest
 from pathlib import Path
@@ -127,6 +128,14 @@ class OwnHwpTests(HwpEditBase):
         self.assertEqual(new["name"], old["name"])
         _, v = self.req("GET", "/api/hwpedit/versions?output=" + quote(new["name"]))
         self.assertEqual((v["doc"], len(v["versions"])), (new["doc"], 1))
+        # 제목을 치다 자동 저장된 뒤 파일 이름이 지운 문서와 같아질 때도 (3차 점검 3)
+        (self.out / new["name"]).unlink()
+        _, a = self.req("POST", "/api/hwpedit/save", {"name": "월간.hwpx", "new": True, "data": b64(doc("다음"))})
+        _, b = self.req("POST", "/api/hwpedit/save", {"name": "월간 계획.hwpx", "doc": a["doc"], "base_sha": a["sha"], "data": b64(doc("다음 달"))})
+        _, v = self.req("GET", "/api/hwpedit/versions?output=" + quote(b["name"]))
+        self.assertEqual((b["name"], v["doc"], len(v["versions"])), ("월간 계획.hwpx", a["doc"], 2))
+        metas = [json.loads(p.read_text(encoding="utf-8")) for p in Path(self.env.config.data_dir).glob("hwpedit_versions/*/meta.json")]
+        self.assertEqual(sum(m["rel"] == b["name"] and not m.get("gone") for m in metas), 1)   # 옛 기록은 이름으로 찾지 않음
 
     def test_blocked_save_leaves_no_tmp_file(self):
         """12-28 점검 39: 다른 프로그램이 잡고 있어 저장하지 못하면 '.tmp' 파일을 남기지 않음."""
@@ -215,10 +224,30 @@ class OwnXlsxTests(HwpEditBase):
         self.assertFalse((self.out / "새 엑셀.xlsx").exists())
         self.assertEqual(self.cell(self.out / "학급 명단.xlsx"), "2")
         vers = lambda n: len(self.req("GET", "/api/xlsxedit/versions?output=" + quote(n))[1]["versions"])
-        self.assertEqual((vers("학급 명단.xlsx"), vers("새 엑셀.xlsx")), (1, 0))
+        self.assertEqual((vers("학급 명단.xlsx"), vers("새 엑셀.xlsx")), (1, 1))   # 옛 이름으로 연 다른 창도 같은 기록을 봄
         with mock.patch("pathlib.Path.rename", side_effect=PermissionError(13, "잠김")):
             r3 = blank("3", "명단.xlsx", target_output=r2["saved_as"], base_sha=r2["sha"], rename=True)
         self.assertEqual((r3["saved_as"], r3["rename_failed"], self.cell(self.out / "학급 명단.xlsx")), ("학급 명단.xlsx", True, "3"))
+
+    def test_other_window_follows_renamed_xlsx(self):
+        """12-28 3차 점검 7: 두 창 가운데 하나가 이름을 바꿔 저장해도 다른 창의 저장·사본·받기가 됨. 지운 파일이면 연 때의 내용으로 사본·받기."""
+        def blank(v, name, **kw):
+            return self.req("POST", "/api/xlsxedit/save", {"source": "blank", "name": name, "sheets": [{"name": "표", "rows": [["항목", v]]}], **kw})[1]
+        r = blank("1", "새 엑셀.xlsx")
+        opened = self.req("GET", "/api/xlsxedit/file?output=" + quote(r["saved_as"]))[1]
+        r2 = blank("1", "명단.xlsx", target_output=r["saved_as"], base_sha=r["sha"], rename=True)
+        old = {"output": "새 엑셀.xlsx", "name": "새 엑셀.xlsx"}
+        st, two = self.save("둘째 창", r2["sha"], **old)
+        self.assertEqual((st, two["saved_as"], self.cell(self.out / "명단.xlsx")), (200, "명단.xlsx", "둘째 창"))
+        self.assertFalse((self.out / "새 엑셀.xlsx").exists())
+        self.assertEqual(self.save("셋째", opened["sha"], **old)[0], 200 if opened["sha"] == two["sha"] else 409)   # 내용이 바뀌었으면 묻기
+        st, c = self.save("셋째", opened["sha"], as_copy=True, **old)
+        self.assertEqual((st, self.cell(self.out / c["saved_as"]), self.cell(self.out / "명단.xlsx")), (200, "셋째", "둘째 창"))
+        self.assertEqual(self.req("GET", "/api/xlsxedit/file?output=" + quote("새 엑셀.xlsx"))[1]["output"], "명단.xlsx")   # [다시 열기]
+        (self.out / "명단.xlsx").unlink()
+        st, e = self.save("넷째", opened["sha"], **old)
+        self.assertEqual((st, "그 자리에 없어요" in e["error"]), (404, True))
+        self.assertEqual(self.save("넷째", opened["sha"], as_copy=True, **old)[0], 200)
 
     def test_locked_xlsx_is_not_told_as_changed(self):
         """12-28 점검 20: 엑셀에서 열어 둔 파일은 '바뀐 파일'과 다르게 알림(화면이 고친 것을 버리는 단추를 안 보이게)."""

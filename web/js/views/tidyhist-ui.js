@@ -5,6 +5,7 @@
 // 옮겨 간 자리에서 그 파일을 골라 보여 줌), 머리에 [📌 탐색기에서 최근 정리된 파일 보기](업무 폴더 맨 위 바로 가기 폴더, desk/recentlinks.py).
 import { api } from '../api.js';
 import { el, clear, guarded, toast, whenLabel } from '../ui.js';
+import { emit } from '../shell.js';
 import { fileIcon } from '../fileicon.js';
 
 const SHOW = 6;
@@ -51,6 +52,7 @@ export function historyPanel({ onChange } = {}) {
         toast(r.skipped
             ? `${r.restored}개를 제자리로 돌렸습니다 (${r.skipped}개는 못 함${r.why ? `: ${r.why}` : ''})`
             : `${r.restored}개를 제자리로 돌렸습니다`);
+        emit('tidy-changed', {});   // 폴더 창의 목록·숫자 (12-28)
         if (onChange) onChange();
         else await load();
     });
