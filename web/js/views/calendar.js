@@ -43,12 +43,17 @@ export function copyEvent(e) {
     openEventForm({ date: e.date, end_date: e.end_date || '', time: e.time || '', kind: e.kind || 'event',
         category: e.category || '참고', text: e.item_title && !e.text ? e.item_title : e.text, copied: true });
 }
+// 쪽지 창은 팝업보다 뒤에 뜨므로 달력을 먼저 닫음 (12-28 점검 C1)
+function showMemo(e) {
+    findPopup('calendar')?.close();
+    openItem(e.item_id);
+}
 // 달력·주간 계획의 일정 줄: ⋯(마우스를 올리면 나옴)와 오른쪽 클릭이 같은 메뉴 — 고치기·복사 (쪽지 일정은 쪽지 보기도)
 export function eventMenu(node, e) {
     const items = () => [
         { label: '고치기', onclick: () => openEventForm(e.item_source === 'school' ? { ...e, school: true } : e) },
         copyItem(() => copyEvent(e), '같은 내용으로 새 일정 창을 열어요 (날짜만 바꿔 저장)'),
-        e.item_id && { label: '📨 쪽지 보기', onclick: () => { findPopup('calendar')?.close(); openItem(e.item_id); } },
+        e.item_id && { label: '📨 쪽지 보기', onclick: () => showMemo(e) },
     ];
     return rowMenu(el('div.ev-row', node, moreButton(items, '고치기·복사')), items);
 }
@@ -70,6 +75,14 @@ export function openEventForm(e = {}) {
                 text: el('input', { type: 'text', value: ev.text, placeholder: '예: 학년 협의회' }),
                 note: el('input', { type: 'text', maxLength: 200, placeholder: '예: 학교 안내로 날짜 바뀜 (적지 않아도 됩니다)' }),
             };
+            const typed = () => Object.values(f).map(x => x.value).join('\n');
+            const first = typed();
+            const toMemo = async () => {   // 고치던 것이 있으면 ✕ 로 닫을 때처럼 먼저 물음
+                if (typed() !== first && !(await askConfirm({ title: '고치던 내용이 있어요', message: '저장하지 않고 쪽지를 열면 고친 내용이 사라집니다.',
+                    ok: '저장 안 하고 쪽지 보기', cancel: '계속 고치기', danger: true }))) return;
+                tab.close();
+                showMemo(e);
+            };
             const note = () => (e.school ? `&note=${encodeURIComponent(f.note.value.trim())}` : '');
             // 12-08 점검 2고-1·2어-9: 'undefined' 글자(e.school 이 없을 때 그대로 찍힘)·제목 두 번 없애고, 단추는 아래 단추 줄(B2)로
             pane.append(el('div.modal-pad',
@@ -88,7 +101,7 @@ export function openEventForm(e = {}) {
                     await api.del(eventUrl(e) + note());
                     tab.close();
                     emit('data-changed');
-                }) }, '지우기'), e.item_id ? el('button.btn.ghost', { type: 'button', onclick: () => { tab.close(); openItem(e.item_id); } }, '📨 쪽지 보기') : null,
+                }) }, '지우기'), e.item_id ? el('button.btn.ghost', { type: 'button', onclick: guarded(toMemo) }, '📨 쪽지 보기') : null,
                     el('button.btn.ghost', { type: 'button', title: '고치던 내용 그대로 새 일정 창을 열어요 (이 일정은 그대로)', onclick: () => {
                         tab.close();
                         copyEvent({ date: f.date.value, end_date: f.end.value, time: f.time.value, kind: f.kind.value, category: f.cat.value, text: f.text.value });

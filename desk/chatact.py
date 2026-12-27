@@ -11,7 +11,7 @@
 import re
 from datetime import date, datetime, timedelta
 
-from . import absence, assist, callname, coolto, eventsay, extract, holidays, passtext, todowhen
+from . import absence, assist, callname, coolto, eventsay, extract, holidays, passtext, saytone, todowhen
 from .bell import DEFAULT_PERIODS
 from .config import folder_on, folder_off_text, tidy_on
 
@@ -302,7 +302,7 @@ def plan_cool(text, item=None, me=""):
     if not body:
         body = _strip_tail(P_COOL_WORDS.sub(" ", _strip_tail(rest)))
         body = re.sub(r"(?:^|\s)(?:이|그|이번|방금)\s*(?:쪽지|메시지|메세지)?\s*(?:에|에다|에다가)?(?=\s|$)", " ", body) if reply else body
-        body = re.sub(r"(다|라)고$", r"\1.", _squash(body))
+        body = saytone.polite(_squash(body)) or _squash(body)
     plan = {"kind": "cool", "to": to, "title": "", "body": body[:4000], "reply_to": None, "warn": []}
     if reply and item and item.get("source") == "cool":
         sender, title = reply_sender(item)

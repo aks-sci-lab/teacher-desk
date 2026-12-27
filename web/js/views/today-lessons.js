@@ -116,7 +116,7 @@ export function lessonSide(r) {
 
 // ---------------------------------------------------------------- 체크 안 한 수업 (12-21 B5 '오늘 남은 것'·'방금 끝난 수업 ✓')
 // 오늘 끝난 수업 가운데, 진도표가 있고 남은 차시가 있는데 오늘 그 반 진도를 아직 체크 안 한 것. 같은 반·과목이 하루 두 번이면 끝난 수만큼 체크했는지 봄(줄은 하나)
-export const hasPlan = r => r.timeline.some(x => x.type === 'lesson' && slotOf(x.lesson));   // 오늘 수업에 진도표가 하나라도 있는지
+export const hasPlan = r => r.timeline.some(x => x.type === 'lesson' && slotOf(x.lesson)?.total);   // 오늘 수업에 차시를 적은 진도표가 하나라도 있는지 ([수업]을 열면 생기는 빈 진도표는 아님)
 export function uncheckedLessons(r) {
     const ended = new Map();   // '과목|반' → 오늘 끝난 수업들
     for (const { lesson: l } of r.timeline.filter(x => x.type === 'lesson' && x.past && !isOff(x.lesson))) {

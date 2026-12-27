@@ -114,6 +114,9 @@ def find_dates(text, ref):
         # '수요일' 만 있으면 오늘 이후 가장 가까운 그 요일
         add(m, ref + timedelta(days=(WEEKDAYS.index(m.group(1)) - ref.weekday()) % 7))
 
+    for m, d in daterange.day_only(text, ref):   # '18일까지'·'18일(금)'
+        add(m, d)
+
     # 겹침 제거: 먼저 시작하고 더 긴 것을 남김
     found.sort(key=lambda f: (f[0], -(f[1] - f[0])))
     picked = []
@@ -329,8 +332,10 @@ P_TO_AI = re.compile(r"(?:AI|인공지능|챗봇)\s*(?:에게|는|야|아)[\s:,�
 def extract_events(text, ref, name=None):
     """글에서 일정 목록을 뽑습니다. name: 행사·연수 이름 (이름표뿐인 줄의 내용으로 씀)."""
     events, seen = [], set()
-    for _at, e in placed_events(text, ref, name):
+    for at, e in placed_events(text, ref, name):
         key = (e["date"], e["time"], e["kind"])
+        if not re.search(r"[가-힣]{2}", at[0]):
+            key += (e["text"],)   # 표에서 온 일정은 같은 날이라도 이름이 다르면 다른 일
         if key not in seen:
             seen.add(key)
             events.append(e)
@@ -339,11 +344,13 @@ def extract_events(text, ref, name=None):
 
 def placed_events(text, ref, name=None):
     """글 속 날짜마다 ((앞뒤 빈칸 뺀 줄, 그 줄의 몇 번째 날짜), 일정). 같은 날짜·시각도 그대로 모두 줌 (쪽지 날짜 누르기, memodates)."""
+    from .memodates import table_cells   # memodates 가 이 파일을 쓰므로 여기서 불러옴
     prev = ""
     name = name or event_name(text)
     text = split_reply(text)[0]   # 답장 아래 따라 붙은 예전 쪽지의 날짜는 그 쪽지에서 이미 찾음
-    for line in _lines(text):
-        if is_cool_head(line) or P_TO_AI.search(line):
+    rows = [raw.strip() for raw in text.splitlines()]
+    for k, line in enumerate(rows):
+        if not line or is_cool_head(line) or P_TO_AI.search(line):
             continue
         dates = find_dates(line, ref)
         if not dates:
@@ -352,7 +359,9 @@ def placed_events(text, ref, name=None):
         text_line = label_title(line, dates, prev, ref, name) or event_text(line)
         prev = line
         due, said = datedue.split(line, dates, ref)   # 마감인 날짜, 지난 일을 가리킬 뿐인 날짜
-        line_category = classify_line(line, False)
+        cell_time, cell = table_cells(rows, k, dates, ref)   # 칸마다 줄이 나뉜 표: 다음 칸의 시각·이름
+        text_line = cell or text_line
+        line_category = classify_line(cell or line, False)
         off = datecancel.dropped(line, dates)   # 취소·미룬 옛 날짜
         for i, (start, end, d, end_d) in enumerate(dates):
             if is_document_date(line, start, end) or i in off or i in said:
@@ -367,7 +376,7 @@ def placed_events(text, ref, name=None):
             yield (line, i), {
                 "date": d.isoformat(),
                 "end_date": end_d.isoformat() if end_d else None,
-                "time": t,
+                "time": t or cell_time,
                 "kind": kind,
                 "category": category,
                 "text": text_line[:160],

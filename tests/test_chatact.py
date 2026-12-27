@@ -91,7 +91,7 @@ class PlanTests(unittest.TestCase):
     def test_cool_memo_and_reply(self):
         p = plan('김철수 선생님께 "내일 회의 3시로 바뀌었습니다" 쪽지 보내줘')
         self.assertEqual((p["kind"], p["to"], p["body"], p["reply_to"]), ("cool", "김철수", "내일 회의 3시로 바뀌었습니다", None))
-        self.assertEqual(plan("박영희에게 내일 회의 3시로 바뀌었다고 쪽지 보내 줘")["body"], "내일 회의 3시로 바뀌었다.")
+        self.assertEqual(plan("박영희에게 내일 회의 3시로 바뀌었다고 쪽지 보내 줘")["body"], "내일 회의 3시로 바뀌었습니다.")
         self.assertEqual(plan("쪽지 김철수 내일 회의 몇 시예요")["to"], "김철수")   # 텔레그램 모양
         g = plan('교육연구부 선생님들께 "협의회는 3시입니다" 쪽지 보내 줘')   # 12-10 점검 부장 고-8
         self.assertEqual(g["to"], "교육연구부")
