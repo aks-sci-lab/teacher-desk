@@ -7,7 +7,7 @@
 ③ 더한 자료(eval_seteuk_src): 자기 평가서 웹앱에서 불러온 글·엑셀/CSV 표 — desk/seteuk_src.py
 학생은 (맞춘 반, 번호)로 맞춥니다(evalrun.norm_class, 채점 앱은 evalexport.student_pages).
 ③ 은 학생이 쓴 이름도 맞춰 보고, 다르면 넣지 않고 보여 줍니다(desk/seteuk_who.py).
-AI 에는 이름·학번을 보내지 않고(근거 글 속 이름도 '(학생)'), 데스크 AI 설정 하나(ai.ask, 외부면 privacy 가 한 번 더 가림)로 씁니다.
+AI 에는 이름·학번을 보내지 않고(근거 글 속 이름은 '(이 학생)'·'(다른 학생)', desk/seteuk_text.py), 데스크 AI 설정 하나(ai.ask, 외부면 privacy 가 한 번 더 가림)로 씁니다.
 글은 이 PC desk.db(eval_seteuk)에만 둡니다.
 """
 
@@ -18,17 +18,16 @@ import threading
 from datetime import datetime
 
 from . import ai, evalexport, evalplan, evalrun, seteuk_who
+from .seteuk_text import TEXT_MAX, mask, no_codes, parse_answer, plain_labels, tidy
 
 DEF_CHARS = 500           # 나이스 과목 세특 한도(공백 포함 500자 = 1,500바이트)
 MAX_CHARS = 1500
 NOTE_MAX = 300
 MEMO_MAX = 1000
-TEXT_MAX = 3000
 CTX_MAX = 1500            # 수행평가 하나의 설명(문항·성취기준) 글자 한도
 LINE_MAX = 1500           # 근거 한 줄 글자 한도
 EVID_MAX = 12000          # 학생 한 명 근거 글 한도
 _LOCK = threading.Lock()
-_GIVEN_TAIL = r"(?=(?:이|이가|이는|이와|이랑|이의|이를|이도|가|는|와|랑|의|를|도|아|야|에게|한테)?(?![가-힣]))"   # 토씨는 남김
 
 
 class SeteukError(Exception):
@@ -283,18 +282,6 @@ def _names(ctx):
     return sorted((n for n in names if 2 <= len(n) <= 5 and re.fullmatch(r"[가-힣]+", n)), key=len, reverse=True)
 
 
-def mask(text, names):
-    """근거 글에서 이 과목 학생 이름(3글자 이름은 '가온이가' 같은 이름만도)·학번·'3반 15번'을 가림."""
-    s = str(text or "")
-    for n in names:
-        s = s.replace(n, "(학생)")
-    for n in names:
-        if len(n) == 3:
-            s = re.sub(re.escape(n[1:]) + _GIVEN_TAIL, "(학생)", s)
-    s = re.sub(r"(?<!\d)[1-3]\d{4}(?!\d)", "(학번)", s)
-    return re.sub(r"\d{1,2}\s*반\s*\d{1,2}\s*번", "(반번호)", s)
-
-
 def evidence(ctx, cls, no, off=()):
     """학생 한 명 근거 → (블록 [{n, key, title, kind, lines}], 이름). 꺼 둔 자료·이 학생 줄이 없는 자료는 뺌."""
     blocks, name = [], ctx["refs"].get((cls, no), "")
@@ -315,8 +302,8 @@ def only_absent(blocks):
     return bool(blocks) and all(b["absent"] for b in blocks)
 
 
-def evidence_text(blocks, names):
-    """AI 에 보낼 근거 글(이름 가림) — 화면 [보낼 근거 보기]도 이 글 그대로."""
+def evidence_text(blocks, names, me=""):
+    """근거 글(이름 가림). AI 에 보내는 글과 화면 [보낼 근거 보기]는 여기서 성취기준 번호만 뺀 것(no_codes)."""
     kinds = {"perf": "수행평가", "self": "학기 자기 평가서(학생이 쓴 글)", "selfweb": "학기 자기 평가서(학생이 쓴 글)",
              "file": "선생님이 넣은 자료"}
     parts = []
@@ -324,12 +311,12 @@ def evidence_text(blocks, names):
         head = f"({b['n']}) {kinds.get(b['kind'], '자료')} 「{b['title']}」"
         ctx = f"\n{b['ctx']}" if b["kind"] == "perf" and b["ctx"] else ""
         parts.append(head + ctx + "\n이 학생:\n" + "\n".join(f"- {x}" for x in b["lines"]))
-    t = mask("\n\n".join(parts), names)
+    t = mask("\n\n".join(parts), names, me)
     return t if len(t) <= EVID_MAX else t[:EVID_MAX] + "\n…(길어서 뒷부분 생략)"
 
 
 def sig_of(text, memo=""):
-    return hashlib.sha256(f"{text}\n{memo}".encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha256(f"{plain_labels(text)}\n{memo}".encode("utf-8")).hexdigest()[:16]
 
 
 # ---------------------------------------------------------------- 화면 자료
@@ -344,7 +331,9 @@ def _out(r, ev_sig, titles):
     except ValueError:
         basis = []
     text = r["text"] if r else ""
-    return {"text": text, "memo": r["memo"] if r else "", "edited": bool(r and r["edited"]),
+    if text.startswith("{") and not r["edited"]:   # 12-28 전에 '근거 없음' 답이 컴퓨터용 글째 저장된 것
+        text = parse_answer(text)[0] or ""
+    return {"text": text, "none": bool(r and not text and r["sig"] and r["sig"] == ev_sig), "memo": r["memo"] if r else "", "edited": bool(r and r["edited"]),
             "at": r["updated_at"] if r else "", "model": r["model"] if r else "",
             "chars": len(text), "bytes": neis_bytes(text),
             "stale": bool(r and text and not r["edited"] and r["sig"] and r["sig"] != ev_sig),
@@ -374,7 +363,7 @@ def board(db, sid, year, term, config=None):
     for cls, no in sorted(keys, key=lambda k: (cls_key(k[0]), k[1])):
         blocks, name = evidence(ctx, cls, no, opts["off"])
         r = saved.get((cls, no))
-        ev_sig = sig_of(evidence_text(blocks, names), r["memo"] if r else "")
+        ev_sig = sig_of(evidence_text(blocks, names, name), r["memo"] if r else "")
         has = [s["key"] for s in ctx["sources"] if (cls, no) in s["students"]]
         students.append({"cls": cls, "no": no, "name": name, "has": has, "held": held.get((cls, no), []),
                          "put": put.get((cls, no), []), "absent": only_absent(blocks), **_out(r, ev_sig, titles)})
@@ -397,12 +386,12 @@ def student(db, sid, year, term, cls, no, config=None):
 def preview(db, sid, year, term, cls, no, config=None):
     """[보낼 근거 보기]: AI 에 갈 근거 글 그대로(이름 가림)."""
     ctx = collect(db, sid, year, term, config)
-    blocks, _ = evidence(ctx, cls, no, get_opts(db, sid, year, term)["off"])
+    blocks, name = evidence(ctx, cls, no, get_opts(db, sid, year, term)["off"])
     r = _row(db, sid, int(year), int(term), cls, no)
     memo = (r["memo"] if r else "").strip()
-    text = evidence_text(blocks, _names(ctx))
+    text = no_codes(evidence_text(blocks, _names(ctx), name))
     if memo:
-        text += f"\n\n[선생님 관찰 메모]\n{mask(memo, _names(ctx))}"
+        text += f"\n\n[선생님 관찰 메모]\n{mask(memo, _names(ctx), name)}"
     return {"text": text, "sources": len(blocks)}
 
 
@@ -418,39 +407,19 @@ def prompt(ctx, ev_text, memo, opts):
 {ev_text or '(없음)'}
 {f"{chr(10)}[선생님 관찰 메모]{chr(10)}{memo}{chr(10)}" if memo else ''}{f"{chr(10)}[선생님 요청]{chr(10)}{note}{chr(10)}" if note else ''}
 작성 규칙:
-- 위 자료에 있는 사실만 쓰세요. 없는 활동·성과·태도를 지어내지 마세요. 자료가 적으면 짧게 쓰세요.
-- 여러 수행평가와 자기 평가서를 평가 이름별로 나열하지 말고, 한 학기 동안의 활동 → 드러난 역량·이해(성취기준과 연결) → 성장·변화가 이어지는 한 편의 글로 엮으세요.
+- 위 자료에 있는 사실만 쓰세요. 없는 활동·성과·태도를 지어내지 마세요. 자료가 적으면 한두 문장으로 짧게 쓰세요(글자 수를 채우지 않아도 됩니다).
+- '(이 학생)'만 이 세특의 학생입니다. '(다른 학생)'이나 '[학생N]'·'[이름N]' 같은 표시는 다른 사람이고, 메모에서 주어가 없는 문장은 이 학생이 한 일입니다. 다른 사람이 한 일·태도·말은 이 학생이 한 것으로 쓰지 말고 빼세요.
+- 배운 점·느낀 점·깨달음은 자료에 적힌 것만 쓰세요. '~의 중요성을 알게 됨', '~의 필요성을 느낌'처럼 자료에 없는 마무리 문장을 덧붙이지 마세요.
+- 여러 수행평가와 자기 평가서를 평가 이름별로 나열하지 말고, 한 학기 동안의 활동 → 드러난 역량·이해(성취기준과 연결) → 성장·변화(자료에 있을 때만)가 이어지는 한 편의 글로 엮으세요.
 - 학생이 스스로 쓴 글(자기 평가서)은 교사가 관찰한 사실처럼 단정하지 말고, 수행평가에서 드러난 활동과 맞닿는 성찰·성장의 근거로 쓰세요.
 - 문장 끝은 '~함.', '~임.', '~보임.' 같은 명사형 종결. 학생 이름·학번·'(학생)'·'이 학생'으로 시작하지 말고 주어 없이 쓰세요.
 - 점수·등급·석차, 교외 수상·대회, 논문·출판, 어학 시험, 특정 대학·기관·상호명, 부모 직업 등 학교생활기록부에 쓰면 안 되는 내용은 쓰지 마세요. 도서는 '도서명(저자)' 모양만.
-- 부정적인 내용은 쓰지 말고, 부족한 점은 노력·개선 과정으로만 쓰세요.
+- 부정적인 내용은 쓰지 마세요. 부족한 점은 자료에 노력·개선한 과정이 적혀 있을 때만 그 과정으로 쓰고, 없으면 빼세요.
+- 성취기준 번호(예: [12물리01-04])는 쓰지 마세요. '평가할 근거가 부족함', '기술하기 어려움'처럼 자료가 적다는 말도 글에 쓰지 마세요.
+- 쓸 만한 활동이 하나도 없으면(빈 답안·결시뿐) "t"를 빈 글("")로 답하세요.
 - 분량: 공백 포함 {chars}자 안팎(넘지 않게), 한 문단, 줄바꿈 없이.
 JSON 하나로만 답하세요:
 {{"t":"세특 글","basis":[{{"src":1,"note":"이 자료의 어떤 내용을 썼는지 짧게"}}]}}"""
-
-
-def parse_answer(text):
-    """AI 답 → (글, [{src(번호), note}]). JSON 이 아니면 답 전체를 글로."""
-    raw = str(text or "").strip()
-    m = re.search(r"\{.*\}", raw, re.S)
-    if m:
-        try:
-            d = json.loads(m.group(0))
-            t = str(d.get("t") or d.get("text") or "").strip()
-            if t:
-                basis = [b for b in d.get("basis") or [] if isinstance(b, dict)]
-                return t, basis
-        except ValueError:
-            pass
-    t = re.sub(r"^```\w*\n?|```$", "", raw).strip().strip('"')
-    return t, []
-
-
-def tidy(t):
-    """한 문단으로: 줄바꿈·겹친 빈칸 없애기, 이름 자리표가 남으면 지움."""
-    t = re.sub(r"\s*\n+\s*", " ", str(t or "")).strip()
-    t = re.sub(r"\((학생|학번|반번호)\)\s*(은|는|이|가)?\s*", "", t)
-    return re.sub(r"[ \t]{2,}", " ", t)[:TEXT_MAX]
 
 
 def _ask_fn(db, config):
@@ -472,21 +441,23 @@ def write(db, config, sid, year, term, cls, no, ask=None):
     ctx = collect(db, sid, year, term, config)
     opts = get_opts(db, sid, year, term)
     names = _names(ctx)
-    blocks, _ = evidence(ctx, cls, no, opts["off"])
+    blocks, name = evidence(ctx, cls, no, opts["off"])
     r = _row(db, sid, year, term, cls, no)
     memo = (r["memo"] if r else "").strip()
     if not blocks and not memo:
         raise SeteukError("이 학생은 쓸 근거 자료가 없어요. 위 자료를 켜거나 관찰 메모를 적어 주세요.")
     if only_absent(blocks) and not memo:
         raise SeteukError("이 학생은 켜 둔 근거의 평가를 모두 결시해서 AI 로 쓰지 않아요. 다른 자료를 켜거나 관찰 메모를 적어 주세요.")
-    ev_text = evidence_text(blocks, names)
+    ev_text = evidence_text(blocks, names, name)
     ask = ask or _ask_fn(db, config)
     if not _LOCK.acquire(blocking=False):
         raise SeteukError("앞 학생 세특을 아직 쓰는 중이에요. 끝나면 다시 해 주세요.")
     try:
         try:
-            answer, model = ask(prompt(ctx, ev_text, mask(memo, names), opts))
+            answer, model = ask(prompt(ctx, no_codes(ev_text), mask(memo, names, name), opts))
             text, basis = parse_answer(answer)
+            if text is None:
+                raise SeteukError("AI 답을 읽지 못했어요. 다시 해 주세요.")
             text = tidy(text)
             limit = opts["chars"]
             if text and (len(text) > limit * 1.05 or neis_bytes(text) > limit * 3):
@@ -499,8 +470,10 @@ def write(db, config, sid, year, term, cls, no, ask=None):
             raise SeteukError(str(e)) from e
     finally:
         _LOCK.release()
-    if not text:
-        raise SeteukError("AI 가 세특 글을 만들지 않았어요. 다시 해 주세요.")
+    if not text:   # AI 가 '쓸 근거 없음' 으로 답함 → 빈칸(sig 를 남겨 화면이 '쓸 근거가 없어요' 를 보임, 자료가 바뀌면 다시 쓸 수 있음)
+        if r and r["edited"] and r["text"].strip():
+            raise SeteukError("쓸 근거가 없어요. 선생님이 고친 글은 그대로 두었어요.")
+        basis = []
     by_n = {b["n"]: b for b in blocks}
     keep = []
     for b in basis:

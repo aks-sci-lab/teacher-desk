@@ -124,11 +124,11 @@ class SeteukTests(unittest.TestCase):
         t = seteuk.preview(self.db, self.sub, 2026, 2, "1-1", 1)["text"]
         for want in ("산과 염기 실험", "빛 탐구 보고서", "변인 통제를 스스로 설계함", "점수 합 7/10점", "가설 상, 분석 중",
                      "지시약을 스스로 골라", "빛의 굴절을 측정함", "세 번 재어 평균을 냈다", "모둠 발표를 이끔",
-                     "운동량 보존을 새로 알게 됨", "과학이 재미있어졌다", "[10통과01-01]"):
+                     "운동량 보존을 새로 알게 됨", "과학이 재미있어졌다", "변인을 통제하여 실험을 설계한다"):
             self.assertIn(want, t)
-        for bad in ("김가온", "이하늘", "하늘이", "10101", "옛 글"):
+        for bad in ("김가온", "이하늘", "하늘이", "10101", "옛 글", "10통과01-01"):   # 성취기준 번호를 보내면 세특에 따라 씀(12-28)
             self.assertNotIn(bad, t)
-        self.assertIn("(학생)이와 함께", t)   # 협업 경험 속 친구 이름도 가림
+        self.assertIn("(다른 학생)이와 함께", t)   # 협업 경험 속 친구 이름도 가림
         absent = seteuk.preview(self.db, self.sub, 2026, 2, "1-1", 2)["text"]
         self.assertIn("결시", absent)
 
@@ -165,6 +165,56 @@ class SeteukTests(unittest.TestCase):
         for bad in ("김가온", "이하늘", "10101"):
             self.assertNotIn(bad, p)
 
+    # ---- 진짜 AI 시험에서 나온 것(12-28)
+    def test_no_basis_answer_leaves_blank_not_json(self):
+        none = '{"t":"","basis":[{"src":1,"note":"빈 답안이라 쓸 근거가 없음"}]}'
+        for ans in (none, f"```json\n{none}\n```", '{"t":"평가할 근거가 부족함."}'):
+            r = seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", 1, ask=self.ask([ans]))
+            self.assertEqual((r["text"], r["none"], r["basis"], r["edited"]), ("", True, [], False), ans)
+        r = seteuk.save_text(self.db, self.sub, 2026, 2, "1-1", 1, memo="발표를 이끔")
+        self.assertFalse(r["none"])   # 자료·메모가 바뀌면 다시 쓸 학생
+        self.assertFalse(self._st(2)["none"])   # 아직 안 쓴 학생
+        seteuk.save_text(self.db, self.sub, 2026, 2, "1-1", 1, text="선생님이 쓴 글임.")
+        with self.assertRaisesRegex(seteuk.SeteukError, "그대로"):
+            seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", 1, ask=self.ask([none]))
+        self.assertEqual(self._st(1)["text"], "선생님이 쓴 글임.")
+
+    def test_old_saved_json_and_broken_answer(self):
+        ev = seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", 1, ask=self.ask(['{"t":"글임."}']))
+        self.assertEqual(ev["text"], "글임.")
+        self.db.execute("UPDATE eval_seteuk SET text = ?", ('{"t":"","basis":[]}',))
+        r = self._st(1)
+        self.assertEqual((r["text"], r["chars"], r["none"]), ("", 0, True))
+        for bad in ('{"t":"끊긴 글', '{"basis":[', ""):
+            with self.assertRaisesRegex(seteuk.SeteukError, "읽지 못했"):
+                seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", 1, ask=self.ask([bad]))
+        self.assertEqual(seteuk.parse_answer('{"t":"온전한 글임.","basis":[{"src":'), ("온전한 글임.", []))
+
+    def test_other_students_are_told_apart(self):
+        names = ["김가온", "이하늘", "박하늘", "문이랑"]
+        m = "김가온이 재고 문이랑 학생이 들음. 가온이는 하늘이와 그림. 박하늘과 1반 3번."
+        self.assertEqual(seteuk.mask(m, names, "김가온"),
+                         "(이 학생)이 재고 (다른 학생) 학생이 들음. (이 학생)이는 (다른 학생)이와 그림. (다른 학생)과 (반번호).")
+        self.assertIn("(학생)이와", seteuk.mask(m, names, "이하늘"))   # 하늘이가 둘 → 누구인지 모름
+        self.assertNotIn("가온", seteuk.mask("가온이가 함", [], "김가온"))
+        self.assertEqual(seteuk.sig_of(seteuk.mask(m, names, "문이랑")), seteuk.sig_of(seteuk.mask(m, names)))   # 전에 쓴 글이 '자료 바뀜'이 되지 않게
+        seteuk.save_text(self.db, self.sub, 2026, 2, "1-1", 1, memo="바퀴에 윤활제를 바름. 이하늘 학생이 다른 의견을 끝까지 들음.")
+        seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", 1, ask=self.ask(['{"t":"글임."}']))
+        self.assertIn("(다른 학생) 학생이 다른 의견을 끝까지 들음", self.sent[0])
+        self.assertIn("다른 사람이 한 일", self.sent[0])
+
+    def test_tidy_drops_codes_and_thin_evidence_talk(self):
+        for t, want in (
+                ("[12물리01-04]에 따라 운동량을 계산함.", "운동량을 계산함."),
+                ("성취기준 [10통과1-01-01] 변인을 통제함(2회).", "변인을 통제함(2회)."),
+                ("속도를 잼. 평가할 근거는 충분하지 않음.", "속도를 잼."),
+                ("속도를 잼. 구체적인 역량을 기술하기 어려움. 표를 그림.", "속도를 잼. 표를 그림."),
+                ("제출한 자료가 매우 적음.", ""),
+                ("주장의 근거가 뚜렷하고 모순이 없음.", "주장의 근거가 뚜렷하고 모순이 없음."),
+                ("판단할 때 근거가 부족하여 0.5초 간격으로 다시 잼.", "판단할 때 근거가 부족하여 0.5초 간격으로 다시 잼."),
+                ("(이 학생)은 (다른 학생)과 함께 잼.", "다른 학생과 함께 잼.")):
+            self.assertEqual(seteuk.tidy(t), want)
+
     def test_long_answer_is_shortened_once(self):
         long = "탐구함. " * 200
         r = seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", 1, ask=self.ask([long, "짧게 줄인 글임."]))
@@ -180,7 +230,7 @@ class SeteukTests(unittest.TestCase):
         self.assertNotIn("빛 탐구 보고서", p)
         self.assertIn("탐구 과정 중심", p)
         self.assertIn("400자", p)
-        self.assertIn("실험 도구를 정리함 — (학생)", p)
+        self.assertIn("실험 도구를 정리함 — (이 학생)", p)
 
     def test_teacher_edit_and_stale_after_source_change(self):
         seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", 1, ask=self.ask(['{"t":"처음 글임."}']))

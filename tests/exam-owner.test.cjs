@@ -113,3 +113,22 @@ test('쪽이 겹쳐도 답안지 번호는 하나씩', () => {
     assert.equal(new Set(c.S.pages.map(p => p.pid)).size, 3);
     assert.equal(c.S.pages[0].pid, 'img1');
 });
+
+test('세특으로 보내는 글: 이 학생과 다른 학생을 구별해 가리고, AI 글에서 번호·근거 부족 문장을 뺌(12-28)', async () => {
+    const c = app({ pages: [1, 2, 3].map(n => pg(n)) });
+    vm.runInContext(`var NM={R:()=>[{name:'김가온'},{name:'이하늘'},{name:'박나래'}]},SENT=[],ANS,INJ='',ctxTxt=()=>'',isRub=()=>false,stuT=t=>t;
+        var llm=async p=>{SENT.push(p[0].text);return ANS};`, c);
+    c.SR.o();
+    const k = c.S.pages[0].pid;
+    assert.equal(c.SR.mask('가온이가 재고 이하늘 학생이 끝까지 들음', k), '(이 학생)이가 재고 (다른 학생) 학생이 끝까지 들음');
+    assert.equal(c.SR.mask('가온이와 하늘이', ''), '(학생)이와 (학생)이');
+    c.SR.memo(k, '바퀴에 윤활제를 바름. 이하늘 학생이 의견을 끝까지 들음.');
+    c.ANS = { t: '[12물리01-04] 바퀴에 윤활제를 발라 마찰을 줄임. 평가할 근거는 충분하지 않음.', basis: [] };
+    await c.SR.sek1(k);
+    assert.equal(c.S.sek[k].t, '바퀴에 윤활제를 발라 마찰을 줄임.');
+    assert.ok(c.SENT[0].includes('(다른 학생) 학생이 의견을 끝까지') && !c.SENT[0].includes('하늘'));
+    c.ANS = { t: '', basis: ['없음'] };
+    await assert.rejects(c.SR.sek1(k), /쓸 근거가 없어요/);
+    assert.equal(c.S.sek[k].t, '바퀴에 윤활제를 발라 마찰을 줄임.', '있던 글은 지우지 않음');
+    assert.equal(c.SR.tidy('판단할 때 근거가 부족하여 0.5초 간격으로 다시 잼. 구체적으로 기술하기 어려움.'), '판단할 때 근거가 부족하여 0.5초 간격으로 다시 잼.');
+});
