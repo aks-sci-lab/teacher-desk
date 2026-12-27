@@ -10,6 +10,10 @@ var KG={
  rest:k=>KG.base(k).replace(/#[^|]*$/,'').replace(/^[^|]*/,''),
  /* 지금 양식과 그 양식을 고쳐 온 가림(S.sheet.lin)으로 자른 답안인지 */
  mask:k=>String(k||'').split('|M')[1]||'',mine:k=>(S.sheet?.lin||[]).includes(KG.mask(k)),
+ /* 이 학생 답안을 자를 때 확인받은 가림(답 열쇠에 남아 있음). 지금 양식의 것이 아니면(앞 반) 그 가림을 되살림.
+    쪽을 바꾸거나 보강해 다시 자를 때 지금 반 자리로 자르면 이름이 드러남. 이름 칸 보기·읽기도 이 자리로 */
+ own(p){if(!pfOn()||!p)return null;for(const r of Object.values(p.res||{})){const k=KG.mask(r.key);if(!k||k===PF.sig()||KG.mine(r.key))continue;
+   return{sig:k,stamp:!/\|0$/.test(k),M:k.replace(/\|0$/,'').split(';').filter(Boolean).map(t=>{const[pg,x,y,w,h]=t.split(',').map(parseFloat);return{pg,x,y,w,h,...(/n$/.test(t)?{k:'name'}:{})}})}}return null},
  /* 이미 자른 답안 r 을 그대로 둘지. redo: ''(저절로) | 'new'(안 읽은 답만 새로) | 'all'(읽은 답도 새로) */
  hold(p,q,r,key,redo){if(!pfOn()||!r.crop||!r.key||r.key===key||r.key[0]==='~'||redo&&KG.mine(r.key)&&(redo==='all'||!KG.done(r)))return false;/* '~' = 쪽을 바꾸거나 보강한 학생 */
   const same=KG.base(r.key)===KG.base(key),pages=!same&&!p.layout&&!!S.tplPf?.[q.id]&&KG.rest(r.key)===KG.rest(key);
@@ -25,6 +29,9 @@ var KG={
  keep(p,q,r){if(!pfOn()||!KG.done(r))return;if(!KG.B)KG.B=S.redoBak={at:Date.now(),L:[]};const{crop,cropId,key,parts,pgs,gap,miss,areaChanged,...o}=r;KG.B.L.push({img:p.imgId,q:q.id,r:clone(o)});
   PF.note(`영역이나 가림이 바뀐 답안 ${KG.B.L.length}건을 다시 읽습니다. 앞의 점수와 글은 남겨 두었습니다.`,'redo')},
  btn:()=>S.redoBak?.L?.length?` <button class="btn ghost sm" onclick="KG.undo()">↩ 되돌리기</button>`:'',
+ /* 알림 ✕: 다른 알림만 지우고 [↩ 되돌리기]는 남김. 그것만 남았을 때 누르면 물어보고 지움 */
+ async clear(){const k=S.redoBak?.L?.length?(S.pfNotes||[]).filter(x=>x.k==='redo'):[];if(k.length&&k.length===(S.pfNotes||[]).length){if(!await appConfirm('이 알림을 지우면 다시 읽기 전의 점수와 글로 되돌릴 수 없습니다. 지울까요?',{ok:'지우기',danger:true}))return;delete S.redoBak;KG.B=null;k.length=0}
+  S.pfNotes=k;save();render()},
  async undo(){const B=S.redoBak;if(!B)return;if(busy)return appAlert('작업이 진행 중입니다. 끝나거나 중지한 뒤 눌러 주세요.');
   if(!await appConfirm(`다시 읽기 전의 점수와 글 ${B.L.length}건으로 되돌릴까요?\n그 뒤에 새로 읽거나 고친 점수와 글은 없어집니다.`,{danger:true}))return;let n=0;
   for(const x of B.L){const r=S.pages.find(p=>p.imgId===x.img)?.res?.[x.q];if(!r)continue;const c={};for(const k of['crop','cropId','key','parts','pgs','gap'])if(r[k]!==undefined)c[k]=r[k];for(const k of Object.keys(r))delete r[k];Object.assign(r,clone(x.r),c);n++}

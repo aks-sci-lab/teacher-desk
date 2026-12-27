@@ -24,10 +24,10 @@ function block(lines, name) {
 const CORE = read('01-core.js'), PAGES = read('03-pages.js'), GRADE = read('04-grade.js'), REVIEW = read('07-review.js'), LIST = read('06-list.js'), SUM = read('21-elemsum.js');
 const PARTS = [
     [CORE, ['const num=', 'const r2=', 'let S=', 'const rv=', 'const TYPES=', 'const isRub=', 'const rubSum=', 'function rubFix(']],
-    [PAGES, ['const half=', 'function normElems(', 'const normTag=', 'const isAmb=', 'const elemSum=', 'const textChanged=',
+    [PAGES, ['const half=', 'function normElems(', 'const normTag=', 'const isAmb=', 'const elemSum=', 'const textChanged=', 'const zeroLock=', 'const handLock=', 'const isGraded=', 'const needGrade=',
         'const hasT=', 'const onlyMode=', 'let ocrN=0,errN=0,errSeq=0;']],
     [REVIEW, ['const IDK=', 'const isIdk=']],
-    [GRADE, ['const gRegr=', 'function gSet(', 'function rndIds(', 'function chkBatch(', 'async function gradeBatch(>>const conc=',
+    [GRADE, ['const gRegr=', 'var HS=', 'function gSet(', 'function rndIds(', 'function chkBatch(', 'async function gradeBatch(>>const conc=',
         'async function pool(', 'const dupKey=', 'function copyRes(', 'async function gradeMany0(', "let LASTERR='',MXSKIP=0;",
         'async function step(']],
     [LIST, ['const CIRC=', 'const dedMode=']], [SUM, ['var ES=>>};']],
@@ -42,7 +42,7 @@ function load() {
     const H = { batch: 8, llm: async () => ({ results: [] }), grade: async () => {} };
     const ctx = vm.createContext({ H, setTimeout });
     const src = FAKE + PARTS.map(([L, names]) => names.map(n => block(L, n)).join('\n')).join('\n') + `
-this.T={ES,chkBatch,copyRes,gSet,rndIds,dupKey,gradeBatch,gradeMany0,rv,
+this.T={ES,HS,isGraded,needGrade,chkBatch,copyRes,gSet,rndIds,dupKey,gradeBatch,gradeMany0,rv,
  setS(v){S=v},get S(){return S},get LASTERR(){return LASTERR},setStop(v){stop=v},get stop(){return stop}};`;
     vm.runInContext(src, ctx, { filename: 'exam-grade-parts.js' });
     return { T: ctx.T, H };
@@ -342,4 +342,35 @@ test('손으로 고친 점수가 요소 판정과 어긋난 것을 알아본다 
     const s = Q3(), E = E3(2, 2, 1);
     assert.ok(T.ES.hand({ score: 2, tEdit: true, elems: E }, s));
     assert.ok(!T.ES.hand({ score: 2, tEdit: true, ruling: '인정', elems: E }, s), '판정만 한 답안은 AI 점수');
+});
+
+/* 2026-12-28 점검: 글을 고치고 점수도 직접 넣은 답을 이어서 채점하면 선생님 점수가 AI 점수로 바뀌고 '확인함'이 풀렸음 */
+test('선생님이 직접 넣은 점수는 글이나 기준이 바뀌어도 다시 채점할 답안이 아니다', () => {
+    const { T } = load(), q = Q(), hand = over => ({ text: '고친 글', score: 3, tEdit: true, checked: true, rv: T.rv(q), gt: '옛 글', ...over });
+    for (const r of [hand(), hand({ rv: '옛 기준' }), hand({ rv: undefined, gt: undefined })])
+        assert.deepEqual([T.isGraded(r, q), T.needGrade(r, q)], [true, false]);
+    for (const r of [hand({ tEdit: false }), hand({ score: '' })])   // AI 점수·지운 점수는 전처럼
+        assert.deepEqual([T.isGraded(r, q), T.needGrade(r, q)], [false, true]);
+    const run = block(GRADE, 'async function startGrade(');
+    assert.match(run, /mode=='restart'\?!zeroLock\(R\(x\)\)&&!handLock\(R\(x\)\):!isGraded/);
+});
+
+test('채점이 도는 동안 선생님이 점수를 넣으면 늦게 온 AI 점수를 버린다', async () => {
+    const { T, H } = load(), q = Q();
+    T.setS({ qs: [q], pages: [page('가'), page('나'), page('가'), page('가')] });
+    H.grade = async (p, qq) => { T.gSet(p.res[1], qq, { score: 4, comment: '1건' }, '', false); };
+    const R = T.S.pages.map(p => p.res[1]);
+    H.llm = async parts => {
+        Object.assign(R[0], { score: 1, tEdit: true, checked: true }); Object.assign(R[2], { score: 2, tEdit: true, checked: true });
+        return { results: asked(parts[0].text).map(a => ({ id: a.id, score: 5, comment: 'AI' })) };
+    };
+    await T.gradeMany0([[0, q], [1, q], [2, q], [3, q]]);
+    // 넷째는 첫째와 같은 글이지만 선생님 점수를 베끼지 않고 따로 채점
+    assert.deepEqual(plain(R.map(r => [r.score, !!r.checked, !!r.tEdit])), [[1, true, true], [5, false, false], [2, true, true], [4, false, false]]);
+    // 콕 집어 다시 채점: 시작할 때 넣어 둔 점수는 바뀌고, 그 사이 새로 넣은 점수는 지킴
+    const r = { text: '가', score: 1, tEdit: true };
+    assert.equal(T.HS.on(r), true); assert.equal(T.HS.on(r), false);
+    T.gSet(r, q, { score: 4 }, 1, false); assert.equal(r.score, 4);
+    Object.assign(r, { score: 2, tEdit: true }); T.gSet(r, q, { score: 5 }, 4, false); assert.equal(r.score, 2);
+    T.HS.off(r);
 });

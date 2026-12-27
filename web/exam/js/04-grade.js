@@ -65,12 +65,15 @@ const ISCH={score:{type:'number'},elems:{type:'array',items:ESCH},amb:{type:'boo
 const SCH1={type:'object',properties:ISCH,required:Object.keys(ISCH)};
 const SCHB={type:'object',properties:{results:{type:'array',items:{type:'object',properties:{id:{type:'string'},...ISCH},required:['id',...Object.keys(ISCH)]}}},required:['results']};
 const gRegr=(r,q,cmp)=>!!cmp||!!r.rv&&(r.rv!==rv(q)||textChanged(r));
+/* 채점이 도는 동안 선생님이 넣은 점수도 지킴: 시작할 때 모습(on)과 다르면 늦게 온 AI 점수를 버림(kept) */
+var HS={m:new WeakMap(),sig:r=>JSON.stringify([!!r.tEdit,r.score,(r.elems||[]).map(e=>e.got)]),on(r){if(!r||HS.m.has(r))return false;HS.m.set(r,HS.sig(r));return true},off(r){HS.m.delete(r)},kept:r=>handLock(r)&&HS.m.get(r)!==HS.sig(r),
+ ask:async r=>!handLock(r)||await appConfirm(`직접 넣은 점수 ${r.score}점을 지우고 AI로 다시 채점할까요?`,{ok:'다시 채점',danger:true})};
 /* AI 결과를 답안에 반영(단건·묶음 공통) */
-function gSet(r,q,d,before,regr){r.comment=String(d.comment||'');r.amb=isAmb(d.amb);r.ambWhy=r.amb?String(d.ambWhy||d.reason||''):'';{const aq=r.amb?String(d.ambQ||'').slice(0,60):'';if(aq!==r.ambQ){r.ambQ=aq;r.marks=(r.marks||[]).filter(m=>m.k!=='amb');delete r.ambLoc}}{const t=r.amb?normTag(d.ambTag):'';r.ambTag=t;if(t)r.tags=[...new Set([...(r.tags||[]),t])]}
+function gSet(r,q,d,before,regr){if(HS.kept(r))return;r.comment=String(d.comment||'');r.amb=isAmb(d.amb);r.ambWhy=r.amb?String(d.ambWhy||d.reason||''):'';{const aq=r.amb?String(d.ambQ||'').slice(0,60):'';if(aq!==r.ambQ){r.ambQ=aq;r.marks=(r.marks||[]).filter(m=>m.k!=='amb');delete r.ambLoc}}{const t=r.amb?normTag(d.ambTag):'';r.ambTag=t;if(t)r.tags=[...new Set([...(r.tags||[]),t])]}
  r.checked=false;r.tEdit=false;r.elems=normElems(d.elems,q);if(typeOf(q)=='math'&&q.mx){const c=mxCheck(q,r.text);if(c)r.mx=c;else delete r.mx}if(isRub(q))rubFix(r,q);ES.fix(r,q,d);if(!r.comment&&r.elems)r.comment=elemSum(r.elems);r.chg=regr&&before!==''&&before!=null&&+before!==r.score?+before:null;DED.sync(r)}
 /* v38 감점 위치: 한 답안 채점 뒤(묶음 채점 중이 아니면) 감점 요소 자리를 스캔에서 찾음 */
 let GBULK=0;
-async function grade(p,q,extra,cmp){await grade0(p,q,extra,cmp);const r=p.res[q.id];if(!GBULK&&!stop&&DED.on()&&DED.need(r))try{await DED.loc(r,p)}catch(e){if(e.cap)throw e;console.warn('ded',e)}}
+async function grade(p,q,extra,cmp){const r=p.res[q.id],own=HS.on(r);try{await grade0(p,q,extra,cmp)}finally{if(own)HS.off(r)}if(!GBULK&&!stop&&DED.on()&&DED.need(r))try{await DED.loc(r,p)}catch(e){if(e.cap)throw e;console.warn('ded',e)}}
 async function grade0(p,q,extra,cmp){const r=p.res[q.id],{head,rules}=gParts(q),tail=`${rules}JSON만: {"score":숫자(0~${q.pts}, 0.5단위)${elemJson(q)}${AMBJSON}}`;
  const before=r.score,regr=gRegr(r,q,cmp);if(!extra){delete r.ruling;delete r.rulingV;delete r.ambOrig}/* 판정 없이 다시 채점하면 예전 교사 판정 표시는 지움 */
  const setSc=d=>gSet(r,q,d,before,regr);
@@ -112,10 +115,10 @@ const conc=()=>Math.max(1,+$('#conc').value||1);
 async function pool(items,n,worker){let k=0;const run=async()=>{while(k<items.length&&!stop){const it=items[k++];await worker(it)}};await Promise.all(Array.from({length:Math.min(n,items.length)},run))}
 /* 여러 답안 채점: 동시 요청 + 전사문이 완전히 같은 답안은 한 번만 채점하고 결과 복사 */
 const dupKey=(r,q)=>q.id+'\u0001'+rv(q)+'\u0001'+String(r.text||'').replace(/\s+/g,' ').trim();
-function copyRes(src,dst,q){const before=dst.score,regr=!!dst.rv&&(dst.rv!==rv(q)||textChanged(dst));
+function copyRes(src,dst,q){if(HS.kept(dst))return;const before=dst.score,regr=!!dst.rv&&(dst.rv!==rv(q)||textChanged(dst));
  for(const k of['score','amb','ambWhy','ambTag','ambSum','rv'])dst[k]=src[k];delete dst.sumOk;dst.comment=String(src.comment||'').replace(/ \(같은 답안 결과 재사용\)$/,'')+' (같은 답안 결과 재사용)';dst.elems=src.elems?clone(src.elems):null;
  if(src.ambTag)dst.tags=[...new Set([...(dst.tags||[]),src.ambTag])];dst.gt=dst.text||'';dst.chg=regr&&before!==''&&before!=null&&+before!==dst.score?+before:null;dst.checked=false;delete dst.ruling;delete dst.rulingV;delete dst.ambOrig;dst.err='';DED.sync(dst)}
-async function gradeMany(L,o={}){let G;GBULK++;try{let ew=0;if(EW.on()&&!o.noEw){const X=await EW.run(L,o);ew=X.n;G=X.rest.length?await gradeMany0(X.rest,o):{n:0,dup:0,err:0,fb:0};G.n+=ew}else G=await gradeMany0(L,o)}finally{GBULK--}if(!stop&&DED.on())await DED.all(L);return G}
+async function gradeMany(L,o={}){let G;GBULK++;const own=L.map(([i,q])=>S.pages[i]?.res[q.id]).filter(r=>HS.on(r));try{let ew=0;if(EW.on()&&!o.noEw){const X=await EW.run(L,o);ew=X.n;G=X.rest.length?await gradeMany0(X.rest,o):{n:0,dup:0,err:0,fb:0};G.n+=ew}else G=await gradeMany0(L,o)}finally{GBULK--;own.forEach(HS.off)}if(!stop&&DED.on())await DED.all(L);return G}
 /* v40: 요소별 채점(선택 기능, 설정 #elemMode · 기본 꺼짐) — 수행평가 루브릭 요소가 둘 이상이면, 학생 한 명씩 전체를 보는 대신
    요소 하나를 정해 모든 학생 답안을 그 요소 기준으로 묶어 채점(같은 요소끼리 같은 잣대) → 요소가 다 끝나면 학생마다 합쳐 총점. 결과는 학생 칸에 그대로 저장 */
 var EW={
@@ -167,11 +170,11 @@ async function gradeMany0(L,o={}){const done=new Map();let n=0,dup=0,fb=0;errSeq
    for(const[i]of rest){if(stop)break;const p=S.pages[i];fb++;msg(`${o.label||'[채점]'} ${lab(i)} · ${q.id}번 묶음 응답 누락 → 1건씩 다시`);await step(p.res[q.id],()=>grade(p,q,'',false));tick()}
    await saveMaybe()});
   for(const[it,src]of copies){if(stop)break;const[i,q]=it,r=S.pages[i].res[q.id],sr=S.pages[src[0]].res[q.id];
-   if(sr.rv===rv(q)&&!sr.err&&!textChanged(sr)){copyRes(sr,r,q);dup++;tick()}else{await step(r,()=>grade(S.pages[i],q,'',false));tick()}}
+   if(sr.rv===rv(q)&&!sr.err&&!textChanged(sr)&&!handLock(sr)){copyRes(sr,r,q);dup++;tick()}else{await step(r,()=>grade(S.pages[i],q,'',false));tick()}}
   if(errN>e0)msg(`${o.label||'[채점]'} 오류 ${errN-e0}건 — ${String(LASTERR).slice(0,80)} (빨간 표시 행 확인)`);
   return{n:n-(errN-e0),dup,err:errN-e0,fb}}
  await pool(L,conc(),async([i,q])=>{const p=S.pages[i],r=p.res[q.id];if(!r)return;const key=String(r.text||'').trim()&&!r.blank&&!isIdk(r)?dupKey(r,q):null;
-  if(key&&done.has(key)){const src=await done.get(key);if(src&&!src.err){copyRes(src,r,q);dup++;n++;setProg(n,L.length);return}}
+  if(key&&done.has(key)){const src=await done.get(key);if(src&&!src.err&&!handLock(src)){copyRes(src,r,q);dup++;n++;setProg(n,L.length);return}}
   let fin;if(key)done.set(key,new Promise(ok=>fin=ok));
   msg(`${o.label||'[채점]'} ${lab(i)} · ${q.id}번 (${n+1}/${L.length}${conc()>1?` · 동시 ${conc()}건`:''})`);
   await step(r,()=>grade(p,q,'',!!o.cmp));fin&&fin(r);n++;setProg(n,L.length);await saveMaybe()});
@@ -225,7 +228,7 @@ async function startOcr(){if(!S.qs.length)throw new Error('먼저 ① 문제·�
  const t0=Date.now();errSeq=0;
  /* v40 ⚡ 전사하면서 바로 채점: 자동 진행·채점 먼저 모드·기준 확인 뒤에만. 전사가 끝난 답안을 묶음 크기만큼 모이면 채점(전사 ①·채점 ② 모델이 나란히). 요소별 채점이면 전사가 다 끝난 뒤 */
  const PIPE=pipeOn(),GQ=[],GP=[];let ocrEnd=false,gN=0;
- const gWork=async()=>{while(!stop){const B=batchN();if(GQ.length>=B||ocrEnd&&GQ.length){const c=GQ.splice(0,B);try{await gradeMany(c,{label:'[채점 · 전사와 동시]',noEw:true});gN=GP.filter(([i,q])=>isGraded(S.pages[i].res[q.id],q)).length}catch(e){if(e.cap||e.fatal){stop=true;throw e}LASTERR=e.message}continue}if(ocrEnd)return;await sleep(400)}};
+ const gWork=async()=>{while(!stop){const B=batchN();if(GQ.length>=B||ocrEnd&&GQ.length){const c=GQ.splice(0,B).filter(([i,q])=>!isGraded(S.pages[i].res[q.id],q));try{await gradeMany(c,{label:'[채점 · 전사와 동시]',noEw:true});gN=GP.filter(([i,q])=>isGraded(S.pages[i].res[q.id],q)).length}catch(e){if(e.cap||e.fatal){stop=true;throw e}LASTERR=e.message}continue}if(ocrEnd)return;await sleep(400)}};
  const GW=PIPE?Array.from({length:Math.max(1,Math.min(conc(),4))},gWork):[];
  try{await pool(J,conc(),async([i,q])=>{const r=S.pages[i].res[q.id];msg(`[전사] ${lab(i)} · ${q.id}번 (${gp()}/${TS.length}${conc()>1?` · 동시 ${conc()}건`:''})${PIPE?` · 채점 ${gN}건`:''}`);await step(r,()=>doOcr(r,q));setProg(gp(),TS.length);if(PIPE&&hasT(r)&&!r.err&&!onlyMode(q)&&!isGraded(r,q)){GQ.push([i,q]);GP.push([i,q])}await saveMaybe()})}
  finally{ocrEnd=true;if(GW.length){msg(`[채점 · 전사와 동시] 남은 ${GQ.length}건 채점 중…`);await Promise.allSettled(GW);gN=GP.filter(([i,q])=>isGraded(S.pages[i].res[q.id],q)).length}}
@@ -237,15 +240,15 @@ async function startGrade(){if(!S.qs.length)throw new Error('먼저 ① 문제·
  if(!P.length)throw new Error('채점할 문항이 없습니다(모범답안·채점기준이 비어 있으면 전사만 합니다).');
  if(!T.length)throw new Error('전사된 답안이 없습니다. ④ 전사(OCR) 실행을 먼저 하세요.');
  const R=([i,q])=>S.pages[i].res[q.id],unv=T.filter(x=>!R(x).tok).length,dn=T.filter(x=>isGraded(R(x),x[1])).length,todo=T.filter(x=>!isGraded(R(x),x[1])).length;
- const nIdk=T.filter(x=>isIdk(R(x))||R(x).blank&&!String(R(x).text||'').trim()).length,nEd=T.filter(x=>R(x).tEdit||R(x).ruling).length,todoV=T.filter(x=>R(x).tok&&!isGraded(R(x),x[1])).length;
+ const nIdk=T.filter(x=>isIdk(R(x))||R(x).blank&&!String(R(x).text||'').trim()).length,nEd=T.filter(x=>R(x).ruling&&!handLock(R(x))).length,nHd=T.filter(x=>handLock(R(x))).length,nz=T.filter(x=>zeroLock(R(x))&&!handLock(R(x))).length,todoV=T.filter(x=>R(x).tok&&!isGraded(R(x),x[1])).length;
  const mode=AUTO?'resume':await rdAsk2({title:'⑤ 채점 실행',scope:scopeTxt(),
   stats:[['채점 완료',`${dn}<small> / ${T.length}</small>`,todo?'':'ok',`${Math.round(100*dn/Math.max(1,T.length))}%`],['채점할 답안',todo,todo?'wait':'ok',todo?'새로·기준 변경·전사 수정':'모두 끝남'],['전사 확인',T.length-unv,'',`확인 전 ${unv}건`],(n=>['전사 안 됨',n,n?'bad':'',n?'④ 전사 먼저':''])(P.filter(x=>!hasT(R(x))&&!S.pages[x[0]].absent&&!S.pages[x[0]].tk).length)/* 결시·태블릿 답은 전사할 것이 없음(점검 37) */],
   extra:unv?`<label class="rdn" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="rdu" onchange="const b=document.querySelector('#rdb .rdo button b');if(b&&${todo})b.textContent=this.checked?'이어서 채점 — ${todo}건':'이어서 채점 — 확인된 ${todoV}건 (전체 ${todo}건)'"><span><b>확인 전 전사 ${unv}건도 함께 채점</b><br><small>끄면 교사가 확인한 전사만 채점합니다(권장). 확인 전 답안은 OCR 오류가 남아 있을 수 있습니다.</small></span></label>`:'',
   opts:[{mode:'resume',ic:'▶',label:todo?`이어서 채점 — ${unv?`확인된 ${todoV}건 (전체 ${todo}건)`:`${todo}건`}`:'이어서 채점 — 채점할 답안 없음',desc:todo?'아직 채점하지 않았거나 채점기준·전사문이 바뀐 답안만 채점합니다. 이미 채점된 점수는 그대로 둡니다.':'모든 대상이 최신 기준으로 채점되어 있습니다.',off:!todo,cls:todo?'rec':''},
-   {mode:'restart',ic:'↺',label:(()=>{const nz=T.filter(x=>zeroLock(R(x))).length;return`처음부터 다시 채점 — ${T.length-nz}건${nz?` (0점 확정 ${nz}건 제외)`:' 모두'}${unv?' · 확인 전 전사는 위 체크를 켜야 포함':''}`})(),desc:`⚠ 대상 답안을 모두 다시 채점합니다.${nEd?` 교사가 직접 고친 점수·판정 ${nEd}건도 AI 점수로 바뀝니다.`:''} 전사문은 그대로 씁니다.`,cls:'warn'}],
+   {mode:'restart',ic:'↺',label:`처음부터 다시 채점 — ${T.length-nz-nHd}건${nz||nHd?` (${[nHd?`직접 넣은 점수 ${nHd}건`:'',nz?`0점 확정 ${nz}건`:''].filter(Boolean).join(' · ')} 제외)`:' 모두'}${unv?' · 확인 전 전사는 위 체크를 켜야 포함':''}`,desc:`⚠ 대상 답안을 모두 다시 채점합니다.${nHd?` 선생님이 직접 넣은 점수 ${nHd}건은 그대로 둡니다.`:''}${nEd?` 태그로 판정한 ${nEd}건은 다시 채점합니다.`:''} 전사문은 그대로 씁니다.`,cls:'warn'}],
   notes:`${EW.on()&&T.some(([i,q])=>isRub(q)&&(q.rub||[]).length>1)?'🧩 요소별 채점(설정에서 켬): 루브릭 요소 하나씩 모든 학생 답안을 묶어 채점하고 학생별로 합산합니다(AI 호출이 요소 수만큼). ':''}${nIdk?`🤷 모름·빈 답안 ${nIdk}건은 AI에 보내지 않고 0점 처리합니다. `:''}${chk('zeroKeep')?`🔒 이미 0점인 답안 ${T.filter(x=>zeroLock(R(x))).length}건은 다시 채점하지 않습니다(설정에서 끌 수 있음). `:''}${batchN()>1?`같은 문항 답안을 ${batchN()}건씩 묶어 보냅니다(채점 기준은 묶음마다 1회). `:''}동시 요청 ${conc()}건으로 처리합니다.${(()=>{const Lq=[...new Set(T.map(x=>x[1]))].map(q=>{const g=gParts(q);return[q.id,(g.head+g.rules).length]}).filter(x=>x[1]>3500);return Lq.length?`<br>⚠ ${Lq.map(x=>`${x[0]}번(약 ${fmtN(x[1]/1.65)}토큰)`).join(', ')}은 채점 지시문이 길어 비용이 늘어납니다 — ✂ API용 기준 압축(원문은 그대로)을 쓰거나 교사 판정 규칙·수정 사례를 정리하세요.`:''})()}`});
  if(!mode){msg('취소했습니다.');return}const all=!unv||(AUTO?tMode()=='gf':!!$('#rdu')?.checked);/* 자동 진행: 기본은 교사가 확인한 전사만, '채점 먼저' 모드는 확인 전 전사도 채점 */
- const L=T.filter(x=>(all||R(x).tok)&&(mode=='restart'?!zeroLock(R(x)):!isGraded(R(x),x[1])));
+ const L=T.filter(x=>(all||R(x).tok)&&(mode=='restart'?!zeroLock(R(x))&&!handLock(R(x)):!isGraded(R(x),x[1])));
  if(!L.length){msg('채점할 답안이 없습니다(확인된 전사가 없으면 "확인 전 전사도 채점"을 켜세요).');return}
  await save();errN=0;errSeq=0;let n=0;
  const t0=Date.now(),G=await gradeMany(L);n=G.n;if($('#ff').value==='unv'){$('#ff').value='';PG=0}/* 채점 뒤 '전사 확인 전' 보기가 남아 목록이 비어 보이지 않게 */
@@ -260,7 +263,7 @@ async function regrade(qid){qid=typeof qid=='string'?qid:null;const T=[];
 async function rowRun(i,qid){if(isIdk(S.pages[i].res[qid])&&!await appConfirm('"모름"으로 처리된 답안입니다. 그래도 다시 전사할까요?\n(다시 전사하면 모름 처리가 풀립니다)'))return;go(async()=>{const p=S.pages[i],q=S.qs.find(x=>x.id===qid);await ensureLayout(i);await crop(p);const r=p.res[qid];
  if(!r?.crop)throw new Error('이 문항의 답안 영역이 없습니다. "영역 조정"에서 지정하세요.');resetRes(r);msg(`${lab(i)} ${qid}번 전사 중…`);errSeq=0;await step(r,()=>doOcr(r,q,true));msg(r.err?'오류: '+r.err:`${lab(i)} ${qid}번 전사 완료 — 확인 후 채점하세요.`)})}
 function rowGrade(i,qid){go(async()=>{const p=S.pages[i],q=S.qs.find(x=>x.id===qid),r=p.res[qid];if(onlyMode(q))throw new Error('모범답안·채점기준이 없어 채점할 수 없습니다.');
- if(!hasT(r))throw new Error('먼저 전사하세요.');r.tok=true;msg(`${lab(i)} ${qid}번 채점 중…`);errSeq=0;await step(r,()=>grade(p,q));msg(r.err?'오류: '+r.err:`${lab(i)} ${qid}번 채점 완료`)})}
+ if(!hasT(r))throw new Error('먼저 전사하세요.');if(!await HS.ask(r))return;r.tok=true;msg(`${lab(i)} ${qid}번 채점 중…`);errSeq=0;await step(r,()=>grade(p,q));msg(r.err?'오류: '+r.err:`${lab(i)} ${qid}번 채점 완료`)})}
 async function pageRun(i){if(!await appConfirm('이 장의 전사·확인·점수를 지우고 다시 OCR할까요?'))return;go(async()=>{const p=S.pages[i];await ensureLayout(i);await crop(p);errSeq=0;let n=0;const Q=S.qs.filter(q=>p.res[q.id]?.crop&&!isIdk(p.res[q.id]));/* '모름' 답안은 건너뜀 */
  for(const q of Q){if(stop)break;const r=p.res[q.id];resetRes(r);msg(`${lab(i)} ${q.id}번 전사 중… (${++n}/${Q.length})`);setProg(n,Q.length);await step(r,()=>doOcr(r,q));await saveMaybe()}msg(`${lab(i)} ${stop?'중지됨':'전사 완료 — 확인 후 채점하세요.'}`)})}
 /* 전사 확인 */
@@ -372,7 +375,7 @@ async function suggest(q,pts,text,ans){const sm=S.pages.map(p=>p.res[q.id]?.text
 function kwHtml(kw,t){const L=String(kw||'').split(/[,，]/).map(s=>s.trim()).filter(Boolean),n=String(t||'').replace(/\s+/g,'').toLowerCase();
  return L.map(k=>{const m=n.includes(k.replace(/\s+/g,'').toLowerCase());return`<span class="kw${m?' on':''}">${m?'✔ ':''}${esc(k)}</span>`}).join('')}
 function stHtml(r,q){if(!r?.crop)return'';
- const[c,t]=r.err?['bad','오류']:r.areaChanged?['chg','영역 바뀜 · 재전사 필요']:zeroSkip(r,q)?['ok','🔒 0점 확정 · 재채점 제외']:r.rv&&textChanged(r)?['chg','전사 수정됨 · 재채점 필요']:r.rv&&r.rv!==rv(q)?['chg','기준 변경됨']:r.rv&&r.autoBlank&&r.blank&&!r.text&&!r.tok?['chg','빈칸인지 확인 필요']:r.rv?['ok','채점 완료']:hasT(r)?(r.tok?['ok',r.blank&&!r.text?'빈 답안 확인':onlyMode(q)?'전사 확인':'전사 확인 · 채점 전']:['ocr',r.blank&&!r.text?'빈 답안(AI 호출 생략) · 확인 전':'전사됨 · 확인 전']):['wait','전사 전'];
+ const[c,t]=r.err?['bad','오류']:r.areaChanged?['chg','영역 바뀜 · 재전사 필요']:handLock(r)&&+r.score>+q.pts?['bad','✋ 직접 넣은 점수가 배점보다 큼']:handLock(r)&&(r.rv!==rv(q)||textChanged(r))?['ok','✋ 직접 넣은 점수 · 재채점 제외']:zeroSkip(r,q)?['ok','🔒 0점 확정 · 재채점 제외']:r.rv&&textChanged(r)?['chg','전사 수정됨 · 재채점 필요']:r.rv&&r.rv!==rv(q)?['chg','기준 변경됨']:r.rv&&r.autoBlank&&r.blank&&!r.text&&!r.tok?['chg','빈칸인지 확인 필요']:r.rv?['ok','채점 완료']:hasT(r)?(r.tok?['ok',r.blank&&!r.text?'빈 답안 확인':onlyMode(q)?'전사 확인':'전사 확인 · 채점 전']:['ocr',r.blank&&!r.text?'빈 답안(AI 호출 생략) · 확인 전':'전사됨 · 확인 전']):['wait','전사 전'];
  return`<span class="st ${c}">${t}</span>`}
 /* 점수 칸 아래 상태·버튼 묶음(전사 확인 시 이 부분만 다시 그림) */
 function stCell(r,q,i){const a=`${i},${ja(q.id)}`;return stHtml(r,q)+(isAnchor(S.pages[i],q)?'<span class="st anc" title="이 답안은 이 문항의 앵커(기준 예시) 답안입니다">⚓ 앵커</span>':'')+(r?.autoTok?'<span class="st ere" title="의심 신호가 없어 자동 진행이 전사를 자동 확인함 — 전사문을 고치면 교사 확인으로 바뀜">🤖 자동 확인</span>':'')+(r?.rv&&reEl(r).length?`<span class="st ere" title="${esc(reElTxt(r))} — 나머지 요소는 이전 채점 그대로">↻ ${esc(reEl(r).map(e=>e.no).join(''))}만 재채점</span>`:'')+(needCheck(r)?`<span class="st amb">${r.amb?'⚠ 모호':''}${r.amb&&r.chg!=null?' · ':''}${r.chg!=null?'점수 변경':''}</span><button class="btn ghost sm" onclick="chkDone(${a})" title="교사가 확인했으면 표시를 지웁니다">✔ 확인 완료</button>`:'')+

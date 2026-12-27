@@ -151,7 +151,7 @@ ${elemCrit(q,no)}${rule?`교사 판정 규칙(#${t}, 반드시 따르세요): ${
 JSON만: {"got":숫자,"why":"근거","amb":true 또는 false,"ambWhy":""}
 ${INJ}학생 답안 전사:
 ${stuT(r.text||'(빈 답안)')}`;
- const d=await llm([{type:'text',text:body}],'think',false,{schema:ELSCH,schemaName:'elem',temp:0,rz:1}),g=+d?.got;
+ let d,own=HS.on(r),kept;try{d=await llm([{type:'text',text:body}],'think',false,{schema:ELSCH,schemaName:'elem',temp:0,rz:1})}finally{kept=HS.kept(r);if(own)HS.off(r)}if(kept)return;const g=+d?.got;
  if(d?.got===''||d?.got==null||!isFinite(g))throw new Error(`${no} 요소 재채점 응답에 점수가 없습니다.`);
  const E=clone(r.elems);E[k]={no,max:e.max,got:Math.min(e.max||Infinity,Math.max(0,half(g))),why:String(d.why??'').slice(0,120),re:t};/* re = 이 태그로 이 요소만 다시 채점함(전체 재채점하면 elems가 새로 바뀌어 사라짐) */
  r.elems=E;r.score=Math.max(0,Math.min(q.pts,half(E.reduce((s2,x)=>s2+x.got,0))));r.comment=elemSum(E);

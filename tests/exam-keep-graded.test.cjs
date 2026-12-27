@@ -43,3 +43,24 @@ test('다시 읽기 전의 점수와 글을 남기고 되돌린다(그림은 새
 test('다시 자르기와 지우기 자리에 끼워져 있다',()=>{
  assert.match(JS('03-pages.js'),/KG\.hold\(p,q,r,key,redo\)\)continue/);assert.match(JS('04-grade.js'),/areaChanged\)\{KG\.keep\(p,q,r\);resetRes\(r\)/);
  assert.match(JS('08-perf.js'),/redo=await KG\.ask\(old,E\);S\.sheet=/);assert.match(JS('08-perf.js'),/lin:KG\.lin/)});
+
+test('알림 ✕ 는 되돌리기를 남기고, 되돌리기만 남았을 때는 물어보고 지운다',async()=>{const go=async(notes,o)=>{const c=mk(o);c.S.redoBak={L:[{}]};c.S.pfNotes=notes;await c.KG.clear();return[c.asked.length,c.S.pfNotes.map(x=>x.k),!!c.S.redoBak]};
+ assert.deepEqual(await go([{k:'warn'},{k:'redo'}]),[0,['redo'],true]);
+ assert.deepEqual(await go([{k:'redo'}],{yes:false}),[1,['redo'],true]);
+ assert.deepEqual(await go([{k:'redo'}]),[1,[],false]);
+ const c=mk();c.S.pfNotes=[{k:'warn'}];await c.KG.clear();assert.deepEqual([c.asked.length,c.S.pfNotes.length],[0,0])});
+
+test('앞 반 학생은 쪽을 바꾸거나 보강해 다시 잘라도 그 반을 올릴 때 확인한 가림으로 자른다',()=>{const{KG}=mk(),own=k=>J(KG.own({res:{1:read(k)}}));
+ assert.deepEqual(own('~'+B+'|M'+M1),{sig:M1,stamp:true,M:[{pg:1,x:.03,y:.097,w:.94,h:.046,k:'name'}]});
+ assert.equal(own(B+'|M'+M1+'|0').stamp,false,'도장을 끈 가림');
+ assert.equal(own(B+'|M'+M2),null,'지금 반');assert.equal(own(B),null,'가림 없이 자른 답');assert.equal(KG.own({res:{}}),null,'처음 자르는 학생');
+ assert.equal(mk({S:{sheet:{lin:[M1]}}}).KG.own({res:{1:read(B+'|M'+M1)}}),null,'이 양식을 고쳐 온 가림이면 지금 것으로');
+ assert.match(JS('03-pages.js'),/PF\.paint\(await load\(PG\[k-1\]\.img\),k,PF\.serial\(p\),O\)/);assert.match(JS('08-perf.js'),/KG\.own\(p\)\?\.M\|\|S\.sheet\.masks/);assert.match(JS('09-home.js'),/KG\.own\(p\)\?\.M\|\|S\.sheet\.masks/)});
+
+test('글을 고친 뒤 점수를 직접 넣으면 이어서 채점이 AI 점수로 덮지 않는다',()=>{const L=(f,re)=>JS(f).match(re)[0],r=read(B,{gt:'AI 가 읽은 글',rv:7,score:12});
+ const c=vm.createContext({S:{qs:[{id:'1',pts:20}],pages:[{res:{1:r}},{res:{1:{crop:'c'}}}]},ES:{lv:()=>null},rv:()=>7,onlyMode:()=>false,zeroLock:()=>false,render(){},noteFocus(){},msg(){},save(){},setTimeout:()=>0,clearTimeout(){},tm:0});
+ vm.runInContext([L('03-pages.js',/^const hasT=.*$/m),L('03-pages.js',/^const textChanged=.*$/m),L('03-pages.js',/^const handLock=.*$/m),L('03-pages.js',/^const isGraded=.*$/m),L('07-review.js',/^function upd\(.*$/m)].join('\n')+';this.G=isGraded;this.upd=upd',c);
+ assert.equal(c.G(r,c.S.qs[0]),false,'글만 고침 → 다시 채점');
+ c.upd(0,'1','score','7');assert.deepEqual([r.score,r.checked,c.G(r,c.S.qs[0])],[7,true,true]);
+ r.text='또 고친 글';assert.equal(c.G(r,c.S.qs[0]),true,'그 뒤에 글을 또 고쳐도 선생님 점수 그대로');
+ const n=c.S.pages[1].res[1];c.upd(1,'1','score','5');assert.deepEqual([n.score,n.manual,c.G(n,c.S.qs[0])],[5,true,true],'아직 안 읽은 답에 넣은 점수')});

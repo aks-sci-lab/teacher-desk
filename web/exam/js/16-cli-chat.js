@@ -162,7 +162,7 @@ JSON 하나만 출력하세요:
   if(a.do==='crit'){const q=S.qs.find(x=>x.id===a.prev?.q);if(q)q[a.prev.f]=a.prev.v}else for(const s of[].concat(a.prev||[]).reverse())GA.restore(s,a.do==='text'?'text':a.do==='regrade'?'':'pts');
   a.st='';qpKey='';save();render();GA.draw();msg('채팅 제안을 되돌렸습니다.')},
  /* 전사를 고친 답안 하나 다시 채점 */
- regr(mi,k){const m=GA.L()[mi],a=m?.acts?.[k],x=GA.R(m,a?.ref);if(!x)return;go(async()=>{await step(x.r,()=>grade(x.p,x.q,'',true));if(x.r.err)throw new Error(x.r.err);a.rg=1;await save();GA.draw();msg(`${GA.nm(x)} 다시 채점: ${x.r.score}/${x.q.pts}점`)},null,'💬 고친 전사로 다시 채점')},
+ regr(mi,k){const m=GA.L()[mi],a=m?.acts?.[k],x=GA.R(m,a?.ref);if(!x)return;go(async()=>{if(!await HS.ask(x.r))return;await step(x.r,()=>grade(x.p,x.q,'',true));if(x.r.err)throw new Error(x.r.err);a.rg=1;await save();GA.draw();msg(`${GA.nm(x)} 다시 채점: ${x.r.score}/${x.q.pts}점`)},null,'💬 고친 전사로 다시 채점')},
  see(mi,ref){const x=GA.R(GA.L()[mi],ref);if(!x)return msg('그 답안을 찾지 못했습니다.');GA.at(x.i,x.q.id);if(x.r.crop)ZE.open(x.i,x.q.id);else msg(GA.nm(x)+' — 답안 캡처가 아직 없습니다.')},
  /* 답 글 안의 A1 기호를 화면 이름(누르면 큰 창)으로 */
  rt(m,mi){return esc(m.t).replace(/\bA(\d{1,4})\b/g,(s)=>{const x=GA.R(m,s);return x?`<button class="lnk ga-ref" onclick="GA.see(${mi},'${s}')" title="큰 창으로 보기">${esc(GA.nm(x))}</button>`:s}).replace(/\n/g,'<br>')},
