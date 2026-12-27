@@ -156,5 +156,5 @@ test('다른 작업 중에 가림을 고쳐도 다시 자른다', async () => {
     ctx.all();
     await ctx.jobs[0];
     assert.deepEqual([ctx.cropped, ctx.wait()], [2, false]);
-    assert.match(cut(PERF, ' async edSave()', ' /* ===== ③'), /await recropRun\(\)/);
+    assert.match(cut(PERF, ' async edSave()', ' /* ===== ③'), /await recropRun\(redo\)/);
 });

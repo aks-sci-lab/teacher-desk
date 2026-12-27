@@ -220,8 +220,8 @@ async function startOcr(){if(!S.qs.length)throw new Error('먼저 ① 문제·�
  const fq=qSel(),TS=pairs(),I=[...new Set(TS.map(x=>x[0]))],gp=()=>TS.reduce((s,[i,q])=>s+(hasT(S.pages[i].res[q.id])?1:0),0);
  if(mode=='restart')for(const i of I){const p=S.pages[i];if(p.lsrc=='ai'&&!fq)p.layout=null;for(const q of S.qs)if((!fq||fq.includes(q.id))&&p.res[q.id]&&!isIdk(p.res[q.id]))resetRes(p.res[q.id])}/* '모름' 답안은 처음부터 다시 전사할 때도 그대로 둠 */
  await save();errN=0;errSeq=0;
- const J=[];for(const i of I){if(stop)break;const p=S.pages[i];msg(`[준비] ${lab(i)} 답안 영역 확인 중…`);try{await ensureLayout(i)}catch(e){errN++;LASTERR=e.message;if(e.fatal||++errSeq>=8){stop=true;throw e}msg(e.message);continue}await crop(p);
-  for(const q of S.qs){if(fq&&!fq.includes(q.id))continue;const r=p.res[q.id];if(!r?.crop)continue;if(r.areaChanged)resetRes(r);if(!hasT(r))J.push([i,q])}}
+ KG.run();const J=[];for(const i of I){if(stop)break;const p=S.pages[i];msg(`[준비] ${lab(i)} 답안 영역 확인 중…`);try{await ensureLayout(i)}catch(e){errN++;LASTERR=e.message;if(e.fatal||++errSeq>=8){stop=true;throw e}msg(e.message);continue}await crop(p);
+  for(const q of S.qs){if(fq&&!fq.includes(q.id))continue;const r=p.res[q.id];if(!r?.crop)continue;if(r.areaChanged){KG.keep(p,q,r);resetRes(r)}if(!hasT(r))J.push([i,q])}}
  const t0=Date.now();errSeq=0;
  /* v40 ⚡ 전사하면서 바로 채점: 자동 진행·채점 먼저 모드·기준 확인 뒤에만. 전사가 끝난 답안을 묶음 크기만큼 모이면 채점(전사 ①·채점 ② 모델이 나란히). 요소별 채점이면 전사가 다 끝난 뒤 */
  const PIPE=pipeOn(),GQ=[],GP=[];let ocrEnd=false,gN=0;
