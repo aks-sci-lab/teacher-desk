@@ -11,7 +11,8 @@
 import re
 from datetime import date, datetime, timedelta
 
-from . import absence, assist, callname, coolto, eventsay, extract, holidays, passtext
+from . import absence, assist, callname, coolto, eventsay, extract, holidays, passtext, todowhen
+from .bell import DEFAULT_PERIODS
 from .config import folder_on, folder_off_text, tidy_on
 
 # 끝이 '해 줘·넣어 줘·보내 줘' 처럼 시키는 말 (묻는 말은 빼기)
@@ -26,6 +27,8 @@ P_EVENT = re.compile(r"일정|달력|캘린더|마감|스케줄")
 P_EVENT_WORDS = re.compile(r"(?:달력|캘린더|일정표|스케줄)\s*(?:에|에다|에다가)?|(?:일정|마감)\s*(?:으로|로|을|를|에)?(?=\s|$)")
 P_TODO = re.compile(r"할\s*일|투두|todo", re.I)
 P_TODO_WORDS = re.compile(r"(?:할\s*일|투두|todo)\s*(?:목록|칸)?\s*(?:에|에다|에다가|로|으로|을|를)?", re.I)
+# '박노을 부장님께 내일 연수 참석한다고 전해 줘': '쪽지' 라는 말이 없어도 (12-28 점검 A5). 부르는 말이 있어야 — 학생·학부모께 전할 말은 쪽지가 아님
+P_TELL = re.compile(r"[가-힣]{2,4}\s*(?:선생님|선생|쌤|샘|부장님|부장|교감님|교감|교장님|교장)\s*(?:에게|께|한테)(?![가-힣]).*(?:전해|전달해)\s*(?:줘|주세요|줄래|줘요)?\s*[.!~]*\s*$", re.S)
 P_COOL = re.compile(r"쪽지|메시지|메세지|쿨메신저|답장")
 P_COOL_TO = re.compile(r"([가-힣]{2,5}?)\s*(?:선생님|선생|쌤|샘|부장님|부장|교감\s*선생님|교감님|교감|교장\s*선생님|교장님|교장|님)?\s*"
                        r"(?:에게|께|한테|앞으로)(?![가-힣])")
@@ -54,9 +57,12 @@ P_NUMBER = re.compile(r"(?<!\d)(\d{1,2})\s*번(?!\s*째)")
 
 # 화면 이름 → 화면 id (shell.registerView 의 id)
 VIEWS = [
-    ("today", "브리핑", r"브리핑|오늘\s*화면|첫\s*화면"),
+    ("today", "브리핑", r"브리핑|오늘\s*화면|첫\s*화면|받은\s*자료|받은\s*공문"),
     ("week", "주간 계획", r"주간\s*계획|주간"),
-    ("inbox", "받은 자료", r"수신함|받은\s*자료|받은\s*쪽지|받은\s*공문"),
+    ("messenger", "메신저", r"(?:쿨\s*)?메신저|수신함|받은\s*쪽지|쪽지함"),   # 옛 수신함 화면은 뺐음 (12-28 점검 A8·A19)
+    ("edufine", "에듀파인", r"에듀파인"),
+    ("curriculum", "교육과정", r"교육과정|편제표"),
+    ("exam", "평가", r"평가"),
     ("calendar", "달력", r"달력|캘린더"),
     ("timetable", "시간표", r"시간표"),
     ("attendance", "출결", r"출결|출석부|결석계\s*목록|월별\s*통계|조퇴\s*목록"),
@@ -93,15 +99,28 @@ def is_command(text):
     head = P_SPLIT.split(P_QUOTE.sub(" ", t), maxsplit=1)[0].strip().splitlines()[0] if t else ""
     if P_ASK.search(head):
         return False
+    if P_SPLIT.search(t) and re.search(r"답장\s*$", head):   # '이 쪽지에 답장: 확인했습니다' (12-28 점검 A6)
+        return True
     return bool(P_DO.search(head) or P_DO_MID.search(head))
+
+
+P_DAY_ONLY = re.compile(r"(?<![\d가-힣./])(\d{1,2})\s*일(?=\s*(?:에(?!\s*한)|까지|부터|날|오전|오후|아침|저녁|\d{1,2}\s*(?:시(?!간)|교시|:)))")
 
 
 def _squash(text):
     return re.sub(r"\s+", " ", text or "").strip(" ,.·:;-~")
 
 
+def _day_only(text, today):
+    """'25일에 협의회' 의 날만 적은 말을 가장 가까운 앞날의 'M월 D일' 로 (12-28 점검 A2). 다른 날짜가 있거나 '3일 연수' 처럼 기간일 수 있으면 그대로."""
+    m = None if extract.find_dates(text, today) else P_DAY_ONLY.search(text)
+    d = todowhen.next_day(int(m[1]), today) if m else None
+    return f"{text[:m.start()]}{d.month}월 {d.day}일{text[m.end():]}" if d else text
+
+
 def _cut_dates_times(text, today):
     """글 속 날짜·시각 → (첫 날짜, 끝 날짜, 시각, 날짜·시각을 뺀 글)."""
+    text = _day_only(text, today)
     found = extract.find_dates(text, today)
     start = found[0][2] if found else None
     end = found[0][3] if found else None
@@ -172,8 +191,16 @@ def split_events(text, today=None):
     return [*parts, text[at:]]
 
 
-def plan_event(text, today):
-    if not P_EVENT.search(text) or P_TODO.search(text) or not _adds(text):
+def _books(text, today):
+    """'일정' 이라는 말이 없어도 날짜나 시각이 있고 '잡아 줘' 로 끝나면 일정 (12-28 점검 A5). '초안 잡아 줘' 는 문서."""
+    if P_DOC.search(text) or not re.search(r"잡아\s*(?:줘|주세요|줄래|줘요|둬)?\s*[.!~]*\s*$", text):
+        return False
+    start, _, time, _ = _cut_dates_times(text, today)
+    return bool(start or time)
+
+
+def plan_event(text, today, db=None):
+    if not (P_EVENT.search(text) or _books(text, today)) or P_TODO.search(text) or not _adds(text):
         return None
     more = split_events(text, today)[1:]
     if more:   # 카드는 한 장이라 첫 일정만 넣고 나머지는 알려 줌(여러 장은 에이전트가 만듦)
@@ -182,6 +209,9 @@ def plan_event(text, today):
     text, until = eventsay.clock_range(text)   # '2시부터 4시까지' 는 마감이 아니라 일정
     text, rep, unsure = eventsay.repeat(text, today)
     start, end, time, rest = _cut_dates_times(text, today)
+    period = None if time or not db else re.search(r"(?<!\d)([1-9])\s*교시", text)
+    if period:   # '3교시 공개수업' → 그 교시 시작 시각 (내용에는 '3교시' 를 남김)
+        time = ((db.get_meta("timetable_periods") or DEFAULT_PERIODS).get(period[1]) or {}).get("start")
     if rep and rep["days"] == 1 and not start:   # '매일 8시 …' 는 오늘부터
         start = today
     rest = _strip_tail(P_EVENT_WORDS.sub(" ", _strip_tail(rest)))
@@ -236,7 +266,7 @@ def reply_sender(item):
 def plan_cool(text, item=None, me=""):
     """'김철수 선생님께 "내일 회의 3시" 쪽지 보내 줘' / '이 쪽지에 답장: 확인했습니다'."""
     tg = P_TG_COOL.match(text)
-    if not tg and (not P_COOL.search(text) or not re.search(r"보내|전해|전달|답장", text)):
+    if not tg and (not (P_COOL.search(text) or P_TELL.search(text)) or not re.search(r"보내|전해|전달|답장", text)):
         return None
     reply = bool(re.search(r"답장", text))
     body = ""
@@ -460,7 +490,7 @@ def plan(db, config, text, today=None, item=None):
         return None   # '쪽지 김철수 내용'·'7번 조퇴 1시 30분' 같은 텔레그램 모양은 끝말 없이도
     for fn in (lambda: plan_absence(db, named, today, config), lambda: plan_pass(db, named, today),
                lambda: plan_cool(text, item, (config or {}).get("teacher_name", "")), lambda: plan_fileorg(text), lambda: plan_todo(text, today),
-               lambda: plan_event(text, today), lambda: plan_doc(db, text, config)):
+               lambda: plan_event(text, today, db), lambda: plan_doc(db, text, config)):
         p = fn()
         if p:
             return _tidy_gate(p, config)

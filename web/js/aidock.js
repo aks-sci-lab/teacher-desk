@@ -72,7 +72,7 @@ function saveTurn(q, a, opts = {}) {
     if (!conv) setConv(newConv());
     const d = docScope?.currentDoc();
     api.post('/api/ai/chat/log', {
-        conv, q, a: String(a || '').slice(0, 20000), screen: !!opts.screen, note: opts.note || '', kind: opts.kind || 'ai',
+        conv: opts.conv || conv, q, a: String(a || '').slice(0, 20000), screen: !!opts.screen, note: opts.note || '', kind: opts.kind || 'ai',
         doc_key: d?.key || '', doc_title: d?.title || '', menu: menuScope?.current().menu || '',
     }).catch(() => {});
 }
@@ -341,7 +341,7 @@ function build() {
         const redo = again;
         again = null;
         const text = redo || question.value.trim();
-        if (busy) return;
+        if (busy) { status.textContent = '앞 질문의 답을 기다리는 중이에요. 답이 오면 다시 보내 주세요.'; return; }
         if (!text) { gate.enter(); return; }
         const wide = widen;
         widen = null;
@@ -358,7 +358,7 @@ function build() {
         if (!formMode && !wide && !redo && (!attachments.length || picked)) {   // 12-15 고-1: 문서가 열려 있어도 일정·쪽지 같은 '해 줘'는 카드 먼저
             busy = true;
             let found = false;
-            try { found = (!attachments.length && (await tryAction(text) || (!sendDoc && await tryFind(text)))) || await askRefs(text); } finally { busy = false; }
+            try { found = (!attachments.length && (await tryAction(text) || (!sendDoc && await tryFind(text)))) || (!(sendDoc && /(?:^|\s)(?:이|지금|열린|열어 둔)\s+\S/.test(text)) && await askRefs(text)); } finally { busy = false; }
             if (found) return;
         }
         gate.close();
@@ -390,7 +390,8 @@ function build() {
         const target = !formMode && screen && helper?.label ? helper : null;   // 워드 양식 대화의 답은 양식에만 — 열린 문서에 넣는 단추를 내지 않음 (12-28)
         const docHelper = docBody && !formMode ? helper : null;
         const blankHelper = !docBody && !formMode && helper?.isEmpty?.() ? helper : null;   // 글 없는 새 문서: 답을 통째로 (어-8)   // 0.6.171 [📝 문서에 넣기] 는 보낼 때 문서로   // 보낼 때의 칸 — 답 기다리는 동안 다른 칸으로 옮겨도 이 칸에 넣음 (리뷰 반영)
-        const usedFiles = chatFiles.used();
+        if (!conv) setConv(newConv());
+        const usedFiles = chatFiles.used(), home = turns, homeConv = conv;   // 기다리는 동안 [새 대화]·옛 대화를 열어도 물은 대화에 저장 (12-28 A29)
         const pending = bubble('ai', '답을 만드는 중…');
         pending.node.classList.add('wait');
         busy = true;
@@ -422,8 +423,8 @@ function build() {
                 const history = turns.filter(t => !t.screen && t.provider === g).slice(-4).map(({ q, a }) => ({ q, a }));
                 ({ text: answer, refs: refList = [] } = await api.post('/api/ai/question', { provider: g, question: text, confirmed, history, menu: menuScope?.current().menu || 'general' }));
             }
-            if (!String(answer || '').trim()) throw new Error('AI 가 빈 답을 보냈어요. 한 번 더 물어봐 주세요.'); turns.push({ q: text, a: answer, screen, provider: screen ? '' : g });
-            saveTurn(text, answer, { screen, note: [model, notes].filter(Boolean).join(' · ') });
+            if (!String(answer || '').trim()) throw new Error('AI 가 빈 답을 보냈어요. 한 번 더 물어봐 주세요.'); home.push({ q: text, a: answer, screen, provider: screen ? '' : g });
+            saveTurn(text, answer, { conv: homeConv, screen, note: [model, notes].filter(Boolean).join(' · ') });
             pending.node.classList.remove('wait');
             setAnswer(pending.body, answer);
             if (formFill && formFill.items?.length) {

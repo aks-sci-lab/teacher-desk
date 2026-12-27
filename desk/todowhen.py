@@ -15,6 +15,18 @@ _DUE = re.compile(
     r"\s*까지(?=\s|$|[.,!])")
 
 
+def next_day(d, today):
+    """날만 적은 '25일' → 오늘부터 가장 가까운 25일 (이번 달, 지났으면 다음 달). 없는 날이면 None."""
+    for y, mo in ((today.year, today.month), (today.year + today.month // 12, today.month % 12 + 1)):
+        try:
+            cand = date(y, mo, d)
+        except ValueError:
+            continue
+        if cand >= today:
+            return cand
+    return None
+
+
 def split_due(text, today=None):
     """→ (남은 글, 'YYYY-MM-DD' 또는 None)."""
     today = today or date.today()
@@ -35,15 +47,7 @@ def split_due(text, today=None):
         else:
             day = today + timedelta(days=gap)
     elif m.group("only"):   # '25일까지' = 이번 달, 지났으면 다음 달
-        d = int(m.group("only"))
-        for y, mo in ((today.year, today.month), (today.year + today.month // 12, today.month % 12 + 1)):
-            try:
-                cand = date(y, mo, d)
-            except ValueError:
-                continue
-            if cand >= today:
-                day = cand
-                break
+        day = next_day(int(m.group("only")), today)
     else:
         mo, d = int(m.group("m")), int(m.group("d"))
         for y in (today.year, today.year + 1):   # 지난 날이면 다음 해(12월에 '1/5까지')

@@ -28,7 +28,7 @@ GUIDE = (
     "[기억할 것]\n- 한 줄\n[/기억할 것]"
 )
 _BLOCK = re.compile(r"\[\s*기억할\s*것\s*\]\s*(.*?)\s*(?:\[\s*/\s*기억할\s*것\s*\]|\Z)", re.DOTALL)
-_VERB = r"(?:꼭\s*)?기억\s*해\s*(?:줘요|줘|둬요|둬|두어|두세요|주세요|놔|놓아)"
+_VERB = r"(?:꼭\s*)?(?:기억\s*해|외워)\s*(?:줘요|줘|둬요|둬|두어|두세요|주세요|놔|놓아|요)?"
 _REMEMBER_HEAD = re.compile(rf"^\s*(?:(?:이거|이것|이건|다음|아래)\s*(?:을|를|은|는)?\s*)?{_VERB}\s*[:：,]\s*(?P<fact>.+)$", re.DOTALL)
 _REMEMBER_TAIL = re.compile(rf"^\s*(?P<fact>.+?)\s*(?P<end>(?:이)?라고|(?:이)?라는\s*(?:것|거)|다고|다는\s*(?:것|거)|는\s*(?:것|거))?\s*(?:을|를|은|는)?\s*{_VERB}\s*[.!~]*\s*$", re.DOTALL)
 _FORGET = re.compile(r"^\s*(?P<what>.+?)\s*(?:라는|이라는)?\s*(?:기억|거|것)?\s*(?:은|는|을|를)?\s*"
@@ -224,8 +224,12 @@ def intent(question):
     if m:
         fact = clean(m.group("fact"))
         end = re.sub(r"\s+", "", (m.groupdict().get("end") or ""))
+        if not end and re.search(r"(?:기억\s*해|외워)요?[.!~\s]*$", q):
+            return None             # '회의실은 3층이라고 기억해' 는 듣고(12-28 점검 A13), '나 그 일 기억해' 는 시키는 말이 아님
         if end.startswith("다"):
             fact += "다"            # '올린다고 기억해 줘' → '올린다'
+        elif end == "라고" and fact.endswith("달"):
+            fact += "라"            # '존댓말로 써 달라고 기억해 줘' → '… 써 달라' (12-28 점검 A25: '써 달' 로 잘렸음)
         elif end.startswith("는"):
             fact += "는 것" if not fact.endswith(("다", "함")) else ""
         if len(fact) < 4 or (_VAGUE.match(fact) and len(fact) < 16) or fact.endswith("?"):
