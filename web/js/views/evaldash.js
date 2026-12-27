@@ -63,13 +63,14 @@ export function createDash({ openEval, openWs, openPlan }) {
         const d = await api.post('/api/evalwb', { title: '새 평가', mode: m });
         openEval(d.id, 'plan');
     });
-    function openCard(c) {
+    // r = 누른 반 칸: ③ 진행이 아니면 채점 앱을 그 반으로 엶(12-28 점검 48)
+    function openCard(c, r = null) {
         closePopover();
         // 학생에게 열려 있거나 답을 받는 중이면 바로 ② 진행(받은 답)으로 (2026-12-16 설문 시뮬레이션: 브리핑에서 누르면 만들기 화면이 열렸음)
         const live = (c.rows || []).some(r => r.state === 'open' || (c.kind === 'self' && (r.state === 'now' || r.state === 'done')));
         // 작업대에서 만든 평가는 채점 중이어도 4단계 막대가 있는 평가 화면으로 — 다음 반을 열거나 답을 더 받을 수 있게
-        if (c.draft_id) return openEval(c.draft_id, live ? 'run' : c.ws ? 'grade' : undefined);
-        if (c.ws) return openWs(c.ws);
+        if (c.draft_id) return openEval(c.draft_id, live ? 'run' : c.ws ? 'grade' : undefined, r?.cls);
+        if (c.ws) return openWs(c.ws, r?.cls);
         if (c.kind === 'perf') return newEval(c);
         return null;
     }
@@ -194,7 +195,8 @@ export function createDash({ openEval, openWs, openPlan }) {
     function clsTile(c, r) {
         const n = r.count != null ? [el('b', String(r.count)), el('small', `/${r.total ?? '?'}`)] : null;
         const st = r.label + (r.period && r.state !== 'done' ? ` ${r.period}교시` : '');
-        return el(`div.eb-cls.${ST_CLASS[r.state] || 'plan'}`, { title: `${r.cls} ${st}` + (r.from_plan ? ' · 계획서 시기(반 날짜는 계획서에서 바꿔요)' : '') },
+        return el(`div.eb-cls.${ST_CLASS[r.state] || 'plan'}`, { title: `${r.cls} ${st}` + (r.from_plan ? ' · 계획서 시기(반 날짜는 계획서에서 바꿔요)' : ''),
+            onclick: e => { e.stopPropagation(); openCard(c, r); } },
             el('b.eb-cls-name', r.cls),
             n ? el('span.eb-cls-n', n) : null,
             el('span.eb-cls-st', st),

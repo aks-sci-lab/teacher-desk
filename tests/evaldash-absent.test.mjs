@@ -8,7 +8,7 @@ const status = {};
 const dom = installDom((method, path, body) => {
     if (path === '/api/evaldash/absence') { status[body.who] = body.status; return {}; }
     if (path === '/api/evaldash') {
-        return { year: 2026, term: 2, now: [2026, 2], counts: {}, todo: [], others: [], terms: {}, trash: [], loose: [], cards: [{ kind: 'perf', area_id: 7, subject_id: 1, subject: '통합과학1', title: '탐구 보고서', head: '',
+        return { year: 2026, term: 2, now: [2026, 2], counts: {}, todo: [], others: [], terms: {}, trash: [], loose: [], cards: [{ kind: 'perf', area_id: 7, ws: 'w', subject_id: 1, subject: '통합과학1', title: '탐구 보고서', head: '',
             rows: [{ cls: '1-1', state: 'done', label: '채점함', lost: [], absent: names.map((name, i) => ({ who: `w${i}`, no: i + 1, name, status: status[`w${i}`] || '', retake: '' })) }] }] };
     }
     return {};
@@ -76,4 +76,15 @@ test("반 칸 '+N' 목록: 처리한 학생도 남아 있고, 다른 화면으�
     d.node.remove();
     await settle();
     assert.equal(pop(), undefined);
+});
+
+test('반 칸을 누르면 그 반을 함께 넘기고, 평가 제목 쪽을 누르면 반 없이 엶(12-28 점검 48)', async () => {
+    const got = [];
+    const d = createDash({ openEval() {}, openWs: (...a) => got.push(a), openPlan() {} });
+    dom.doc.body.append(d.node);
+    await d.refresh();
+    await settle();
+    const card = d.node.querySelectorAll('.eb-ev')[0], tile = d.node.querySelectorAll('.eb-cls')[0];
+    for (const n of [tile, card]) n.dispatchEvent({ type: 'click', currentTarget: n, preventDefault() {}, stopPropagation() {} });
+    assert.deepEqual(got.map(a => [a[0], a[1]]), [['w', '1-1'], ['w', undefined]]);
 });

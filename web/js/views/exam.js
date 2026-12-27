@@ -43,8 +43,8 @@ function evalAiPane() {
         // 평가 홈에서 따로 열 때만 [← 평가 홈] (평가 하나 안에서는 4단계 막대로 오감)
         setBack(fn) { back.hidden = !fn; back.onclick = fn; },
         // 처음 볼 때만 불러옴(준비·만들기·진행만 쓰는 날엔 채점 앱을 켜지 않음)
-        // ws = 바로 열 채점 평가(12-11 한눈에 보기 칸) — 주소 끝 #ws=… 를 채점 앱(17-desk-open.js)이 읽어 엶
-        load(ws = '') { go(ws ? `#ws=${encodeURIComponent(ws)}` : ''); },
+        // ws = 바로 열 채점 평가(12-11 한눈에 보기 칸), cls = 그 안에서 볼 반(12-28) — 주소 끝 #ws=…&cls=… 를 채점 앱(17-desk-open.js)이 읽어 엶
+        load(ws = '', cls = '') { go(ws ? `#ws=${encodeURIComponent(ws)}${cls ? `&cls=${encodeURIComponent(cls)}` : ''}` : ''); },
         // 태블릿 답 넘기기(M4-3): 채점 앱이 작업대 평가 draft 의 답을 받아 감. n = 매번 새 수(같은 평가를 다시 넘겨도 주소가 바뀌게)
         take(draft) { go(`#take=${Number(draft)}&n=${Date.now().toString(36)}`); },
         setTake(node) { clear(slot, node); },
@@ -137,7 +137,7 @@ function openExamTab() {
                 side: ai,
             });
             // 채점 앱을 평가 홈 대신 꽉 차게(평가 하나의 채점 단계와 같은 칸을 옮겨 씀). ws 가 있으면 그 채점 평가를 바로 엶
-            const openEvalAi = (ws = '') => {
+            const openEvalAi = (ws = '', cls = '') => {
                 view = 'evalai';
                 home.node.hidden = true;
                 dash.node.hidden = true;
@@ -145,12 +145,12 @@ function openExamTab() {
                 pane.append(ai.box);
                 ai.box.hidden = false;
                 ai.setBack(() => showHome());
-                ai.load(typeof ws === 'string' ? ws : '');
+                ai.load(typeof ws === 'string' ? ws : '', cls);
                 sync();
             };
-            const openEval = (id, st) => wb.openDraft(id, st);
+            const openEval = (id, st, cls) => wb.openDraft(id, st, cls);
             const home = createHome({ openEval, openEvalAi, onDash: () => showHome('dash') });
-            const dash = createDash({ openEval, openWs: ws => openEvalAi(ws), openPlan: (sid, y, t) => { if (sid) home.select(sid, y, t); showHome('plan'); } });
+            const dash = createDash({ openEval, openWs: (ws, cls) => openEvalAi(ws, cls), openPlan: (sid, y, t) => { if (sid) home.select(sid, y, t); showHome('plan'); } });
             clear(pane, dash.node, home.node, wb.node);
             wb.node.hidden = true;
             showHome();

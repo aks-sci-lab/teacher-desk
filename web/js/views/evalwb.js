@@ -403,7 +403,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         }
         if (grading && side?.take && evalMode() === 'tablet' && takeOn()) { gradeStep(wb, side, body); syncTask(); return; }
         if (grading) {   // 이어 둔 채점 평가가 있으면 그 평가로 (12-15 어색 1)
-            side?.load(wb.cur.ws || '');
+            side?.load(wb.cur.ws || '', wb.takeCls());
             if (!wb.cur.ws && wb.cur.area_id && !wb.noWsTold) { wb.noWsTold = true; toast('이 평가에 이어 둔 채점 평가가 없어 채점 첫 화면을 열었어요. [평가] 첫 화면 칸의 ⋯ 에서 이으면 다음부터 바로 열려요.'); }
             syncTask(); return;
         }
@@ -444,12 +444,16 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         if (wb.loaded) render();
     }
     const goStep = id => show(id);
+    let wantCls = '';
+    wb.takeCls = () => { const c = wantCls; wantCls = ''; return c; };
     Object.assign(wb, { go: show, render, flush: async () => { if (saveTimer) await saveNow(); } });
     return {
         node: root,
         get cur() { return wb.cur; },
         // 평가 홈 카드에서: 그 평가를 그 단계로 열기
-        openDraft: guarded(async (id, step) => {
+        // cls = 브리핑에서 누른 반: 채점 앱을 그 반으로(한 번만 씀)
+        openDraft: guarded(async (id, step, cls = '') => {
+            wantCls = cls;
             if (step) wb.step = step;
             wb.taking = false;
             await load(id);
