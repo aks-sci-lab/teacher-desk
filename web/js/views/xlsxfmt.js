@@ -164,6 +164,15 @@ export function parseInput(text, today = new Date()) {
     return { v: String(text) };
 }
 
+// 다른 프로그램에서 복사해 붙인 글: 쉼표 금액·백분율만 숫자로 (12-28: '1,200'이 글로 들어가 합계에서 말없이 빠졌음).
+// 앞이 0 인 학번·전화번호·날짜 모양은 손대지 않음. 엑셀 회계 서식은 앞뒤에 빈칸을 붙여 복사하므로 숫자면 빈칸을 뗌
+export function parsePasted(text) {
+    const raw = String(text ?? ''), t = raw.trim();
+    if (t.replace(/\D/g, '').length > 15) return { v: raw };   // 카드·계좌처럼 긴 번호
+    if (/^-?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$/.test(t) || /^-?(?:0|[1-9]\d*)(?:\.\d+)?%$/.test(t)) return parseInput(t);
+    return { v: /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(t) ? t : raw };
+}
+
 // ── 칸 서식 모델 ──
 export function baseXf(sh, r, c) {
     const k = `${r},${c}`;

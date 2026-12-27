@@ -11,9 +11,16 @@ def _flat(text):
 
 
 def having_word(db, task, files):
-    """낱말이 이름·폴더·본문·요약 어디에든 하나라도 든 파일만. 기호가 든 낱말('12/22')은 기호까지 같아야 함."""
-    marked = [_flat(w) for w in (task or "").split() if re.search(r"[^\w\s]", w)]
-    plain = [norm(t) for w in (task or "").split() if not re.search(r"[^\w\s]", w) for t in query_terms(w)]
+    """낱말이 이름·폴더·본문·요약 어디에든 하나라도 든 파일만. 기호가 든 낱말은 기호까지 같은 것('12/22'·'100%'),
+    글자가 두 자 이상 이어지면 기호를 떼고 나눈 말('학부모·상담' → 학부모, 상담)이 든 것도 (12-28 3차 점검: 파일이 0개였음)."""
+    marked, plain = [], []
+    for w in (task or "").split():
+        if re.search(r"[^\w\s]", w):
+            marked.append(_flat(w))
+            pieces = [p for p in re.split(r"[\W_]+", w) if re.search(r"[^\W\d_]{2}", p)]
+        else:
+            pieces = [w]
+        plain += [norm(t) for p in pieces for t in query_terms(p)]
     if not files or not (marked or plain):
         return files
     paths = [f["path"] for f in files]

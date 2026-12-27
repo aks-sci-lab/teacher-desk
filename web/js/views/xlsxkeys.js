@@ -8,7 +8,7 @@ import { toggleProp, setProp, openFormatDialog } from './xlsxfmtui.js';
 
 const FMT_KEYS = { Digit1: '#,##0.00', Digit3: 'yyyy-mm-dd', Digit5: '0%', Digit4: '#,##0' };
 import { scrollToCell } from './xlsxgrid.js';
-import { fmtUndo, effStyle, baseXf, timeInput, dateNf } from './xlsxfmt.js';
+import { fmtUndo, effStyle, baseXf, timeInput, dateNf, parsePasted } from './xlsxfmt.js';
 import { layoutUndo, hideSel } from './xlsxlayout.js';
 import { openFind } from './xlsxfind.js';
 import { structUndo, structKey } from './xlsxstruct.js';
@@ -66,7 +66,7 @@ export function backToGrid(ed) {
     for (const box of [ed.panel, ed.sheetBar]) for (const type of ['click', 'change']) box.addEventListener(type, back);
 }
 
-// 칸 여러 개 한꺼번에 쓰기 (되돌리기 한 번). list: [{r, c, v, f?}] — f 는 복사해 온 칸의 서식 전부(바탕 번호 xf 포함, 엑셀처럼 그 칸 서식을 바꿈 12-28). 줄·열이 모자라면 늘림. 잠금 칸은 건너뜀.
+// 칸 여러 개 한꺼번에 쓰기 (되돌리기 한 번). list: [{r, c, v, f?, nf?}] — nf 는 붙인 글을 숫자로 읽었을 때의 표시 형식(1,200·15%), f 는 복사해 온 칸의 서식 전부(바탕 번호 xf 포함, 엑셀처럼 그 칸 서식을 바꿈 12-28). 줄·열이 모자라면 늘림. 잠금 칸은 건너뜀.
 export function writeCells(ed, list, { select = true, visibleOnly = false } = {}) {
     if (ed.viewing) { ed.viewHint(); return 0; }
     const sh = ed.sheet(), entries = [], fmts = [];
@@ -78,7 +78,7 @@ export function writeCells(ed, list, { select = true, visibleOnly = false } = {}
         if (was) sh.fmt[k] = was; else delete sh.fmt[k];
         return same;
     };
-    for (const { r, c, v, f } of list) {
+    for (const { r, c, v, f, nf } of list) {
         if (r < 0 || c < 0 || r >= MAX_ROWS || c >= MAX_COLS) continue;
         while (r >= sh.rows.length) { sh.rows.push(Array(sh.rows[0].length).fill('')); grew = true; }
         if (c >= sh.rows[0].length) { sh.rows.forEach(row => { while (row.length <= c) row.push(''); }); grew = true; }
@@ -92,8 +92,8 @@ export function writeCells(ed, list, { select = true, visibleOnly = false } = {}
         if (prev === next) { if (look && !grew) ed.refreshCell(r, c); continue; }
         entries.push({ r, c, prev });
         sh.rows[r][c] = next;
-        const has = effStyle(ed, sh, r, c).nf, give = dateNf(next);
-        if (give && next && (!has || has === 'General')) {
+        const has = effStyle(ed, sh, r, c).nf, give = nf || dateNf(next);
+        if (give && next && (!has || has === 'General' || (nf?.endsWith('%') && !/[%@]/.test(has)))) {
             sh.fmt = sh.fmt || {};
             if (!look) fmts.push({ k, f: sh.fmt[k] });
             sh.fmt[k] = { ...(sh.fmt[k] || {}), nf: give };
@@ -223,7 +223,9 @@ function pasteRows(ed, rows, fromApp) {
             const r = b.r1 + iy * h + dr, c = b.c1 + ix * w + dc;
             let v = rows[dr][dc] ?? '';
             if (fromApp && v.startsWith('=')) v = shiftFormula(v, r - clip.from[dr], c - (clip.c1 + dc));
-            list.push({ r, c, v, f: fromApp ? clip.fmts[dr][dc] : null });
+            // 바깥에서 온 '1,200'·'15%' 는 손으로 친 것처럼 숫자로 ('텍스트' 형식 칸이면 글 그대로)
+            const got = !fromApp && effStyle(ed, ed.sheet(), r, c).nf !== '@' ? parsePasted(v) : { v };
+            list.push({ r, c, v: got.v, nf: got.nf, f: fromApp ? clip.fmts[dr][dc] : null });
         }
     }
     ed.sel = { r: b.r1, c: b.c1 }; ed.selEnd = { r: b.r1, c: b.c1 };
