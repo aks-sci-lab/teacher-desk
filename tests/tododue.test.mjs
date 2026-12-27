@@ -11,5 +11,5 @@ test('오늘·내일·다음 월요일 (월요일엔 다음 주 월요일, 일�
 
 test('여러 날 일정은 여기서 안 고침', () => {
     assert.equal(evDue({ id: 1, date: '2026-12-24', end_date: '2026-12-26' }), null);
-    assert.deepEqual(evDue({ id: 1, date: '2026-12-24', end_date: null, time: '16:00' }), { id: 1, date: '2026-12-24', time: '16:00', ev: true });
+    assert.deepEqual(evDue({ id: 1, date: '2026-12-24', end_date: null, time: '16:00', text: '제출' }), { id: 1, date: '2026-12-24', time: '16:00', text: '제출', ev: true });
 });

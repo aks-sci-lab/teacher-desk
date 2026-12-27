@@ -281,4 +281,4 @@ export function quickDays(today) {
 }
 
 // 달력의 마감 → 고칠 대상. 여러 날짜에 걸친 일정은 달력에서(끝 날짜까지 봐야 해서) → null
-export const evDue = e => (e.end_date && e.end_date !== e.date ? null : { id: e.id, date: e.date, time: e.time, ev: true });
+export const evDue = e => (e.end_date && e.end_date !== e.date ? null : { id: e.id, date: e.date, time: e.time, text: e.text, ev: true });

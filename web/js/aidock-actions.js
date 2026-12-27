@@ -5,8 +5,9 @@
 // - 파일 정리: [미리보기] → 옮길 목록 → [옮기기] → [되돌리기]
 // - 결석계·조퇴·외출증: 공식 기록이라 채운 '증 쓰기' 칸을 열고 선생님이 [저장] (12-09 흐름 검토 공통 규칙 9)
 import { api } from './api.js';
-import { el, clear } from './ui.js';
+import { el, clear, toast } from './ui.js';
 import { showView, emit, findTab } from './shell.js';
+import { eventUrl, eventFrom, todoUrl } from './rowref.js';
 import { openEventForm } from './views/calendar.js';
 import { openForm as openPassForm } from './views/passes.js';
 import { openAbsenceForm } from './views/absence.js';
@@ -84,6 +85,16 @@ function undoButton(label, fn, status, ctx) {
 }
 
 // ---------------------------------------------------------------- 📅 일정·마감 · ✔ 할 일
+// [되돌리기]: 넣을 때의 날짜·내용과 같은 일정(할 일은 만든 때)만 지움
+async function takeBack(path, row) {
+    if (!row.ids) return api.del(path === '/api/todos' ? todoUrl(row) : eventUrl(row));
+    let kept = 0;   // 되풀이로 넣은 날들: 그 사이 바뀐 날만 두고 나머지는 지움
+    for (const [i, id] of row.ids.entries()) {
+        await api.del(eventUrl({ id, date: row.dates[i], text: row.text })).catch(e => { if (e.status !== 409) throw e; kept++; });
+    }
+    if (kept) toast(`그 사이 바뀐 ${kept}개는 그대로 두었어요`, 'info');
+}
+
 // clear: 분명한 말이면 묻지 않고 바로 넣고 결과만 보여 줌([고치기]를 누르면 칸이 나옴). 못 넣으면 칸이 그대로 보임
 function saveCard(title, plan, ctx, { fields, values, path, said, view, viewLabel, more = null, clear: sure }) {
     const go = el('button.btn.primary.small', { type: 'button' }, '넣기');
@@ -94,7 +105,7 @@ function saveCard(title, plan, ctx, { fields, values, path, said, view, viewLabe
     const save = runner(c.status, ctx)(go, async () => {
         const body = values();
         const fixed = !!row;
-        const got = row ? await api.patch(`${path}/${row.id}`, body) : await api.post(path, body);
+        const got = row ? await (path === '/api/todos' ? api.patch(todoUrl(row), body) : api.patch(`${path}/${row.id}`, { ...body, from: eventFrom(row) })) : await api.post(path, body);
         if (got.already) {   // 같은 일정이 이미 있음: 넣지 않았으니 되돌리기도 없음
             form.hidden = true;
             done(c.status, ctx, `📅 이미 달력에 있어요: ${said(got)}`, el('button.btn.small', { type: 'button', onclick: () => showView(view) }, viewLabel));
@@ -106,7 +117,7 @@ function saveCard(title, plan, ctx, { fields, values, path, said, view, viewLabe
         form.hidden = true;
         const fix = el('button.btn.small', { type: 'button', onclick: () => { clear(c.status); showForm('고친 대로 저장'); ctx.scroll(); } }, '고치기');
         done(c.status, ctx, `✅ ${said(row)}${fixed ? '을 고쳤습니다.' : '에 넣었습니다.'}`,
-            undoButton('되돌리기', async () => { for (const id of row.ids || [row.id]) await api.del(`${path}/${id}`); row = null; emit('data-changed'); showForm('넣기'); }, c.status, ctx), row.ids ? null : fix,
+            undoButton('되돌리기', async () => { await takeBack(path, row); row = null; emit('data-changed'); showForm('넣기'); }, c.status, ctx), row.ids ? null : fix,
             el('button.btn.small', { type: 'button', onclick: () => showView(view) }, viewLabel));
     });
     go.onclick = save;

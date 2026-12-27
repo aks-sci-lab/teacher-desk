@@ -38,6 +38,11 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(self.plan("3일 연수 일정 넣어 줘")["date"], "")   # 사흘 동안일 수도 있어 여쭘
         p = self.plan("내일 3교시 공개수업 일정 넣어 줘")
         self.assertEqual((p["time"], p["text"]), ("10:50", "3교시 공개수업"))
+        for said in ("3~4교시", "3, 4교시", "3·4교시", "3교시부터 4교시", "3교시와 4교시"):   # 여러 교시는 첫 교시 시작
+            self.assertEqual(self.plan(f"내일 {said} 공개수업 일정 넣어 줘")["time"], "10:50", said)
+        self.assertEqual(self.plan("12/3, 4교시 공개수업 일정 넣어 줘")["time"], "11:50")
+        self.assertEqual(self.plan("내일 2교시 끝나고 회의 일정 넣어 줘")["time"], "10:40")
+        self.assertEqual(self.plan("내일 3~4교시 후 회의 일정 넣어 줘")["time"], "12:40")
 
     def test_open(self):
         for text, view in (("수신함 열어 줘", "messenger"), ("메신저 열어 줘", "messenger"), ("에듀파인 열어 줘", "edufine"), ("받은 자료 보여 줘", "today")):

@@ -41,7 +41,7 @@ def still_same(ev, was):
     if was is None:
         return bool(ev)
     need(isinstance(was, dict), "일정 확인 값이 잘못되었습니다")
-    return bool(ev) and all((ev[k] or None) == (was.get(k) or None) for k in ("item_id", "date", "text"))
+    return bool(ev) and all((ev[k] or None) == (was.get(k) or None) for k in ("item_id", "date", "text") if k in was)
 
 
 CHANGED = "그 사이 바뀌었거나 지운 일정이라 그대로 두었습니다. 달력에서 확인해 주세요"
@@ -87,7 +87,7 @@ def create_event(app, q, body):
     if not made:
         return {**old, "already": True}   # 이미 달력에 있음: 넣지 않음
     app.gcal.poke()
-    return made[0] if rep is None else {**made[0], "ids": [m["id"] for m in made], "last": made[-1]["date"], "skipped": skipped}
+    return made[0] if rep is None else {**made[0], "ids": [m["id"] for m in made], "dates": [m["date"] for m in made], "last": made[-1]["date"], "skipped": skipped}
 
 
 @api("PATCH", r"/api/events/(\d+)")
@@ -139,8 +139,10 @@ def delete_event(app, q, body, eid):
         app.db.log("학사일정 한 줄을 지웠습니다")
     with app.db.lock:   # 일정 삭제·텔레그램 취소 목록 정리·변경 번호 올리기를 한 번에 (텔레그램 [방금 등록 취소] 와 엇갈리지 않게)
         row = None if school else app.db.one("SELECT * FROM events WHERE id = ?", (eid,))
-        token = undo.stash(app.db, "event_del", dict(row)) if row else None
+        todos = [t["id"] for t in app.db.query("SELECT id FROM todos WHERE event_id = ?", (eid,))]
+        token = undo.stash(app.db, "event_del", {"event": dict(row), "todos": todos}) if row else None
         app.db.execute("DELETE FROM events WHERE id = ?", (eid,))
+        app.db.execute("UPDATE todos SET event_id = NULL WHERE event_id = ?", (eid,))   # 그 번호를 이어받을 새 일정에 붙지 않게
         queries.forget_added_event(app.db, int(eid))
         queries.bump_events_rev(app.db)
     app.gcal.poke()

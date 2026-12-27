@@ -106,10 +106,17 @@ def todo_order(app, q, body):
     return queries.todos(app.db)
 
 
+def _known_todo(app, q, tid):
+    """그 할 일 줄. 화면이 만든 때(made)를 보냈으면 그것까지 같아야 함 — 지운 번호를 새 할 일이 이어받을 수 있음 (12-28)."""
+    t = app.db.one("SELECT * FROM todos WHERE id = ?", (tid,))
+    need(t, "없는 할 일입니다", 404)
+    need(not q.get("made") or q["made"] == t["created_at"], "이미 지운 할 일이라 그대로 두었습니다", 409)
+    return t
+
+
 @api("PATCH", r"/api/todos/(\d+)")
 def todo_update(app, q, body, tid):
-    before = app.db.one("SELECT * FROM todos WHERE id = ?", (tid,))
-    need(before, "없는 할 일입니다", 404)
+    before = _known_todo(app, q, tid)
     f = todo_fields(body, partial=True)
     if "done" in body:
         need(isinstance(body["done"], bool), "끝냄 값이 잘못되었습니다")
@@ -127,8 +134,7 @@ def todo_update(app, q, body, tid):
 @api("DELETE", r"/api/todos/(\d+)")
 def todo_delete(app, q, body, tid):
     """지우면 AI 요약에서 옮겨 온 줄은 원래 칸으로 되돌아감."""
-    t = app.db.one("SELECT * FROM todos WHERE id = ?", (tid,))
-    need(t, "없는 할 일입니다", 404)
+    t = _known_todo(app, q, tid)
     notes = app.db.query("SELECT * FROM todo_notes WHERE todo_id = ? ORDER BY id", (tid,))
     app.db.execute("DELETE FROM todos WHERE id = ?", (tid,))
     if t["hide_key"]:
@@ -157,8 +163,9 @@ def todo_note_edit(app, q, body, nid):
 def todo_note_delete(app, q, body, nid):
     n = app.db.one("SELECT * FROM todo_notes WHERE id = ?", (nid,))
     need(n, "없는 메모입니다", 404)
+    made = app.db.one("SELECT created_at FROM todos WHERE id = ?", (n["todo_id"],))
     app.db.execute("DELETE FROM todo_notes WHERE id = ?", (nid,))
-    return {"ok": True, "undo": undo.stash(app.db, "note", {"notes": [n]})}
+    return {"ok": True, "undo": undo.stash(app.db, "note", {"notes": [n], "made": made and made["created_at"]})}
 
 
 # ---- 되돌리기 (12-08 사용성 점검 ② → 12-09 흐름 검토 규칙 5) ----
@@ -171,14 +178,24 @@ def _insert(db, table, row):
 
 def _restore_todo(db, kind, data):
     todo, notes = data.get("todo"), data.get("notes") or []
-    if kind == "todo" and todo and not db.one("SELECT id FROM todos WHERE id = ?", (todo["id"],)):
-        _insert(db, "todos", todo)
-        if todo["hide_key"]:
-            ai.set_hidden(db, todo["hide_key"], True)
+    if kind == "todo" and todo:
+        there = db.one("SELECT created_at FROM todos WHERE id = ?", (todo["id"],))
+        if there and there["created_at"] != todo["created_at"]:   # 그 사이 새 할 일이 번호를 이어받음: 새 번호로 되살림
+            new = db.one("SELECT MAX(id) AS m FROM todos")["m"] + 1
+            todo, notes, there = {**todo, "id": new}, [{**n, "todo_id": new} for n in notes], None
+        if not there:
+            _insert(db, "todos", todo)
+            if todo["hide_key"]:
+                ai.set_hidden(db, todo["hide_key"], True)
     for n in notes:
-        if (db.one("SELECT id FROM todos WHERE id = ?", (n["todo_id"],))
-                and not db.one("SELECT id FROM todo_notes WHERE id = ?", (n["id"],))):
+        there = db.one("SELECT created_at FROM todos WHERE id = ?", (n["todo_id"],))
+        if not there or (data.get("made") or there["created_at"]) != there["created_at"]:
+            continue   # 그 할 일이 없거나, 번호를 이어받은 다른 할 일
+        had = db.one("SELECT todo_id, created_at FROM todo_notes WHERE id = ?", (n["id"],))
+        if not had:
             _insert(db, "todo_notes", n)
+        elif (had["todo_id"], had["created_at"]) != (n["todo_id"], n["created_at"]):
+            _insert(db, "todo_notes", {k: v for k, v in n.items() if k != "id"})
 
 
 @api("POST", "/api/undo")
@@ -191,10 +208,12 @@ def undo_any(app, q, body):
         if kind == "item":
             itemdone.restore(app.db, data)
         elif kind == "event_del":   # 지운 일정 (12-28 점검 G8). 번호는 새로 받음 — 그 사이 다른 일정이 이어받았을 수 있음
-            row = {k: v for k, v in data.items() if k != "id"}
+            row = {k: v for k, v in data["event"].items() if k != "id"}
             if row.get("item_id") and not app.db.one("SELECT id FROM items WHERE id = ?", (row["item_id"],)):
                 row["item_id"] = None
-            app.db.execute(f"INSERT INTO events({', '.join(row)}) VALUES({', '.join('?' * len(row))})", tuple(row.values()))
+            eid = app.db.execute(f"INSERT INTO events({', '.join(row)}) VALUES({', '.join('?' * len(row))})", tuple(row.values()))
+            for tid in data["todos"]:
+                app.db.execute("UPDATE todos SET event_id = ? WHERE id = ? AND event_id IS NULL AND origin = 'event'", (eid, tid))
             queries.bump_events_rev(app.db)
             app.gcal.poke()
         elif kind == slidestore.UNDO_KIND:

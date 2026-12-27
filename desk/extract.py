@@ -122,6 +122,7 @@ def find_dates(text, ref):
             continue
         picked.append(f)
 
+    daterange.join_same_day(text, picked)   # '12월 18일 금요일'·'이번 주 금요일(12/18)' 은 한 날짜
     daterange.attach_ends(text, picked)   # 기간 끝 붙이기 ('~'·'부터 … 까지')
     cleaned = []
     for f in picked:

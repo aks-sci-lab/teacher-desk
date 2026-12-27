@@ -19,6 +19,23 @@ class DueTests(unittest.TestCase):
         self.assertEqual(kinds("12/7(월)에 안내한 설문을 12/16(수)까지 내 주세요."), [("12-16", "deadline")])
         self.assertEqual(kinds("12/21(월) 연수 신청은 12/16(수) 17:00까지 해 주세요."), [("12-21", "event"), ("12-16", "deadline")])
 
+    def test_day_and_weekday_side_by_side_are_one(self):
+        """12-28 배포 전 점검: 같은 날을 두 번 적은 말이 일정과 마감 두 줄로 들어갔음."""
+        for text in ("이번 주 금요일(12/18)까지 제출해 주세요", "12월 18일 금요일까지 제출해 주세요", "12/18 금요일까지 제출해 주세요",
+                     "12/18(금)까지 제출해 주세요", "금요일, 12/18까지 회신 바랍니다"):
+            self.assertEqual(kinds(text), [("12-18", "deadline")], text)
+        self.assertEqual(kinds("내일 12월 15일까지 제출해 주세요"), [("12-15", "deadline")])
+        self.assertEqual(kinds("12월 25일 금요일까지 제출"), [("12-25", "deadline")])   # 다음 주 금요일: 이번 금요일이 따로 안 나옴
+        self.assertEqual(kinds("금요일(12/25)까지 제출"), [("12-25", "deadline")])
+        ev = extract.extract_events("12월 18일 (금) 17시까지 제출해 주세요", REF)
+        self.assertEqual([(e["date"], e["time"], e["kind"]) for e in ev], [("2026-12-18", "17:00", "deadline")])
+        ev = extract.extract_events("12월 14일 월요일부터 12월 18일 금요일까지 신청", REF)
+        self.assertEqual([(e["date"], e["end_date"]) for e in ev], [("2026-12-14", "2026-12-18")])
+
+    def test_two_jobs_on_one_day_stay_apart(self):
+        self.assertEqual(kinds("12/18 회의 후 12/18까지 제출"), [("12-18", "event"), ("12-18", "deadline")])
+        self.assertEqual(kinds("내일, 금요일 회의"), [("12-15", "event"), ("12-18", "event")])
+
     def test_finished_words_are_not_deadlines(self):
         self.assertEqual(kinds("회신 주신 선생님들 고맙습니다. 결과는 금요일에 공유하겠습니다."), [("12-18", "event")])
 
