@@ -29,7 +29,8 @@ ls node_modules/.bin   # gemini, codex
 ## 알려진 함정 (2026-12-03, Gemini CLI 0.72 · Codex CLI 0.173)
 - **Gemini 믿는 폴더**: 새 버전은 믿는 폴더가 아니면 화면 없이 부를 때 바로 멈춤(종료 코드 55, "not running in a trusted directory"). 앱은 매번 빈 임시 폴더라 늘 실패했음 → `GEMINI_CLI_TRUST_WORKSPACE=true` 환경 변수(옵션 `--skip-trust` 는 옛 버전에서 '모르는 옵션' 이 되므로 환경 변수로).
 - **Gemini 로그인 방식 없음**: "Please set an Auth method in …/.gemini/settings.json" → 로그인이 덜 됨. 학교 구글 계정이면 "GOOGLE_CLOUD_PROJECT" 오류 → API 키나 다른 AI 안내.
-- **Gemini 경고 줄**: "Warning: Basic terminal detected", "Warning: 256-color support not detected" 는 오류 요약에서 건너뜀(`cliai._BENIGN_LINE`). 새 경고가 진짜 오류를 가리면 여기에 추가.
+- **Gemini 경고 줄**: "Warning: Basic terminal detected", "Warning: 256-color support not detected" 는 오류 요약에서 건너뜀(`cliai._BENIGN_LINE`). 새 경고가 진짜 오류를 가리면 여기에 추가. 윈도우 10·True color 경고까지 두 줄이면 진짜 까닭이 밀려났음(12-28 고침, 이제 'Warning: … detected' 는 모두 건너뜀).
+- **구글이 개인 계정을 끊은 오류 다시 내 보기**: 가짜 서버(`loadCodeAssist` 답에 `ineligibleTiers`)를 켜고 `CODE_ASSIST_ENDPOINT=http://127.0.0.1:포트 GOOGLE_GENAI_USE_GCA=true GOOGLE_CLOUD_ACCESS_TOKEN=가짜` 로 부르면 실제 로그인 없이 같은 글이 나옴.
 - **Codex 로그인**: `codex login` 은 로그인 주소를 **stderr** 에 찍고 1455 번 자리에서 기다림. 검은 창에서는 브라우저가 안 열리는 PC 가 있고 긴 주소가 줄바꿈돼 복사가 어려움 → 앱이 숨겨 켜고 주소(`https://auth.openai.com/oauth/authorize?…` 모양만)를 화면 단추로 넘김(`cliconnect._codex_login`). 앞 로그인이 살아 있으면 1455 가 잡혀 있으니 끄고 새로.
 - **로그인 기록 파일만 보고 판단하면 안 됨**: 파일(`~/.gemini/oauth_creds.json`, `~/.codex/auth.json`, `~/.claude/.credentials.json`)이 있어도 실제로는 덜 됐을 수 있음 → 시험 질문 실패 시 [로그인 다시], 끝났는지는 파일의 바뀐 시각(`login_at`)으로.
 

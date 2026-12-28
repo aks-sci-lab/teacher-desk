@@ -47,7 +47,8 @@ def finish(db, item_id, also=None, extra=None):
 
 
 def finish_if_free(db, item_id):
-    """[↩ 답장]을 보낸 뒤: 남은 할 일이 없을 때만 끝냄. 남았으면 {"done": False, "left": N}."""
+    """[↩ 답장]을 보낸 뒤: 남은 할 일이 없을 때만 끝냄. 남았으면 {"done": False, "left": N}.
+    안 지난 마감이 둘 이상이어도 끝내지 않고 그 날짜들을 days 로 (하나뿐이면 그 마감까지 끝냄)."""
     it = db.one("SELECT status FROM items WHERE id = ?", (item_id,))
     if not it:
         return None
@@ -56,6 +57,10 @@ def finish_if_free(db, item_id):
         return {"done": False, "left": left}
     if it["status"] in ("done", "archived"):
         return {"done": False, "left": 0}
+    ahead = db.query("SELECT * FROM events WHERE item_id = ? AND kind = 'deadline' AND done = 0 AND COALESCE(end_date, date) >= ?",
+                     (item_id, date.today().isoformat()))
+    if len(ahead) > 1:   # 답장이 어느 마감 것인지 모름 → 안 지난 마감과 자료를 그대로 (todo_changed 와 같은 규칙, 12-28)
+        return {"done": False, "left": 0, "days": sorted({_day(e) for e in ahead})}
     return {"done": True, "left": 0, **finish(db, item_id)}
 
 

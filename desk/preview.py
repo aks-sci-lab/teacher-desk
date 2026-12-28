@@ -10,6 +10,7 @@ import threading
 from pathlib import Path
 
 EXTENSIONS = (".hwp", ".hwpx", ".xlsx")
+SCREEN_EXTENSIONS = (".hwp", ".hwpx")   # 받은 자료 화면에서 바꾸는 것. 엑셀은 앱 안 엑셀 창으로(큰 파일이면 엑셀의 '게시 중' 창이 떴음, 12-28), 텔레그램 PDF 만 위 셋
 MAX_BYTES = 50 * 1024 * 1024
 _lock = threading.Lock()
 

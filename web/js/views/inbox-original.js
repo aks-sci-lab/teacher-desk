@@ -15,6 +15,7 @@ export function openOriginal(it, opts = {}) {
         if (n === opts.line) { row.classList.add('hl'); target = row; }
         textBox.append(row);
     }
+    if (opts.error) textBox.prepend(el('p.small.muted', `원본 모양으로는 못 열어 글자로 보여 드려요 (${opts.error})`));
     const body = el('div.raw-wrap', textBox);
     const f = it.file;
     let url = null;

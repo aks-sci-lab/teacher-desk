@@ -33,6 +33,24 @@ class ItemRawTests(unittest.TestCase):
         with self.assertRaises(ApiError):
             api.item_raw(app, {}, {}, str(it["id"]))
 
+    def test_xlsx_opens_in_app_without_excel(self):
+        """12-28 큰 엑셀 [원본 보기] 때 엑셀의 '게시 중' 창이 뜸 → 원본 바이트를 주고 PDF 로 바꾸는 표시(preview)는 끔."""
+        from unittest.mock import patch
+        from desk import server
+        from desk.api import itemraw as api
+        e = self.env
+        dst = e.edu / "명단.xlsx"
+        shutil.copy(FIX / "minutes.hwp", dst)   # 내용은 보지 않고 그대로 줌
+        iid = e.db.execute("INSERT INTO items(source, title, body, file_path, received_at, created_at) "
+                           "VALUES('edufine', '명단', '글', ?, '2026-12-28 09:00:00', '2026-12-28 09:00:00')", (str(dst),))
+        app = types.SimpleNamespace(db=e.db, config=e.config)
+        status, data, ctype, _ = api.item_raw(app, {}, {}, str(iid))
+        self.assertEqual((status, data), (200, dst.read_bytes()))
+        self.assertIn("spreadsheetml", ctype)
+        with patch("desk.preview._convert") as convert, self.assertRaisesRegex(ApiError, "엑셀 창"):
+            server.item_preview(app, {}, {}, str(iid))
+        convert.assert_not_called()
+
     def test_raw_follows_tidy_move(self):
         """12-10 점검 고-4: 자료 정리가 공문 파일을 업무 폴더로 옮겨도 [원문 보기]가 원본을 찾음 (업무 폴더 밖은 여전히 안 줌)."""
         from desk import attachfile
