@@ -78,7 +78,7 @@ export class Edit {
     // 새 판이 올 때마다 window.js 가 부름(그림 넣기·추천 넣기도 되돌릴 수 있게)
     saw(was, now) {
         if (!was || !now || was.id !== now.id) { this.back = []; this.fwd = []; }
-        else if (now.rev > was.rev && !this.stepping) { this.back.push(was.rev); this.back = this.back.slice(-KEEP); this.fwd = []; }
+        else if (now.rev > was.rev && !this.stepping && !this.win.dresser?.mine(was.rev)) { this.back.push(was.rev); this.back = this.back.slice(-KEEP); this.fwd = []; }
         this.buttons();
     }
 
@@ -428,6 +428,7 @@ export class Edit {
             row('ai', '이 장에 의견', !s.beyond, () => { this.win.go(i); this.win.notes.show(); }),
             row('plus', '뒤에 빈 장 넣기', true, () => this.save([{ op: 'addSlide', after: id }], i + 1)),
             row('copy', '복제', true, () => this.save([{ op: 'copySlide', slide: id }], i + 1)),
+            s.beyond ? null : row('brush', s.design ? '디자인 다시 입히기' : '디자인 입히기', true, () => this.win.dresser.start([s])),
             s.design ? row('slides', '디자인 빼고 기본 모양으로', true, () => { this.save([{ op: 'design', slide: id, value: null }]); this.gone('디자인을 뺐어요'); }) : null,
             row('trash', '이 장 지우기', slides.length > 1, () => { this.save([{ op: 'delSlide', slide: id }], Math.max(0, this.win.at - (i < this.win.at ? 1 : 0))); this.gone(`${i + 1}장을 지웠어요`); })) });
     }

@@ -8,9 +8,12 @@ const SPOT = ['part', 'n', 'r', 'c'];
 // 디자인으로 보일 장인지. off: 원고와 어긋남(서버), over: 글이 디자인 자리보다 김(gauge.js 가 재어 window.js 가 적음)
 export const dressed = slide => !!slide.design?.html && !slide.design.off && !slide.design.over;
 
-// 원고 전체의 색 분위기를 장마다 적어 둠 → 그리는 쪽은 장 하나만 받아도 됨
+// 원고 전체의 색 분위기를 장마다 적어 둠(tone 은 디자인을 안 입힌 장의 색. 고른 적이 없으면 처음 색 그대로) → 그리는 쪽은 장 하나만 받아도 됨
 export function withLook(slides, look) {
-    for (const s of slides) if (s.design) s.design.look = look || 'lesson';
+    for (const s of slides) {
+        if (look) s.tone = look;
+        if (s.design) s.design.look = look || 'lesson';
+    }
     return slides;
 }
 

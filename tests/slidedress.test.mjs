@@ -25,6 +25,13 @@ test('칸은 틈까지 넣어 셈해서 상자 밖으로 안 나감', () => {
     }
 });
 
+test('색 분위기는 디자인을 안 입힌 장에도, 고른 적이 없으면 처음 색 그대로', () => {
+    const [bare, on] = withLook([{ title: '가' }, { title: '나', design: { html: '<p></p>' } }], 'warm');
+    assert.deepEqual([bare.tone, on.tone, on.design.look], ['warm', 'warm', 'warm']);
+    const [old, first] = withLook([{ title: '가' }, { title: '나', design: { html: '<p></p>' } }]);
+    assert.deepEqual([old.tone, first.design.look], [undefined, 'lesson']);
+});
+
 test('자리표의 글은 늘 원고에서', () => {
     const s = { title: '제목', sec: '소단원' }, card = { t: 'card', head: '가', text: '나' }, table = { t: 'table', head: ['머리'], rows: [['1', '2']] };
     assert.deepEqual([wordsAt(s, null, 'title', {}), wordsAt(s, null, 'eye', {}), wordsAt(s, card, 'c', { part: 'text' }), wordsAt(s, { t: 'list', items: ['ㄱ', 'ㄴ'] }, 'l', { n: '1' }),
