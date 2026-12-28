@@ -97,8 +97,10 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn("actions/workflows/web.yml/dispatches", rel)  # 웹 화면도 이 판으로
 
     def test_secret_and_write_access_only_in_release_job(self):
-        self.assertEqual(self.portable.count("secrets."), 1)
-        self.assertIn("secrets.", job_block(self.portable, "release"))
+        release = job_block(self.portable, "release")
+        self.assertEqual(self.portable.count("secrets."), 2)         # 서명 열쇠·구글 로그인 앱 정보
+        self.assertEqual(release.count("secrets."), 2)
+        self.assertLess(release.index("--add-login"), release.index("sha256sum"))   # 확인값·서명은 넣은 뒤의 ZIP 으로
         top = self.portable[:self.portable.index("\njobs:")]
         self.assertRegex(top, r"permissions:\n  contents: read")     # PR 시험에는 쓰기 권한 없음
         for job in ("tests", "eval-rules", "windows-zip"):

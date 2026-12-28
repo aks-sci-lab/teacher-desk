@@ -17,23 +17,30 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from pathlib import Path
 
 SCOPE = "https://www.googleapis.com/auth/drive.appdata"
 TIMEOUT = 30
 REDIRECT_PATH = "/oauth/google"
-# 배포자(선생님)가 Google Cloud 에서 만든 '데스크톱 앱' OAuth 클라이언트. 구글 문서상 데스크톱 앱의 클라이언트 값은
-# 비밀로 지킬 수 없는 값이라 저장소에 둘 수 있습니다(실제 보호는 PKCE·선생님 계정 로그인·좁은 범위).
-# 비어 있으면 설정 → 여러 PC 이어 쓰기 → 더 보기에서 넣습니다. README 「여러 PC 이어 쓰기」의 '배포자 준비' 참고.
-DEFAULT_CLIENT_ID = ""
-DEFAULT_CLIENT_SECRET = ""
+# 업무 데스크의 구글 로그인 앱('데스크톱 앱' OAuth 클라이언트). 공개 저장소에는 두지 않고, 배포할 때 GitHub 비밀값
+# DESK_GOOGLE_LOGIN_JSON 에서 이 파일로 ZIP 에 넣습니다(tools/build_portable.py). 데스크톱 앱의 비밀번호는 구글도 숨길 수
+# 없는 값으로 봅니다 — 실제 보호는 PKCE·선생님 계정 로그인·좁은 범위. 이 값만으로는 누구의 드라이브도 열 수 없습니다.
+SHIPPED = Path(__file__).resolve().parent / "gdrive_client.json"
+
+
+def client(config):
+    """(ID, 비밀번호). 이 PC 설정에 둘 다 있으면 그것(예전에 직접 넣은 PC 의 로그인이 풀리지 않게), 없으면 배포본에 든 것."""
+    own = (config["gdrive_client_id"], config["gdrive_client_secret"])
+    if all(own):
+        return own
+    try:
+        return parse_client(SHIPPED.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return "", ""
 
 
 def client_id(config):
-    return config["gdrive_client_id"] or DEFAULT_CLIENT_ID
-
-
-def client_secret(config):
-    return config["gdrive_client_secret"] or DEFAULT_CLIENT_SECRET
+    return client(config)[0]
 
 
 CLIENT_ID_RE = re.compile(r"[0-9]{6,30}-[a-z0-9]{10,64}\.apps\.googleusercontent\.com")
@@ -115,7 +122,8 @@ class Login:
 
 
 def _token_request(config, fields):
-    body = urllib.parse.urlencode({"client_id": client_id(config), "client_secret": client_secret(config),
+    cid, secret = client(config)
+    body = urllib.parse.urlencode({"client_id": cid, "client_secret": secret,
                                    **fields}).encode()
     req = urllib.request.Request(config["gdrive_token_url"], data=body, method="POST",
                                  headers={"Content-Type": "application/x-www-form-urlencoded"})
@@ -141,6 +149,7 @@ class Drive:
         self.config = config
         self._access = None
         self._expires = 0
+        self.signed_out = False   # 구글 로그인이 풀림 → 화면에 [구글로 다시 로그인]
 
     # ---- 토큰 ----
     def _token(self):
@@ -149,7 +158,12 @@ class Drive:
         refresh = self.config["gdrive_token"]
         if not refresh:
             raise DriveError("구글 로그인이 필요합니다", auth=True)
-        data = _token_request(self.config, {"grant_type": "refresh_token", "refresh_token": refresh})
+        try:
+            data = _token_request(self.config, {"grant_type": "refresh_token", "refresh_token": refresh})
+        except DriveError as e:
+            self.signed_out = self.signed_out or e.auth
+            raise
+        self.signed_out = False
         self._access = data.get("access_token")
         if not self._access:
             raise DriveError("구글 로그인 토큰을 받지 못했습니다", auth=True)
@@ -175,7 +189,7 @@ class Drive:
                 except Exception:
                     detail = ""
                 if "accessNotConfigured" in detail or "SERVICE_DISABLED" in detail:
-                    raise DriveError("Google Drive API 가 아직 꺼져 있습니다. 구글 클라우드 콘솔에서 Drive API 를 [사용]으로 켜고 몇 분 뒤 다시 하세요 (설정 → 여러 PC 이어 쓰기 → 준비 도우미 2단계)", auth=True)
+                    raise DriveError("Google Drive API 가 아직 꺼져 있습니다. 구글 클라우드 콘솔에서 Drive API 를 [사용]으로 켜고 몇 분 뒤 다시 하세요", auth=True)
             if e.code in (401, 403):
                 raise DriveError("드라이브 권한이 없습니다. 설정 → 여러 PC 이어 쓰기에서 다시 로그인하세요", auth=True)
             if e.code == 404:

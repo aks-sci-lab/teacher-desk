@@ -1,5 +1,5 @@
 // 수행평가 치르는 방식: 📱 태블릿 / 📄 종이 활동지 (0.6.147, D3b — 선생님 2026-12-05 제안)
-// - 새 평가를 만들 때 '어떻게 치를까요?' 팝업 한 번. 평가 이름 옆 칩 [📱 태블릿 ▾] 으로 나중에 바꿈.
+// - 새 평가를 만들 때 [평가 만들기] 창(evalnew.js)에서 한 번. 평가 이름 옆 칩 [📱 태블릿 ▾] 으로 나중에 바꿈.
 // - 원본(블록 JSON)에 mode 한 칸(tablet·paper). 옛 평가는 tablet.
 // - 종이면 '진행' 단계가 인쇄·시험·스캔 한 화면(실제 인쇄·스캔은 D7, 여기서는 자리와 안내만).
 // - 종이에서 못 쓰는 블록(AI 대화·사진)은 지우지 않고 흐리게·알려만 줌.
@@ -27,36 +27,33 @@ const STEP4 = [
 const PAPER_RUN = ['run', '진행', '활동지 인쇄 · 시험 · 스캔'];
 export const stepsFor = mode => (mode === 'self' ? STEP4.slice(1, 3) : mode === 'paper' ? [STEP4[0], STEP4[1], PAPER_RUN, STEP4[3]] : STEP4);
 
-// '어떻게 치를까요?' 팝업 → Promise<'tablet'|'paper'|null>. cur 를 주면 그 방식이 눌린 채(바꾸기),
-// docName 을 주면 '이 문서로 새 평가', noSelf 면 자기 평가서 카드 없이(계획서 영역 줄에서 만들 때). closeAs: 닫기(✕·Esc)를 누르면 돌려줄 값(처음 평가는 tablet, 나머지 null)
-export function askMode({ cur = null, docName = '', conflicts = 0, closeAs = null, noSelf = false } = {}) {
+// 방식 카드 하나 — [평가 만들기] 창(evalnew.js)과 방식 바꾸기가 같이 씀. pick: 눌린 모양, now: '지금 방식' 표시
+export function modeCard(key, { pick = false, now = false, onclick }) {
+    const m = MODES[key];
+    const chips = stepsFor(key).map(([id, label]) => el(`span.wbm-chip${id === 'run' ? '.on' : ''}`, label));
+    return el(`button.wbm-card${pick ? '.pick' : ''}`, { type: 'button', dataset: { mode: key }, onclick },
+        el('div.wbm-ico', m.ico),
+        el('h3', m.title),
+        el('p', m.lead),
+        el('ul', m.pros.map(p => (Array.isArray(p) && p[1] === true ? el('li.warn', p[0]) : el('li', Array.isArray(p) ? p : [p])))),
+        el('div.wbm-chips', chips),
+        now ? el('div.wbm-now', '지금 방식') : null);
+}
+
+// 치르는 방식 바꾸기 팝업 → Promise<'tablet'|'paper'|'self'|null>. 새 평가를 만들 때는 evalnew.js 의 askNew
+export function askMode({ cur, conflicts = 0 }) {
     return new Promise(resolve => {
         let done = false;
         const finish = v => { if (done) return; done = true; resolve(v); };
-        const card = key => {
-            const m = MODES[key];
-            const chips = stepsFor(key).map(([id, label]) => el(`span.wbm-chip${id === 'run' ? '.on' : ''}`, label));
-            return el(`button.wbm-card${(cur || 'tablet') === key ? '.pick' : ''}`, { type: 'button', dataset: { mode: key },
-                onclick: () => { finish(key); box.close(); } },
-            el('div.wbm-ico', m.ico),
-            el('h3', m.title),
-            el('p', m.lead),
-            el('ul', m.pros.map(p => (Array.isArray(p) && p[1] === true ? el('li.warn', p[0]) : el('li', Array.isArray(p) ? p : [p])))),
-            el('div.wbm-chips', chips),
-            cur === key ? el('div.wbm-now', '지금 방식') : null);
-        };
-        const note = cur
-            ? (conflicts && cur === 'tablet' ? `종이로 바꾸면 AI 대화·사진 블록 ${conflicts}개는 흐리게 남아요(지우지 않음). 다시 태블릿으로 바꾸면 그대로 써요.` : '만든 블록은 그대로 남고, 그 방식에서 못 쓰는 블록만 알려 드려요.')
-            : '평가 이름 옆 [📱 방식: 태블릿 ▾] 에서 나중에 바꿀 수 있어요. 만든 블록은 그대로 남고, 못 쓰는 블록만 알려 드려요.' + (noSelf ? '' : ' 자기 평가서는 기본 틀로 시작해요.');
+        const card = key => modeCard(key, { pick: cur === key, now: cur === key, onclick: () => { finish(key); box.close(); } });
         const box = modal({
-            title: cur ? '치르는 방식 바꾸기' : docName ? `📤 ${docName} — 어떻게 치를까요?` : '새로 만들기 — 무엇을 만들까요?',
+            title: '치르는 방식 바꾸기',
             wide: true,
-            onClose: () => finish(closeAs),
+            onClose: () => finish(null),
             body: el('div.wbm',
-                el('p.wbm-lead', docName ? '고르면 새 평가가 열리고, AI 가 이 문서의 문항을 블록과 채점 기준표로 바꿔 오른쪽 AI 채팅창에 보여 드려요.'
-                    : '한 번만 고르면 진행 단계가 그 방식에 맞게 바뀌어요.'),
-                el('div.wbm-cards', card('tablet'), card('paper'), noSelf ? null : card('self')),
-                el('p.small.muted.wbm-note', note)),
+                el('p.wbm-lead', '한 번만 고르면 진행 단계가 그 방식에 맞게 바뀌어요.'),
+                el('div.wbm-cards', card('tablet'), card('paper'), card('self')),
+                el('p.small.muted.wbm-note', conflicts && cur === 'tablet' ? `종이로 바꾸면 AI 대화·사진 블록 ${conflicts}개는 흐리게 남아요(지우지 않음). 다시 태블릿으로 바꾸면 그대로 써요.` : '만든 블록은 그대로 남고, 그 방식에서 못 쓰는 블록만 알려 드려요.')),
         });
     });
 }

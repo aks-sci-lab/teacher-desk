@@ -320,3 +320,22 @@ button.wb-el[aria-pressed="true"] { background: var(--ok-soft); color: var(--ok)
 .em-print th:first-child, .em-print td:first-child { width: 14mm; text-align: center; }
 .em-print th:nth-child(2) { width: 36mm; }
 .em-print th:nth-child(3) { width: 30mm; }
+
+/* [평가 만들기] 창 (evalnew.js, 12-28): 문서 고르기 → 어느 평가에 → 태블릿·종이 */
+.evn { display: flex; flex-direction: column; gap: var(--sp-2); }
+.evn-docs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-2); margin-top: var(--sp-2); }
+.evn-doc { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; min-height: 48px; padding: var(--sp-1) var(--sp-3); border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.evn-doc:hover { border-color: var(--accent); }
+.evn-doc.on { border-color: var(--accent); background: var(--accent-soft); }
+.evn-doc-main { display: flex; flex-direction: column; min-width: 0; }
+.evn-doc-main b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.evn-find { justify-self: start; align-self: center; }
+.evn-place { display: flex; align-items: center; gap: var(--sp-3); }
+.evn-place[hidden] { display: none; }
+.evn-place select { flex: 1; min-width: 0; }
+.evn-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.evn-cards .wbm-card:disabled { opacity: .45; cursor: default; }
+.evn-note { margin: 0; min-height: 1.5em; }
+.evn-note.bad { color: var(--danger); }
+.wbm.evn.drop-on { outline-offset: -4px; }
+@media (max-width: 760px) { .evn-docs, .evn-cards { grid-template-columns: 1fr; } }

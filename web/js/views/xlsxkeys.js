@@ -14,6 +14,7 @@ import { openFind } from './xlsxfind.js';
 import { structUndo, structKey } from './xlsxstruct.js';
 import { sheetsUndo } from './xlsxsheets.js';
 import { saveAsXlsx } from './saveas.js';
+import * as CMT from './xlsxcomment.js';
 
 const { MAX_ROWS, MAX_COLS } = XLSX_LIMITS;
 const PAGE_ROWS = 20;
@@ -413,6 +414,7 @@ export function placeGridExtras(ed) {
             minWidth: `${cr.width}px`, height: `${cr.height}px`,
         });
     }
+    CMT.draw(ed);   // AI 에게 단 댓글 표시
 }
 
 function cellAt(x, y) {

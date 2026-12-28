@@ -10,7 +10,7 @@
 import { api } from '../api.js';
 import { el, clear, toast, guarded, errorState, loadingState, stepNav, askConfirm } from '../ui.js';
 import { openPopover, closePopover, anchorAt } from '../popover.js';
-import { askMode } from './evalwb-mode.js';
+import { docDrop } from './evalnew.js';
 import { editSubject } from './evalplan-edit.js';
 import { openSeteuk } from './evalseteuk.js';
 import { openMissing } from './evalmissing.js';
@@ -37,7 +37,7 @@ function bySubject(cards) {
     return [...m.values()];
 }
 
-export function createDash({ openEval, openWs, openPlan }) {
+export function createDash({ openEval, openWs, openPlan, makeNew }) {
     const st = { year: 0, term: 0, data: null };
     const node = el('div.ed');
     const head = el('div.ed-head.page-head');
@@ -60,18 +60,7 @@ export function createDash({ openEval, openWs, openPlan }) {
     });
 
     // ---------------------------------------------------------------- 칸 누르기
-    const newEval = guarded(async c => {
-        const m = await askMode({ noSelf: true });
-        if (!m) return;
-        const d = await api.post('/api/evalwb', { title: c.title || c.label, mode: m, area_id: c.area_id });
-        openEval(d.id, 'plan');
-    });
-    const newLoose = guarded(async () => {
-        const m = await askMode({ noSelf: true });
-        if (!m) return;
-        const d = await api.post('/api/evalwb', { title: '새 평가', mode: m });
-        openEval(d.id, 'plan');
-    });
+    const newEval = (c, doc = null) => makeNew({ area: { id: c.area_id, label: c.label, title: c.title }, doc });
     // r = 누른 반 칸: ③ 진행이 아니면 채점 앱을 그 반으로 엶(12-28 점검 48)
     function openCard(c, r = null) {
         closePopover();
@@ -239,7 +228,7 @@ export function createDash({ openEval, openWs, openPlan }) {
     function evBlock(c, line = 1, depthN = 1) {
         const hint = c.ws ? '채점 앱에서 열기' : c.draft_id ? '평가 열기' : '평가 만들기';
         const cols = colsOf(c, line);
-        return el(`article.eb-ev${c.kind === 'self' ? '.self' : ''}`, {
+        const box = el(`article.eb-ev${c.kind === 'self' ? '.self' : ''}`, {
             style: `flex-grow:${Math.max(c.kind === 'self' ? 3 : 2, cols)}`, tabIndex: 0, title: `${c.title} · ${hint}`,
             onclick: () => openCard(c),
             onkeydown: e => { if (e.key === 'Enter' && e.target === e.currentTarget) openCard(c); },
@@ -255,6 +244,7 @@ export function createDash({ openEval, openWs, openPlan }) {
             : el('p.ed-none', c.kind === 'self' ? '아직 학생에게 올리지 않았어요.'
                 : !c.draft_id && !c.ws ? '계획서에 내 반이 없어요. 눌러서 평가를 만들거나 계획서에서 반을 정해 주세요.'
                     : '계획서에 내 반이 없어요. 계획서에서 반을 정해 주세요.'));
+        return c.kind === 'perf' && c.area_id ? docDrop(box, doc => newEval(c, doc)) : box;   // 문서를 놓으면 그 평가로 (12-28)
     }
 
     // 과목 줄 하나: 왼쪽 과목 이름(+ 그 학기 세특 한 번에 쓰기), 오른쪽에 그 과목 평가들이 나란히
@@ -363,7 +353,7 @@ export function createDash({ openEval, openWs, openPlan }) {
                     onclick: () => joinTerm(o) }, o.name, o.last ? el('small', ` ${o.last}`) : null))) : null,
             (st.data.loose || []).length ? el('div.eb-others', el('span', '계획서에 안 붙은 평가'),
                 st.data.loose.map(d => el('button.chip', { type: 'button', title: '이 평가 열기', onclick: () => openEval(d.id) }, d.title || '새 평가'))) : null,
-            el('button.linkbtn.small', { type: 'button', onclick: () => newLoose() }, '계획서 없이 평가 하나 만들기'));
+            el('button.linkbtn.small', { type: 'button', onclick: () => makeNew() }, '계획서 없이 평가 하나 만들기'));
     }
 
     // ---------------------------------------------------------------- 숫자 넷(누르면 그 일로)

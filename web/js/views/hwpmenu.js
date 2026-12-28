@@ -10,6 +10,7 @@ import * as BL from './hwpblock.js';
 import * as RCV from './hwprowcol.js';
 import * as TT from './hwptext.js';
 import * as MEMO from './hwpmemo.js';
+import * as CMT from './hwpcomment.js';
 import * as CLIP from './hwpclip.js';
 import * as PG from './hwppage.js';
 import * as TV from './hwptable.js';
@@ -71,6 +72,7 @@ export function contextMenu(ed, e) {
         !inCell && { label: '쪽 나누기', keys: 'Ctrl+Enter', need: () => !!ed.caret || '나눌 자리를 누르세요', fn: () => TT.pageBreak(ed) },
         !ed.cellBlock && { label: '쪽 모양…', keys: 'F7', fn: () => PG.open(ed, 'paper'), tip: '편집 용지(용지·가로/세로·여백)·쪽 번호·머리말·꼬리말' },
         { label: '찾아 바꾸기…', keys: 'Ctrl+H', fn: () => TT.findPanel(ed, true) },
+        { label: '댓글로 고치기…', need: () => !!(ed.caret || ed.cellBlock) || '고칠 글을 누르세요', fn: () => CMT.here(ed), tip: '이곳을 어떻게 고칠지 적으면 AI 가 고쳐서 보여 줘요' },
         memo ? { label: '메모 보기·고치기…', fn: () => MEMO.open(ed, memo.id) } : !ed.cellBlock && { label: '메모 넣기…', need: () => !!ed.caret || '메모를 달 글을 누르세요', fn: () => MEMO.startNew(ed), tip: '고른 글(없으면 커서 자리)에 메모 달기' },
         memo && { label: '메모 지우기', fn: guarded(() => { ed.change(() => MEMO.removeMemo(ed, memo.id)); toast('메모를 지웠어요.', 'ok', 6000, { action: { label: '되돌리기', onClick: () => ed.undo() } }); }) },
         '-',
