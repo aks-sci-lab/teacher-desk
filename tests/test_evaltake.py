@@ -12,7 +12,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
 
-from desk import evalplan, evaltake, evalwb, examgate
+from desk import evalplan, evaltake, evalterm, evalwb, examgate
 from desk.db import DB
 
 LV = lambda a, b, c: [{"lv": "상", "desc": "잘함", "pts": a}, {"lv": "중", "desc": "", "pts": b}, {"lv": "하", "desc": "", "pts": c}]   # noqa: E731
@@ -298,6 +298,20 @@ class GateTabletTests(unittest.TestCase):
         self.assertEqual(examgate.desk_roster(self.db, {"grade": "2학년", "class_no": "3"}), {"rows": [
             {"id": "20301", "g": 2, "ban": 3, "no": 1, "name": "김가온"},
             {"id": "20302", "g": 2, "ban": 3, "no": 2, "name": "이하늘"}]})
+
+    def test_desk_subjects_for_new_exam_dialog(self):
+        """12-28 업무 잇기 가3: 새 평가 창의 과목 후보 = [평가]의 그 학기 과목 — 같은 암호·Host·Origin 검사, 이상한 학기는 빈 목록."""
+        sid = evalplan.save_subject(self.db, None, {"name": "가짜과학", "grade": "2"})["id"]
+        evalterm.join(self.db, sid, 2031, 1)
+        path = "/desk/subjects?year=2031&term=1"
+        st, raw, _, _ = self.req("GET", path)
+        self.assertEqual((st, json.loads(raw)), (200, {"rows": [{"name": "가짜과학", "grade": "2"}]}))
+        for bad in ("/desk/subjects?year=2031&term=2", "/desk/subjects?year=abc&term=1", "/desk/subjects"):
+            st, raw, _, _ = self.req("GET", bad)
+            self.assertEqual((st, json.loads(raw)), (200, {"rows": []}), bad)
+        self.assertEqual(self.req("GET", path, token=False)[0], 401)
+        self.assertEqual(self.req("GET", path, origin="https://evil.example")[0], 403)
+        self.assertEqual(self.req("GET", path, host="evil.example")[0], 403)
 
     def test_auto_grading_waits_while_class_is_open(self):
         self.db.execute("UPDATE eval_cloud SET status = 'open', closes_at = NULL WHERE eval_id = 'ev-2'")
