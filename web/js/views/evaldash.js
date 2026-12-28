@@ -12,6 +12,7 @@ import { openPopover, closePopover, anchorAt } from '../popover.js';
 import { askMode } from './evalwb-mode.js';
 import { editSubject } from './evalplan-edit.js';
 import { openSeteuk } from './evalseteuk.js';
+import { openMissing } from './evalmissing.js';
 import { undoToast, trashButton } from './evaltrash.js';
 
 const SHOW_ABS = 2;   // 반 칸 하나에 결시자 칩을 이만큼까지, 넘으면 '+N'
@@ -391,6 +392,17 @@ export function createDash({ openEval, openWs, openPlan }) {
     }
 
     // ---------------------------------------------------------------- 위 한 줄
+    // [미제출 명단]: 이 학기에 만든 평가를 골라 안 낸 학생을 반별로(12-28). 처음엔 받는 중이거나 덜 낸 평가부터
+    function missingBtn() {
+        const list = st.data.cards.filter(c => c.draft_id || c.ws);
+        if (!list.length) return null;
+        const left = c => c.rows.some(r => r.state !== 'plan' && r.total && r.count < r.total);
+        const open = list.findIndex(c => c.rows.some(r => r.state === 'open'));
+        const pick = Math.max(0, open >= 0 ? open : list.findIndex(left));
+        return el('button.btn.small', { type: 'button', title: '자기 평가서·수행평가를 아직 안 낸 학생을 반별로 보고 인쇄',
+            onclick: () => openMissing({ pick, onDone: () => load(), evals: list.map(c => ({ label: `${c.subject} · ${c.title}`,
+                ...(c.kind === 'self' ? { draft: c.draft_id } : { area: c.area_id }) })) }) }, '미제출 명단');
+    }
     const addSubject = () => editSubject(null, s => openPlan(s?.id, st.year, st.term), null, { year: st.year, term: st.term,
         have: [...st.data.cards.map(c => ({ name: c.subject, grade: c.grade })), ...(st.data.todo || []), ...(st.data.others || [])] });   // 보고 있는 학기의 과목으로
     function header() {
@@ -408,7 +420,7 @@ export function createDash({ openEval, openWs, openPlan }) {
             el('h1.ed-h1', '평가 브리핑'),
             stepNav({ label: `${st.year} ${st.term}학기`, onStep: step, atToday: st.year === y0 && st.term === t0,
                 onToday: () => { st.year = y0; st.term = t0; load(); }, todayLabel: '이번 학기', prevTitle: '앞 학기', nextTitle: '다음 학기' }),
-            el('span.grow'), trashButton(d.trash, () => load()),
+            el('span.grow'), trashButton(d.trash, () => load()), missingBtn(),
             el('button.btn.small', { type: 'button', title: '과목별 평가계획서·평가 목록 보기·고치기', onclick: () => openPlan() }, '과목별 평가 ›'));
     }
 
