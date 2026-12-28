@@ -387,7 +387,7 @@ function renderItem(pane, tab, it) {
     const aiBox = aiSummaryHost(it, tab);
     const sumSec = el('section.item-sec.content-sec',
         el('div.sec-head', el('h2', '내용'), el('span.spacer'),
-            el('button.btn.small', { onclick: () => openItemFile(it, openOriginal, toWin).catch(() => openOriginal(it)) }, icon('doc'), '원문 보기')),
+            el('button.btn.small', { onclick: () => openItemFile(it, openOriginal, toWin).catch(e => openOriginal(it, { error: e.message })) }, icon('doc'), '원문 보기')),
         it.file_lost && el('p.small.muted', '원본 파일을 받은 자리에서 찾지 못해 글자만 보여 드려요. 파일을 옮겼다면 [지금 수집] 뒤에 다시 열어 보세요.'),
         aiBox,
         bodyText || it.file ? bodyBox : el('p.muted', '글자가 없습니다. 원문 보기로 확인하세요.'),
@@ -404,7 +404,8 @@ function renderItem(pane, tab, it) {
             el('h3', '원문'),
             el('div.info-btns',
                 el('button.btn', { onclick: () => openOriginal(it, { text: true }) }, icon('doc'), `추출한 글자 (${it.body.length.toLocaleString()}자)`),
-                f && f.preview && el('button.btn', { onclick: () => openOriginal(it) }, icon('doc'), '원본 서식 보기'),
+                f && f.ext === '.xlsx' ? el('button.btn', { onclick: () => openItemFile(it, openOriginal, toWin).catch(e => openOriginal(it, { error: e.message })) }, icon('doc'), '원본 보기')
+                    : f && f.preview && el('button.btn', { onclick: () => openOriginal(it) }, icon('doc'), '원본 서식 보기'),
                 f && f.can_open && el('button.btn', { onclick: () => openFile(it) }, icon('open'), '원본 프로그램으로 열기')),
             f && el('div.kv', el('span', '파일'), el('span.path', { title: it.file_path }, f.name)),
             it.doc_own && el('div.kv', el('span', '문서번호'), el('span', el('span.tag', it.doc_own))),

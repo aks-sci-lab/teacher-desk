@@ -35,6 +35,7 @@ guardUnload(editors);   // 저장 안 한 고침이 있으면 새로 고침·창
 function srcKeyOf(src) {
     if (src.path) return `path:${src.path}`;
     if (src.output) return `output:${src.output}`;
+    if (src.itemId) return `item:${src.itemId}`;   // 받은 자료 원본: 두 번 눌러도 창 하나
     return null;
 }
 
@@ -570,7 +571,12 @@ export function openXlsxEditor(src = {}) {
 export function openBlankXlsx() { return openXlsxEditor({ blank: true, name: '새 엑셀.xlsx' }); }
 
 export async function openLocalXlsxFile(file) {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    const res = await api.postBytes('/api/xlsxedit/open', { name: file.name }, bytes);
-    return openXlsxEditor({ localData: res, name: res.name });
+    return openXlsxBytes(file.name, new Uint8Array(await file.arrayBuffer()));
+}
+
+// 내용(바이트)으로 열기: 내 PC 파일, 받은 자료의 원본(opts: { float, view, itemId }, before: 창을 띄우기 직전). 원본은 그대로 두고 저장하면 '만든 문서'에 새 파일로
+export async function openXlsxBytes(name, bytes, opts = {}, before = null) {
+    const res = await api.postBytes('/api/xlsxedit/open', { name }, bytes);
+    before?.();
+    return openXlsxEditor({ ...opts, localData: res, name: res.name });
 }

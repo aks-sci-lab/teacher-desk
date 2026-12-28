@@ -218,6 +218,25 @@ class CliTests(unittest.TestCase):
                     cliai.ask("gemini_cli", "", "연결 확인", "시스템")
                 self.assertIn(words, str(cm.exception))
 
+    def test_gemini_cut_by_google_is_told_behind_color_warnings(self):
+        """12-24 학교 PC: 화면 경고가 두 줄이면 진짜 까닭과 Antigravity 안내가 안 보였음 (Gemini CLI 0.74 가 내는 글 그대로)."""
+        warns = ("Warning: Windows 10 detected. Some UI features like smooth scrolling may be degraded. Windows 11 is recommended for the best experience.\n"
+                 "Warning: True color (24-bit) support not detected. Using a terminal with true color enabled will result in a better visual experience.\n")
+        cut = ("An unexpected critical error occurred: This client is no longer supported for Gemini Code Assist for individuals. "
+               "To continue using Gemini, please migrate to the Antigravity suite of products: https://antigravity.google\n")
+        trace = "Error authenticating\n    at run (file:///x.js:1:1)\n    at next (file:///x.js:2:2)\n"
+        for err, shown, kind in ((warns + cut, "no longer supported", "login"), (warns + trace + cut, "Error authenticating", "login"),
+                                 (warns, "까닭을 남기지 않고", "other")):
+            with self.subTest(shown), patch("desk.cliai.find", return_value="gemini"), patch("desk.cliai.GAP_SECONDS", 0), \
+                    patch("desk.cliai._run", return_value=done("", 1, err)):
+                with self.assertRaises(ai.AIError) as cm:
+                    cliai.ask("gemini_cli", "", "연결 확인", "시스템")
+                msg = str(cm.exception)
+                self.assertIn(shown, msg)
+                self.assertIn("Antigravity CLI 를 고르거나", msg)
+                self.assertNotIn("Warning", msg)
+                self.assertEqual(cm.exception.kind, kind)
+
     def test_config_accepts_cli_provider_and_model(self):
         self.env.config.update({"ai_provider": "gemini_cli", "ai_gemini_cli_model": "gemini-2.5-flash"})
         self.assertEqual(self.env.config["ai_provider"], "gemini_cli")

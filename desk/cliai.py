@@ -340,19 +340,19 @@ def _run(cmd, *, input, timeout, cwd, env, halt=None):  # noqa: A002 (subprocess
     return subprocess.CompletedProcess(cmd, proc.returncode, out, err)
 
 
+# Gemini CLI 는 시작할 때 화면 경고를 여러 줄 냄(윈도우 10·256색·트루컬러 등, 0.74 확인). 두 줄이 되면 진짜 오류가 밀려나 안 보였음(12-24 학교 PC)
 _BENIGN_LINE = re.compile(
-    r"^(?:Warning:\s*Basic terminal detected|Warning:\s*256-color support|Loaded cached credentials|\(node:\d+\)\s*\[|\(Use `node --trace-)",
+    r"^(?:Warning:.*(?:\bdetected\b|256-color support)|Loaded cached credentials|Ripgrep is not available"
+    r"|\(node:\d+\)\s*\[|\(Use `node --trace-)",
     re.I,
 )
 _QUOTA_ERR = re.compile(r"\b(?:hit your (?:\w+[\s-]){0,2}limit|limit reached|rate[\s_-]?limit|usage[\s_-]?limit|limit\s+exceeded|quota|429|resource_exhausted|too many requests)\b", re.I)
 
 
 def _error_summary(err):
-    """경고 줄(터미널·Node 안내 등)은 건너뛰고 실제 오류 줄 최대 2줄(300자)을 뽑음."""
+    """경고 줄(터미널·Node 안내 등)은 건너뛰고 실제 오류 줄 최대 2줄(300자)을 뽑음. 경고뿐이면 빈 글(까닭으로 보여 주면 헷갈림)."""
     lines = [ln.strip() for ln in err.splitlines() if ln.strip()]
-    useful = [ln for ln in lines if not _BENIGN_LINE.search(ln)]
-    picked = useful or lines
-    return " / ".join(picked[:2])[:300]
+    return " / ".join([ln for ln in lines if not _BENIGN_LINE.search(ln)][:2])[:300]
 
 
 _OLD_CLI = re.compile(r"unknown (?:option|argument|arguments|feature|configuration field)|unexpected argument|unrecognized (?:option|argument)"
@@ -365,6 +365,16 @@ UPDATE_HINT = {
 }
 # 2026-06-18 부터 구글이 AI Pro·Ultra·Code Assist 개인 계정의 Gemini CLI '구글로 로그인' 을 끊음 (그때 나오는 말들)
 _GEMINI_CUT = ("no longer supported", "google_cloud_project", "antigravity")
+GEMINI_CUT_HINT = ("구글이 2026년 6월부터 AI Pro·Ultra 계정의 Gemini CLI 구글 로그인을 끊었습니다. "
+                   "설정 → AI 에서 Antigravity CLI 를 고르거나 Gemini API 키를 쓰세요.")
+GEMINI_SILENT_HINT = ("Gemini CLI 가 까닭을 남기지 않고 멈췄습니다. 개인 구글 계정으로 로그인했다면 구글이 2026년 6월에 그 연결을 끊은 것일 수 있습니다. "
+                      "설정 → AI 에서 Antigravity CLI 를 고르거나 Gemini API 키를 쓰세요.")
+
+
+def gemini_cut(err):
+    """구글이 개인 계정 연결을 끊어서 난 실패인지. 앞 두 줄은 _GEMINI_CUT, 그 뒤 줄은 구글이 쓰는 분명한 말로만."""
+    summary, low = _error_summary(err).lower(), err.lower()
+    return any(k in summary for k in _GEMINI_CUT) or "client is no longer supported" in low or "migrate to the antigravity" in low
 
 
 def old_cli(err, out=""):
@@ -421,21 +431,21 @@ def ask(provider, model, question, system, timeout=TIMEOUT, images=(), wait=None
     if r.returncode != 0 or not out:
         err = ANSI.sub("", (r.stderr or "") + "\n" + (agy_err if provider == "agy_cli" else (r.stdout or ""))).strip()
         summary = _error_summary(err)
-        low = summary.lower() or err.lower()
+        low = summary.lower()
         hint = "로그인 상태를 확인하세요."
         kind = "other"
         if "trusted director" in low or "trusted folder" in low:
             hint = "Gemini CLI 가 이 폴더를 믿지 않아 멈췄습니다. 업무 데스크를 최신으로 업데이트하세요."
-        elif provider == "gemini_cli" and any(k in low for k in _GEMINI_CUT):
-            hint = ("구글이 2026년 6월부터 AI Pro·Ultra 계정의 Gemini CLI 구글 로그인을 끊었습니다. "
-                    "설정 → AI 에서 Antigravity CLI 를 고르거나 Gemini API 키를 쓰세요.")
-            kind = "login"
+        elif provider == "gemini_cli" and gemini_cut(err):
+            hint, kind = GEMINI_CUT_HINT, "login"
+        elif provider == "gemini_cli" and r.returncode != 0 and not summary:
+            hint = GEMINI_SILENT_HINT
         elif provider == "agy_cli" and ("authentication required" in low or "not signed in" in low or "sign in" in low):
             hint = "아직 로그인이 안 됐습니다. 설정 → AI 의 Antigravity CLI [연결] 에서 [로그인 다시]를 눌러 구글 계정으로 로그인하세요."
         elif "model" in low and ("not found" in low or "invalid" in low or "unknown" in low or "not supported" in low):
             hint = "모델 이름을 확인하세요."
             kind = "model"   # 0.6.99 다시 해도 똑같이 실패 → 일괄 요약은 바로 멈춤
-        elif "set an auth method" in low or "not logged in" in low or "codex login" in low:
+        elif any(k in low for k in ("set an auth method", "manual authorization is required", "not logged in", "codex login")):
             hint = "아직 로그인이 안 됐습니다. 설정 → AI 의 [로그인 다시]를 눌러 로그인하세요."
         elif _QUOTA_ERR.search(low):
             until = aihealth.cli_kind(low)[1]

@@ -203,7 +203,10 @@ def _cli(provider, model, system, text, images):
         return answer.strip()
     text_out = out.strip()
     if r.returncode != 0 or not text_out:
-        raise ExamAIError(f"{label}: {cliai._error_summary((r.stderr or '') + chr(10) + out) or '빈 답'}", 502)
+        err = cliai.ANSI.sub("", (r.stderr or "") + "\n" + out)
+        if provider == "gemini_cli" and cliai.gemini_cut(err):
+            raise ExamAIError(f"{label}: {cliai.GEMINI_CUT_HINT}", 502)
+        raise ExamAIError(f"{label}: {cliai._error_summary(err) or '빈 답'}", 502)
     return text_out
 
 

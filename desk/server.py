@@ -535,7 +535,7 @@ def get_item(app, q, body, item_id):
         it.pop(k, None)
     p = _item_file(app, it)
     it["file"] = {"name": p.name, "ext": p.suffix.lower(), "pdf": p.suffix.lower() == ".pdf",
-                  "preview": p.suffix.lower() == ".pdf" or (os.name == "nt" and p.suffix.lower() in preview.EXTENSIONS),
+                  "preview": p.suffix.lower() == ".pdf" or (os.name == "nt" and p.suffix.lower() in preview.SCREEN_EXTENSIONS),
                   "can_open": hasattr(os, "startfile")} if p else None
     it["file_lost"] = bool(it.get("file_path")) and "#" not in it["file_path"] and not p   # 옮겼거나 지운 원본 (12-28 점검 G11)
     own = extract.name_number(it.get("file_path"))
@@ -621,6 +621,7 @@ def item_preview(app, q, body, item_id):
     need(it, "없는 항목입니다", 404)
     p = _item_file(app, it)
     need(p, "원본 파일을 찾을 수 없습니다 (폴더에서 옮겼거나 지워짐)", 404)
+    need(p.suffix.lower() != ".xlsx", "엑셀은 앱 안 엑셀 창으로 보여 드려요. 화면을 새로 고친 뒤(F5) 다시 눌러 주세요")
     try:
         data = preview.pdf_bytes(p)
     except preview.PreviewError as e:

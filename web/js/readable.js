@@ -64,15 +64,21 @@ export function aiSummary(text) {
 // 뽑은 글은 찾기·AI 참고용으로 뒤에서만 씀(오른쪽 [추출한 글자]로는 볼 수 있음). 파일 없는 글(붙여 넣은 글)만 글로 보여 줌.
 const HWP = ['.hwp', '.hwpx'];
 // 원본 모양으로 열 수 있는 파일만 칩으로 (ODT·글 파일은 원본 보기가 없어 지금처럼 글로)
-const showsFile = it => !!it.file && (HWP.includes(it.file.ext) || it.file.pdf || it.file.preview);
+const XLSX = '.xlsx';
+export const opensInApp = it => !!it.file && (HWP.includes(it.file.ext) || it.file.ext === XLSX);
+const showsFile = it => !!it.file && (opensInApp(it) || it.file.pdf || it.file.preview);
 
-// 원본 열기: 한글은 앱 안 한글 창(가운데 떠 있는 창), 그 밖(PDF·엑셀 등)은 fallback(원문 창의 원본 모양)
+// 원본 열기: 한글·엑셀은 앱 안 창(가운데 떠 있는 창, 엑셀은 보기 상태 — 엑셀 프로그램을 켜지 않아 '게시 중' 창이 안 뜸 12-28), PDF 는 fallback(원문 창의 원본 모양)
 // beforeWin: 한글 창을 띄우기 직전(자료 팝업은 화면을 덮으므로 닫음 — 창 뒤에 가려지지 않게)
 export async function openItemFile(it, fallback, beforeWin = null) {
     const ext = (it.file && it.file.ext) || '';
-    if (!HWP.includes(ext)) return fallback(it);
+    if (!opensInApp(it)) return fallback(it);
     const res = await api.get(`/api/items/${it.id}/raw`);
     const bytes = new Uint8Array(await res.arrayBuffer());
+    if (ext === XLSX) {
+        const { openXlsxBytes } = await import('./views/xlsxedit.js');
+        return openXlsxBytes(it.file.name, bytes, { float: true, view: true, itemId: it.id }, beforeWin);
+    }
     const { openHwpEditor } = await import('./views/hwpedit.js');
     beforeWin?.();
     return openHwpEditor({ name: it.file.name, bytes, float: true });
@@ -83,7 +89,7 @@ export function itemReader(it, text, { openOriginal, beforeWin } = {}) {
         return el('div.item-body.rd-wrap.rd-file',
             el('button.btn.rd-filechip', { type: 'button', title: '누르면 원본 모양으로 엽니다',
                 onclick: () => openItemFile(it, openOriginal, beforeWin).catch(e => openOriginal(it, { error: e.message })) },
-            el('span.rd-fileicon', HWP.includes(it.file.ext) ? '📝' : '📄'),
+            el('span.rd-fileicon', HWP.includes(it.file.ext) ? '📝' : it.file.ext === XLSX ? '📊' : '📄'),
             el('span.rd-filename', { title: it.file.name }, it.file.name),
             el('span.rd-fileopen', '원본 보기 ›')));
     }

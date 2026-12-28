@@ -89,6 +89,19 @@ class ItemDoneTests(unittest.TestCase):
         self.assertTrue(r["undo"])
         self.assertEqual(self.req("POST", "/api/items/99999/finish", {})[0], 404)
 
+    def test_reply_keeps_deadlines_ahead(self):
+        """할 일 없는 쪽지에 답장: 안 지난 마감이 둘이면 쪽지와 마감을 그대로, 하나만 남았으면(다른 것은 지남) 끝냄 (12-28)."""
+        iid = self._memo("답장만 할 쪽지, 두 번 내 주세요", "답장 두 번")
+        a, b = self._dl(iid, 1, "1차 제출"), self._dl(iid, 10, "2차 제출")
+        r = self.req("POST", f"/api/items/{iid}/finish", {"only_if_free": True})[1]
+        self.assertEqual((r["done"], r["left"], r["days"]), (False, 0, [self._day(1), self._day(10)]))
+        self.assertEqual(self._state(iid, eids=[a, b]), ("read", [], [0, 0]))
+        iid = self._memo("앞 마감은 지난 쪽지", "하나 남음")
+        a, b = self._dl(iid, -3, "1차 제출"), self._dl(iid, 5, "2차 제출")
+        r = self.req("POST", f"/api/items/{iid}/finish", {"only_if_free": True})[1]
+        self.assertTrue(r["done"])
+        self.assertEqual(self._state(iid, eids=[a, b]), ("done", [], [1, 1]))
+
     def test_hide_has_undo_and_shows_only_in_hidden_search(self):
         db = self.env.db
         iid = self._memo("숨김시험용 연수 안내 쪽지", "숨김시험 연수 안내")
