@@ -66,7 +66,7 @@ class BoardTests(unittest.TestCase):
         self.assertEqual((rows["1-1"]["state"], rows["1-1"]["label"], rows["1-1"]["planned"]), ("soon", "12/11", "2026-12-11"))
         self.assertTrue(rows["1-1"].get("from_plan"))
         self.assertEqual(rows["1-2"]["label"], "12/20")
-        self.assertEqual(b["counts"]["empty"], 0)
+        self.assertEqual(b["counts"]["empty"], 2)   # 계획서 시기만 있는 1-1·1-3 은 반 날짜를 아직 안 정한 반 (12-28)
         self.assertEqual(b["counts"]["week"], 2)   # 1-1·1-3
 
     def test_draft_carries_linked_grading_ws(self):
