@@ -419,3 +419,10 @@
 .ed-cmt-note { color: var(--muted); }
 .ed-cmt-note.err { color: var(--danger); }
 .ed-cmt-row { display: flex; align-items: center; gap: 6px; }
+.ed-cmt-refbtn { display: inline-flex; align-items: center; gap: 4px; }
+.ed-cmt-refbtn .ic { width: 14px; height: 14px; }
+.ed-cmt-refbtn.on { background: var(--accent-soft); color: var(--accent); }
+.ed-cmt-refs { max-height: min(32vh, 260px); overflow: auto; border-top: 1px solid var(--line); padding: 8px 2px 2px; }
+.ed-cmt-refs[hidden] { display: none; }
+.ed-cmt-used { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; color: var(--muted); }
+.ed-cmt-used .dock-copy { text-align: left; overflow-wrap: anywhere; }
