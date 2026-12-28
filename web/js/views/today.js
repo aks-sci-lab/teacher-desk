@@ -259,18 +259,23 @@ defineWidget('left', { title: '오늘 남은 것', hint: '퇴근 전에: 받은 
         if (o.lesson !== false) whenSlots(() => { const n = uncheckedLessons(r).length; lessonRow.classList.toggle('zero', !n); lessonRow.lastChild.textContent = n ? String(n) : '✓'; });
         return card('오늘 남은 것', null, null, el('div.wg-left', rows), 'left-card');
     } });
-defineWidget('class', { title: '우리 반', hint: '당번·청소·조퇴·외출', min: [1, 1], max: [3, 2], opts: [O('day', '오늘 당번'), O('week', '주번'), O('clean', '청소'), O('pass', '조퇴·외출')],
+defineWidget('class', { title: '우리 반', hint: '결석·지각·챙길 것·당번·청소', min: [1, 1], max: [3, 2], opts: [O('mark', '결석·지각'), O('care', '챙길 것'), O('day', '오늘 당번'), O('week', '주번'), O('clean', '청소'), O('pass', '조퇴·외출')],
     render: ({ s, r }, o) => {
         const c = s.classroom || {};
         const names = list => list.map(x => x.name).join(', ');
         const passes = r.timeline.concat(r.allDay).filter(x => x.type === 'pass');
+        const t = s.class_today;   // 결석·지각·챙길 것: 이름과 구분만 (사유는 학급 화면에서, 12-28 가8)
+        const mark = early => (t?.marks || []).filter(m => (m.kind === 'early') === early).map(m => `${m.name} ${m.label}`);
+        const out = [...passes.map(x => `${x.pass.student_name} ${KIND[x.pass.kind]}`), ...mark(true)];
         const rows = [
+            o.mark !== false && t && ['결석·지각', mark(false).join(', ') || '없음'],
+            o.care !== false && t?.todo.length && ['챙길 것', t.todo.join(' · ')],
+            o.pass !== false && ['조퇴·외출', out.join(', ') || '없음'],
             o.day !== false && c.day && ['당번', c.day.length ? names(c.day) : '쉬는 날'],
             o.week !== false && c.week && ['주번', names(c.week)],
             o.clean !== false && c.clean && ['청소', c.clean.areas.filter(a => a.students.length).map(a => `${a.name} ${names(a.students)}`).join(' · ')],
-            o.pass !== false && ['조퇴·외출', passes.length ? passes.map(x => `${x.pass.student_name} ${KIND[x.pass.kind]}`).join(', ') : '없음'],
         ].filter(Boolean);
-        return card('우리 반', null, null, el('div.wg-class', { onclick: () => openClassroom('roles', 'duty'), title: '학급 메뉴에서 열기' },
+        return card('우리 반', null, null, el('div.wg-class', { onclick: () => openClassroom(), title: '우리 반 오늘 열기' },
             rows.length ? rows.map(([k, v]) => el('p', el('b', k), ' ', v)) : el('p.muted', '학급 명단을 넣으면 보여요')), 'class-card');
     } });
 defineWidget('inbox', { title: '받은 자료 목록', hint: '안 읽은 쪽지·공문·오늘 본 것', min: [1, 2], max: [4, 4],
