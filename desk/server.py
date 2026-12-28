@@ -788,7 +788,7 @@ def update_item(app, q, body, item_id):
     r = done(app.db, int(item_id)) if done else None
     it = app.db.item(int(item_id))
     if r:   # 'todos' 는 자료 안 칸 이름과 겹칠 수 있어 done_ 을 붙여 돌려줌
-        it.update(undo=r["undo"], done_todos=r.get("todos", 0), done_deadlines=r.get("deadlines", 0))
+        it.update(undo=r["undo"], done_todos=r.get("todos", 0), done_deadlines=r.get("deadlines", 0), done_days=r.get("days", []))
     return it
 
 

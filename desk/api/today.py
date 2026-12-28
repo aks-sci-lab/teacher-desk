@@ -4,6 +4,7 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·check_date·api 등)와 기능 모듈
+from . import school
 from .. import collect, itemdone, register, sidechat, slidestore, todowhen, undo
 
 # ---- 대시보드(오늘)·주간 계획 ----
@@ -116,7 +117,11 @@ def _known_todo(app, q, tid):
 
 @api("PATCH", r"/api/todos/(\d+)")
 def todo_update(app, q, body, tid):
-    before = _known_todo(app, q, tid)
+    with app.db.lock:   # 할 일과 그 마감을 한 번에
+        return _update_todo(app, body, tid, _known_todo(app, q, tid))
+
+
+def _update_todo(app, body, tid, before):
     f = todo_fields(body, partial=True)
     if "done" in body:
         need(isinstance(body["done"], bool), "끝냄 값이 잘못되었습니다")
@@ -125,8 +130,15 @@ def todo_update(app, q, body, tid):
     if f:
         app.db.execute(f"UPDATE todos SET {', '.join(k + ' = ?' for k in f)} WHERE id = ?", (*f.values(), tid))
     t = app.db.one("SELECT * FROM todos WHERE id = ?", (tid,))
+    follow = itemdone.deadline_follow(app.db, before, t) if "date" in f or "time" in f else None
+    if follow:   # 마감에서 만든 할 일: 날짜를 고치면 달력의 마감도 (되돌리기 하나로 둘 다)
+        e, change = follow
+        school._update_event(app, change, e["id"])
+        moved = app.db.one("SELECT date, end_date, time, text FROM events WHERE id = ?", (e["id"],))
+        t["event_moved"] = {"undo": undo.stash(app.db, "todo_due", {
+            "todo": {k: before[k] for k in ("id", "created_at", "date", "time")}, "event": {k: e[k] for k in ("id", "date", "end_date", "time")}, "moved": moved})}
     if "done" in f:
-        # 12-09 규칙 4: 자료에서 만든 마지막 할 일을 체크하면 자료도 끝냄 (알림의 [되돌리기] 하나로 둘 다 돌아옴)
+        # 12-09 규칙 4: 할 일을 체크하면 그 마감도, 자료에서 만든 마지막 할 일이면 자료도 끝냄 (알림의 [되돌리기] 하나로 모두 돌아옴)
         t["item_done"] = itemdone.todo_changed(app.db, before, f["done"])
     return t
 
@@ -207,6 +219,11 @@ def undo_any(app, q, body):
     with app.db.lock:
         if kind == "item":
             itemdone.restore(app.db, data)
+        elif kind == "todo_due":   # 할 일과 같이 옮긴 마감. 그 사이 다른 날로 또 고친 마감은 그대로 둠
+            o, e = data["todo"], data["event"]
+            app.db.execute("UPDATE todos SET date = ?, time = ? WHERE id = ? AND created_at = ?", (o["date"], o["time"], o["id"], o["created_at"]))
+            if app.db.one("SELECT date, end_date, time, text FROM events WHERE id = ?", (e["id"],)) == data["moved"]:
+                school._update_event(app, {k: e[k] for k in ("date", "end_date", "time")}, e["id"])
         elif kind == "event_del":   # 지운 일정 (12-28 점검 G8). 번호는 새로 받음 — 그 사이 다른 일정이 이어받았을 수 있음
             row = {k: v for k, v in data["event"].items() if k != "id"}
             if row.get("item_id") and not app.db.one("SELECT id FROM items WHERE id = ?", (row["item_id"],)):

@@ -147,8 +147,11 @@ def todos(db, today=None):
         marks = ",".join("?" * len(rows))
         for n in db.query(f"SELECT * FROM todo_notes WHERE todo_id IN ({marks}) ORDER BY id", [r["id"] for r in rows]):
             notes.setdefault(n["todo_id"], []).append(n)
+    due = {e["id"]: e["end_date"] or e["date"] for e in db.query(
+        "SELECT e.id, e.date, e.end_date FROM events e JOIN todos t ON t.event_id = e.id WHERE e.kind = 'deadline' AND e.done = 0")}
     for r in rows:
         r["notes"] = notes.get(r["id"], [])
+        r["event_due"] = due.get(r["event_id"])   # 이어진 마감의 날 (할 일 날짜를 고치면 같이 바뀌는지 화면이 알림)
     return rows
 
 
