@@ -421,3 +421,11 @@ test('답안을 다시 읽거나 빈칸 표시를 바꿔도 직접 넣은 점수
     const ai = { text: '글', ocr: '글', score: 4, rv: 'x' }; T.KG.zap(ai); assert.deepEqual([ai.score, ai.rv], ['', undefined]);
     T.KG.wipe(ai); assert.equal(ai.text, undefined);
 });
+
+/* 점수를 나이스로 보내도 되는지 데스크(desk/evalready.py)가 가릴 때 채점 앱과 같은 셈을 써야 함 — 같은 표를 tests/test_evalready.py 도 봄 */
+test('데스크와 같은 셈: 기준 지문·요소 합과 다름·일부만 고른 점수', () => {
+    const { T } = load(), C = JSON.parse(fs.readFileSync(path.join(__dirname, 'exam_rv_cases.json'), 'utf8'));
+    for (const [q, want] of C.rv) assert.equal(T.rv(q), want);
+    for (const [r, q, want] of C.off) assert.equal(T.ES.off(r, q), want, JSON.stringify(r));
+    for (const [r, want] of C.part) assert.equal(T.KG.part(r), want, JSON.stringify(r));
+});
