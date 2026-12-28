@@ -59,8 +59,8 @@ def _guess(name):
     return f"{m[1]}-{int(m[2])}" if m else ""
 
 
-def _grading(db, ws, grade, config=None):
-    """채점 앱 평가 하나 → {반: {done, total, absent:[(who, 번호, 이름)], known:{반의 모든 who}}}."""
+def _grading(db, ws, grade, config=None, year=None):
+    """채점 앱 평가 하나 → {반: {done, total, absent:[(who, 번호, 이름)], known:{반의 모든 who}}}. year 는 그 평가 학년도(명렬 고르기)."""
     S = _sheet(db, ws) or {}
     qids = [q.get("id") for q in S.get("qs") or [] if isinstance(q, dict) and q.get("id")]
     out, pos, skipped, paper = {}, {}, {}, {}
@@ -86,7 +86,7 @@ def _grading(db, ws, grade, config=None):
         elif _graded(p, qids):
             o["done"] += 1
     for c, o in out.items():
-        for r in _no_paper(db, config, c, paper[c]) if o["done"] + len(o["absent"]) >= o["total"] else []:   # 다 채점한 반만(아직 덜 올렸을 수 있음)
+        for r in _no_paper(db, config, c, paper[c], year) if o["done"] + len(o["absent"]) >= o["total"] else []:   # 다 채점한 반만(아직 덜 올렸을 수 있음)
             who = f"r:{c}:{r['no']}"
             o["absent"].append((who, r["no"], r["name"]))
             o["total"] += 1
@@ -97,7 +97,7 @@ def _grading(db, ws, grade, config=None):
     return out
 
 
-def _no_paper(db, config, cls, pages):
+def _no_paper(db, config, cls, pages, year=None):
     """종이 채점: 그 반 명렬에는 있는데 답안지가 없는 학생(점검 67). 누구 것인지 모르는 답안지가 하나라도 있으면 빈 목록(그 학생일 수 있음)."""
     if config is None or any(p.get("tk") for p in pages):
         return []
@@ -108,7 +108,7 @@ def _no_paper(db, config, cls, pages):
             nos.add(int(m[1]))
         elif not p.get("skip"):
             return []
-    return [r for r in evalroster.for_class(db, config, cls) if r["no"] and r["no"] not in nos]
+    return [r for r in evalroster.for_class(db, config, cls, year) if r["no"] and r["no"] not in nos]
 
 
 def _tablet(db, draft_id, grade, config=None):
@@ -290,7 +290,7 @@ def board(db, year=None, term=None, today=None, config=None):
             runs = {r["cls"]: r for r in evalrun.runs(db, a["id"])["classes"]}
             drafts = db.query("SELECT id, title, sheet FROM eval_draft WHERE area_id = ? ORDER BY id", (a["id"],))
             ws = evalexport.linked_ws(db, a["id"], [d["id"] for d in drafts], exams)   # 태블릿 답을 넘겨받은 채점 평가는 저절로 이어짐
-            grading = _grading(db, ws, g, config) if ws else {}
+            grading = _grading(db, ws, g, config, year) if ws else {}
             took = next((w.get("draft") for w in exams if w["id"] == ws), None)   # 답을 넘긴 작업대 평가(한 줄에 평가가 둘 이상일 때 그것을 엶)
             tablet = {}
             for d in drafts:

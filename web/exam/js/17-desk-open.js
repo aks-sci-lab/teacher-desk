@@ -43,13 +43,6 @@ if(window.parent!==window){let told='',off=0;const run=()=>busy||GA.busy||XA.bus
  setInterval(()=>{off=run()?0:off+1;if(!off||off>1)tell()},400);
  const _begin=RUN.begin;RUN.begin=function(...a){tell();return _begin.apply(this,a)}}
 
-// 명렬이 비었으면 업무 데스크에 넣어 둔 우리 반 학생으로 채움(2026-12-15 전체 점검 어색 1 '명렬 없음').
-// 그 학년 명렬이 이미 있으면 건드리지 않음. 데스크 안에서 열었을 때만(이 PC 안 두 번째 문 /desk/roster), AI 로는 안 보냄.
-{const _ensure=NM.ensure;NM.ensure=async function(...a){const r=await _ensure.apply(this,a);
- const E=window.EVALAI_DESKTOP;if(NM.ensure.tried||!(E&&E.store&&E.token))return r;NM.ensure.tried=true;
- try{const d=await(await fetch('/desk/roster',{headers:{Authorization:'Bearer '+E.token}})).json(),L=Array.isArray(d.rows)?d.rows:[];
-  if(L.length&&!NM.all().some(x=>x.g===L[0].g)){NM.G=NM.all().concat(L);await tx('k','readwrite',s=>{s.put(NM.G,'ROSTER')},DBM)}}catch{}
- return r}}
 // 새 평가·평가 정보 창의 과목 칸 아래에 업무 데스크 [평가]의 그 학기 과목을 칩으로(2026-12-28). 누르면 과목·학년이 채워지고, 직접 쳐도 됨.
 // 학년도·학기를 바꾸면 그 학기 과목으로 다시. 과목이 없거나 데스크 밖이면 아무것도 안 보임
 async function deskSubj(){const E=window.EVALAI_DESKTOP,i=$('#wsj'),y=$('#wsy'),t=$('#wss');if(!i||!y||!(E&&E.store&&E.token))return;

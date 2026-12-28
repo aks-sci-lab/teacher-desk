@@ -110,6 +110,8 @@ def apply(db, data_dir, dbn, store, ops):
         now = _now()
         with db.lock, db.conn:
             years = _years(db) if store == "k" or dbn == "essay-grader-ws" else {}
+            if (dbn, store) == ("essay-grader", "k"):
+                rows = _keep_roster(db.conn, rows)
             for op, key, kind, value, mime, size in rows:
                 if op == "clear":
                     old_files += [r[0] for r in db.conn.execute(
@@ -139,6 +141,19 @@ def apply(db, data_dir, dbn, store, ops):
         if name not in live:
             _to_trash(folder, name)
     return {"ok": True, "n": len(rows)}
+
+
+def _keep_roster(conn, rows):
+    """학생 명렬(ROSTER)이 바뀌거나 지워지면 앞 명렬을 지난 명렬로 둠(rosteryears) — 어느 화면에서 저장하든 지난 평가의 이름이 남게."""
+    if not any(r[1] == "ROSTER" or r[0] == "clear" for r in rows):
+        return rows
+    from . import rosteryears
+    old = conn.execute(f"SELECT value, updated_at FROM exam_kv WHERE {rosteryears.WHERE}").fetchone()
+    last = next(r for r in reversed(rows) if r[1] == "ROSTER" or r[0] == "clear")
+    if last[0] == "put" and last[2] != "json":
+        return rows
+    text = json.dumps(rosteryears.keep(conn, old, json.loads(last[3]) if last[0] == "put" else []), ensure_ascii=False)
+    return rows if last[0] != "put" else [("put", "ROSTER", "json", text, "", len(text.encode("utf-8"))) if r is last else r for r in rows]
 
 
 def _to_trash(folder, name):

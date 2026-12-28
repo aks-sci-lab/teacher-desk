@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
-from . import chatinbox, docfit, foldersearch, queries
+from . import chatinbox, docfit, foldersearch, queries, schoolyear
 
 ROWS = 40              # 도구 하나가 돌려주는 줄 수
 MAX_DAYS = 92          # 기간 일정
@@ -136,7 +136,7 @@ def folder_find(db, config, today, args):
     if not folder_on(config):
         raise ToolError("업무 폴더 쓰기가 꺼져 있음")
     names = [s["name"] for s in db.students()]
-    this_year = today.year - (today.month < 3)   # 학년도는 3월부터
+    this_year = schoolyear.of(today)
     found = foldersearch.gather(db, words, config["folderdoc_folder"], files=FILES * 3, budget=600, table_budget=600,
                                 this_year=this_year, names=names)["files"]
     rows = foldersearch._rows(db, [f["path"] for f in found])

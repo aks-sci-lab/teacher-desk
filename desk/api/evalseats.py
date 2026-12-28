@@ -52,7 +52,7 @@ def evalseats_roster(app, q, body, did):
         return _run(s.seat_map, d["eval_id"], refresh=False)
     if body.get("desk"):   # 데스크 명렬에서 이 반(2026-12-16 선생님 "명렬이 있는데 왜 명렬은 참고 안해?")
         cls = next((c for c in selfeval.classes(app.db, d["id"], d["eval_id"]) if c["current"]), {})
-        rows = evalroster.for_class(app.db, app.config, cls.get("name", ""))
+        rows = evalroster.for_eval(app.db, app.config, d["eval_id"], cls.get("name", ""))
         need(rows, f"데스크 명렬에 {cls.get('name') or '이 반'} 학생이 없어요. 채점 앱에서 학년 명렬을 올리거나 붙여 넣어 주세요.")
     elif body.get("class"):
         rows = [{"no": r["number"], "name": r["name"]} for r in app.db.students()]

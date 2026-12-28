@@ -25,7 +25,7 @@ from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
-from . import ai, applog, collectkeep, docs, docwrite, examlock, fileorg, formfill, gongmun
+from . import ai, applog, collectkeep, docs, docwrite, examlock, fileorg, formfill, gongmun, schoolyear
 
 SUPPORTED = tuple(docs.SUPPORTED) + (".docx",)
 SKIP_PREFIX = ("~$", ".")          # 오피스 임시 잠금 파일, 숨은 파일
@@ -597,8 +597,7 @@ SAME_CATEGORY_BOOST = 1.2
 
 
 def school_year(ts=None):
-    d = datetime.fromtimestamp(ts) if ts else datetime.now()
-    return d.year if d.month >= 3 else d.year - 1
+    return schoolyear.of(ts or datetime.now())
 
 
 def category_of(path):

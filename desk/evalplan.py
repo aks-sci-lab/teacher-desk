@@ -13,7 +13,7 @@ import json
 import re
 from datetime import date, datetime
 
-from . import evalgone
+from . import evalgone, schoolyear
 
 KINDS = ("written", "perf")
 OWNERS = ("me", "split", "other")
@@ -46,9 +46,7 @@ def _s(v, limit=200):
 def current_term(today=None):
     """학년도·학기: 3~8월 = 1학기, 9~2월 = 2학기(1·2월은 앞 학년도)."""
     d = today or date.today()
-    if d.month >= 3:
-        return d.year, 1 if d.month <= 8 else 2
-    return d.year - 1, 2
+    return schoolyear.of(d), 1 if 3 <= d.month <= 8 else 2
 
 
 _CLS = r"(?:([1-3])\s*-\s*)?(\d{1,2})"

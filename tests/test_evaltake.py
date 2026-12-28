@@ -299,6 +299,24 @@ class GateTabletTests(unittest.TestCase):
             {"id": "20301", "g": 2, "ban": 3, "no": 1, "name": "김가온"},
             {"id": "20302", "g": 2, "ban": 3, "no": 2, "name": "이하늘"}]})
 
+    def test_grading_app_reads_and_saves_roster_by_year(self):
+        """12-28: 채점 앱은 연 평가의 학년도 명렬만 읽고, 올리면 그 학년만 그 학년도로(다른 창에서 올린 새 명렬을 덮지 않음)."""
+        self.db.execute("DELETE FROM students")
+        rows = lambda *names: [{"id": f"1010{i}", "g": 1, "ban": 1, "no": i, "name": n} for i, n in enumerate(names, 1)]   # noqa: E731
+        post = lambda body, **k: (lambda r: (r[0], json.loads(r[1]) if r[1][:1] == b"{" else None))(self.req("POST", "/desk/roster", body=body, **k))   # noqa: E731
+        names = lambda y: [r["name"] for r in json.loads(self.req("GET", f"/desk/roster?year={y}")[1])["rows"]]   # noqa: E731
+        self.assertEqual(post({"rows": rows("김가온", "이하늘", "박나래"), "year": 2026}), (200, {"saved": [1]}))
+        self.assertEqual(post({"rows": rows("최바다", "정새벽", "한여름"), "year": 2026}), (200, {"ask": [1]}))
+        self.assertEqual(post({"rows": rows("최바다", "정새벽", "한여름"), "year": 2027}), (200, {"saved": [1]}))
+        self.assertEqual((names(2026), names(2027), names(2025)), (["김가온", "이하늘", "박나래"], ["최바다", "정새벽", "한여름"], []))
+        self.assertEqual(json.loads(self.req("GET", "/desk/roster")[1])["rows"][0]["y"], 2027)
+        self.assertEqual(post({"clear": 1, "year": 2027}), (200, {"saved": []}))
+        self.assertEqual((names(2026), names(2027)), (["김가온", "이하늘", "박나래"], []))
+        for bad in ({"rows": []}, {"rows": [{"name": "김가온"}], "year": 2026}, {"rows": rows("김가온"), "year": "2026"}, {"clear": "1"}, []):
+            self.assertEqual(post(bad)[0], 400, bad)
+        self.assertEqual(post({"clear": 1}, token=False)[0], 401)
+        self.assertEqual(post({"clear": 1}, origin="https://evil.example")[0], 403)
+
     def test_desk_subjects_for_new_exam_dialog(self):
         """12-28 업무 잇기 가3: 새 평가 창의 과목 후보 = [평가]의 그 학기 과목 — 같은 암호·Host·Origin 검사, 이상한 학기는 빈 목록."""
         sid = evalplan.save_subject(self.db, None, {"name": "가짜과학", "grade": "2"})["id"]

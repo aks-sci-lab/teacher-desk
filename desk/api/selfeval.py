@@ -5,7 +5,7 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
-from .. import evalcloud, evalgone, evalroster, evalseats, evalselfseat, evalwb, selfeval
+from .. import evalcloud, evalgone, evalroster, evalseats, evalselfseat, evalwb, evalyear, selfeval
 
 
 MAX_ADD = 20   # 반 더하기 한 번에 (한 학년 반 수보다 넉넉히)
@@ -29,7 +29,7 @@ def _cloud(fn, *args, **kwargs):
 def fill_roster(app, draft, eval_id, name):
     """데스크 명렬(채점 앱 학년 명렬·우리 반 명단)에 그 반이 있으면 자리에 이름을 붙임 → 붙인 수(없으면 0).
     선생님 2026-12-16 "명렬이 있는데 왜 명렬은 참고 안해?" — 이름은 이 PC 에만."""
-    rows = evalroster.for_class(app.db, app.config, name)
+    rows = evalroster.for_eval(app.db, app.config, eval_id, name)
     if not rows:
         return 0
     sheet = evalwb.student_sheet(draft["sheet"], draft["title"])
@@ -129,7 +129,7 @@ def selfeval_classes(app, q, body, did):
         sheet = evalwb.student_sheet(d["sheet"], d["title"])
         filled = 0
         for name in names:   # 반마다 클라우드 평가 하나 — 중간에 끊기면 앞에 더한 반은 남음(다시 누르면 남은 반만)
-            rows = [] if common else evalroster.for_class(app.db, app.config, name)   # 데스크 명렬에 있는 반은 그 학생 수만큼
+            rows = [] if common else evalroster.for_class(app.db, app.config, name, evalyear.of_draft(app.db, d["id"]))   # 데스크 명렬에 있는 반은 그 학생 수만큼
             r = _cloud(app.evalcloud.publish, d["title"], sheet, count=min(len(rows), evalcloud.MAX_SEATS) if rows else count)
             selfeval.add_class(app.db, d["id"], r["eval_id"], name)
             evalwb.set_eval_id(app.db, d["id"], r["eval_id"])

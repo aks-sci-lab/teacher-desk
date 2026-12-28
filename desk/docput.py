@@ -18,7 +18,7 @@ import re
 import threading
 from datetime import date
 
-from . import ai, cleantext, docmaterials, docmeta
+from . import ai, cleantext, docmaterials, docmeta, schoolyear
 
 MAX_ITEMS = 200          # 예전 60: 81곳인 양식 뒤쪽이 말없이 빠졌음(12-24 점검 4번). 넘거나 답이 잘리면 more → 화면이 이어서 물음
 MAX_OPS = 40
@@ -173,7 +173,7 @@ def build_prompt(doc, question, answer, cells, part=None, after=0):
 def my_info(config, today=None):
     """빈칸 채우기에 주는 내 정보 (12-10 점검 담임 어·정할 것 바: 내 반·이름·날짜를 몰라 '(확인 필요)' 투성이였음)."""
     d = today or date.today()
-    year = d.year if d.month >= 3 else d.year - 1
+    year = schoolyear.of(d)
     rows = [f"오늘: {d.isoformat()}({ai.WEEKDAYS[d.weekday()]}) · {year}학년도"]
     for key, label in (("school_name", "학교"), ("teacher_name", "내 이름"), ("subject", "과목")):
         v = str(config.get(key) or "").strip()
