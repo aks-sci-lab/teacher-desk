@@ -14,7 +14,7 @@ import * as C from '../hwp/caret.js';
 import * as S from '../hwp/selection.js';
 import * as CB from '../hwp/cellblock.js';
 import * as BL from './hwpblock.js';
-import * as MN from './hwpmenu.js'; import * as MEMO from './hwpmemo.js';
+import * as MN from './hwpmenu.js'; import * as MEMO from './hwpmemo.js'; import * as CMT from './hwpcomment.js';
 import * as CODES from './hwpcodes.js'; import * as CLIP from './hwpclip.js';   // 12-15 메모, K2 붙이기
 import * as RD from '../hwp/rowdel.js'; import * as G from '../hwp/grips.js'; import { recalcAt } from '../hwp/tableprops.js';   // K4b 계산식 다시
 import { shrinkHwpx } from '../hwp/shrink.js';
@@ -233,7 +233,7 @@ class Editor {
     get dirty() { return this.rev !== this.savedRev; }
 
     dispose() {
-        this.shelf?.dispose(); this.st?.dispose();
+        this.shelf?.dispose(); this.st?.dispose(); CMT.dispose(this);
         this.stopDrag?.();
         this.stopPicDrag?.();
         clearTimeout(this.autoTimer); clearTimeout(this.staleTimer); clearTimeout(this.listTimer);
@@ -517,7 +517,7 @@ class Editor {
             const selWrap = el('div.hwp-sels');
             const inner = el('div.hwp-inner', { style: `width:${info.width}px;height:${info.height}px;transform:scale(${this.scale})` }, svgWrap, hitWrap, selWrap);
             const page = p;
-            inner.addEventListener('mousedown', e => { if (e.button === 0) { this.flushText(); this.clickAt(e, page, inner); } });
+            inner.addEventListener('mousedown', e => { if (e.button === 0) { this.flushText(); if (!CMT.down(this, e)) this.clickAt(e, page, inner); } });
             const pageEl = el('div.hwp-page', { style: `width:${info.width * this.scale}px;height:${info.height * this.scale}px` }, inner);
             if (!this.ruler) this.desk.append(this.ruler = el('div.hwp-ruler', { style: `width:${info.width * this.scale}px` }));
             this.desk.append(pageEl);
@@ -566,6 +566,7 @@ class Editor {
         for (const pic of c.pics) frag.append(this.makePicHit(pic, c.info));
         clear(c.hitWrap, frag);
         MEMO.drawPage(this, p);   // 메모를 단 글 칠하기·여백 말풍선 (hwpmemo.js)
+        CMT.drawPage(this, p);   // AI 에게 단 댓글 표시 (hwpcomment.js)
     }
 
     // 0.6.96: 문서 위 그림 선택·끌어 옮기기·모서리 크기 조절·삭제
@@ -1017,6 +1018,7 @@ class Editor {
             n.classList.toggle('changed', !!s && !!this.aiKeys?.has(s.key));
             n.classList.toggle('on', !!s && s.key === this.cur);
         }
+        CMT.sync(this);
     }
 
     // 색인 (선생님 "차라리 색인이면"): 모든 칸 대신 문서의 제목·번호 항목·표 칸 이름만 차례대로. 글 찾기에 쓰면 찾은 곳 모두

@@ -100,6 +100,7 @@ const PATHS = {
     pageBreak: '<path d="M6 2.4 v6 h12 V2.4 M6 21.6 v-6 h12 v6"/><path d="M2.4 12 h3.6 M8.4 12 h2.4 M13.2 12 h2.4 M18 12 h3.6" />',
     // 12-15 한글 편집기 메모(말풍선)·메모 목록
     memo: 'M4 4.5h16v11.5H10.5L6 20v-4H4z M8 8.5h8 M8 12h5',
+    comment: 'M4 4.5h16v11.5H12L7.5 20v-4H4z M12 7.2v6 M9 10.2h6',
     memoList: 'M3 4h11v8H8.5L5.5 14.5V12H3z M17 9h4 M17 13h4 M8 17.5h13 M8 21h13',
     // K2 문자표 (※ 같은 기호 칸)
     symbol: '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M12 7v10 M7.7 9.5l8.6 5 M16.3 9.5l-8.6 5"/>',

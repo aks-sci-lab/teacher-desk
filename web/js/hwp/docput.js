@@ -4,20 +4,21 @@
 
 const short = (t, n) => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n)}…` : s; };
 
+// 표 칸의 줄 머리(그 줄 맨 왼쪽 글)·열 머리(그 열 맨 위 글). 본문이면 빈 글
+export function headsOf(slots, s) {
+    if (s.table == null || s.row == null) return { head: '', top: '' };
+    const same = slots.filter(o => o.table === s.table && o.kind === 'cell' && o !== s && String(o.text || '').trim());
+    const first = same.filter(o => o.row === s.row && o.col < s.col).sort((a, b) => a.col - b.col)[0];
+    const above = same.filter(o => o.row < s.row && o.col <= s.col && s.col < o.col + (o.colSpan || 1)).sort((a, b) => a.row - b.row)[0];
+    return { head: first ? short(first.text, 30) : '', top: above ? short(above.text, 30) : '' };
+}
+
 // slots: 편집기 칸 목록, labelOf: slotLabel → [{ id, key, row, col, head, top, label, text }]
 export function cellMap(slots, labelOf) {
     const out = [];
     for (const s of slots) {
         if (s.kind === 'frame') continue;
-        let head = '', top = '';
-        if (s.table != null && s.row != null) {
-            const same = slots.filter(o => o.table === s.table && o.kind === 'cell' && o !== s);
-            const first = same.filter(o => o.row === s.row && o.col < s.col && String(o.text || '').trim()).sort((a, b) => a.col - b.col)[0];
-            head = first ? short(first.text, 30) : '';
-            const above = same.filter(o => o.row < s.row && o.col <= s.col && s.col < o.col + (o.colSpan || 1) && String(o.text || '').trim())
-                .sort((a, b) => a.row - b.row)[0];
-            top = above ? short(above.text, 30) : '';
-        }
+        const { head, top } = headsOf(slots, s);
         const text = String(s.text || '');
         if (s.kind === 'para' && !text.trim()) continue;   // 본문 빈 줄은 빼서 지도를 짧게
         out.push({ key: s.key, row: s.row ?? null, col: s.col ?? null, head, top, label: s.label ? labelOf(s) : '', text });
