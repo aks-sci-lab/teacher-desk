@@ -3,12 +3,13 @@
 // - 위: 근거 자료 칩(그 학기 수행평가마다 · 학기 자기 평가서 · 더한 자료) — 누르면 켜고 끄기·다시 불러오기, [+ 자료 더하기], 글자 수·요청
 // - 반 칩 → 왼쪽 학생 목록 · 가운데 그 학생 세특(고치면 바로 저장, 글자·나이스 바이트 셈, 근거 칩, 관찰 메모)
 //   · 넓은 화면(24인치)은 오른쪽에 AI 에 보낼 근거 글을 같이 보여 줌(좁으면 [보낼 근거 보기] 작은 창)
-// - 아래: [이 반 복사] [엑셀로 내려받기] · 주 단추 [이 반 모두 쓰기](학생마다 차례로 AI, 멈추기 됨)
+// - 아래: [세특 불러오기](엑셀·한글·다른 AI 에서 쓴 글, seteukimport.js) [이 반 복사] [엑셀로 내려받기] · 주 단추 [이 반 모두 쓰기](학생마다 차례로 AI, 멈추기 됨)
 // 파일(엑셀·CSV)을 팝업 위에 끌어 놓아도 자료로 더해짐. AI 는 데스크 AI 설정 하나(desk/seteuk.py, 이름·학번 가림)
 import { api } from '../api.js';
 import { el, clear, toast, guarded, modal, emptyState, errorState, loadingState, download } from '../ui.js';
 import { openPopover, closePopover } from '../popover.js';
 import { csvBlob } from '../csv.js';
+import { openSeteukImport } from './seteukimport.js';
 
 // 나이스 글자 셈(어림): 한글 3바이트, 영문·숫자·빈칸 1바이트, 줄바꿈 2바이트 (desk/seteuk.py neis_bytes 와 같음)
 export function neisBytes(text) {
@@ -53,9 +54,10 @@ export function openSeteuk({ subject, year, term }) {
     const runBtn = el('button.btn.primary', { type: 'button' }, '이 반 모두 쓰기');
     const copyBtn = el('button.btn', { type: 'button', title: '이 반 학생 번호·이름·세특을 엑셀에 붙여 넣는 모양(칸 나눔)으로 복사' }, '이 반 복사');
     const csvBtn = el('button.btn', { type: 'button', title: '모든 반 세특을 엑셀 파일(CSV)로' }, '엑셀로 내려받기');
+    const inBtn = el('button.btn', { type: 'button', title: '엑셀·한글·다른 AI 에서 쓴 세특을 학생별로 맞춰 한 번에 넣기' }, '세특 불러오기');
     const m = modal({
         title: `세특 한 번에 쓰기 — ${subject.name} · ${year} ${term}학기`, size: 'big', keep: true,
-        body, foot: [el('span.foot-left', copyBtn, csvBtn), prog, runBtn],
+        body, foot: [el('span.foot-left', inBtn, copyBtn, csvBtn), prog, runBtn],
         onClose: () => { if (st.run) st.run.stop = true; closePopover(); flush(); },
     });
 
@@ -351,6 +353,7 @@ export function openSeteuk({ subject, year, term }) {
             if (off && !msg) prog.textContent = `결시 ${off}명은 빼고 써요`;
             runBtn.title = '빈 학생과 자료가 바뀐 학생(선생님이 고친 글은 빼고)을 차례로 AI 가 써요';
         }
+        inBtn.disabled = !st.data || !!st.run;
         copyBtn.disabled = csvBtn.disabled = !st.data?.students.some(s => s.text);
     }
     runBtn.onclick = guarded(async () => {
@@ -383,6 +386,10 @@ export function openSeteuk({ subject, year, term }) {
             if (failed) toast(`${n}명 쓰고 멈췄어요: ${failed.message || failed}`, 'error', 8000);
             else toast(stopped ? `${n}명 쓰고 멈췄어요.` : `${n - blank}명 세특을 썼어요. 한 명씩 읽고 고쳐 주세요.${blank ? ` 쓸 근거가 없는 ${blank}명은 빈칸이에요.` : ''}`);
         }
+    });
+    inBtn.onclick = guarded(async () => {
+        await flush();
+        openSeteukImport({ where: where(), name: `${subject.name} · ${year} ${term}학기`, onDone: () => load() });
     });
     copyBtn.onclick = guarded(async () => {
         const rows = inClass().filter(s => s.text);
