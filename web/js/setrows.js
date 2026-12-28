@@ -59,7 +59,7 @@ export const ROWS = {
     update: { title: '업데이트', words: '새 버전 최신', fields: [['지금 버전', '새 버전 확인 지금 업데이트'], ['켤 때 새 버전 확인', '자동 업데이트']] },
     awake: { title: '절전 막기', key: 'keep_awake', only: true, words: '대기 모드 잠자기 화면 꺼짐', fields: [] },
     multi: { title: '여러 PC 이어 쓰기', wide: true, words: '드라이브 구글 동기화 집 학교 백업', fields: [
-        ['구글 로그인', 'json 클라이언트 id 준비 도우미'], ['복구 키', '암호화 암호문'], ['드라이브로 여러 PC 이어 쓰기 켜기', '동기화'],
+        ['구글 로그인', '동기화 이어 쓰기 켜기 복구 키 암호화'],
         ['백업·되살리기', '날짜별 복원']] },
     local: { title: '이 PC 안의 AI', wide: true, words: 'lm studio 로컬 llm', fields: [
         ['보내기 전에 이 PC 의 AI 로 한 번 더 가리기', '로컬 거치기 개인정보'], ['모든 AI 를 이 PC 로만', 'lm studio 이 pc 만'],

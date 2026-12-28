@@ -22,7 +22,7 @@ from html import escape
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import applog, capture as capture_mod, cloudfs, cloudsync, dbhealth, examgate, gdrive, lessonyear, neisfill, visits, webhost, window as window_mod
+from . import applog, capture as capture_mod, cloudfs, cloudlogin, cloudsync, dbhealth, examgate, gdrive, lessonyear, neisfill, visits, webhost, window as window_mod
 from .config import APP_DIR
 
 mimetypes.add_type("text/javascript", ".mjs")   # 0.6.120 pdf.js (윈도우 레지스트리가 모를 수 있음)
@@ -435,9 +435,9 @@ def make_handler(app):
             else:
                 try:
                     app.config.set_value("gdrive_token", login.finish(q.get("code", "")))
-                    app.cloud.login = None
+                    app.cloud.login = app.cloud.drive._access = None   # 계정을 바꿔 로그인했을 수 있어 예전 접근 토큰은 버림
                     app.db.log("드라이브: 구글 로그인 완료")
-                    msg = "구글 로그인이 끝났습니다. 이 창을 닫고 업무 데스크로 돌아가세요."
+                    msg = cloudlogin.finish(app.cloud)
                 except gdrive.DriveError as e:
                     msg = f"로그인을 마치지 못했습니다: {e}"
             page = ("<!doctype html><meta charset='utf-8'><title>업무 데스크</title>"

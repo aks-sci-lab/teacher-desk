@@ -108,7 +108,8 @@ class SettingsScreenTests(unittest.TestCase):
                  *(WEB / "views" / f for f in ("setfields.js", "setup.js", "cloud.js", "tidypop.js", "models.js", "schoolcal.js") if (WEB / "views" / f).exists())]
         js = "".join(f.read_text(encoding="utf-8") for f in files)
         # 일반 질문 AI(외부 API 키·모델)는 AI 화면(ai.js), 화면 배치(layout)는 칸 크기·📌 고정·메뉴 끄기에서 저장, 문서 작성 폴더는 문서 작성 화면(documents.js)
-        elsewhere = {"layout", "folderdoc_folder", "ai_provider", "ai_openai_model", "ai_anthropic_model", "ai_gemini_model",
+        # 여러 PC 이어 쓰기 켜기·로그인 앱은 설정 칸이 아니라 cloud.js 의 단추(/api/cloud setup·pause·client)가 바꿈 (12-28)
+        elsewhere = {"gdrive_enabled", "gdrive_client_id", "gdrive_client_secret", "layout", "folderdoc_folder", "ai_provider", "ai_openai_model", "ai_anthropic_model", "ai_gemini_model",
                      "ai_openai_key", "ai_anthropic_key", "ai_gemini_key", "neis_school",
                      "ai_claude_cli_model", "ai_gemini_cli_model", "ai_codex_cli_model", "ai_agy_cli_model"}
         for key in sorted(EDITABLE_KEYS - elsewhere):

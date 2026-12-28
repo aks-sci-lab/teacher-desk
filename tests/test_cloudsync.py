@@ -308,7 +308,7 @@ class CloudServerTests(test_server.ServerTests):
             self.assertIn("읽기 전용", r["error"])
             self.assertEqual(self.req("GET", "/api/state")[0], 200)           # 보기는 됨
             self.assertEqual(self.req("GET", "/api/cloud")[0], 200)
-            self.assertEqual(self.req("POST", "/api/cloud", {"action": "newkey"})[0], 200)
+            self.assertEqual(self.req("POST", "/api/cloud", {"action": "setup"})[0], 400)   # 막힘(423)이 아니라 '먼저 로그인'
             self.assertEqual(self.req("PUT", "/api/settings", {"gdrive_pc_name": "집"})[0], 200)
         finally:
             cloudsync._paused.clear()
@@ -330,7 +330,9 @@ class CloudServerTests(test_server.ServerTests):
             self.assertEqual(self.env.config["gdrive_token"], "RT")
             st, page = self.req("GET", f"/oauth/google?state={state}&code=C1", token=False)   # 한 번만 씀
             self.assertIn("오래되었거나".encode(), page)
-            if HAS_CRYPTO:
+            if HAS_CRYPTO:   # 로그인 한 번이면 켜지고 키가 드라이브에도 있음 (cloudlogin.py)
+                self.assertTrue(self.env.config["gdrive_enabled"])
+                self.assertIn(self.env.config["gdrive_passphrase"].encode(), fake.by_name("desk-key.json"))
                 key = cloudcrypt.new_recovery_key()
                 self.assertEqual(self.req("POST", "/api/cloud", {"action": "key", "passphrase": key})[0], 200)
                 self.assertEqual(self.req("POST", "/api/cloud", {"action": "key", "passphrase": "짧음"})[0], 400)
