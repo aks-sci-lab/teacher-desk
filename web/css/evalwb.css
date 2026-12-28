@@ -290,3 +290,30 @@ button.wb-el[aria-pressed="true"] { background: var(--ok-soft); color: var(--ok)
 .wb-pull:hover { background: var(--surface-2); color: var(--ink); }
 .wb-pull[data-st="busy"] { color: var(--accent); }
 .wb-pull[data-st="err"] { color: var(--danger, #b42318); }
+
+/* 미제출 명단 창(evalmissing.js, 2026-12-28) */
+.em-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); position: sticky; top: 0; z-index: 1; background: var(--surface); padding: var(--sp-2) 0; }
+.em-bar select { max-width: 24em; }
+.em-chips { display: flex; flex-wrap: wrap; gap: var(--sp-1); flex-basis: 100%; }
+.em-body .wb-warn-line { margin: var(--sp-1) 0; color: var(--danger); }
+.em-cls { padding: var(--sp-3) 0; border-top: 1px solid var(--line); }
+.em-cls p { margin: var(--sp-1) 0 0; }
+.em-head { display: flex; align-items: baseline; gap: var(--sp-2); }
+.em-head b { font-size: var(--t-lg); }
+.em-row { display: grid; grid-template-columns: 8em minmax(0, 1fr); gap: var(--sp-2); align-items: start; margin-top: var(--sp-2); }
+.em-k { justify-self: start; padding: 2px 10px; border-radius: var(--r-pill); font-size: var(--t-sm); font-weight: 600; background: var(--surface-2); color: var(--ink); }
+.em-row[data-st="unsent"] .em-k { background: var(--warn-soft); color: var(--warn); }
+.em-names { display: flex; flex-wrap: wrap; gap: var(--sp-1) var(--sp-4); padding-top: 2px; }
+.em-name { display: inline-flex; align-items: baseline; gap: var(--sp-1); }
+.em-name small { color: var(--muted); font-size: var(--t-sm); }
+.em-name .em-note { background: var(--surface-2); border-radius: var(--r-sm); padding: 0 6px; }
+/* 인쇄: 반마다 한 장 */
+.em-print section { break-after: page; font-family: Pretendard, sans-serif; }
+.em-print section:last-child { break-after: auto; }
+.em-print h2 { font-size: 16pt; margin: 0 0 2mm; }
+.em-print p { font-size: 10pt; margin: 0 0 4mm; }
+.em-print table { width: calc(100% - 1mm); table-layout: fixed; border-collapse: collapse; font-size: 11pt; }
+.em-print th, .em-print td { border: 0.3mm solid #000; padding: 1mm 2mm; text-align: left; }
+.em-print th:first-child, .em-print td:first-child { width: 14mm; text-align: center; }
+.em-print th:nth-child(2) { width: 36mm; }
+.em-print th:nth-child(3) { width: 30mm; }

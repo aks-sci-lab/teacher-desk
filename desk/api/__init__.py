@@ -27,6 +27,7 @@ MODULES = (
     "edufine",
     "evalcloud",
     "evaldash",
+    "evalmissing",
     "evalrun",
     "evalseats",
     "evalseteuk",
