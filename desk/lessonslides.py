@@ -9,7 +9,7 @@ import json
 import re
 from datetime import date, timedelta
 
-from . import standards, webcheck
+from . import slideclean, standards, webcheck
 
 VERSION = 1
 KINDS = ("cover", "ask", "goal", "explain", "derive", "example", "check", "summary", "beyond")
@@ -20,8 +20,8 @@ MAX_SLIDES, MAX_ITEMS, MAX_COLS = 300, 60, 3
 MAX_TEXT, MAX_NOTE = 4000, 20000
 IMG_NAME = re.compile(r"[^/\\:*?\"<>|\x00-\x1f]{1,120}")
 
-DECK_KEYS = {"v", "ai", "title", "rules", "source", "symbols", "skip", "slides"}
-SLIDE_KEYS = {"id", "sec", "kind", "eye", "title", "cols", "note", "beyond"}
+DECK_KEYS = {"v", "ai", "look", "title", "rules", "source", "symbols", "skip", "slides"}
+SLIDE_KEYS = {"id", "sec", "kind", "eye", "title", "cols", "note", "beyond", "design"}   # design: 이 장의 디자인 조각 {html, seen, off}(desk/slideclean.py)
 COMMON = {"id", "t", "step", "extra"}
 ITEM_KEYS = {
     "text": {"text", "answer"}, "label": {"text", "answer"}, "list": {"items", "answer"}, "card": {"head", "text", "answer"},
@@ -120,6 +120,7 @@ class _Check:
         self.ids, self.taken, self.key, self.n = set(), taken, key, {}
         self.used = max((int(m[1]) for v in taken if (m := re.fullmatch(re.escape(key) + r"[is](\d{1,9})", v))), default=0)   # 지운 번호를 되도록 다시 쓰지 않게 가장 큰 것 뒤부터
         self.unknown = set()
+        self.symbols, self.renamed = [], {}   # renamed: 지금 보는 장에서 번호가 바뀐 항목
 
     def count(self, what, k=1):
         self.n[what] = self.n.get(what, 0) + k
@@ -204,6 +205,8 @@ class _Check:
         step = d.get("step", 0)
         out["step"] = step if isinstance(step, int) and not isinstance(step, bool) else 0
         out["id"] = self.new_id(d.get("id"), "i")
+        if _str(d.get("id"), 40) not in ("", out["id"]):
+            self.renamed[_str(d["id"], 40)] = out["id"]
         return out
 
     @staticmethod
@@ -262,7 +265,7 @@ class _Check:
             out["beyond"] = beyond
         for k, limit in (("sec", 200), ("eye", 200), ("title", 300), ("note", MAX_NOTE)):
             out[k] = _str(d.get(k), limit)
-        cols = []
+        cols, self.renamed = [], {}
         for col in d.get("cols") if isinstance(d.get("cols"), list) else []:
             if isinstance(col, dict):   # 단 하나를 [ ] 없이 적은 것
                 col = [col]
@@ -305,6 +308,12 @@ class _Check:
             if len(g) > 1 and g[-1].get("no"):
                 for x in g:
                     x.setdefault("of", g[-1]["no"])
+        if d.get("design"):
+            design = slideclean.keep(d["design"], out, self.symbols, self.renamed)
+            if design:
+                out["design"] = design
+            else:
+                self.count("design")
         return out
 
     def said(self):
@@ -312,7 +321,8 @@ class _Check:
         words = {"col": "빈 단 {}개를 뺐어요", "item": "쓸 수 없는 항목 {}개를 뺐어요", "empty": "내용이 없는 항목 {}개를 뺐어요",
                  "slide": "빈 장 {}개를 뺐어요", "cols": "단이 셋을 넘는 장 {}개는 셋으로 모았어요", "id": "겹치거나 잘못된 번호 {}개를 새로 매겼어요",
                  "kind": "모르는 장 종류 {}개는 '설명'으로 두었어요", "step": "{}장의 누르는 차례를 0부터 다시 매겼어요",
-                 "join": "두 줄로 나눈 식 {}개가 한 번에 나오게 맞췄어요", "beyond": "출처를 믿을 수 없는 교과서 밖 장 {}개를 뺐어요", "src": "쓸 수 없는 그림 주소 {}개를 비웠어요"}
+                 "join": "두 줄로 나눈 식 {}개가 한 번에 나오게 맞췄어요", "beyond": "출처를 믿을 수 없는 교과서 밖 장 {}개를 뺐어요", "src": "쓸 수 없는 그림 주소 {}개를 비웠어요",
+                 "design": "쓸 수 없는 디자인 {}개를 빼고 기본 모양으로 두었어요"}
         out = [t.format(self.n[k]) for k, t in words.items() if self.n.get(k)]
         if self.n.get("key"):
             out.append(f"모르는 칸 {self.n['key']}개를 버렸어요 ({', '.join(sorted(self.unknown)[:4])})")
@@ -346,6 +356,8 @@ def check(doc, avoid=(), key=""):
     out = {"v": VERSION, "title": _str(d.get("title"), 300)}
     if d.get("ai") is True:   # AI 가 쓴 장이 있음 → 화면이 '확인이 필요해요' 를 보임
         out["ai"] = True
+    if d.get("look") in slideclean.LOOKS:   # 디자인의 색 분위기
+        out["look"] = d["look"]
     lst = lambda k: d[k] if isinstance(d.get(k), list) else []
     out["rules"] = [x for x in (_str(r, 40) for r in lst("rules")) if x][:20]
     src = d.get("source") if isinstance(d.get("source"), dict) else {}
@@ -368,6 +380,7 @@ def check(doc, avoid=(), key=""):
     out["symbols"] = [{"tex": _str(s.get("tex"), 200), "mean": _str(s.get("mean"), 300), "unit": _str(s.get("unit"), 60), "page": _int(s.get("page"))}
                       for s in lst("symbols") if isinstance(s, dict) and _str(s.get("tex"))][:300]
     out["skip"] = [{"page": _int(s.get("page")), "no": _str(s.get("no"), 40)} for s in lst("skip") if isinstance(s, dict)][:300]
+    c.symbols = out["symbols"]
     out["slides"] = [s for s in map(c.slide, d["slides"]) if s]
     if not out["slides"]:
         raise SlideError("원고에 그릴 장이 하나도 없어요")
@@ -379,8 +392,14 @@ def core(doc):
     return {**doc, "slides": [s for s in doc["slides"] if s["kind"] != "beyond"]}
 
 
+def plain(s):
+    """디자인을 뺀 장. AI 에게 보낼 때와 글이 그대로인지 견줄 때."""
+    return {k: v for k, v in s.items() if k != "design"}
+
+
 def forget_checks(doc):
     for s in doc["slides"]:
+        s.get("design", {}).pop("seen", None)
         for src in s.get("beyond", {}).get("sources", ()):
             src["checked"] = ""
 
@@ -449,6 +468,8 @@ def marks(doc):
     for s in doc["slides"]:
         add = lambda item, text: out.append({"slide": s["id"], "item": item, "text": text})
         if s.get("beyond") and (t := _source_mark(s["beyond"])):
+            add("", t)
+        for t in slideclean.look(s):
             add("", t)
         items = [x for col in s["cols"] for x in col]
         words = "\n".join([s.get("eye") or "", s["title"], s.get("note") or "", *(t for x in items for t in _texts(x))])

@@ -8,6 +8,8 @@
 - addSlide {after?, value?}          : 빈 장 넣기(after 뒤에, 없으면 맨 앞)
 - delSlide {slide} · moveSlide {slide, before?} · copySlide {slide}
 - merge    {slide}                   : 바로 앞 장에 합치기
+- design   {slide, value}            : 디자인. null 이면 빼고 기본 모양으로, "seen" 이면 그림을 확인했음
+- look     {value}                   : 디자인의 색 분위기
 - split    {slide, pair}             : 둘로 나누기. 나누는 계산은 화면(web/js/slides/fit.js splitHere)
 마지막에 늘 lessonslides.check 를 지나므로 글을 모두 지운 항목은 빠지고, 누르는 차례는 0부터 다시 매겨짐.
 """
@@ -15,12 +17,12 @@ import copy
 import json
 import re
 
-from . import lessonslides, slidestore
+from . import lessonslides, slideclean, slidestore
 from .lessonslides import SlideError
 
 APP_ONLY = {"id", "t", "src", "cut", "alt"}   # 그림 파일과 자른 자리는 그림 넣기로만 바뀜
 SLIDE_FIELDS = {"title", "eye", "note", "kind"}
-WHY = {"moveSlide": "장 옮기기", "delSlide": "장 지우기", "addSlide": "장 넣기", "copySlide": "장 넣기", "merge": "장 합치기", "split": "장 나누기"}
+WHY = {"moveSlide": "장 옮기기", "delSlide": "장 지우기", "addSlide": "장 넣기", "copySlide": "장 넣기", "merge": "장 합치기", "split": "장 나누기", "design": "디자인", "look": "색 분위기"}
 PART = re.compile(r"\s*\((\d+)/(\d+)\)\s*$")
 
 
@@ -142,9 +144,7 @@ def op_move_slide(doc, op):
 def op_copy_slide(doc, op):
     i = _index(doc, op.get("slide"))
     s = copy.deepcopy(doc["slides"][i])
-    s["id"] = ""
-    for x in _items(s):
-        x["id"] = ""
+    s["id"] = ""   # 항목 번호는 check 가 겹친 것을 보고 새로 매김 → 디자인의 자리표도 함께 바뀜
     doc["slides"].insert(i + 1, s)
 
 
@@ -183,11 +183,27 @@ def op_split(doc, op):
     if not {x["id"] for x in _items(old)} <= {x.get("id") for x in new}:
         raise SlideError("나누다가 빠진 항목이 있어 그대로 두었어요")
     pair = lessonslides.yield_ids(pair, doc["slides"][:i] + doc["slides"][i + 1:])
-    doc["slides"][i:i + 1] = [{**old, "title": pair[0].get("title"), "cols": pair[0]["cols"]}, {**old, "id": "", "title": pair[1].get("title"), "note": "", "cols": pair[1]["cols"]}]   # 메모는 앞 장에만(인쇄에 두 번 나오지 않게)
+    doc["slides"][i:i + 1] = [{**old, "title": pair[0].get("title"), "cols": pair[0]["cols"]}, {**old, "id": "", "title": pair[1].get("title"), "note": "", "design": None, "cols": pair[1]["cols"]}]   # 메모는 앞 장에만(인쇄에 두 번 나오지 않게)
+
+
+def op_design(doc, op):
+    s = doc["slides"][_index(doc, op.get("slide"))]
+    if "design" not in s or op.get("value") not in (None, "seen"):
+        raise SlideError("이 장에는 입힌 디자인이 없어요")
+    if op["value"]:
+        s["design"]["seen"] = slideclean.mark(s)
+    else:
+        del s["design"]
+
+
+def op_look(doc, op):
+    if op.get("value") not in slideclean.LOOKS:
+        raise SlideError("모르는 색 분위기예요")
+    doc["look"] = op["value"]
 
 
 OPS = {"set": op_set, "add": op_add, "del": op_del, "move": op_move, "addSlide": op_add_slide, "delSlide": op_del_slide,
-       "moveSlide": op_move_slide, "copySlide": op_copy_slide, "merge": op_merge, "split": op_split}
+       "moveSlide": op_move_slide, "copySlide": op_copy_slide, "merge": op_merge, "split": op_split, "design": op_design, "look": op_look}
 
 
 def apply(doc, ops):

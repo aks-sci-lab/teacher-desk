@@ -21,7 +21,7 @@ P_PART = re.compile(r"\s*\(\s*\d+\s*/\s*\d+\s*\)\s*$")
 
 
 def lean(s):
-    return {**s, "cols": [[{k: v for k, v in x.items() if k not in HIDE} for x in c] for c in s["cols"]]}
+    return {**lessonslides.plain(s), "cols": [[{k: v for k, v in x.items() if k not in HIDE} for x in c] for c in s["cols"]]}
 
 
 def _sum(s):
