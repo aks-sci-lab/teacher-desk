@@ -6,7 +6,7 @@ import { refreshSide, emit, on, openPopup } from '../shell.js';
 import { openSettings } from '../lazyviews.js';   // 설정 화면은 처음 열 때 받음 (12-11)
 import { store, loadStudents } from '../store.js';
 import { openAbsenceForm } from './absence.js';
-import { slipKindSeg, guardianRow } from './slipform.js';
+import { slipKindSeg, guardianRow, missedRow } from './slipform.js';
 import { askSave, savedToast, archiveBox } from './rosterask.js';
 
 const KIND = { early: '조퇴', out: '외출' };
@@ -187,7 +187,9 @@ export function openForm(init = {}) {
             const preview = el('div.preview-box');
             const fit = fitPreview(preview);
             const guardian = guardianRow(p, () => redraw());   // 연락처 옆 [확인함] (학생을 바꾸면 연락처도 바뀜)
+            const missed = missedRow(p);   // 그 시각에 우리 반 수업 (시간표가 없으면 안 보임)
             const redraw = () => {
+                missed.refresh();
                 clear(preview, slipNode({ ...p, serial: p.serial || '(저장하면 번호가 붙습니다)' }, null, null));
                 fit();
                 guardian.refresh();
@@ -274,6 +276,7 @@ export function openForm(init = {}) {
                             el('label.field', el('span', '날짜'), el('input', { type: 'date', value: p.date, onchange: e => set('date', e.target.value) })),
                             timeField(p.kind === 'out' ? '나가는 시각' : '조퇴 시각', 'time_out'),
                             p.kind === 'out' && timeField('복귀 예정', 'time_return')),
+                        missed,
                         el('div.field', el('span', '사유'), reasonInput,
                             el('div.chips', REASONS[p.kind].map(r => el('button.chip', { onclick: () => { reasonInput.value = r; set('reason', r); } }, r)))),
                         el('label.field', el('span', '비고 (선택)'), el('input', { type: 'text', value: p.note, onchange: e => set('note', e.target.value) })),

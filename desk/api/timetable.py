@@ -158,6 +158,26 @@ def _timetable_view_week(app, tt, q, grade=None):
                       "periods": app.db.get_meta("timetable_periods"), "default_periods": bell.DEFAULT_PERIODS}
 
 
+@api("GET", "/api/timetable/class-day")
+def timetable_class_day(app, q, body):
+    """그날 우리 반 수업 (교체 반영) — 증 쓰기의 '빠지는 수업', 출석부 결과 교시 고르기 (12-28 업무 잇기 가9).
+    시간표가 없거나 우리 반이 시간표에 없거나 수업 없는 날이면 lessons 가 빈 목록(화면은 전처럼 손으로)."""
+    d = date.fromisoformat(check_date(q.get("date")))
+    tt = app.db.get_meta("timetable")
+    cls = _default_class(app, tt) if tt else None
+    note = timetable.day_note(queries.school_day_events(app.db, d, d), d, timetable.grade_of(cls)) if cls else None
+    if not cls or (note and note["level"] == "off"):
+        return {"cls": cls, "lessons": []}
+    times = app.db.get_meta("timetable_periods") or bell.DEFAULT_PERIODS
+    subjects = {}   # 교시 → 과목들 (함께 가르치거나 나뉘어 듣는 교시는 한 줄로)
+    for l in timetable.class_lessons_on(tt, cls, d, app.db.get_meta("timetable_swaps") or []):
+        got = subjects.setdefault(l["period"], [])
+        if l["subj"] and l["subj"] not in got:
+            got.append(l["subj"])
+    return {"cls": cls, "lessons": [{"p": p, "subj": "·".join(s[:2]) + (" 등" if len(s) > 2 else ""), "start": (times.get(str(p)) or {}).get("start"),
+                                     "end": (times.get(str(p)) or {}).get("end")} for p, s in sorted(subjects.items())]}
+
+
 @api("GET", "/api/timetable/class")
 def timetable_class(app, q, body):
     tt = _tt(app)
