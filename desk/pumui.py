@@ -276,6 +276,35 @@ def fresh_draft(db):
     return d
 
 
+_MONEY = re.compile(r"[\s·,(]*(?:잔액|남은\s*(?:금액|예산))?\s*:?\s*\d[\d,]*(?:\.\d+)?\s*(?:만\s*원|만|원)\)?")
+
+
+def copy_draft(db, did):
+    """지난 품의를 본떠 새 품의를 엶(12-28 업무 잇기 가12) → {undo: 앞에 고른 품의 번호|None, made: [새 번호, 판]}.
+    제목·예산 이름·개요·물건만 옮기고 언제까지·엑셀·넣은 기록·단계는 처음부터. 예산의 남은 금액은 그때 것이라 뺌.
+    가격은 담은 시각을 그대로 옮겨 7일 지났으면 화면이 노랗게 알림."""
+    src = db.one("SELECT * FROM pumui_drafts WHERE id = ?", (did,))
+    if not src:
+        raise KeyError(did)
+    old = new_draft(db)
+    new, now = current(db)["id"], now_str()
+    with db.lock, db.conn:   # 도중에 멈추면 물건이 반만 옮겨지지 않게 한 번에
+        db.conn.execute("UPDATE pumui_drafts SET title = ?, budget = ?, summary = ?, due = '', stage = 'write', stage_at = '', xlsx_name = '', xlsx_rev = 0,"
+                        " edufine_at = '', edufine_fp = '', updated_at = ?, rev = rev + 1 WHERE id = ?",
+                        (src["title"], _MONEY.sub("", src["budget"]).strip(), src["summary"], now, new))
+        db.conn.execute("INSERT INTO pumui_items(draft_id, name, spec, unit, qty, price, ship, seller, url, note, source, sort, added_at, price_at)"
+                        " SELECT ?, name, spec, unit, qty, price, ship, seller, url, note, '지난 품의', sort, ?, price_at"
+                        " FROM pumui_items WHERE draft_id = ? AND deleted_at IS NULL ORDER BY sort, id", (new, now, did))
+    return {"undo": old, "made": [new, current(db)["rev"]]}
+
+
+def drop_copy(db, did, rev):
+    """본뜬 품의 되돌리기: 그 뒤로 고치지 않았을 때만 지움. 고쳤으면 목록에 남김."""
+    if db.one("SELECT 1 FROM pumui_drafts WHERE id = ? AND rev = ? AND stage = 'write'", (did, rev)):
+        db.execute("DELETE FROM pumui_items WHERE draft_id = ?", (did,))
+        db.execute("DELETE FROM pumui_drafts WHERE id = ?", (did,))
+
+
 def reopen(db, did):
     row = db.one("SELECT * FROM pumui_drafts WHERE id = ?", (did,))
     if not row:
