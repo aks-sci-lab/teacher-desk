@@ -11,6 +11,8 @@ GitHub Actions(.github/workflows/desk-portable.yml)가 윈도우에서 이 스�
 
 import argparse
 import hashlib
+import json
+import os
 import shutil
 import subprocess
 import sys
@@ -28,9 +30,14 @@ DESK = Path(__file__).resolve().parents[1]   # 저장소 맨 위 = 업무 데스
 TOP = "TeacherDesk"  # ZIP 안 맨 위 폴더 (윈도우 압축 풀기에서 이름이 깨지지 않게 영문)
 ZIP_NAME = "teacher-desk-windows.zip"
 
+# 구글 로그인 앱 정보(desk/gdrive.py SHIPPED). GitHub 비밀값에서 환경 변수로 받아 ZIP 에만 넣음 — 공개 저장소에는 두지 않음
+LOGIN_FILE = "gdrive_client.json"
+LOGIN_ENV = "DESK_GOOGLE_LOGIN_JSON"
+
 # 이 PC 의 설정·자료와 개발용 파일은 넣지 않음
 SKIP_NAMES = {"config.json", "data", "__pycache__", "dist", "python", "lib", ".pytest_cache",
               "pass", ".git", ".github", "node_modules",  # pass 는 ZIP 에서 teacher-desk 옆에 따로 둠
+              LOGIN_FILE,  # 개발 폴더에 남은 것은 넣지 않음. 배포할 때 add_google_login 이 넣음
               ".update"}  # 업데이트 때 남긴 바꾸기 전 파일 한 벌(desk/updapply.py)
 
 START_HERE = """교사 업무 데스크 (설치 없이 쓰는 윈도우용)
@@ -115,6 +122,25 @@ def patch_pth(pydir):
     return pth
 
 
+def add_google_login(zip_path, text):
+    """구글에서 받은 클라이언트 JSON 글을 다 만든 ZIP 에 desk/gdrive_client.json 으로 더함 (배포 갈래에서만).
+
+    없으면 알리기만 함(그 판은 구글 로그인이 안 됨). 잘못 붙여 넣었으면 ValueError 로 멈춤. 값은 로그에 찍지 않음."""
+    if not (text or "").strip():
+        log(f"::warning::GitHub 비밀값 {LOGIN_ENV} 가 없어 구글 로그인 정보 없이 내보냅니다")
+        return False
+    sys.path.insert(0, str(DESK))
+    from desk import gdrive
+    cid, secret = gdrive.parse_client(text)
+    name = f"{TOP}/teacher-desk/desk/{LOGIN_FILE}"
+    with zipfile.ZipFile(zip_path, "a", zipfile.ZIP_DEFLATED) as z:
+        if name in z.namelist():
+            raise SystemExit(f"ZIP 에 이미 {LOGIN_FILE} 가 있습니다")
+        z.writestr(name, json.dumps({"installed": {"client_id": cid, "client_secret": secret}}))
+    log("구글 로그인 정보 넣음")
+    return True
+
+
 def build(out, embed_zip=None):
     out = Path(out)
     stage = out / TOP
@@ -164,7 +190,11 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", default=str(DESK / "dist"))
     ap.add_argument("--embed-zip", help="미리 받은 python-*-embed-amd64.zip")
+    ap.add_argument("--add-login", metavar="ZIP", help=f"다 만든 ZIP 에 구글 로그인 앱 정보({LOGIN_ENV})만 더하고 끝냄")
     args = ap.parse_args()
+    if args.add_login:
+        add_google_login(args.add_login, os.environ.get(LOGIN_ENV))
+        return
     build(args.out, args.embed_zip)
 
 
