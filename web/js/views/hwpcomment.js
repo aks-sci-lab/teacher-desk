@@ -24,6 +24,7 @@ function hostOf(ed) {
     return {
         wrap: ed.wrap, area: ed.desk,
         alive: () => !!ed.doc,
+        hint: '고칠 곳을 누르고 댓글을 적으세요 · 글을 끌면 그 글만',
         docName: () => ed.savedName || ed.src.name,
         focus: () => (ed.caret ? ed.ime : ed.desk).focus({ preventScroll: true }),
         redraw: () => ed.pageCache?.forEach((c, p) => { if (!c.unrendered) drawPage(ed, p); }),

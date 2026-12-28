@@ -7,6 +7,7 @@ import { showCellMenu, showHeadMenu } from './xlsxtools.js';
 import { canPoint, pointAt } from './xlsxfx.js';
 import { layoutSnap, afterResize, unhideOne } from './xlsxlayout.js';
 import { showFilterBar } from './xlsxsort.js';
+import * as CMT from './xlsxcomment.js';
 
 const HID = 5;              // 숨긴 줄·열은 이 너비(px)의 가는 띠로 (엑셀의 겹친 선 자리)
 const BUFFER = 40;          // 보이는 곳 위·아래로 더 그려 두는 줄 수
@@ -255,6 +256,7 @@ function wireTable(ed) {
     t.addEventListener('mousedown', e => {
         if (e.button !== 0 || e.target.classList.contains('xlsx-col-rz')) return;
         if (e.target.classList.contains('xlsx-row-rz')) return startRowResize(ed, e, Number(e.target.closest('th').dataset.r), e.target.closest('tr'));
+        if (CMT.down(ed, e)) return;   // 댓글로 고치기: 고른 뒤 댓글 칸을 띄움
         const L = last(), at = cellOf(e.target);
         if (!(at && canPoint(ed))) ed.leaveFx();   // 수식 줄에 쓰던 것은 칸을 옮기기 전에 원래 칸에 넣음
         if (e.target.closest('th.xlsx-corner')) { e.preventDefault(); ed.selectRange(0, 0, L.r, L.c); ed.focusGrid(); return; }
@@ -295,7 +297,7 @@ function wireTable(ed) {
         const hidR = e.target.closest('tr.xlsx-hidr > th.xlsx-rn'), hidC = e.target.closest('thead th.xlsx-hidc');
         if (hidR || hidC) { if (ed.viewing) return ed.viewHint(); return unhideOne(ed, hidR ? 'row' : 'col', Number(hidR ? hidR.dataset.r : hidC.dataset.c)); }
         const cell = cellOf(e.target);
-        if (!cell) return;
+        if (!cell || CMT.isOn(ed)) return;
         if (ed.viewing) ed.setViewing(false);
         ed.startEdit(cell.r, cell.c);
     });
