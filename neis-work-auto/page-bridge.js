@@ -210,97 +210,9 @@
     };
   }
 
-  /**
-   * eXBuilder6 버튼을 확실하게 클릭 (DOM 클릭 우선 -> CMouseEvent -> ctrl.click)
-   */
-  // 안전장치(업무 데스크에 들일 때 더함): 저장·승인요청·마감·제출·삭제·결재 단추는 어떤 기능에서도 누르지 않는다.
-  const NEVER_CLICK_ID_RE = /^btn(Save|Ddln|WrkAprv|AprvDmnd|Aprv|Del|Delete|Submit|Sbmt|Sanc)/i;
-  const NEVER_CLICK_TEXT_RE = /(저장|승인요청|마감|제출|삭제|결재|상신)/;
-  // 2·5단계 [추가]는 누르는 즉시 나이스 서버에 반영될 수 있어(실측 전) 줄 체크까지만 하고 선생님이 누른다.
-  // '행추가'(빈 줄 만들기)는 막지 않도록 글자가 '추가' 하나일 때와 그 단추 ID 만 막는다.
-  const NEVER_CLICK_ID_EXACT = new Set(['btnAdd2', 'btnAtteAdd']);
-  const NEVER_CLICK_EXACT_TEXT_RE = /^\s*추가\s*$/;
-
-  function isNeverClick(controlId, text, ctrl) {
-    const label = `${text || ''} ${ctrl?.text || ''} ${ctrl?.fieldLabel || ''}`;
-    return (
-      NEVER_CLICK_ID_RE.test(String(controlId || '')) ||
-      NEVER_CLICK_ID_EXACT.has(String(controlId || '')) ||
-      NEVER_CLICK_TEXT_RE.test(label) ||
-      NEVER_CLICK_EXACT_TEXT_RE.test(String(text || '')) ||
-      NEVER_CLICK_EXACT_TEXT_RE.test(String(ctrl?.text || ''))
-    );
-  }
-
-  function clickEkbButton(app, controlId, { ariaLabel = '', text = '', scopeDialog = false } = {}) {
-    const ctrl = app?.lookup?.(controlId);
-    if (isNeverClick(controlId, `${text} ${ariaLabel}`, ctrl)) {
-      console.warn('[나이스 자동입력] 저장·승인·마감 단추는 자동으로 누르지 않습니다:', controlId, text);
-      return false;
-    }
-
-    // 1) DOM에서 실제 .cl-button 요소 탐색 후 클릭 (cleopatra.js 이벤트 위임 가장 안정적)
-    const root = scopeDialog
-      ? [...document.querySelectorAll('.cl-dialog')].filter((d) => d.offsetParent !== null).pop() || document
-      : document;
-
-    const visibleButtons = [...root.querySelectorAll('.cl-button')].filter(
-      (el) => el.offsetParent !== null && !el.classList.contains('cl-disabled')
-    );
-
-    let domBtn = null;
-    if (ariaLabel) {
-      domBtn = visibleButtons.find((el) => el.getAttribute('aria-label') === ariaLabel);
-    }
-    if (!domBtn && text) {
-      domBtn = visibleButtons.find((el) => el.innerText?.trim() === text);
-    }
-    if (domBtn) {
-      domBtn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-      domBtn.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
-      domBtn.click();
-      return true;
-    }
-
-    // 2) eXBuilder6 컨트롤 API fallback
-    if (ctrl) {
-      if (window.cpr?.events?.CMouseEvent) {
-        try {
-          ctrl.dispatchEvent(new window.cpr.events.CMouseEvent('click'));
-          return true;
-        } catch (_) {}
-      }
-      if (typeof ctrl.click === 'function') {
-        ctrl.click();
-        return true;
-      }
-    }
-    return false;
-  }
-
-  function clickDomElement(el) {
-    if (!el) return false;
-    const target =
-      el.closest?.('.cl-accordion-header, .cl-tree-item, .cl-button, a, button') || el;
-    const rect = target.getBoundingClientRect();
-    const opts = {
-      bubbles: true,
-      cancelable: true,
-      view: window,
-      clientX: rect.left + rect.width / 2,
-      clientY: rect.top + rect.height / 2
-    };
-    try {
-      target.dispatchEvent(new PointerEvent('pointerdown', opts));
-    } catch (_) {}
-    target.dispatchEvent(new MouseEvent('mousedown', opts));
-    try {
-      target.dispatchEvent(new PointerEvent('pointerup', opts));
-    } catch (_) {}
-    target.dispatchEvent(new MouseEvent('mouseup', opts));
-    target.click();
-    return true;
-  }
+  // 단추 누르기는 click-allow.js 한 곳(허용 목록에 있는 그 단추의 자리만). 그 파일을 못 읽었으면 아무것도 누르지 않음
+  const press = (app, controlId, opts) => Boolean(window.NeisClick?.press(app, controlId, opts));
+  const pressMenu = (el) => Boolean(window.NeisClick?.pressMenu(el));
 
   function findVisibleMenuElement(exactText) {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -338,14 +250,14 @@
       if (!srvGroup) {
         const myMenuBtn = document.querySelector('.cl-button[aria-label="기본메뉴 및 승인사항"]');
         if (myMenuBtn) {
-          clickDomElement(myMenuBtn);
+          pressMenu(myMenuBtn);
           await sleep(350);
         }
         srvGroup = findVisibleMenuElement('복무');
       }
 
       if (srvGroup) {
-        clickDomElement(srvGroup);
+        pressMenu(srvGroup);
         // '개인근무상황관리' 항목이 펼쳐질 때까지 최대 1.5초 대기
         for (let i = 0; i < 15; i++) {
           await sleep(100);
@@ -362,7 +274,7 @@
       };
     }
 
-    clickDomElement(menuItem);
+    pressMenu(menuItem);
 
     // 개인근무상황관리 화면(srv_mymmm00_m00) 마운트 대기
     for (let i = 0; i < 40; i++) {
@@ -394,10 +306,7 @@
       mainApp = findApp(APP_MAIN_ID);
     }
 
-    const clicked = clickEkbButton(mainApp, 'btnAply', {
-      ariaLabel: '신청(새 창 열림)',
-      text: '신청'
-    });
+    const clicked = press(mainApp, 'btnAply');
     if (!clicked) {
       return { ok: false, error: '신청 버튼(btnAply)을 찾을 수 없습니다.' };
     }
@@ -561,11 +470,7 @@
     const allWarnings = [];
     for (let i = 0; i < entries.length; i++) {
       if (i > 0) {
-        const added = clickEkbButton(popupApp, 'btnRowAdd', {
-          ariaLabel: '행추가',
-          text: '행추가',
-          scopeDialog: true
-        });
+        const added = press(popupApp, 'btnRowAdd');
         if (!added) {
           return {
             ok: false,
@@ -608,7 +513,7 @@
     const warnings = [];
     for (let i = 0; i < entries.length; i++) {
       const item = entries[i];
-      const added = clickEkbButton(app, 'btnAdd', { text: '행추가' });
+      const added = press(app, 'btnAdd');
       if (!added) {
         return {
           ok: false,
@@ -687,7 +592,7 @@
     const warnings = [];
     for (let i = 0; i < entries.length; i++) {
       const item = entries[i];
-      const added = clickEkbButton(app, 'btnAdd', { text: '행추가' });
+      const added = press(app, 'btnAdd');
       if (!added) {
         return { ok: false, error: `${i + 1}번째 과목군 행추가 실패(btnAdd)` };
       }
@@ -1065,9 +970,7 @@
     const seenIds = new Set([APP_EDCOH_STEPPER_ID]);
 
     for (const step of steps) {
-      const btnCtrl = stepperApp.lookup(step.btnId);
-      const btnText = btnCtrl?.text?.replace(/\s*선택됨$/, '').trim() || '';
-      clickEkbButton(stepperApp, step.btnId, { text: btnText });
+      press(stepperApp, step.btnId);
       await sleep(1200);
 
       const snapshot = handleInspectScreen({ includeHidden, maskPii });
@@ -1107,34 +1010,10 @@
     return [...document.querySelectorAll('.cl-dialog')].filter((el) => el.offsetParent !== null);
   }
 
-  function closeTopDialog() {
-    const dialogs = getOpenDialogs();
-    if (!dialogs.length) return false;
-    const topDialog = dialogs[dialogs.length - 1];
-
-    // 1) 닫기/취소 버튼 우선
-    const btns = [...topDialog.querySelectorAll('.cl-button')].filter(
-      (el) => el.offsetParent !== null && !el.classList.contains('cl-disabled')
-    );
-    const closeBtn = btns.find((el) => /^(닫기|취소)$/.test(el.innerText?.trim() || ''));
-    if (closeBtn) {
-      clickDomElement(closeBtn);
-      return true;
-    }
-
-    // 2) 팝업 우측 상단 X 버튼
-    const headerClose = topDialog.querySelector('.cl-dialog-close, [aria-label="닫기"]');
-    if (headerClose) {
-      clickDomElement(headerClose);
-      return true;
-    }
-    return false;
-  }
-
   /**
    * 특정 AppInstance 목록에서 양식 다운로드 버튼 및 파일올리기 팝업 내 양식을 모두 다운로드
    */
-  async function scanAndDownloadTemplatesInApps(apps, { includeExcel = false, downloadedLog = [] }) {
+  async function scanAndDownloadTemplatesInApps(apps, { includeExcel = false, downloadedLog = [], skipped = [] }) {
     const visitedKeys = new Set();
 
     for (const inst of apps) {
@@ -1155,10 +1034,12 @@
         const isDirectTemplate = TEMPLATE_DIRECT_RE.test(label) && !POPUP_EXCLUDE_RE.test(btn.text || '');
         const isExcel = includeExcel && EXCEL_DOWNLOAD_RE.test(label);
         const isUploadPopup = UPLOAD_POPUP_BTN_RE.test(label);
+        // 이미 열려 있는 창(_p00 …)에서는 '엑셀다운로드'가 곧 양식 받기
+        const isPopupDown = /_p\d+$/.test(appId) && POPUP_DOWNLOAD_RE.test(label) && !POPUP_EXCLUDE_RE.test(label);
 
-        if (isDirectTemplate || isExcel) {
+        if (isDirectTemplate || isExcel || isPopupDown) {
           visitedKeys.add(key);
-          clickEkbButton(inst, btn.id, { text: String(btn.text || '').trim() });
+          if (!press(inst, btn.id, { why: 'template' })) continue;
           downloadedLog.push(`[직접] ${appId.split('/').pop()} → ${btn.text || btn.id}`);
           await sleep(1300);
           continue;
@@ -1169,7 +1050,7 @@
           const beforeDialogCount = getOpenDialogs().length;
           const beforeApps = new Set(getRunningApps());
 
-          clickEkbButton(inst, btn.id, { text: String(btn.text || '').trim() });
+          if (!press(inst, btn.id, { why: 'opener' })) { skipped.push(btn.text || btn.id); continue; }
 
           // 업로드 팝업이 열릴 때까지 최대 2.5초 대기
           let openedDialog = null;
@@ -1196,7 +1077,7 @@
               for (const pb of popBtns) {
                 const pText = String(pb.text || pb.fieldLabel || '').trim();
                 if (POPUP_DOWNLOAD_RE.test(pText) && !POPUP_EXCLUDE_RE.test(pText)) {
-                  clickEkbButton(popInst, pb.id, { text: String(pb.text || '').trim(), scopeDialog: true });
+                  if (!press(popInst, pb.id, { why: 'template' })) continue;
                   downloadedLog.push(
                     `[업로드팝업] ${appId.split('/').pop()} (${btn.text}) → ${pText}`
                   );
@@ -1213,8 +1094,7 @@
               );
               for (const db of domBtns) {
                 const dText = db.innerText?.trim() || db.getAttribute('aria-label') || '';
-                if (POPUP_DOWNLOAD_RE.test(dText) && !POPUP_EXCLUDE_RE.test(dText) && !NEVER_CLICK_TEXT_RE.test(dText)) {
-                  clickDomElement(db);
+                if (POPUP_DOWNLOAD_RE.test(dText) && !POPUP_EXCLUDE_RE.test(dText) && window.NeisClick?.pressTemplateEl(db)) {
                   downloadedLog.push(
                     `[업로드팝업] ${appId.split('/').pop()} (${btn.text}) → ${dText}`
                   );
@@ -1224,7 +1104,7 @@
               }
             }
 
-            closeTopDialog();
+            window.NeisClick?.closeDialog(openedDialog);
             await sleep(450);
           }
         }
@@ -1241,6 +1121,7 @@
     }
 
     const downloadedLog = [];
+    const skipped = []; // 확장이 열지 않는 [일괄파일업로드] 같은 단추
 
     if (includeEdcohSteps) {
       const stepperApp = findApp(APP_EDCOH_STEPPER_ID);
@@ -1255,9 +1136,7 @@
       const scannedAppIds = new Set([APP_EDCOH_STEPPER_ID]);
 
       for (const btnId of steps) {
-        const btnCtrl = stepperApp.lookup(btnId);
-        const btnText = btnCtrl?.text?.replace(/\s*선택됨$/, '').trim() || '';
-        clickEkbButton(stepperApp, btnId, { text: btnText });
+        press(stepperApp, btnId);
         await sleep(1100);
 
         const stepApps = getRunningApps().filter((a) => {
@@ -1265,16 +1144,17 @@
           return id.includes('his_edcoh') && !scannedAppIds.has(id);
         });
         stepApps.forEach((a) => scannedAppIds.add(a.app.id));
-        await scanAndDownloadTemplatesInApps(stepApps, { includeExcel, downloadedLog });
+        await scanAndDownloadTemplatesInApps(stepApps, { includeExcel, downloadedLog, skipped });
       }
     } else {
-      await scanAndDownloadTemplatesInApps(getRunningApps(), { includeExcel, downloadedLog });
+      await scanAndDownloadTemplatesInApps(getRunningApps(), { includeExcel, downloadedLog, skipped });
     }
 
     return {
       ok: true,
       count: downloadedLog.length,
-      downloadedLog
+      downloadedLog,
+      skipped
     };
   }
 

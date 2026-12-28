@@ -5,7 +5,7 @@
  * 2) 자동 기록: content.js 가 보낸 화면 구조(값 없음)를 이 PC 의 업무 데스크(/capture/structure)로만 보냄.
  *    주소·키는 데스크가 이 폴더에 써 두는 desk-link.json 에서 읽음. 이 PC(127.0.0.1) 말고는 보내지 않음.
  */
-const WATCH = ['manifest.json', 'background.js', 'content.js', 'verified.js', 'page-bridge.js', 'seteuk-core.js', 'page-seteuk.js',
+const WATCH = ['manifest.json', 'background.js', 'content.js', 'verified.js', 'click-allow.js', 'page-bridge.js', 'seteuk-core.js', 'page-seteuk.js',
   'page-inspect-generic.js', 'popup.html', 'popup-work.js', 'popup.js', 'popup-seteuk.js', 'popup-mock.js', 'popup-generic.js', 'popup-shell.js', 'popup-shop.js', 'shop-read.js', 'shop-click.js', 'page-edufine.js', 'edufine-card.js'];
 
 async function codeHash() {

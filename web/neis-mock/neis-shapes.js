@@ -72,6 +72,20 @@
         },
         states: { 입력중: {}, 마감: { hidden: ['btnBndeFileUpload', 'btnSave', 'btnDdln', 'btnDel'] } }
       },
+      // 확장이 이미 실제 나이스에서 쓰는 단추·칸(근무상황·편제). 자료(표) 이름은 모의가 지어냄
+      'edu/ga/srv/mym/mm/srv_mymmm00_m00': {
+        title: '개인근무상황관리',
+        known: { datasets: {}, datamaps: {}, grids: {}, buttons: { btnAply: '신청', btnWrkAprv: '승인요청' } }
+      },
+      'edu/ga/srv/mym/mm/srv_mymmm00_p00': {
+        title: '근무상황 신청',
+        known: { datasets: {}, datamaps: {}, grids: {}, buttons: { btnRowAdd: '행추가', btnAprvDmnd: '승인요청' },
+          controls: ['cmbWorkSittnLclfCd', 'cmbWorkSittnSclfCd', 'dtiWorkYmdFrom', 'dtiWorkYmdTo', 'cmbBgngH', 'cmbBgngM', 'cmbEndH', 'cmbEndM', 'ipbWorkSittnRsnCn'] }
+      },
+      'edu/sw/his/edc/oh/his_edcoh00_m03': {
+        title: '강의실관리(편제 3단계)',
+        known: { datasets: {}, datamaps: {}, grids: {}, buttons: { btnAdd: '행추가', btnSave: '저장' }, controls: ['ipbClrmNm2', 'nbeClrmFxpCnt', 'nbeSorSeqSn', 'ipbClrmInfoRmkCn'] }
+      },
       // 파일일괄등록 팝업: 선생님 그림(2026-12-09)으로 본 모양뿐 — 앱 ID·자료 이름은 모두 추측
       'edu/sw/his/scr/fe/his_scrfe30_p01': {
         title: '수행평가 파일일괄등록',
