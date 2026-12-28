@@ -66,6 +66,17 @@ def desk_roster(db, config):
     return {"rows": rows}
 
 
+def desk_subjects(db, year, term):
+    """업무 데스크 [평가]에 넣어 둔 그 학기 과목 → 채점 앱 새 평가 창의 과목 후보 {rows:[{name, grade}]} (학년은 1~3 글자, 모르면 빈칸)."""
+    from . import evalterm
+    try:
+        rows = evalterm.subjects_in(db, year, term)
+    except (evalterm.TermError, ValueError):
+        return {"rows": []}
+    grade = lambda v: (re.findall(r"[1-3]", str(v or "")) + [""])[0]   # noqa: E731
+    return {"rows": [{"name": s["name"], "grade": grade(s["grade"])} for s in rows]}
+
+
 def make_handler(desk_port, config=None, token=None, db=None, data_dir=None):
     """config·token 이 없으면 화면 파일만 줌(AI 주소는 꺼짐). db·data_dir 까지 주면 채점 자료 저장 주소(/store/*)도 엶."""
     port = exam_port(desk_port)
@@ -149,11 +160,14 @@ def make_handler(desk_port, config=None, token=None, db=None, data_dir=None):
                 if not got or got[0] != "blob":
                     return self.error_json(404, "없는 그림입니다")
                 return self.send(200, got[1], got[2] or "application/octet-stream", {"Cache-Control": "no-store"})
-            if path == "/desk/roster" and store_on:   # 데스크 우리 반 명렬(12-15 전체 점검 어색 1) — 이 PC 안에서만, 읽기만
+            if path in ("/desk/roster", "/desk/subjects") and store_on:   # 데스크 우리 반 명렬·이번 학기 과목 — 이 PC 안에서만, 읽기만
                 if self.headers.get("Origin") not in (None, *allowed_origins):
                     return self.fail(403, "허용되지 않은 요청")
                 if not self.authed():
                     return
+                if path == "/desk/subjects":
+                    qs = parse_qs(urlparse(self.path).query)
+                    return self.send_json(200, desk_subjects(db, *((qs.get(k) or [""])[0] for k in ("year", "term"))))
                 return self.send_json(200, desk_roster(db, config))
             if path.startswith("/tablet/") and store_on:   # M4-1 태블릿 답 꾸러미(읽기만)
                 return self.tablet(path)

@@ -50,5 +50,15 @@ if(window.parent!==window){let told='',off=0;const run=()=>busy||GA.busy||XA.bus
  try{const d=await(await fetch('/desk/roster',{headers:{Authorization:'Bearer '+E.token}})).json(),L=Array.isArray(d.rows)?d.rows:[];
   if(L.length&&!NM.all().some(x=>x.g===L[0].g)){NM.G=NM.all().concat(L);await tx('k','readwrite',s=>{s.put(NM.G,'ROSTER')},DBM)}}catch{}
  return r}}
+// 새 평가·평가 정보 창의 과목 칸 아래에 업무 데스크 [평가]의 그 학기 과목을 칩으로(2026-12-28). 누르면 과목·학년이 채워지고, 직접 쳐도 됨.
+// 학년도·학기를 바꾸면 그 학기 과목으로 다시. 과목이 없거나 데스크 밖이면 아무것도 안 보임
+async function deskSubj(){const E=window.EVALAI_DESKTOP,i=$('#wsj'),y=$('#wsy'),t=$('#wss');if(!i||!y||!(E&&E.store&&E.token))return;
+ const box=document.createElement('div');box.className='f';box.id='wsjs';i.closest('.f').after(box);
+ const pick=r=>{const g=$('#wsg');i.value=g||!r.grade?r.name:`${r.name} ${r.grade}학년`;if(g)g.value=r.grade;i.focus()};
+ const draw=async()=>{const no=deskSubj.no=(deskSubj.no||0)+1;let L=[];
+  if(y.value)try{const d=await(await fetch(`/desk/subjects?year=${y.value}&term=${t.value}`,{headers:{Authorization:'Bearer '+E.token}})).json();if(Array.isArray(d.rows))L=d.rows}catch{}
+  if(no!==deskSubj.no)return;   // 그 사이 다른 학기를 골랐거나 창을 새로 엶
+  box.replaceChildren(...L.map(r=>{const b=document.createElement('button');b.type='button';b.className='chip';b.style.minHeight='30px';b.textContent=r.name+(r.grade?` ${r.grade}학년`:'');b.onclick=()=>pick(r);return b}));box.hidden=!L.length};
+ y.addEventListener('change',draw);t.addEventListener('change',draw);await draw()}
 // 업무 데스크 안에서는 데스크 머리줄('채점·출제')이 이미 있어 첫 화면 큰 제목 '통합 평가 도우미'를 감춤(2026-12-15 전체 점검 어색 8 머리 두 겹).
 if(window.EVALAI_DESKTOP){const st=document.createElement('style');st.textContent='.hm>header{display:none}#home{padding-top:16px}';document.head.append(st)}
