@@ -7,6 +7,7 @@ import { api } from '../api.js';
 import { XLSX_LIMITS } from './xlsxcalc.js';
 import { shiftModel, canShift } from './xlsxstructcalc.js';
 import { clearFilter } from './xlsxsort.js';
+import * as CMT from './xlsxcomment.js';
 
 const MAX_N = 500;
 const deep = o => JSON.parse(JSON.stringify(o ?? null));
@@ -38,7 +39,9 @@ export function structUndo(ed, item) {
     ed.origSnap = new Map([...st.origSnap].map(([k, m]) => [k, new Map(m)]));
     ed.structOps = [...st.ops];
     ed.sel = { ...st.sel }; ed.selEnd = { ...st.selEnd };
-    return { ...item, state: cur };
+    const op = { ...item.op, n: -item.op.n };
+    CMT.shift(ed, op.sheet, op.axis, op.at, op.n);
+    return { ...item, state: cur, op };
 }
 
 const sourceOf = ed => ({ source: ed.source, path: ed.src.path || '', output: ed.src.output || '', tmp_id: ed.tmpId || '' });
@@ -71,7 +74,8 @@ export async function structOp(ed, axis, at, n) {
     }
     shiftModel(ed.sheets, ed.active, axis, at, n, ed.existing ? ed.origSnap : null);
     if (ed.existing) ed.structOps.push(op);
-    ed.pushUndo({ kind: 'struct', state: before });
+    ed.pushUndo({ kind: 'struct', state: before, op: { sheet: sh.name, axis, at, n } });
+    CMT.shift(ed, sh.name, axis, at, n);   // 댓글이 그 칸을 따라가게
     ed.valuesTouched = true;
     const keep = Math.min(at, (row ? sh.rows.length : sh.rows[0].length) - 1);
     if (row) ed.selectRange(keep, 0, keep + Math.max(n, 1) - 1, sh.rows[0].length - 1);
