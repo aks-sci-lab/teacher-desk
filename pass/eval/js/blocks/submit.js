@@ -48,7 +48,9 @@ export function mount(item, ctx) {
             paint();
         } catch (e) {
             note.classList.add('err');
-            note.textContent = `제출하지 못했어요. ${e && e.message ? e.message : ''} 답은 이 기기에 저장돼 있으니 다시 눌러 보세요.`;
+            note.textContent = e && e.kind === 'denied'   // 규칙이 막음 = 대개 선생님이 마감한 뒤
+                ? '제출하지 못했어요. 평가가 마감된 것 같아요. 답은 이 기기에 저장돼 있으니 선생님께 말해 주세요.'
+                : `제출하지 못했어요. ${e && e.message ? e.message : ''} 답은 이 기기에 저장돼 있으니 다시 눌러 보세요.`;
         } finally {
             btn.disabled = false;
             sync();

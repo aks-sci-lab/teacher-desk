@@ -7,6 +7,7 @@ import { el, clear, toast, guarded, modal, askConfirm } from '../ui.js';
 import { runDockTask } from '../aidock.js';
 import { csvButtons } from './evalwb-seats.js';
 import { pullLine } from './evalwb-pull.js';
+import { missingButton } from './evalmissing.js';
 
 // 명렬 짝 이름은 '번호 이름' 모양 → 번호 칸이 따로 있으니 이름만
 const nameOf = s => (s.label || '').replace(/^\d{1,3}\s+/, '') || s.code;
@@ -102,6 +103,7 @@ export function selfView(wb) {
                 open ? el('button.btn.small', { type: 'button', onclick: close }, '■ 마감') : null,
                 el('span.grow'),
                 pullNode,
+                missingButton(wb),
                 ...csvButtons(d.id, d, `${d.title}${cls.name ? `_${cls.name}` : ''}`),
                 el('button.btn', { type: 'button', title: '오른쪽 AI 채팅창에 요약 — 데스크 AI 설정 그대로, 학생 이름은 보내지 않아요', onclick: summary }, '🤖 이 반 AI 요약'))),
         body);

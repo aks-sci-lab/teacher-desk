@@ -4,6 +4,7 @@
 //     카드를 누르면 팝업 [기기 바꾸기][제출 다시 열기][질문 +2], 위쪽 줄 [⏱ 시간 늘리기][■ 마감][질문 더 주기(모두)]·답 받은 때(반 칩을 누르면 새로 받음, evalwb-pull.js)[📊 엑셀로 받기].
 // 학생 이름은 이 PC 에만(desk.db) — 클라우드·쪽지 QR 에는 인증코드만 들어감. 서버는 desk/api/evalseats.py.
 import { pullLine } from './evalwb-pull.js';
+import { missingButton } from './evalmissing.js';
 import { api } from '../api.js';
 import { el, clear, toast, guarded, modal, download, askConfirm } from '../ui.js';
 import { csvBlob } from '../csv.js';
@@ -255,6 +256,7 @@ export function seatBoard(wb, take = null) {   // take: [📥 채점으로 넘�
                     el('span.grow'),
                     gone ? null : el('button.btn', { type: 'button', title: '자리표를 지금 새로 고침', onclick: guarded(() => load()) }, '⟳'),
                     pullNode,
+                    missingButton(wb),
                     ...csvButtons(id, wb.cur, wb.cur.title), take)),
             el('div.ev-seats', s.map(x => seatCard(x, data))),
             el('p.hint', (gone ? '카드를 누르면 그 학생이 쓴 답을 볼 수 있어요.' : '카드를 누르면 기기 바꾸기·제출 다시 열기·질문 더 주기.') + ' ⚑ 확인할 것은 참고 표시일 뿐 감점 근거가 아니에요.' +
