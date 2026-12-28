@@ -17,6 +17,7 @@ export function closePopover() {
 }
 const onAway = e => {
     if (!current || current.box.contains(e.target) || current.anchor?.contains?.(e.target)) return;
+    if (e.target.closest?.('#toasts')) return;   // 이 창에서 넣은 것을 알림의 [되돌리기]로 되돌릴 때 창이 닫히지 않게
     if (current.keepIn?.some(sel => e.target.closest?.(sel))) return;   // 예: 옆에 띄운 미리 보기 문서 창 안을 눌러도 닫히지 않게
     closePopover();
 };

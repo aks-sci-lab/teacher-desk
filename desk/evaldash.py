@@ -15,7 +15,7 @@ import json
 import re
 from datetime import date, datetime, timedelta
 
-from . import evalexport, evalgone, evalplan, evalroster, evalrun, evalselfseat, evalterm
+from . import evaldaypick, evalexport, evalgone, evalplan, evalroster, evalrun, evalselfseat, evalterm
 
 STATUSES = ("", "인정", "미인정", "재응시")
 
@@ -299,8 +299,12 @@ def board(db, year=None, term=None, today=None, config=None):
             marks = _absence(db, a["id"])
             when = (a.get("when_text") or "").strip()
             when = (when, plan_day(when, year), plan_week(when, year))
+            gone = evaldaypick.gone_classes(db, a["id"], runs, today)
             rows = [_row(c, runs.get(c, {}), grading.get(c), tablet.get(c), today, marks, a["id"], when)
                     for c in classes + [c for c in list(grading) + list(tablet) if c not in classes]]
+            for r in rows:
+                if r["cls"] in gone and r["count"] is None and r["state"] in ("plan", "soon"):   # 교체·학사일정이 바뀌어 그 수업이 없어짐
+                    r["label"], r["period"], r["gone"] = f"{r['label']} 수업 없음", "", True
             tone, head = _headline(rows, "perf")
             cards.append({"kind": "perf", "area_id": a["id"], "label": a["label"], "title": a["title"] or a["label"],
                           "subject": sub["name"], "subject_id": sub["id"], "grade": sub["grade"], "teachers": sub["teachers"],

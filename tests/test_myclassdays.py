@@ -9,7 +9,8 @@ def lesson(i, subj, cls, locked=False):
     return {"id": f"L{i}", "subj": subj, "cls": cls, "locked": locked}
 
 
-class MyClassDays(ApiBase):
+class Table(ApiBase):
+    """가짜 시간표를 넣은 앱 (tests/test_evaldaypick.py 도 씀)."""
     def setUp(self):
         super().setUp()
         self.db = self.env.db
@@ -42,6 +43,8 @@ class MyClassDays(ApiBase):
         self.assertIsNone(r["why"], r)
         return [(x["date"][5:], x["p"]) for x in r["classes"][cls]]
 
+
+class MyClassDays(Table):
     def test_only_my_lessons(self):
         """같은 반을 다른 선생님이 같은 과목으로 가르쳐도 내 시간만."""
         self.assertEqual(self.days(weeks=2), [("11-09", 2), ("11-11", 3), ("11-16", 2), ("11-18", 3)])
