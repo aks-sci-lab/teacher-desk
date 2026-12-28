@@ -187,8 +187,8 @@ function openExamTab() {
             // 알림 [채점 보기]: 평가 첫 화면이나 다른 평가를 보던 중이면 채점 칸을 다시 불러오지 않고 그대로 앞으로
             const showAi = () => { if (ai.on && !ai.box.offsetParent) { soloAi(); sync(); } };
             const openEval = (id, st, cls) => wb.openDraft(id, st, cls);
-            const home = createHome({ openEval, openEvalAi, onDash: () => showHome('dash') });
-            const dash = createDash({ openEval, openWs: (ws, cls) => openEvalAi(ws, cls), openPlan: (sid, y, t) => { if (sid) home.select(sid, y, t); showHome('plan'); } });
+            const home = createHome({ openEval, openEvalAi, makeNew: o => wb.makeNew(o), onDash: () => showHome('dash') });
+            const dash = createDash({ openEval, makeNew: o => wb.makeNew(o), openWs: (ws, cls) => openEvalAi(ws, cls), openPlan: (sid, y, t) => { if (sid) home.select(sid, y, t); showHome('plan'); } });
             clear(pane, dash.node, home.node, wb.node);
             wb.node.hidden = true;
             showHome();
@@ -201,11 +201,17 @@ function openExamTab() {
 }
 
 // [문서 작성] 만든 문서·한글 편집기의 [📤 수행평가로 보내기] (0.6.147, D3b): doc = { name, bytes(Uint8Array) }
-// [평가] 메뉴를 열고 '어떻게 치를까요?' 팝업 → 새 평가(계획서에 안 붙은 채) → 준비 단계 → AI 가 블록·채점 기준표로(채팅창 카드)
-export function sendDocToEval(doc) {
+// [평가] 메뉴를 열고 [평가 만들기] 창(과목·평가를 짐작해 골라 둠, evalnew.js) → 준비 단계 → AI 가 블록·채점 기준표로(채팅창 카드)
+export async function sendDocToEval(doc) {
     openExam();
-    if (!live) return;
-    live.wb.receiveDoc(doc);
+    return live ? live.wb.makeNew({ doc }) : false;
+}
+// 떠 있는 문서 창의 [수행평가로] (docwin.js, 12-28): 고친 것이 있으면 먼저 저장하고 그 내용으로. 만들고 나면 문서 창은 접어 둠
+export async function sendTabToEval(tab) {
+    const { savedPlace } = await import('./msgattach.js');
+    const p = await savedPlace(tab);
+    const name = p.name || (p.output || p.path).split('/').pop();
+    if (await sendDocToEval({ name, output: p.output, path: p.path })) tab.win?.minimize();
 }
 
 // 평가를 보다가 왼쪽 [평가]를 다시 누름 → 브리핑으로([← 과목]과 같은 길). 갈 곳이 없으면 false

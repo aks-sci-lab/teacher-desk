@@ -293,6 +293,13 @@ jobs:
           name: teacher-desk-windows
           path: dist
 
+      # 시험한 ZIP 에 파일 하나만 더함(다른 파일은 그대로). 서명·sha256 앞이라 앱이 받는 것과 같음. 비밀값은 배포 갈래에서만 씀
+      - name: 구글 로그인 앱 정보 넣기 (받은 JSON 파일 내용 그대로, 없으면 알리고 지나감)
+        if: steps.gate.outputs.release == 'true'
+        env:
+          DESK_GOOGLE_LOGIN_JSON: ${{ secrets.DESK_GOOGLE_LOGIN_JSON }}
+        run: python tools/build_portable.py --add-login dist/teacher-desk-windows.zip
+
       - name: 배포 (Releases 의 desk-latest)
         if: steps.gate.outputs.release == 'true'
         env:

@@ -3,6 +3,9 @@ config.json
 config.bak.json
 config.broken-*.json
 data/
+# 구글 로그인 앱 정보(배포할 때만 ZIP 에 들어감, tools/build_portable.py)
+gdrive_client.json
+client_secret_*.json
 
 # 윈도우용 ZIP 만들 때 생기는 것
 dist/

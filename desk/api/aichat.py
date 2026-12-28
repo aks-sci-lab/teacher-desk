@@ -99,6 +99,24 @@ def ai_docput(app, q, body):
         raise ApiError(400, str(e)) from e
 
 
+# ---------------- 2026-12-28 댓글로 고치기: 댓글을 단 곳만 (desk/docfix.py) ----------------
+@api("POST", "/api/ai/docfix")
+def ai_docfix(app, q, body):
+    from .. import docfix
+    rows = body.get("items")
+    need(isinstance(rows, list) and 0 < len(rows) <= docfix.MAX_ITEMS and all(isinstance(r, dict) for r in rows), "고칠 곳이 없습니다")
+    need(all(isinstance(r.get("text"), str) and len(r["text"]) <= docfix.MAX_TEXT for r in rows), f"고칠 글이 너무 길어요 ({docfix.MAX_TEXT}자까지)")
+    items = [{"text": r["text"], "where": text_field(r.get("where"), "자리", 200),
+              "around": text_field(r.get("around"), "고칠 글이 든 문단", docfix.MAX_TEXT * 2)} for r in rows]
+    raw = body.get("before") if isinstance(body.get("before"), list) else []   # 앞서 단 댓글과 그때 고친 글 (다시 고치기)
+    before = [{"say": text_field(b.get("say"), "앞 댓글", 2000), "texts": [text_field(t, "앞서 고친 글", docfix.MAX_TEXT * 2) for t in (b.get("texts") or [])[:len(items)]]}
+              for b in raw[-3:] if isinstance(b, dict) and isinstance(b.get("texts"), list)]
+    try:
+        return docfix.fix(app.db, app.config, text_field(body.get("doc"), "문서 이름", 300), text_field(body.get("say"), "댓글", 2000, True), items, before)
+    except docput.DocPutError as e:
+        raise ApiError(400, str(e)) from e
+
+
 # ---------------- 2026-12-22 참고 파일 고르기 (공통 부품, desk/refpick.py · web/js/refpick.js) ----------------
 @api("POST", "/api/ai/refs")
 def ai_refs(app, q, body):

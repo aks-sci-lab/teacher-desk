@@ -199,7 +199,7 @@ async function openWin(f, memo, it = null) {
 
 // 고친 내용이 있으면 저장하고 그 문서가 저장된 자리 {path}(업무 폴더) · {output}(만든 문서, D-a)
 // (한글 편집기는 처음 저장 때 '_고침' 새 파일 → 자리가 그 파일로 바뀜)
-async function savedPlace(tab) {
+export async function savedPlace(tab) {
     if (tab.spec.unsaved?.()) {
         if (!tab.spec.save) throw new Error('저장하지 않은 고침이 있어요. 저장한 뒤 다시 눌러 주세요.');
         toast('고친 내용을 먼저 저장하는 중…', 'info', 3000);

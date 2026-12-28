@@ -7,7 +7,8 @@
 import { api } from '../api.js';
 import { el, clear, toast, guarded, askConfirm, emptyState, errorState, loadingState, stepNav } from '../ui.js';
 import { openPopover, closePopover } from '../popover.js';
-import { askMode, MODES } from './evalwb-mode.js';
+import { MODES } from './evalwb-mode.js';
+import { docDrop } from './evalnew.js';
 import { miniBar } from './evalwb-steps.js';
 import { editSubject, planSheet, ownerText } from './evalplan-edit.js';
 import { firstCard } from './evalplan-guide.js';
@@ -21,7 +22,7 @@ const remember = (k, v) => { try { localStorage.setItem(k, v); } catch { /* 저�
 const recall = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const fmtRatio = n => `${Number(n || 0).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}%`;
 
-export function createHome({ openEval, openEvalAi, onDash = null }) {
+export function createHome({ openEval, openEvalAi, makeNew, onDash = null }) {
     const st = { subject: Number(recall(SUB_KEY)) || null, year: 0, term: 0, view: recall(VIEW_KEY) === 'plan' ? 'plan' : 'eval', data: null };
     const node = el('div.eh');
     const head = el('div.eh-head');
@@ -147,12 +148,14 @@ export function createHome({ openEval, openEvalAi, onDash = null }) {
     // 카드의 ⋯ : 붙이기·떼기·지우기
     function cardMenu(e, c, { attached }) {
         const areas = st.data.areas.filter(a => a.owner !== 'other' && a.kind === 'perf' && a.id !== c.area_id);
+        const own = st.data.areas.find(a => a.id === c.area_id && a.kind === 'perf' && a.owner !== 'other');
         const row = (label, fn, cls = '') => el(`button.pop-row${cls}`, { type: 'button', onclick: () => { closePopover(); fn(); } }, label);
         openPopover(e.currentTarget, {
             title: c.title, width: 340,
             body: el('div.pop-list',
                 areas.map(a => row(`↳ '${a.label}${a.title ? ` ${a.title}` : ''}' 줄에 붙이기`, () => linkDraft(c.id, a))),
                 c.area_id || !attached ? row('↳ 점수 없는 활동으로(이 과목에만)', () => linkDraft(c.id, null)) : null,
+                own ? row('문서로 평가 하나 더 만들기…', () => newEval(own)) : null,
                 attached ? row('계획서에서 떼기', () => unlink(c.id)) : null,
                 row('평가 지우기…', () => removeDraft(c), '.danger')),
         });
@@ -167,7 +170,7 @@ export function createHome({ openEval, openEvalAi, onDash = null }) {
             const id = Number(e.dataTransfer.getData(DRAG_TYPE));
             if (id) { e.preventDefault(); linkDraft(id, area); }
         });
-        return box;
+        return docDrop(box, doc => newEval(area, doc));   // 문서를 놓으면 그 줄의 평가로 (12-28)
     };
 
     const kindChip = a => el('span.chip', a.kind === 'written' ? '지필' : '수행');
@@ -177,12 +180,7 @@ export function createHome({ openEval, openEvalAi, onDash = null }) {
         a?.owner === 'split' ? el('span.chip', `내 ${a.my_classes || a.my_items}`) : null,
         a?.when_text ? el('span.chip', a.when_text) : null);
 
-    const newEval = guarded(async a => {
-        const m = await askMode({ noSelf: true });
-        if (!m) return;
-        const d = await api.post('/api/evalwb', { title: a.title || a.label, mode: m, area_id: a.id });
-        openEval(d.id, 'plan');
-    });
+    const newEval = (a, doc = null) => makeNew({ area: a, doc });
 
     function areaCard(a) {
         const label = el('span.eh-label', a.label);
@@ -201,7 +199,7 @@ export function createHome({ openEval, openEvalAi, onDash = null }) {
         const [c, ...more] = a.drafts;
         if (!c) {
             return dropTarget(el('article.eh-card.eh-evcard', top, chipsFor(a),
-                el('p.eh-status', '아직 평가를 만들지 않았어요'),
+                el('p.eh-status', '아직 평가를 만들지 않았어요 · 문서를 끌어 놓아도 돼요'),
                 el('div.eh-acts', el('button.btn.primary', { type: 'button', onclick: () => newEval(a) }, '평가 만들기'))), a);
         }
         return dropTarget(el('article.eh-card.eh-evcard', top, chipsFor(a, c),
