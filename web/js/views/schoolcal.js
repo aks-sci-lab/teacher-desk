@@ -7,7 +7,7 @@ import { createFileDropZone } from '../filedrag.js';
 import { josa } from '../josa.js';
 import { secretField } from './setfields.js';
 
-const MODE_NAMES = { grid: '달력표', list: '목록', text: '글', neis: '나이스' };
+const MODE_NAMES = { grid: '달력표', weeks: '주간 달력표', list: '목록', text: '글', neis: '나이스' };
 
 const neisKey = after => secretField('neis_key', '나이스 인증키', '없으면 시험용으로 몇 건만 받습니다. open.neis.go.kr 에 가입하면 무료로 받아요.', '받은 인증키', after);
 
@@ -111,7 +111,7 @@ export function openSchoolCal() {
                     });
                     clear(sourceBox,
                         el('p.small', '학교 홈페이지·업무포털에서 받은 학사일정 파일을 고르세요. 엑셀(.xlsx·.csv), 한글(.hwp·.hwpx), PDF, 글(.txt) 모두 됩니다.'),
-                        el('p.small.muted', '달력 모양 표(머리줄에 3월·4월…, 옆에 1~31일), 날짜·행사 목록, 줄마다 날짜가 있는 글을 알아서 구별합니다.'),
+                        el('p.small.muted', '달력 모양 표(머리줄에 3월·4월…, 옆에 1~31일), 주간 달력표(머리줄에 월·화·수·목·금, 한 줄이 한 주), 날짜·행사 목록, 줄마다 날짜가 있는 글을 알아서 구별합니다.'),
                         drop, input);
                 } else if (source === 'paste') {
                     const area = el('textarea', { rows: 10, placeholder: '예)\n3. 2.(월) 입학식\n4월 22일 ~ 24일 1학기 중간고사\n7월 20일 ~ 8월 16일 여름방학\n\n엑셀에서 표를 복사해 붙여넣어도 됩니다.' });

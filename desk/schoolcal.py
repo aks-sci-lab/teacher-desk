@@ -2,8 +2,9 @@
 
 양식을 정해 두지 않고, 들어온 자료의 모양을 보고 읽는 방법을 고릅니다.
   1) 달력표   : 머리줄에 '3월 4월 …', 옆 칸에 1~31일 (또는 그 반대). 세로로 합친 칸은 기간 일정
-  2) 목록     : 날짜 열 + 행사 열 (엑셀 날짜, '2026.3.2', '3. 2.(월)', '3월 2일~6일' 모두)
-  3) 글       : 한글·PDF·붙여넣기 등 줄마다 날짜가 있는 글
+  2) 주간 달력: 머리줄에 '월 화 수 목 금', 한 줄이 한 주 (desk/schoolweek.py)
+  3) 목록     : 날짜 열 + 행사 열 (엑셀 날짜, '2026.3.2', '3. 2.(월)', '3월 2일~6일' 모두)
+  4) 글       : 한글·PDF·붙여넣기 등 줄마다 날짜가 있는 글
 연도가 없는 날짜는 학년도로 정합니다: 3~12월 → 학년도, 1~2월 → 다음 해.
 어느 방법이든 결과를 미리보기로 보여 주고, 선생님이 고친 뒤 달력에 넣습니다.
 """
@@ -15,8 +16,9 @@ import tempfile
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import extract, xlsx
+from . import extract, schoolweek, xlsx
 from .docs import DocError, decode_text, read_document
+from .tsvtext import one_line_cells
 
 CATEGORY = "학사"
 WEEKDAY_ONLY = re.compile(r"^\(?[월화수목금토일]\)?(요일)?$")
@@ -76,8 +78,9 @@ def dates_in_text(text, school_year):
             d = ay_date(school_year, d.month, d.day) or d
             if end:
                 end = ay_date(school_year, end.month, end.day) or end
-                if end < d:
-                    end = None
+                if end < d:   # '2.6.~3.1.' 처럼 다음 학년도로 넘어가는 봄방학
+                    end = ay_date(school_year + 1, end.month, end.day)
+                    end = end if end and (end - d).days <= 100 else None
         out.append((s, e, d, end))
     return out
 
@@ -232,8 +235,15 @@ def from_list(rows, school_year):
     return {"mode": "list", "events": events}
 
 
+def from_weeks(rows, merges, school_year):
+    """주간 달력표(한 줄 = 한 주). 요일이 다른 학년도와 맞으면 events 없이 year 만. 아니면 None."""
+    got = schoolweek.read(rows, merges, school_year, _cell, dates_in_text, clean_title,
+                          lambda t: bool(WEEKDAY_ONLY.match(t) or NOT_EVENT.match(t)))
+    return got and {**got, "mode": "weeks", "events": [_event(*e) for e in got["events"]]}
+
+
 def from_table(rows, merges, school_year):
-    return (from_grid(rows, merges, school_year) or from_list(rows, school_year)
+    return (from_grid(rows, merges, school_year) or from_weeks(rows, merges, school_year) or from_list(rows, school_year)
             or {"mode": "text", "events": from_text("\n".join(" ".join(_cell(v) for v in r) for r in rows), school_year)})
 
 
@@ -266,7 +276,7 @@ def parse(school_year, filename=None, data=None, text=None):
     """{'mode', 'events', 'sheet', 'skipped'} — 미리보기용."""
     sheet = None
     if text is not None:
-        rows = [r.split("\t") for r in text.splitlines()]
+        rows = [r.split("\t") for r in one_line_cells(text).split("\n")]
         if sum(1 for r in rows if len(r) >= 2) >= 3:   # 엑셀에서 복사한 표
             res = from_table(rows, [], school_year)
         else:
@@ -302,6 +312,8 @@ def parse(school_year, filename=None, data=None, text=None):
             res = {"mode": "text", "events": from_text(body, school_year)}
         else:
             raise CalError(f"이 형식은 읽을 수 없습니다: {ext or '(확장자 없음)'} — xlsx, csv, hwp, hwpx, pdf, txt 를 쓰세요")
+    if res.get("year"):
+        raise CalError(f"이 표의 날짜와 요일은 {res['year']}학년도와 맞아요. 학년도를 {res['year']}(으)로 바꾸고 다시 읽어 주세요.")
     events, skipped = _in_year(_dedupe(res["events"]), school_year)
     return {"mode": res["mode"], "events": events, "sheet": sheet, "skipped": skipped}
 

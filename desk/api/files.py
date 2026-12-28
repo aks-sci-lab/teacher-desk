@@ -548,6 +548,7 @@ def get_folderdoc_output(app, q, body):
     except folderdoc.FolderDocError as e:
         raise ApiError(404, str(e))
     ctype = {".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+             ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
              ".hwpx": "application/hwp+zip", ".hwp": "application/x-hwp"}[p.suffix.lower()]
     from urllib.parse import quote
     return (200, p.read_bytes(), ctype, {"Cache-Control": "no-store",
