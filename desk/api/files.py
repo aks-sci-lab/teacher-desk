@@ -206,11 +206,12 @@ def post_fileorg_undo(app, q, body):
 
 @api("GET", "/api/folderdoc/search")
 def get_folderdoc_search(app, q, body):
-    from .. import wordfiles
+    from .. import folderfresh, wordfiles
     task = text_field(q.get("q"), "작업 내용", 300)
     outputs = folderdoc.find_outputs(_folderdoc_dir(app), task)   # 만든 문서는 업무 폴더를 안 써도 찾음
     if not folder_on(app.config):   # F4 업무 폴더 쓰기 끔: 색인은 남아 있어도 찾기(Ctrl+K)에 파일을 보이지 않음
         return {"files": [], "category": "", "form_suggest": None, "outputs": outputs}
+    folderfresh.before_search(app.db, app.config, task)
     found = folderdoc.search(app.db, task, limit=30, detail=True, one_copy=True)
     return {**found, "files": wordfiles.having_word(app.db, task, found["files"])[:10], "outputs": outputs}   # 0.6.35 분류·서식 후보도
 

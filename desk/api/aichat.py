@@ -103,7 +103,9 @@ def ai_docput(app, q, body):
 @api("POST", "/api/ai/refs")
 def ai_refs(app, q, body):
     """질문 → 자료가 필요한지와 업무 폴더 추천 파일. AI 를 부르지 않고 색인만 봄."""
-    from .. import refpick
+    from .. import folderfresh, refpick
     question = text_field(body.get("question"), "질문", 2000, True)
+    if refpick.words_of(question):   # 인사말까지 폴더를 훑지 않게
+        folderfresh.before_search(app.db, app.config, question)
     menu = body.get("menu") if isinstance(body.get("menu"), str) else ""
     return refpick.suggest(app.db, app.config["folderdoc_folder"], question, menu, names=[s["name"] for s in app.db.students()])

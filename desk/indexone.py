@@ -38,8 +38,15 @@ def add(db, folder, p):
     except OSError:
         return False
     key = folderdoc.index_key(folder)
-    old = db.one("SELECT size, mtime FROM folder_files WHERE path = ? AND folder = ?", (rel, key))
+    old = db.one("SELECT size, mtime, hash, error FROM folder_files WHERE path = ? AND folder = ?", (rel, key))
     if old and (old["size"], old["mtime"]) == (stat.st_size, stat.st_mtime):
+        return True
+    try:
+        h = folderdoc._file_hash(p)
+    except OSError:
+        h = None
+    if old and h and old["hash"] == h and not old["error"]:   # 고친 날만 바뀜: 읽어 둔 글·AI 요약 그대로
+        db.execute("UPDATE folder_files SET size = ?, mtime = ? WHERE path = ?", (stat.st_size, stat.st_mtime, rel))
         return True
     text, error = "", None
     try:
@@ -51,10 +58,6 @@ def add(db, folder, p):
     except Exception as e:  # 읽지 못해도 [열기]는 되게 (색인 줄은 남김)
         error = f"읽을 수 없음 ({type(e).__name__})"
         applog.exception("folderdoc", "파일 하나 색인", e)
-    try:
-        h = folderdoc._file_hash(p)
-    except OSError:
-        h = None
     db.execute("INSERT INTO folder_files(path, folder, size, mtime, hash, text, summary, error, chars, indexed_at) "
                "VALUES(?,?,?,?,?,?,NULL,?,?,?) ON CONFLICT(path) DO UPDATE SET folder = excluded.folder, "
                "size = excluded.size, mtime = excluded.mtime, hash = excluded.hash, text = excluded.text, "
