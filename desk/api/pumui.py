@@ -8,7 +8,8 @@
                                       pick 은 선생님이 고른 칸 {name|qty|price: 자리, -1 은 없음}. 물을 칸이 남으면 400.
                                       fresh(쪽지 [품의로])면 지금 품의가 이미 넣은·결재 올린 것일 때 새 품의를 열어 담음 {started: 앞 품의 번호}
 - POST   /api/pumui/new             : 지금 품의를 끝내 두고 새 품의 → {undo: 끝낸 품의 번호}
-- POST   /api/pumui/reopen          : [되돌리기] {id}
+- POST   /api/pumui/copy            : 지난 품의를 본떠 새 품의 {id} → {undo, made: [번호, 판]}
+- POST   /api/pumui/reopen          : [되돌리기] {id, made?: 본뜬 품의(고치지 않았으면 지움)}. id 가 null 이면 made 만
 - GET    /api/pumui/table           : 엑셀·산출기초조사서에 붙일 탭 표 글
 - POST   /api/pumui/edufine-xlsx    : 에듀파인 품목 [파일] 올리기 양식(품목내역통합.xls, 옛 엑셀) — 만든 문서에 저장 {output}, {download:true} 면 파일 바이트
 - POST   /api/pumui/open            : 링크를 선생님 평소 크롬 새 탭으로 {url} (데스크는 쇼핑몰에 접속하지 않음)
@@ -92,9 +93,25 @@ def post_pumui_new(app, q, body):
     return {"undo": old, **pumui.state(app.db)}
 
 
+@api("POST", "/api/pumui/copy")
+def post_pumui_copy(app, q, body):
+    did = body.get("id")
+    need(type(did) is int, "본뜰 품의가 없습니다")
+    try:
+        made = pumui.copy_draft(app.db, did)
+    except KeyError:
+        raise ApiError(404, "없는 품의입니다")
+    return {**made, **pumui.state(app.db)}
+
+
 @api("POST", "/api/pumui/reopen")
 def post_pumui_reopen(app, q, body):
-    did = body.get("id")
+    did, made = body.get("id"), body.get("made")
+    if made is not None:
+        need(isinstance(made, list) and len(made) == 2 and all(type(x) is int for x in made), "잘못된 요청입니다")
+        pumui.drop_copy(app.db, *made)
+        if did is None:
+            return pumui.state(app.db)
     need(isinstance(did, int), "되돌릴 품의가 없습니다")
     try:
         pumui.reopen(app.db, did)
