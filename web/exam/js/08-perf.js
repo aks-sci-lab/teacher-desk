@@ -183,7 +183,7 @@ var PF={
   else{for(const x of fs.slice(0,12)){th.push(await PF.small(await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(x)})))}n=th.length}
   if(!n)throw new Error('활동지에서 쪽을 읽지 못했습니다.');
   const ink=[];for(const u of th)ink.push(await inkOf(u));const mx=Math.max(...ink),use=[];ink.forEach((v,k)=>{if(v>=Math.max(.04,mx*.08))use.push(k+1)});/* 거의 빈 쪽(양면 스캔 뒷면 등)은 처음부터 '채점 안 함' */if(!use.length)use.push(1);
-  let masks=boxes;if(!masks.length){masks=PF.two(await PF.lineMask(th[0]))}PF.nameKind(masks);
+  const masks=boxes.length?PF.nameKind(boxes):await PF.tplMasks(th);
   PF.ED={name:f.name,n,pps:n,use,masks,th,text:txt.slice(0,3000),auto:boxes.length?'text':'line',ink};PF.edOpen(true)},
  async small(u){const im=await load(u),k=Math.min(1,1000/im.width),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);const o=c.toDataURL('image/jpeg',.8);c.width=0;return o},
  /* PDF 글자에서 '학번·이름·성명·기자명·작성자' 줄을 찾아 그 줄 전체(좌우 끝까지)를 가림 */
@@ -195,19 +195,19 @@ var PF={
     2026-12-24: 이름 칸에 칸막이가 없으면 1번 문항의 표를 이름 칸으로 잡아 이름은 그대로 나가고 답이 지워졌음 → 칸막이가 같은 줄이 셋 이상 이어지면 문항 표로 보고, 가림은 그 위에서만 찾음 */
  async lineMask(u){try{const im=await load(u),W=600,H=Math.round(im.height*W/im.width),c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0,W,H);const d=x.getImageData(0,0,W,H).data;c.width=0;
    return PF.nameBand((i,y)=>{const k=(y*W+i)*4;return d[k]*.3+d[k+1]*.59+d[k+2]*.11<225},W,H)}catch{return{pg:1,x:.03,y:0,w:.94,h:.14}}},
- two:({up,sure,...m})=>up?[m,up]:[m],
+ two:({up,sure,cx,...m})=>up?[m,up]:[m],
  /* dk(x,y) = 어두운 점인지. 화면 없이 셈만(tests/exam-ink.test.cjs) */
  nameBand(dk,W,H){const x0=Math.round(W*.04),x1=Math.round(W*.96),L=[];let on=-1;
   for(let y=0;y<H*.45;y++){let best=0,run=0,gap=0;for(let i=x0;i<x1;i++){if(dk(i,y)){run+=1+gap;gap=0}else if(++gap>2){run=0;gap=0}if(run>best)best=run}/* 가로선 = 길게 이어진 어두운 점(글씨는 짧게 끊김) */
    const ln=best>(x1-x0)*.2;if(ln&&on<0)on=y;if(!ln&&on>=0){L.push([on,y-1]);on=-1}}
-  /* 선과 선 사이 줄마다: 높이 비율 g, 세로 칸막이 수 cl(양쪽 테두리 포함) */
-  const R=[];for(let k=0;k+1<L.length;k++){const a=L[k][1]+2,b=L[k+1][0]-2;let cl=0,prev=-9;
-   if(b-a>=4)for(let i=x0;i<x1;i++){let n=0;for(let y=a;y<b;y++)if(dk(i,y))n++;if(n>(b-a)*.75){if(i-prev>2)cl++;prev=i}}
-   R.push({g:(L[k+1][0]-L[k][1])/H,cl,top:L[k][0]/H,bot:L[k+1][1]/H})}
+  /* 선과 선 사이 줄마다: 높이 비율 g, 세로 칸막이 자리 cx·수 cl(양쪽 테두리 포함) */
+  const R=[];for(let k=0;k+1<L.length;k++){const a=L[k][1]+2,b=L[k+1][0]-2;let cx=[],prev=-9;
+   if(b-a>=4)for(let i=x0;i<x1;i++){let n=0;for(let y=a;y<b;y++)if(dk(i,y))n++;if(n>(b-a)*.75){if(i-prev>2)cx.push(i/W);prev=i}}
+   R.push({g:(L[k+1][0]-L[k][1])/H,cx,cl:cx.length,top:L[k][0]/H,bot:L[k+1][1]/H})}
   const low=r=>r.g>=.012&&r.g<=.07,box=(a,b)=>({pg:1,x:.03,y:Math.max(0,a-.004),w:.94,h:b-Math.max(0,a-.004)+.004});
   let tab=1;/* 처음 만나는 문항 표의 위쪽 */
   for(let k=0;k<R.length;k++){if(R[k].cl<3)continue;let e=k;while(e+1<R.length&&R[e+1].cl===R[k].cl)e++;
-   if(e-k<2&&R[k].top<.25&&R.slice(k,e+1).every(low)){const m={...box(R[k].top,R[e].bot),sure:1},u=R.slice(0,k).find(r=>low(r)&&r.cl===2);/* 위에 한 칸짜리 네모가 또 있으면 어느 쪽이 이름 칸인지 모름(제목 네모+이름 표, 이름 네모+두 줄 표 문항) → 둘 다 가림(점검 60) */
+   if(e-k<2&&R[k].top<.25&&R.slice(k,e+1).every(low)){const m={...box(R[k].top,R[e].bot),sure:1,cx:R[k].cx},u=R.slice(0,k).find(r=>low(r)&&r.cl===2);/* 위에 한 칸짜리 네모가 또 있으면 어느 쪽이 이름 칸인지 모름(제목 네모+이름 표, 이름 네모+두 줄 표 문항) → 둘 다 가림(점검 60) */
     if(u)m.up=box(u.top,u.bot);return m}
    tab=R[k].top;break}
   /* v42.1: 칸 나눔 선이 없는 이름 줄(네모 한 칸)도: 문항 표보다 위에서 첫 '선과 선 사이 좁은 줄' */
@@ -235,7 +235,7 @@ var PF={
   if(!E.masks.length&&!await appConfirm('개인정보 가림 칸이 없습니다. 학번·이름이 AI로 보내질 수 있습니다. 그대로 저장할까요?'))return;
   /* v44.11 저장 전에 한 번 '가린 모습'을 보여 주고 [이름이 안 보여요]를 눌러야 저장(공유 준비: 이름 가림 확인) */
   const up=S.pages.some(p=>!p.skip);if(E.masks.length&&!E.ok&&!up){E.pv=1;E.ask=1;PF.edRender();$('#pfdb').scrollTop=0;return}
-  const old=S.sheet,J=(m,s)=>JSON.stringify([PF.cleanM(m||[]),s!==false]),nm=J(old?.masks,old?.stamp)!==J(E.masks,E.stamp),nu=old&&String(old.use)!==String(E.use.slice().sort((a,b)=>a-b));S.sheet={name:E.name,n:E.n,pps:E.pps,use:E.use.slice().sort((a,b)=>a-b),masks:PF.cleanM(E.masks),stamp:E.stamp!==false,th:E.th,text:E.text||old?.text||'',at:Date.now()};
+  const old=S.sheet,J=(m,s)=>JSON.stringify([PF.cleanM(m||[]),s!==false]),nm=J(old?.masks,old?.stamp)!==J(E.masks,E.stamp),nu=old&&String(old.use)!==String(E.use.slice().sort((a,b)=>a-b));S.sheet={name:E.name,n:E.n,pps:E.pps,use:E.use.slice().sort((a,b)=>a-b),masks:PF.cleanM(E.masks),stamp:E.stamp!==false,th:E.th,text:E.text||old?.text||'',at:Date.now(),nk:1};
   const op=S.pps;S.pps=S.sheet.pps;S.grp=S.sheet.pps>1?'seq':(S.grp||'seq');PF.autoTpl();$('#pfd').close();await save();render();
   if(op!==S.pps&&rgNeed()&&await appConfirm(`학생 한 명 쪽수를 ${S.pps}쪽으로 바꿨습니다. 이미 올린 답안지도 ${S.pps}쪽씩 다시 묶을까요?\n(묶음이 바뀐 학생은 채점 결과를 비웁니다. [취소]하면 나중에 📑 쪽 묶음 확인의 "다시 묶기"로 할 수 있습니다.)`))await regroup(S.pps);
   /* 이미 올린 학생에게도 쓸지: 가림이 바뀌었으면 모두의 가린 모습을 보여 주고, 채점할 쪽만 바뀌었으면 다시 읽을지 물음 */
@@ -390,7 +390,7 @@ JSON만: {"text":"전사(줄바꿈은 \\n)","unc":[{"i":1,"b":[0.1,0.2,0.15,0.03
   let cur=first;const ord=[cur],seen=new Set(ord);while(ord.length<K.length){let nx=-1,nv=-1;K.forEach((c,k)=>{if(!seen.has(k)&&F[cur][k]>nv){nv=F[cur][k];nx=k}});ord.push(nx);seen.add(nx);cur=nx}
   const rep=ord.map(k=>{const c=K[k];let b=c.I[0],bv=-2;for(const t of c.I){const v=corr(sig[t],c.m);if(v>bv){bv=v;b=t}}return b});
   let fit=0;for(const t of NB)fit+=corr(sig[t],K[of.get(t)].m);fit/=NB.length;while(force&&rep.length<force)rep.push(rep[rep.length-1]);
-  return{P:force||K.length,mode:'seq',rep,blankSlot:-1,backs:B.length,low:fit<.45||K.some(c=>c.I.length<nStu*.6),score:+best.toFixed(3)}},
+  return{P:force||K.length,mode:'seq',rep,of,blankSlot:-1,backs:B.length,low:fit<.45||K.some(c=>c.I.length<nStu*.6),score:+best.toFixed(3)}},
  /* 학생 스캔 → 활동지 양식(학생 한 명 쪽수·채점에 쓰는 쪽·1쪽 학번·이름 가림 칸) */
  async sheetFromScans(fs,text){const sig=[],ink=[],th=[],lens=[];let k=0;
   for(const f of fs){if(th.length>=48)break;const L=f.type.startsWith('image/')?[await PF.small(await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsDataURL(f)}))]:await toImgs(f,.7,48-th.length,'[쪽 모양 보기] ');
@@ -398,12 +398,11 @@ JSON만: {"text":"전사(줄바꿈은 \\n)","unc":[{"i":1,"b":[0.1,0.2,0.15,0.03
   if(!th.length)throw new Error('학생 스캔에서 쪽을 읽지 못했습니다.');
   let D=PF.period(sig,fs.length,lens,ink);
   /* v42: 처음부터 교사가 학습지 쪽수를 확인(스캔에서 짐작한 값이 기본값). 다르게 고치면 그 쪽수로 쪽 모양을 다시 나눔 */
-  const v=await PF.askPps(D.P,D.backs);if(v!==D.P)D=PF.period(sig,fs.length,lens,ink,v);const P=Math.max(1,D.P);
+  const v=await PF.askPps(D.P,D.backs);if(v!==D.P)D=PF.period(sig,fs.length,lens,ink,v);const P=Math.max(1,D.P);await PF.frontPg(D,th,sig,ink);
   /* 쪽 자리마다 대표 쪽의 잉크 → 거의 빈 자리(양면 스캔 뒷면)는 채점 안 함 */
   const av=D.rep.map(t=>ink[t]),mx=Math.max(...av),use=[];av.forEach((v,j)=>{if(j!==D.blankSlot&&v>=Math.max(.04,mx*.08))use.push(j+1)});if(!use.length)use.push(1);
   const rep=D.rep.map(t=>th[t]);
-  const masks=PF.nameKind(PF.two(await PF.lineMask(rep[0])));
-  S.sheet={name:(fs[0]?.name||'학생 스캔')+' (자동)',n:P,pps:P,use,masks,th:await Promise.all(rep.map(u=>PF.small(u))),text:text||'',at:Date.now(),auto:true};
+  const masks=await PF.tplMasks(rep);S.sheet={name:(fs[0]?.name||'학생 스캔')+' (자동)',n:P,pps:P,use,masks,th:await Promise.all(rep.map(u=>PF.small(u))),text:text||'',at:Date.now(),auto:true,nk:1,fr:D.fr};
   S.pps=P;S.grp=D.mode=='file'?'file':'seq';PF.autoTpl();await save();
   PF.note(`학생 한 명 ${P}쪽${D.mode=='file'?'(파일 하나 = 학생 한 명)':''}, 채점 ${S.sheet.use.join('·')}쪽${P>S.sheet.use.length?`(${[...Array(P).keys()].map(j=>j+1).filter(j=>!S.sheet.use.includes(j)).join('·')}쪽은 채점에서 뺌)`:''}으로 정했습니다${D.low?' — 쪽 모양이 잘 구별되지 않아 확인이 필요합니다':''}.`,D.low?'warn':'');
   return D},
@@ -411,10 +410,10 @@ JSON만: {"text":"전사(줄바꿈은 \\n)","unc":[{"i":1,"b":[0.1,0.2,0.15,0.03
  async reTpl(N){const R=[];for(const p of S.pages){if(p.skip){if(!p.dup)R.push(pgRec(p));continue}for(const g of pgsOf(p).map(pgRec))if(!g.absent)R.push(g)}
   const f0=R.find(g=>g.n>1)?.file,L=(f0?R.filter(g=>g.file===f0).sort((a,b)=>a.idx-b.idx):R).slice(0,60);if(L.length<N*2)return;
   const sig=[],ink=[];for(const[k,g]of L.entries()){if(k%10==0)msg(`쪽 모양 다시 보는 중… ${k+1}/${L.length}쪽`);sig.push(await pgSig(g));ink.push(await inkOf(g.img))}
-  const D=PF.period(sig,1,[L.length],ink,N),av=D.rep.map(t=>ink[t]),mx=Math.max(...av),use=[];av.forEach((v,j)=>{if(v>=Math.max(.04,mx*.08))use.push(j+1)});if(!use.length)use.push(1);
-  const sh=S.sheet,om=JSON.stringify((sh.masks||[]).filter(m=>m.pg===1));sh.th=await Promise.all(D.rep.map(t=>PF.small(L[t].img)));sh.n=N;sh.pps=N;sh.use=use;
+  const D=PF.period(sig,1,[L.length],ink,N),sh=S.sheet;await PF.frontPg(D,L.map(g=>g.img),sig,ink,sh);const av=D.rep.map(t=>ink[t]),mx=Math.max(...av),use=[];av.forEach((v,j)=>{if(v>=Math.max(.04,mx*.08))use.push(j+1)});if(!use.length)use.push(1);
+  const om=JSON.stringify((sh.masks||[]).filter(m=>m.pg===1));sh.fr=D.fr;sh.th=await Promise.all(D.rep.map(t=>PF.small(L[t].img)));sh.n=N;sh.pps=N;sh.use=use;
   /* 1쪽이 바뀌었을 수 있으니 1쪽 가림 칸(학번·이름 줄)을 새 1쪽 그림에서 다시 찾음(다른 쪽 가림 칸은 그대로) */
-  const m1=PF.two(await PF.lineMask(sh.th[0]));sh.masks=[{...m1[0],k:'name'},...m1.slice(1),...(sh.masks||[]).filter(m=>m.pg>1&&m.pg<=N)];sh.at=Date.now();
+  const O=(sh.masks||[]).filter(m=>m.pg>1&&m.pg<=N);sh.masks=[...(await PF.tplMasks(sh.th)).filter(m=>m.pg<2||!O.some(x=>x.pg===m.pg)),...O];sh.at=Date.now();
   PF.autoTpl();return JSON.stringify(S.sheet.masks.filter(m=>m.pg===1))!==om},
  NOASK:'이름이 가려졌는지 확인하지 않아 멈췄습니다. AI 로 보낸 것은 없습니다. 다시 해서 가린 모습을 보고 [이름이 안 보여요 · 계속]을 눌러 주세요.',
  /* 학습지 쪽수 묻기: 취소하면 올리기를 멈춤 */

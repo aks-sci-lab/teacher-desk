@@ -23,8 +23,8 @@ Object.assign(PF,{
    const s=ab/(Math.sqrt(aa*bb)||1),v=s-Math.abs(d)*.0008;if(v>best.v)best={d,s,v}}return best},
  mvM:(M,dy)=>M.map(m=>{const y=Math.max(0,m.y+dy),b=Math.min(1,m.y+m.h+dy);return{...m,y,h:Math.max(.005,b-y)}}),
  turn:M=>M.map(m=>({...m,x:1-m.x-m.w,y:1-m.y-m.h})),/* 거꾸로 스캔된 쪽이면 가림도 반 바퀴 */
- /* 살펴볼 까닭(it.why). flip 거꾸로 스캔 · pg 다른 쪽이 이 자리에 들어옴 · odd 양식이 다름 · rep 반 전체가 양식과 다름(그 반의 본보기 한 장) · mv 확인한 뒤 자리를 옮김 · dd 밀린 정도가 뚜렷하지 않음 */
- WHY:{flip:'거꾸로 스캔된 쪽 같아요',pg:'다른 쪽이 이 자리에 들어온 것 같아요',odd:'양식이 달라 보여요',rep:'이 반의 본보기예요. 고치면 [같이 스캔한 학생 모두]를 누르세요',mv:'자리를 옮긴 쪽이에요',dd:'가림 자리가 맞는지 봐 주세요'},
+ /* 살펴볼 까닭(it.why). flip 거꾸로 스캔 · pg 다른 쪽이 이 자리에 들어옴 · odd 양식이 다름 · rep 반 전체가 양식과 다름(그 반의 본보기 한 장) · mv 확인한 뒤 자리를 옮김 · dd 밀린 정도가 뚜렷하지 않음 · row 가리지 않는 쪽에 이름 칸처럼 보이는 줄이 있음(평가마다 처음 한 번) */
+ WHY:{flip:'거꾸로 스캔된 쪽 같아요',pg:'다른 쪽이 이 자리에 들어온 것 같아요',odd:'양식이 달라 보여요',rep:'이 반의 본보기예요. 고치면 [같이 스캔한 학생 모두]를 누르세요',mv:'자리를 옮긴 쪽이에요',dd:'가림 자리가 맞는지 봐 주세요',row:'이름 칸처럼 보이는 줄이 있어요. 이름이면 눌러서 가려 주세요'},
  /* 다른 자리에서 확인했던 쪽이 옮겨 왔으면 그때의 가림을 그대로 씀(이름이 있는 1쪽이 2쪽 자리로 와도 가려짐) */
  async propose(it,T,sh){const g=it.g;await PF.propose0(it,T,sh);if(g.mk?.m.length&&g.mk.p!==it.k){it.m=g.mk.m.map(m=>({...m}));it.why=it.why||'mv'}},
  /* 가리는 곳이 없는 자리도 견줌: 이름이 있는 앞쪽이 뒤쪽 자리에 들어오면 여기서만 알 수 있음. 어느 쪽인지·바로인지는 칸 모양(look)으로, 밀린 정도는 가로줄(shift)로 */
@@ -45,13 +45,19 @@ Object.assign(PF,{
    async seat({path,R}){const n=await slot();if(n<0)return;const s=Array(P).fill(0),c=Array(P).fill(0);for(let t=0;t<Math.min(A.length,P*8);t++)if(path[t]>=0&&!isB(t)){s[path[t]]+=await has(t);c[path[t]]++}const F=s.map((x,k)=>c[k]?x/c[k]:0),m=F.indexOf(Math.max(...F));if(m!==n&&F[m]>=.6&&F.every((x,k)=>k===m||x<=.2))return R.map((_,k)=>R[(k+m-n+P)%P])},
    /* 한 학생 안에서: 쪽 차례가 바뀌었거나 빠진 쪽이 있는 학생(사람이 적으면 모두)만 봄 */
    async fix(G){const n=await slot();if(n<0)return;for(const g of G){const I=g.map(x=>x?A.indexOf(x):-1);if(A.length>=P*3&&I.every((t,k)=>t>=0&&(!k||t>I[k-1])))continue;const J=[];for(const[k,t]of I.entries())if(t>=0&&await has(t))J.push(k);if(J.length===1&&J[0]!==n)[g[n],g[J[0]]]=[g[J[0]],g[n]]}}}},
+ /* 양식의 가림: 1쪽은 늘. 다른 쪽은 1쪽 이름 줄과 칸막이가 같은 줄이 있을 때만(장마다 이름 칸이 있는 활동지). 칸막이가 다르면 결과 표일 수 있어 가리지 않고 확인 창에 본보기를 보임(why:'row') */
+ async tplMasks(th){const M=[];let a;for(const[k,u]of th.entries()){const z=await PF.lineMask(u),q=z.cx,o=(a||=z).cx;if(!k||q&&o&&q.length===o.length&&q.every((x,i)=>Math.abs(x-q[0]-o[i]+o[0])<.02))M.push(...PF.two(z).map(m=>({...m,pg:k+1})))}return PF.nameKind(M)},
+ /* 0.6.336 까지는 1쪽에서만 찾았음 → 그때 만든 평가는 다음에 가림을 물을 때 한 번만 나머지 쪽도 찾아 더함(칸이 이미 있는 쪽은 그대로) */
+ async tplOld(){const sh=S.sheet;if(!sh?.th?.length||sh.nk)return;sh.nk=1;const O=sh.masks||[];for(const{k,...m}of await PF.tplMasks(sh.th))if(m.pg>1&&!O.some(x=>x.pg===m.pg))(sh.masks=[...sh.masks||[],m]).sort((x,y)=>x.pg-y.pg)},
+ /* 가리지 않는 쪽의 양식에 이름 칸처럼 보이는 줄이 있으면, 그 쪽을 처음 묻는 때 한 번만 본보기 한 장을 맨 앞에 보임 */
+ async rowHint(L){for(const[,A]of PF.mkGrp(L)){const k=A[0].k,u=S.sheet.th?.[k-1];if(k>1&&u&&A.every(x=>!x.m.length&&!x.why)&&!S.pages.some(p=>pgsOf(p)[k-1]?.mk)&&(await PF.lineMask(u)).sure){A[0].why='row';A[0].off=true}}},
  /* ===== 확인 창 ===== */
  /* 아직 확인하지 않은 쪽을 한 창에 보여 주고 확인받음 → true. 닫으면 false(자르지도 보내지도 않음).
     o.all: 올린 쪽 모두 · o.view: 지금 가림 그대로 보기 · o.redo: 읽은 답을 다시 읽을지 이미 물었음 */
  askMasks(o={}){return NMK?NMK.P:PF.askGo(o)},
  async askGo(o){if(!pfOn())return true;PF.adopt();const L=[];S.pages.forEach((p,i)=>{if(p.skip)return;const G=pgsOf(p);for(const k of PF.slots(p)){const g=G[k-1];if(g&&!g.absent&&(o.all||!PF.okPg(g,k)))L.push({p,i,g,k})}});if(!L.length)return true;
   let end;NMK={L,o,tpl:{},open:{},P:new Promise(r=>end=r)};const P=NMK.P;
-  try{await PF.plan(L,o);for(const[n,it]of L.entries()){if(n%10==0)msg(`가린 모습을 만드는 중… ${n+1}/${L.length}쪽`);await PF.strip(it)}
+  try{await PF.tplOld();await PF.plan(L,o);await PF.rowHint(L);for(const[n,it]of L.entries()){if(n%10==0)msg(`가린 모습을 만드는 중… ${n+1}/${L.length}쪽`);await PF.strip(it)}
    msg('이름이 가려졌는지 확인해 주세요. 확인하기 전에는 AI로 보내지 않습니다.');PF.mkDlg();const ok=await new Promise(r=>{NMK.res=r;PF.mkRender();$('#nmkd').showModal()});
    const X=NMK;if(ok)await PF.mkApply(X);NMK=null;end(ok);return P}
   catch(e){NMK=null;end(false);throw e}},
@@ -77,7 +83,7 @@ Object.assign(PF,{
   <div class="nkl">${F.length?sec(`⚠ 먼저 살펴볼 그림 <small>${F.length}장</small>`,F.map(x=>card(x,1)).join('')):''}${G.map(([,A],gi)=>{const B=A.filter(x=>!F.includes(x)),none=!B.some(x=>x.m.length),few=none&&!NMK.open[gi]&&B.length>1;
    return B.length?sec(`${esc(PF.grpOf(A[0]))} <small>${A[0].k}쪽 · ${B.length}장${none?' · 가리는 곳 없음':''}</small>`,(few?B.slice(0,1):B).map(x=>card(x)).join(''))+(few?`<button class="btn ghost sm" onclick="NMK.open[${gi}]=1;PF.mkRender()">나머지 ${B.length-1}장도 보기 (이 쪽에도 이름이 있으면 그림을 눌러 가려 주세요)</button>`:''):''}).join('')}</div>
   <div class="nkf"><button class="btn ghost" onclick="$('#nmkd').close()">취소</button><button class="btn" onclick="PF.mkOk()">✓ 이름이 안 보여요${NMK.o.view?'':' · 계속'}</button></div>`},
- async mkOk(){if(!NMK?.res)return;const n=NMK.L.filter(x=>(x.k===1||x.off)&&!x.m.length).length;if(n&&!await appConfirm(`가림 칸이 하나도 없는 그림이 ${n}장 있습니다(1쪽이거나 살펴볼 그림). 학번·이름이 AI로 보내질 수 있습니다. 그대로 할까요?`,{danger:true}))return;const r=NMK?.res;if(!r)return;NMK.res=null;$('#nmkd').close();r(true)},
+ async mkOk(){if(!NMK?.res)return;const n=NMK.L.filter(x=>(x.k===1||x.off&&x.why!=='row')&&!x.m.length).length;if(n&&!await appConfirm(`가림 칸이 하나도 없는 그림이 ${n}장 있습니다(1쪽이거나 살펴볼 그림). 학번·이름이 AI로 보내질 수 있습니다. 그대로 할까요?`,{danger:true}))return;const r=NMK?.res;if(!r)return;NMK.res=null;$('#nmkd').close();r(true)},
  /* 한 장 고치기: 빈 곳을 끌면 새 칸, 칸을 끌면 옮김 */
  mkSame(it){const w=x=>x.why==='rep'?'':x.why||'';return NMK.L.filter(x=>PF.grpOf(x)===PF.grpOf(it)&&x.k===it.k&&w(x)===w(it))},
  mkEdit(j){const it=NMK.L[j];NMK.E={it,m:it.m.map(m=>({...m}))};PF.mkEd();$('#nmke').showModal()},
