@@ -513,10 +513,11 @@ def _output_doc(app, body):
 
 @api("POST", "/api/hwpedit/place-suggest")
 def post_hwpedit_place_suggest(app, q, body):
-    """{doc} → 이 문서를 넣을 만한 업무 폴더 {best, suggest:[{dir, why}], recent, dirs} (쪽지 첨부 [📁 저장] 과 같은 정하는 법)."""
+    """{doc, item?: 이 문서를 만든 쪽지·공문 번호} → 이 문서를 넣을 만한 업무 폴더 {best, suggest:[{dir, why}], recent, dirs} (쪽지 첨부 [📁 저장] 과 같은 정하는 법)."""
     from .. import attachsuggest, tidysim
     _, _, p = _output_doc(app, body)
-    return attachsuggest.suggest(app.db, app.config, getattr(app, "fileorg", None), name=p.name, file_text=tidysim.file_head(p))
+    return attachsuggest.suggest(app.db, app.config, getattr(app, "fileorg", None), name=p.name, file_text=tidysim.file_head(p),
+                                 **attachsuggest.of_item(app.db, body.get("item")))
 
 
 @api("POST", "/api/hwpedit/place")
