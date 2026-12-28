@@ -55,7 +55,7 @@ def _grades(classes):
     return {c.split("-")[0] for c in classes if re.fullmatch(r"\d+-\d+", c)}
 
 
-def _fits(classes, s):
+def fits(classes, s):
     """반으로 보아 같은 과목일 수 있나. 한쪽이라도 반을 모르면 막지 않음."""
     theirs = _classes(s)
     g = evalrun.grade_of(s["grade"])
@@ -69,14 +69,14 @@ def _fits(classes, s):
 def _same_name(name, classes, subs):
     """이름이 같은 계획서 과목들. 둘 이상이면 학년·반으로 좁힘."""
     same = [s for s in subs if key(s["name"]) == key(name)]
-    return [s for s in same if _fits(classes, s)] or same if len(same) > 1 else same
+    return [s for s in same if fits(classes, s)] or same if len(same) > 1 else same
 
 
 def _guess(rows, subs):
     """{진도표 번호: 과목} — 줄임 이름으로 짐작. 한 이름에 과목이 둘이거나, 한 과목에 다른 이름이 여럿이면 짐작하지 않음."""
     hit = {}
     for r in rows:
-        fit = [s for s in subs if is_short_of(r["subj"], s["name"]) and _fits(r["classes"], s)]
+        fit = [s for s in subs if is_short_of(r["subj"], s["name"]) and fits(r["classes"], s)]
         if len(fit) == 1:
             hit.setdefault(fit[0]["id"], []).append((r, fit[0]))
     out = {}

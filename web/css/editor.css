@@ -296,7 +296,7 @@
 /* 0.6.139 서식 도구 상자(늘 보임) — D2 부터 한글·엑셀 두 편집기가 같은 짜임 */
 .hwp-quick { display: grid; gap: 5px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .hwp-qrow { display: flex; align-items: center; gap: 3px; flex-wrap: wrap; }
-.hwp-qmain { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; }
+.hwp-qmain { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; }
 .hwp-qmain .hwp-tool { min-height: 46px; }
 .hwp-quick .hwp-font { flex: 1; max-width: none; min-width: 0; height: 30px; font-size: 13px; }
 .hwp-quick .hwp-mini { min-height: 30px; }
@@ -385,3 +385,34 @@
 .hwp-pg-hf textarea { font: inherit; min-height: 52px; resize: vertical; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 4px 6px; background: var(--surface); }
 @media (max-width: 860px) { .hwp-pg { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .hwp-pg-paper { transition: none; } }
+
+/* 댓글로 고치기 (2026-12-28): 문서 위 한 줄 · 고른 곳 표시·번호표 · 옆 작은 칸 (edkit/comments.js — 엑셀과 공통) */
+.ed-cmt-strip { display: flex; align-items: center; gap: 8px; padding: 4px 12px; min-height: 38px; box-sizing: border-box; background: var(--accent-soft); font-size: var(--t-sm); }
+.ed-cmt-strip .ic { width: 16px; height: 16px; color: var(--accent); flex: none; }
+.ed-cmt-strip .sp, .ed-cmt-row .sp { flex: 1; }
+.hwp-wrap.commenting .hwp-inner, .hwp-wrap.commenting .hwp-hit { cursor: pointer; }
+.hwp-wrap.commenting .hwp-hit:hover { outline: 1.5px solid rgba(23, 103, 219, .45); background: none; }
+.hwp-wrap.commenting .hwp-hit.on:not(:hover) { outline: 0; background: none; }
+.hwp-cmt-hl { position: absolute; z-index: 2; pointer-events: none; border: 1.5px dashed var(--accent); border-radius: 4px; box-sizing: border-box; }
+.hwp-cmt-hl.on { border-style: solid; background: rgba(23, 103, 219, .08); }
+.hwp-cmt-pin { position: absolute; z-index: 6; display: inline-flex; align-items: center; gap: 2px; height: 24px; min-width: 24px; padding: 0 7px 0 5px; border: 1px solid var(--accent); border-radius: var(--r-pill); background: var(--surface); color: var(--accent); font: inherit; font-size: var(--t-sm); font-weight: 600; line-height: 1; cursor: pointer; }
+.hwp-cmt-pin .ic { width: 13px; height: 13px; }
+.hwp-cmt-pin.done { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+.hwp-cmt-pin.fail { background: var(--danger-soft); border-color: var(--danger); color: var(--danger); }
+.ed-cmt { position: absolute; z-index: 35; width: 340px; max-width: calc(100% - 16px); box-sizing: border-box; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--r-lg); box-shadow: var(--shadow-float); font-size: var(--t-sm); }
+.ed-cmt p { margin: 0; }
+.ed-cmt-head { display: flex; align-items: center; gap: 6px; }
+.ed-cmt-head .ic { width: 16px; height: 16px; color: var(--accent); flex: none; }
+.ed-cmt-head b { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ed-cmt-say { width: 100%; box-sizing: border-box; font: inherit; font-size: var(--t-md); resize: none; border: 1px solid var(--line-strong); border-radius: var(--r-sm); padding: 6px 8px; }
+.ed-cmt-said { color: var(--muted); }
+.ed-cmt-diff { max-height: min(34vh, 260px); overflow: auto; background: var(--surface-2); border-radius: var(--r-sm); padding: 8px 10px; font-size: var(--t-md); line-height: 1.55; }
+.ed-cmt-one { white-space: pre-wrap; }
+.ed-cmt-one + .ed-cmt-one { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.ed-cmt-one ins { background: var(--ok-soft); color: var(--ok); text-decoration: none; font-weight: 600; }
+.ed-cmt-one del { color: var(--danger); }
+.ed-cmt-wait { display: flex; align-items: center; gap: 8px; }
+.ed-cmt-wait .spin { flex: none; color: var(--accent); }
+.ed-cmt-note { color: var(--muted); }
+.ed-cmt-note.err { color: var(--danger); }
+.ed-cmt-row { display: flex; align-items: center; gap: 6px; }

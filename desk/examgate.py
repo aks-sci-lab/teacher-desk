@@ -28,7 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import examstore, webhost
+from . import examstore, rosteryears, webhost
 from .config import APP_DIR
 
 EXAM_DIR = APP_DIR / "web" / "exam"
@@ -55,15 +55,41 @@ def exam_csp(desk_port):
             "object-src 'none'; base-uri 'none'; form-action 'none'")
 
 
-def desk_roster(db, config):
-    """데스크에 넣어 둔 우리 반 학생 → 채점 앱 명렬 모양 {rows:[{id,g,ban,no,name}]} (학년·반을 모르면 빈 목록)."""
-    digits = lambda v: int(re.sub(r"\D", "", str(v or "")) or 0)   # noqa: E731
-    g, ban = digits(config.get("grade")), digits(config.get("class_no"))
-    if not (1 <= g <= 3 and 1 <= ban <= 99):
+def desk_roster(db, config, year=None):
+    """업무 데스크의 전체 명렬 → 채점 앱 명렬 모양 {rows:[{id,g,ban,no,name,y}]}. year 는 연 평가의 학년도(없으면 지금 명렬).
+    그 학년 명렬이 없으면 우리 반 명단으로 대신함(desk/rosteryears.py)."""
+    return {"rows": rosteryears.exam_rows(db, config, year)}
+
+
+def save_desk_roster(db, config, data_dir, body):
+    """채점 앱에서 올리거나 지운 명렬: {rows, year, ok?} → {saved} | {ask:[학년]}, {clear: 학년, year?} → {saved: []}. 모양이 틀리면 ValueError."""
+    year = body.get("year")
+    if year is not None and not (type(year) is int and 2000 <= year <= 2100):
+        raise ValueError("학년도를 알 수 없습니다.")
+    if "clear" in body:
+        if type(body["clear"]) is not int:
+            raise ValueError("학년을 알 수 없습니다.")
+        rosteryears.clear(db, data_dir, body["clear"], year)
+        return {"saved": []}
+    rows = body.get("rows")
+    if not isinstance(rows, list) or not 0 < len(rows) <= 5000 or not all(isinstance(r, dict) and type(r.get("g")) is int for r in rows):
+        raise ValueError("명렬 모양이 잘못되었습니다.")
+    num = lambda v: v if type(v) is int else None   # noqa: E731
+    rows = [{"id": str(r.get("id") or "")[:10], "g": r["g"], "ban": num(r.get("ban")), "no": num(r.get("no")), "name": str(r.get("name") or "").strip()[:30]}
+            for r in rows]
+    odd = [] if body.get("ok") is True else rosteryears.suspicious(db, config, rows, year)
+    return {"ask": odd} if odd else {"saved": rosteryears.save(db, data_dir, rows, year)}
+
+
+def desk_subjects(db, year, term):
+    """업무 데스크 [평가]에 넣어 둔 그 학기 과목 → 채점 앱 새 평가 창의 과목 후보 {rows:[{name, grade}]} (학년은 1~3 글자, 모르면 빈칸)."""
+    from . import evalterm
+    try:
+        rows = evalterm.subjects_in(db, year, term)
+    except (evalterm.TermError, ValueError):
         return {"rows": []}
-    rows = [{"id": f"{g}{ban:02d}{r['number']:02d}", "g": g, "ban": ban, "no": r["number"], "name": r["name"]}
-            for r in db.query("SELECT number, name FROM students ORDER BY number") if 1 <= int(r["number"] or 0) <= 99]
-    return {"rows": rows}
+    grade = lambda v: (re.findall(r"[1-3]", str(v or "")) + [""])[0]   # noqa: E731
+    return {"rows": [{"name": s["name"], "grade": grade(s["grade"])} for s in rows]}
 
 
 def make_handler(desk_port, config=None, token=None, db=None, data_dir=None):
@@ -149,12 +175,16 @@ def make_handler(desk_port, config=None, token=None, db=None, data_dir=None):
                 if not got or got[0] != "blob":
                     return self.error_json(404, "없는 그림입니다")
                 return self.send(200, got[1], got[2] or "application/octet-stream", {"Cache-Control": "no-store"})
-            if path == "/desk/roster" and store_on:   # 데스크 우리 반 명렬(12-15 전체 점검 어색 1) — 이 PC 안에서만, 읽기만
+            if path in ("/desk/roster", "/desk/subjects") and store_on:   # 데스크 전체 명렬(학년도에 맞는 것)·이번 학기 과목 — 이 PC 안에서만
                 if self.headers.get("Origin") not in (None, *allowed_origins):
                     return self.fail(403, "허용되지 않은 요청")
                 if not self.authed():
                     return
-                return self.send_json(200, desk_roster(db, config))
+                qs = parse_qs(urlparse(self.path).query)
+                if path == "/desk/subjects":
+                    return self.send_json(200, desk_subjects(db, *((qs.get(k) or [""])[0] for k in ("year", "term"))))
+                y = (qs.get("year") or [""])[0]
+                return self.send_json(200, desk_roster(db, config, int(y) if re.fullmatch(r"20\d\d", y) else None))
             if path.startswith("/tablet/") and store_on:   # M4-1 태블릿 답 꾸러미(읽기만)
                 return self.tablet(path)
             if path in ("/", "/exam", "/exam/"):
@@ -183,7 +213,7 @@ def make_handler(desk_port, config=None, token=None, db=None, data_dir=None):
             if not self.host_ok():
                 return
             path = urlparse(self.path).path
-            if not ai_on or not (path.startswith("/v1/") or (store_on and path in ("/store/tx", "/store/read"))):
+            if not ai_on or not (path.startswith("/v1/") or (store_on and path in ("/store/tx", "/store/read", "/desk/roster"))):
                 return self.fail(405, "허용되지 않은 요청")
             origin = self.headers.get("Origin")
             if origin is not None and origin not in allowed_origins:
@@ -199,6 +229,8 @@ def make_handler(desk_port, config=None, token=None, db=None, data_dir=None):
             raw = self.rfile.read(size) if size else b""
             if path.startswith("/store/"):
                 return self.store(path, raw)
+            if path == "/desk/roster":
+                return self.roster(raw)
             if path != "/v1/chat/completions":
                 return self.error_json(404, "없는 주소입니다")
             try:
@@ -251,6 +283,20 @@ def make_handler(desk_port, config=None, token=None, db=None, data_dir=None):
             except Exception as e:   # noqa: BLE001 — 앱이 읽을 수 있는 모양으로
                 return self.error_json(500, f"태블릿 답을 묶지 못했습니다({type(e).__name__}). 잠시 뒤 다시 하세요.")
             return self.error_json(404, "없는 주소입니다")
+
+        def roster(self, raw):
+            """명렬 올리기·지우기. 학년 하나만 바꾸고 앞 명렬은 지난 명렬로 둠(다른 창에서 올린 새 명렬을 덮지 않게 통째로 쓰지 않음)."""
+            try:
+                body = json.loads(raw.decode("utf-8"))
+                if not isinstance(body, dict):
+                    raise ValueError("요청 모양이 잘못되었습니다.")
+                return self.send_json(200, save_desk_roster(db, config, data_dir, body))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                return self.error_json(400, "요청 모양이 잘못되었습니다.")
+            except ValueError as e:
+                return self.error_json(400, str(e))
+            except Exception as e:   # noqa: BLE001 — 앱이 읽을 수 있는 모양으로
+                return self.error_json(500, f"명렬을 저장하지 못했습니다({type(e).__name__}). 잠시 뒤 다시 하세요.")
 
         def store(self, path, raw):
             """채점 자료 저장 주소(M3-1). 한 요청 = 한 거래."""

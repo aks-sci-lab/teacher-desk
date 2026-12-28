@@ -51,6 +51,7 @@
 
 /* 알림의 [되돌리기] 단추 — 알림은 팝업(어두운 바탕 z-index 60)보다 위에 떠야 팝업 안에서 한 일도 되돌릴 수 있음 */
 #toasts { z-index: 80; }
+body:has(> .pop-card) #toasts { z-index: 9999; }   /* 작은 창(3200)이 알림의 [되돌리기]를 가리지 않게 (12-28) */
 .toast.has-action { display: flex; align-items: center; gap: var(--sp-3); }
 .toast-act {
     flex-shrink: 0; min-height: var(--btn-h-sm); padding: 0 var(--sp-3);

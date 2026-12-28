@@ -5,7 +5,7 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
-from .. import evalcloud, evalgone, evalplan, evalplan_src, evalroster, evalsched, evalselfseat, evalterm, evalwb, selfeval
+from .. import evalcloud, evalgone, evalplace, evalplan, evalplan_src, evalroster, evalsched, evalselfseat, evalterm, evalwb, evalyear, selfeval
 from . import selfeval as apiself
 
 
@@ -45,9 +45,46 @@ def evalwb_create(app, q, body):
     return d
 
 
+def _doc_draft(app, body, name, title, mode):
+    """문서를 넣을 평가: draft_id(빈 평가) → area_id 줄의 빈 평가 → 새 평가. 내용이 있는 평가는 덮어쓰지 않음(2026-12-28)."""
+    db = app.db
+    area_id, subject_id = _link_ids(app, body)
+    did = _opt_id(body.get("draft_id"), "평가")
+    if did:
+        d = _wb(evalwb.get_draft, db, did)
+        need(evalwb.count_blocks(d["sheet"]) == 0 and not d["sheet"].get("rubric") and not d["eval_id"],
+             "이 평가에는 이미 내용이 있어요. 덮어쓰지 않게 새 평가로 만들어 주세요.")
+    elif area_id:
+        did = evalplace.empty_draft(db, area_id)
+        a = evalplan.get_area(db, area_id)
+        if did or not db.one("SELECT 1 FROM eval_draft WHERE area_id = ?", (area_id,)):   # 그 줄의 첫 평가는 계획서 이름으로, 하나 더면 문서 이름으로
+            title = a["title"] or title
+    if not did:
+        return _wb(evalwb.create_draft, db, title, None, mode, name, area_id, subject_id)
+    d = _wb(evalwb.get_draft, db, did)
+    return _wb(evalwb.save_draft, db, did, None, {**d["sheet"], "mode": mode}, name)
+
+
+@api("GET", "/api/evalwb/docs")
+def evalwb_docs(app, q, body):
+    """[평가 만들기] 창에 보일 앱이 만든 문서(그 평가 이름과 맞는 것 먼저)."""
+    from .. import folderdoc
+    from .files import _folderdoc_dir
+    area = _plan(evalplan.get_area, app.db, _qint(q, "area")) if q.get("area") else None
+    return {"docs": evalplace.made_docs(folderdoc.list_outputs(_folderdoc_dir(app)), area), "used": bool(area) and evalplace.used(app.db, area["id"])}
+
+
+@api("POST", "/api/evalwb/places")
+def evalwb_places(app, q, body):
+    """문서를 어느 평가에 쓸지: 붙일 수 있는 곳과 이름·앞부분 글로 짐작한 것."""
+    text = body.get("text") if isinstance(body.get("text"), str) else ""
+    rows, best = evalplace.guess(evalplace.places(app.db), text_field(body.get("name"), "파일 이름", 200) or "", text[:6000])
+    return {"places": rows, "pick": best}
+
+
 @api("POST", "/api/evalwb/from-doc", raw=True)
 def evalwb_from_doc(app, q, body):
-    """0.6.147(D3b) [문서 작성]·한글 편집기의 [📤 수행평가로 보내기]: 문서 바이트를 받아 새 평가를 만들고(고른 방식),
+    """0.6.147(D3b) [문서 작성]·한글 편집기의 [📤 수행평가로 보내기], [평가 만들기]에서 고른 문서: 문서 바이트를 받아 평가를 만들고(고른 방식),
     원본은 data/eval_src 에 붙여 두고(D7 종이 인쇄용), 글자를 뽑아 돌려줌. AI 초안은 화면이 채팅창으로 따로 부름."""
     from .. import docs, sidechat
     raw = body.get(RAW_KEY)
@@ -55,13 +92,15 @@ def evalwb_from_doc(app, q, body):
     name = text_field(body.get("name"), "파일 이름", 200, True)
     mode = body.get("mode")
     need(mode in evalwb.EVAL_MODES, "치르는 방식(태블릿·종이)을 골라 주세요")
+    need(Path(name).suffix.lower() in evalwb.SRC_EXTS, "한글(.hwp·.hwpx)·워드(.docx)·PDF·글(.txt) 문서만 수행평가로 쓸 수 있어요.")
+    need(len(raw) <= evalwb.MAX_SRC, "문서가 너무 커요(30MB 이하).")
     try:
         ex = sidechat.extract_attachment(name, bytes(raw))
     except docs.DocError as e:
         raise ApiError(400, str(e)) from e
     need(ex.get("text"), "이 문서에서 글자를 읽지 못했어요. 스캔한 PDF 라면 한글·워드 원본으로 보내 주세요.")
     title = re.sub(r"(_고침)?\.[A-Za-z]+$", "", name).strip() or "새 수행평가"
-    d = _wb(evalwb.create_draft, app.db, title, None, mode, name)
+    d = _doc_draft(app, body, name, title, mode)
     try:
         _wb(evalwb.attach_src, app.config.data_dir, d["id"], name, bytes(raw))
     except OSError:
@@ -87,7 +126,7 @@ def evalwb_get(app, q, body, did):
     # 설문은 QR·주소 하나(선생님 2026-12-16 "학반마다 큐알코드가 다 달라?"): 맨 처음 반 주소 — 학번으로 자기 반에 감(route)
     common_url = app.evalcloud.student_url(on_cloud[0]["eval_id"]) if on_cloud and evalselfseat.is_common(d) else ""
     return {**d, "cloud_eval": row, "class_roster": board, "rules_ok": rules, "common_url": common_url, "cloud": app.evalcloud.connected(), "stages": evalplan.draft_stages(app.db, d["id"]), "seats": _seats(app, d["eval_id"]) if row else [],
-            "classes": [{**c, "expected": len(evalroster.for_class(app.db, app.config, c["name"]))} for c in cls],   # 명렬 학생 수(설문 칩의 '/N')
+            "classes": [{**c, "expected": len(evalroster.for_eval(app.db, app.config, c["eval_id"], c["name"]))} for c in cls],   # 명렬 학생 수(설문 칩의 '/N')
             "src": evalwb.src_file(app.config.data_dir, d["id"]) is not None}
 
 
@@ -161,7 +200,7 @@ def evalwb_publish(app, q, body, did):
             evalwb.set_eval_id(app.db, d["id"], None)
             d = _wb(evalwb.get_draft, app.db, d["id"])
     name = evalroster.norm(text_field(body.get("class_name"), "반 이름", 40, False)) if body.get("class_name") else ""
-    rows = evalroster.for_class(app.db, app.config, name) if name and not d["eval_id"] and count else []
+    rows = evalroster.for_class(app.db, app.config, name, evalyear.of_draft(app.db, d["id"])) if name and not d["eval_id"] and count else []
     if rows:   # 데스크 명렬에 있는 반은 그 학생 수만큼(2026-12-16 선생님 "명렬이 있는데 왜 명렬은 참고 안해?")
         count = min(len(rows), evalcloud.MAX_SEATS)
     try:

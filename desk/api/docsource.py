@@ -39,7 +39,7 @@ def docmake_source(app, q, body):
 @api("POST", "/api/docmake/write")
 def docmake_write(app, q, body):
     """누르면 바로 쓰기 (고1·고2): {task, src?, files?, attachments?} → 학교 문서 모양 한글 파일 {file, title, text, refs, model} (desk/docdraft.py)."""
-    from .. import docdraft
+    from .. import docdraft, hwpown
     from .aichat import attachment_list, path_list
     raw = body.get("src")
     src = None
@@ -48,9 +48,15 @@ def docmake_write(app, q, body):
                "from": text_field(raw.get("from"), "보낸 분", 100), "body": text_field(raw.get("body"), "자료 글", 20000),
                "id": raw.get("id") if type(raw.get("id")) is int else None}
     try:
-        return docdraft.write(app.db, app.config, _out_dir(app), text_field(body.get("task"), "무엇을 쓸지", 1000, required=True),
+        made = docdraft.write(app.db, app.config, _out_dir(app), text_field(body.get("task"), "무엇을 쓸지", 1000, required=True),
                               src=src, files=path_list(body.get("files")), attachments=attachment_list(body.get("attachments")),
                               request=text_field(body.get("request"), "부탁", 2000) or "", talk=text_field(body.get("talk"), "나눈 대화", 20000) or "",
                               talk_must=body.get("talk_must") is True)
     except docdraft.DraftError as e:
         raise ApiError(400, str(e)) from e
+    if src and src["kind"] in ("쪽지", "공문"):
+        try:
+            hwpown.start_made(app, made["file"], src["id"])   # 다시 열어도 [↩ 쪽지로] (업무 잇기 가11)
+        except (OSError, hwpown.folderdoc.FolderDocError):
+            pass   # 판을 못 남겨도 쓴 문서는 그대로 엶
+    return made

@@ -9,6 +9,7 @@
 
 from datetime import date
 
+from . import schoolyear
 from .classroom import need, numbers_of, roster, _date, _text
 from .db import now_str
 
@@ -119,8 +120,7 @@ today = date.today   # 시험에서 바꿔 끼움
 
 def school_year(d):
     """'2026-02-28' → 2025, '2026-03-01' → 2026."""
-    d = date.fromisoformat(d) if isinstance(d, str) else d
-    return d.year if d.month >= 3 else d.year - 1
+    return schoolyear.of(d)
 
 
 def year_range(sy):

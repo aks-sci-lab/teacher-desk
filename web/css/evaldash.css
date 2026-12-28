@@ -63,6 +63,10 @@
 .eb-cls-n b { font-size: 1.3em; line-height: 1.1; }
 .eb-cls-n small { opacity: .8; }
 .eb-cls-st { font-size: max(var(--t-min), .82em); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 날짜 글: 누르면 반별 날짜 창. 글 폭만큼만 눌리고 나머지 칸은 지금처럼 그 평가로 */
+.eb-cls-day { align-self: flex-start; max-width: 100%; min-height: var(--hit-min); padding: 0; border: 0; background: none; color: inherit; font-family: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted; text-underline-offset: .2em; }
+.eb-cls-day:hover { text-decoration-style: solid; }
+.eb-cls-day:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r-sm); }
 .eb-cls .ed-abs-line { margin-top: .1em; container-type: inline-size; }
 @container (max-width: 110px) { .ed-abs-k { display: none; } }
 .eb-cls .ed-abs { font-size: max(var(--t-min), .8em); }

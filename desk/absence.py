@@ -3,6 +3,7 @@
 import re
 from datetime import date, timedelta
 
+from . import schoolyear
 from .db import now_str
 from .queries import next_serial
 from .holidays import holidays_between, is_closed
@@ -46,7 +47,7 @@ def school_dates(db, start, end, grade="", require_calendar=False):
     if end < start:
         raise AbsenceError("끝 날짜가 시작 날짜보다 빠릅니다.")
     if require_calendar:
-        years = {d.year - (d.month < 3) for d in (start, end)}
+        years = {schoolyear.of(d) for d in (start, end)}
         for year in years:
             if not db.one("SELECT id FROM items WHERE source = 'school' AND title LIKE ?",
                           (f"{year}학년도 학사일정%",)):

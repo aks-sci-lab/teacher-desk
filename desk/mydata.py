@@ -18,7 +18,7 @@ import sqlite3
 from datetime import date, datetime
 from pathlib import Path
 
-from . import dbhealth, dbread, fullbackup
+from . import dbhealth, dbread, fullbackup, rosteryears, schoolyear
 from .config import SECRET_KEYS
 
 KEEP_BEFORE_RESTORE = 5
@@ -30,6 +30,7 @@ BACKUP_KINDS = {"auto": "자동 백업", "before-restore": "되살리기 전", "
 # 학년도 끝에 지울 수 있는 학생 자료: (표, 날짜 칸, 화면 이름). 학생 명단·수신함·일정·평가는 여기서 지우지 않음
 YEAR_TABLES = (("passes", "date", "조퇴·외출증"), ("absences", "start_date", "결석계"),
                ("attendance_marks", "date", "출석부 표시"), ("class_counsel", "date", "상담 기록"))
+ROSTER_LABEL = "지난 전체 명렬"
 ARCHIVE_LABEL = "보관한 학급 자료"   # 명단을 바꾸기 전 메모·자리·제출물(class_archive)
 today = date.today   # 시험에서 바꿔 끼움
 # 드라이브 복구 키·구글 로그인 정보는 지우면 자료를 못 열거나 다시 로그인해야 하므로 '비밀값 지우기'에서 뺌
@@ -251,8 +252,7 @@ def restore_saved(db, config, name):
 
 
 def _school_year(d):
-    d = date.fromisoformat(d[:10])
-    return d.year if d.month >= 3 else d.year - 1
+    return schoolyear.of(d)
 
 
 def current_year():
@@ -277,6 +277,8 @@ def past_years(db):
             c[label] = c.get(label, 0) + 1
     for r in db.query("SELECT year, COUNT(*) AS n FROM class_archive WHERE kind != 'lesson' AND year < ? GROUP BY year", (current_year(),)):
         years.setdefault(r["year"], {})[ARCHIVE_LABEL] = r["n"]
+    for y, n in rosteryears.count_past(db, current_year()).items():
+        years.setdefault(y, {})[ROSTER_LABEL] = n
     return [{"year": y, "counts": c, "total": sum(c.values())} for y, c in sorted(years.items())]
 
 
@@ -297,6 +299,9 @@ def clean_year(db, config, year):
         cur = db.conn.execute("DELETE FROM class_archive WHERE kind != 'lesson' AND year = ?", (year,))   # 진도 ✓ 에는 학생 정보가 없음
         if cur.rowcount:
             deleted[ARCHIVE_LABEL] = cur.rowcount
+        n = rosteryears.drop_year(db.conn, year)
+        if n:
+            deleted[ROSTER_LABEL] = n
         db.conn.execute("DELETE FROM undo_log WHERE kind = 'attendance'")   # 지운 출결이 되돌리기 기록에 남지 않게
     db.read.scrub()   # 지운 학생 자료가 -wal 파일에 남지 않게
     return {"deleted": deleted, "kept": kept}

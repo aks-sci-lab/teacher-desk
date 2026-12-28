@@ -10,6 +10,7 @@ import mimetypes
 import os
 import re
 import secrets
+import sqlite3
 import threading
 import time
 from datetime import date, datetime, timedelta
@@ -26,7 +27,7 @@ import urllib.request
 from . import (  # 첫 글자별 한 줄, abc 차례(뼈대 S2a: 새 모듈을 더하는 두 PR 이 같은 줄을 고쳐 겹치지 않게)
     VERSION, absence, ai, aiclass, aihealth, applog, attcheck,
     bell,
-    calllog, capture as capture_mod, classhome, classrecords, classroom, classvote, cliconnect, cloudcrypt, cloudsync, coolmsg,
+    calllog, capture as capture_mod, classhome, classrecords, classroom, classvote, cliconnect, cloudcrypt, cloudlogin, cloudsync, coolmsg,
     evalcloud, examgate, extlink, extract,
     fileorg, folderdoc,
     gcal, gdrive,
@@ -119,6 +120,11 @@ class App:
         self.item_ai = ai.ItemJob(db, config, busy=lambda: self.ai_job.running,
                                   gate=lambda: aiclass.allowed(db, config))
         self.gcal = gcal.Sync(db, config)   # 선생님 구글 캘린더와 일정 공유 (desk.py 가 뒤에서 켬)
+        from . import rosteryears
+        try:   # 우리 반 명단이 몇 반 것인지 처음 한 번 적어 둠(새 학년도로 넘길 때 지난 명렬로 두려고)
+            rosteryears.mark_class(db, config)
+        except sqlite3.Error:
+            pass
         self.evalcloud = evalcloud.EvalCloud(db, config)   # 0.6.137 수행평가 클라우드(평가용 Firebase)
         from . import studentai
         self.studentai = studentai.Answerer(db, config, self.evalcloud)   # 0.6.155 학생 AI 질문에 데스크 AI 가 답함(desk.py 가 켬)
@@ -523,6 +529,8 @@ def get_item(app, q, body, item_id):
         e["context"] = extract.event_context(it.get("body") or "", e["date"], ref)
     it["ai"] = ai.item_ai(app.db, it, app.item_ai)
     it["who"] = extract.sender_info(it["source"], it.get("body") or "", it.get("file_path"))
+    from . import hwpown
+    it["docs"] = hwpown.docs_of(app, it["id"])   # 이 자료로 만든 한글 문서 ('만든 것' 줄)
     for k in ("ai_summary", "ai_summary_hash", "ai_summary_at", "ai_summary_model"):
         it.pop(k, None)
     p = _item_file(app, it)
@@ -788,7 +796,7 @@ def update_item(app, q, body, item_id):
     r = done(app.db, int(item_id)) if done else None
     it = app.db.item(int(item_id))
     if r:   # 'todos' 는 자료 안 칸 이름과 겹칠 수 있어 done_ 을 붙여 돌려줌
-        it.update(undo=r["undo"], done_todos=r.get("todos", 0), done_deadlines=r.get("deadlines", 0))
+        it.update(undo=r["undo"], done_todos=r.get("todos", 0), done_deadlines=r.get("deadlines", 0), done_days=r.get("days", []))
     return it
 
 
@@ -1040,19 +1048,19 @@ def cloud_get(app, q, body):
 
 @api("POST", "/api/cloud")
 def cloud_action(app, q, body):
-    """login · logout · client(json | client_id+client_secret) · check · newkey · key · sync · takeover ·
+    """login · logout · client(json | client_id+client_secret) · check · setup · pause · key · sync · takeover ·
     resolve(choice=drive|local) · backups · backup · restore(name)."""
     action = body.get("action")
-    need(action in ("login", "logout", "client", "check", "newkey", "key", "sync", "takeover", "resolve", "backups", "backup", "restore"),
+    need(action in ("login", "logout", "client", "check", "setup", "pause", "key", "sync", "takeover", "resolve", "backups", "backup", "restore"),
          "동작이 잘못되었습니다")
     c = app.cloud
     try:
         if action == "login":
-            need(gdrive.client_id(app.config), "구글 로그인 정보(클라이언트 ID)가 없습니다. 설정 → 여러 PC 이어 쓰기 → 더 보기에서 넣으세요")
+            need(gdrive.client_id(app.config), "이 판에는 구글 로그인 정보가 들어 있지 않습니다. 업무 데스크를 새 버전으로 업데이트하세요")
             c.login = gdrive.Login(app.config, app.config["port"])
             return {**c.status(), "url": c.login.url()}
         if action == "client":
-            # 준비 도우미: 구글 콘솔에서 받은 JSON 파일(또는 붙여 넣은 두 값)을 검사해 저장 → 화면이 바로 로그인 창을 엶
+            # 개발자 모드: 구글 콘솔에서 받은 JSON 파일(또는 붙여 넣은 두 값)을 검사해 저장 → 화면이 바로 로그인 창을 엶
             raw = body.get("json")
             need(raw is None or (isinstance(raw, str) and len(raw) <= 20000), "파일이 너무 큽니다")
             try:
@@ -1079,11 +1087,22 @@ def cloud_action(app, q, body):
             app.config.set_value("gdrive_enabled", False)
             c.tick()
             app.db.log("드라이브: 로그아웃 (이 PC 동기화 끔)")
-        elif action == "newkey":
-            return {**c.status(), "key": cloudcrypt.new_recovery_key()}
+        elif action == "pause":
+            app.config.set_value("gdrive_enabled", False)
+            c.tick()   # 화면에 바로 '꺼짐'
+            app.db.log("드라이브: 이어 쓰기 잠시 끔")
         elif action == "key":
             c.set_key(text_field(body.get("passphrase"), "복구 키", 300, True))
+            c.need_key = False
+            app.config.set_value("gdrive_enabled", True)   # 로그인 뒤 남은 일은 키 하나뿐 → 넣으면 바로 이어 씀
             app.db.log("드라이브: 복구 키 저장")
+            if app.config["gdrive_token"]:
+                cloudlogin.connect_later(c)
+        elif action == "setup":
+            # 로그인은 됐는데 마무리(복구 키·켜기)를 못 한 PC: 다시 해 봄
+            need(app.config["gdrive_token"], "먼저 [구글로 로그인]을 하세요")
+            if cloudlogin.prepare(c):
+                cloudlogin.connect_later(c)
         elif action == "sync":
             c.sync_now()
         elif action == "takeover":

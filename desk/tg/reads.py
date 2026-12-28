@@ -4,6 +4,7 @@ menu.py 가 600줄을 넘어 나눔(텔레그램 개편 T5 앞). MenuMixin 이 �
 """
 
 from .common import *  # noqa: F401,F403  명령 낱말·한도·도우미 함수
+from .. import aicarry
 from .aitodo import ai_todos
 from .alert import RED, memo_level
 
@@ -69,12 +70,14 @@ class ReadsMixin:
         return text
 
     def unread_text(self, offset=0):
-        """안 읽은 자료 (수신함 '안 읽음'), 제목까지. (글, 단추)"""
+        """안 읽은 자료, 제목까지. (글, 단추) — 앱의 받은 자료 숫자(안 읽은 것 + 할 일 남은 것)와 같은 함수로 셈."""
+        left = queries.inbox_counts(self.db)["todo_left"]
+        more = f" · 할 일 남은 자료 {left}건" if left else ""
         rows = self.db.query("SELECT id, source, received_at, category, title, body FROM items "
-                             "WHERE status = 'new' AND source != 'paste' ORDER BY received_at DESC, id DESC")
+                             "WHERE status = 'new' AND source NOT IN ('cool_sent', 'school') ORDER BY received_at DESC, id DESC")
         if not rows:
             self.set_refs([])
-            return "🆕 안 읽은 자료가 없습니다 👍", None
+            return "🆕 안 읽은 자료가 없습니다 👍" + more, None
         detail = self.config["telegram_detail"]
         if detail == "counts":
             self.set_refs([])
@@ -82,12 +85,12 @@ class ReadsMixin:
             for r in rows:
                 name = SOURCE_NAMES.get(r["source"], r["source"])
                 by[name] = by.get(name, 0) + 1
-            return f"🆕 안 읽은 자료 {len(rows)}건 (" + " · ".join(f"{k} {v}" for k, v in by.items()) + ")", None
+            return f"🆕 안 읽은 자료 {len(rows)}건 (" + " · ".join(f"{k} {v}" for k, v in by.items()) + ")" + more, None
         offset = max(0, min(offset, len(rows) - 1))
         page = rows[offset:offset + UNREAD_PAGE]
         ids = [r["id"] for r in rows[:offset + UNREAD_PAGE]][:100]   # '원문 n' 번호가 앞 쪽부터 이어지게
         self.set_refs(ids)
-        lines = [f"🆕 안 읽은 자료 {len(rows)}건" + (f" ({offset + 1}~{offset + len(page)})" if len(rows) > UNREAD_PAGE else "")]
+        lines = [f"🆕 안 읽은 자료 {len(rows)}건" + (f" ({offset + 1}~{offset + len(page)})" if len(rows) > UNREAD_PAGE else "") + more]
         for n, r in enumerate(page, offset + 1):
             lines.append(f"\n{n}. [{SOURCE_NAMES.get(r['source'], r['source'])}] {r['received_at'][5:10].replace('-', '/')} · {r['category']}"
                          + (f" · {self.mask(who)}" if (who := sender_of(r["body"]) if r["source"] == "cool" else "") else ""))
@@ -155,7 +158,7 @@ class ReadsMixin:
             lines.append(f"\n■ 학부모 확인 대기 {len(waiting)}건: " + ", ".join(
                 f"{p['number']}번 {KIND[p['kind']]} {self.pass_when(p)}" for p in waiting[:10]))
         res = self.db.get_meta("ai_weekly") or {}   # weekly_summary 가 저장한 요약 그대로 ({at, text, ids, updates})
-        hidden = set(self.db.get_meta("ai_hidden", []))
+        hidden = aicarry.gone_keys(self.db, today)   # 지운 줄·끝낸 자료의 줄
         refs = res.get("ids") or []
         # 전체 요약과 그 뒤 '새로 들어온 것' 들을 한 벌로 합침 (같은 줄은 하나만, 새 줄은 '(새)') — 화면과 같음
         blocks = [(u.get("text", ""), u.get("ids") or [], True) for u in (res.get("updates") or [])]
@@ -171,7 +174,7 @@ class ReadsMixin:
                 seen.add(key)
                 merged[kind].append((when, what, [ids[n - 1] for n in nums if 0 < n <= len(ids)], fresh))
         if not any(merged.values()):
-            lines.append("\n(AI 요약 없음 — 업무 데스크 브리핑에서 만들어집니다)" if not blocks else "\n(AI 요약은 모두 지웠습니다)")
+            lines.append("\n(AI 요약 없음 — 업무 데스크 브리핑에서 만들어집니다)" if not blocks else "\n(AI 요약 줄은 모두 지웠거나 끝낸 일입니다)")
             self.set_refs(refs)
             return "\n".join(lines)
         for kind in ("todo", "event"):   # 할 일·행사는 날짜 순 (날짜 없는 것은 뒤)

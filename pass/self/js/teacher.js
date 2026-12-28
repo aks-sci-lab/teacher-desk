@@ -233,13 +233,13 @@ function view(body, form, list, forms) {
         const rk = Object.keys(roster).filter((k) => (form.classes || []).includes(k.split('|')[0]) && inCls(k));
         const started = new Set(list.filter((s) => (s.st || 0) > 0).map((s) => `${s.cls}|${s.no}`));
         const missing = rk.filter((k) => !started.has(k));
-        clear(stats).append(
+        clear(stats).append(...[
             h('span', null, '들어옴 ', h('b', null, count((s) => !fCls || s.cls === fCls)), '명'),
             h('span', null, '시작 ', h('b', null, count((s) => (s.st || 0) > 0 && (!fCls || s.cls === fCls))), '명'),
             h('span', null, '다 냄 ', h('b', null, count((s) => s.fin && (!fCls || s.cls === fCls))), '명'),
             rk.length ? h('button', { class: 'btn sm', type: 'button', onClick: () => missingPop(form, list, missing) }, `시작 안 한 학생 ${missing.length}명`) : h('span', null, '[👥 명렬]을 넣으면 학번·이름이 틀린 학생과 안 한 학생이 보여요.'),
             count((s) => s.pc > 0) ? h('span', { class: 'pill warn' }, `붙여넣기 막힘 ${count((s) => s.pc > 0)}명`) : null,
-            count(needsCheck) ? h('span', { class: 'pill warn' }, `학번·이름 확인 ${count(needsCheck)}명`) : null);
+            count(needsCheck) ? h('span', { class: 'pill warn' }, `학번·이름 확인 ${count(needsCheck)}명`) : null].filter(Boolean));   // append 는 null 을 글자로 적음
         const tb = h('tbody');
         shown.forEach((s, idx) => {
             const tr = h('tr', { class: 'click', onClick: () => studentPop(form, shown, idx, fAr) },

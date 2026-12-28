@@ -23,7 +23,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import cloudsync, fileorg
+from . import cloudsync, fileorg, schoolyear
 from .config import tidy_on
 
 SCHEMA = """
@@ -69,7 +69,7 @@ def gongmun_dir(title, when=None):
     """'[안내] 2026학년도 고교학점제 운영 결과 보고서 제출' → '2026 공문모음/고교학점제 운영 결과 보고서 제출'.
     학년도는 받은 날 기준(3월 전은 지난해). 머리 [안내]·(수정) 같은 묶음, 앞 'nnnn학년도', 윈도우에서 못 쓰는 글자는 뺌."""
     d = when or datetime.now()
-    year = d.year if d.month >= 3 else d.year - 1
+    year = schoolyear.of(d)
     t = re.sub(r"^\s*(?:[\[(〔【<][^\])〕】>]{0,12}[\])〕】>]\s*)+", "", title or "")
     t = re.sub(r"^\s*20\d\d\s*(?:학년도|년도|년)?\s*", "", t)
     t = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", t)

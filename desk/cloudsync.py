@@ -1,7 +1,7 @@
 """여러 PC 이어 쓰기: 선생님 본인 구글 드라이브에 암호화한 자료를 올리고 받기 (0.5.96, 기본 끔).
 
 앱은 지금처럼 각 PC 에서 돌고, 드라이브는 '창고'입니다. 드라이브의 숨은 앱 전용 폴더(gdrive.py)에
-- desk-data.enc  : data/desk.db 의 그때 모습을 통째로 암호화한 것 (cloudcrypt.py, 복구 키는 이 PC 에만)
+- desk-data.enc  : data/desk.db 의 그때 모습을 통째로 암호화한 것 (cloudcrypt.py, 복구 키 맞추기는 cloudlogin.py)
 - desk-state.json: 몇 번째 판인지(rev)·올린 시각·올린 PC 이름·앱 버전·암호 파일 해시 (학생 자료 없음)
 - desk-lock.json : 지금 쓰는 PC (이름·마지막으로 살아 있던 시각·마지막으로 선생님이 쓴 시각)
 
@@ -78,6 +78,7 @@ class Sync:
         self.last_beat = self.last_up = self.last_try = 0.0
         self.active_at = time.time()
         self.login = None          # 진행 중인 구글 로그인 (gdrive.Login)
+        self.need_key = False      # 예전에 적어 둔 복구 키를 물어야 함 (cloudlogin.py)
         self.reload_rev = 0        # 자료를 통째로 바꾸면 올라감 → 화면이 새로 고침
         self.on_mode = None        # 모드가 바뀌면 부름 (desk.py 가 로그 등에 씀)
         self.stop_event = threading.Event()
@@ -90,9 +91,8 @@ class Sync:
         except (OSError, ValueError):
             s = {}
         s.setdefault("pc_id", uuid.uuid4().hex)
-        s.setdefault("base_rev", None)     # 마지막으로 드라이브와 맞춘 판
-        s.setdefault("dirty", False)       # 지난번에 올리지 못한 이 PC 변경이 있음
-        return s
+        # base_rev: 마지막으로 드라이브와 맞춘 판 · dirty: 지난번에 올리지 못한 이 PC 변경이 있음
+        return {"base_rev": None, "dirty": False, **s}
 
     def _save(self):
         tmp = self.path.with_suffix(".tmp")
@@ -161,7 +161,7 @@ class Sync:
         try:
             v = json.loads(self.drive.read(f["id"]).decode("utf-8"))
             return v if isinstance(v, dict) else None
-        except (ValueError, UnicodeDecodeError):
+        except ValueError:
             return None
 
     def _put(self, name, data):
@@ -580,7 +580,7 @@ class Sync:
             "logged_in": bool(self.config["gdrive_token"]), "key_set": bool(self.config["gdrive_passphrase"]),
             "pc_name": self.pc_name(), "holder": self.holder, "last_up": self.state.get("last_up"),
             "last_down": self.state.get("last_down"), "remote_at": r.get("at"), "remote_pc": r.get("pc_name"),
-            "dirty": self.mode == "ok" and self.dirty(), "reload": self.reload_rev,
+            "dirty": self.mode == "ok" and self.dirty(), "reload": self.reload_rev, "need_key": self.need_key, "relogin": self.drive.signed_out,
         }
 
     # ---- 복구 키 ----

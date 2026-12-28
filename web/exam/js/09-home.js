@@ -13,6 +13,9 @@ var NM={W:null,
   const b=Object.entries(cnt).sort((a,b)=>b[1]-a[1])[0];if(b)return+b[0];const G=NM.gs();return G.length===1?G[0]:S.rgradeAuto||null},
  /* 학급 이름에 학년이 없으면: 읽은 이름 칸과 가장 잘 맞는 학년 명렬 */
  guessG(){const G=NM.gs(),P=S.pages.filter(p=>!p.skip&&p.hd);if(G.length<2||!P.length)return;let bg=null,bv=-1;for(const g of G){const R=NM.all().filter(r=>r.g===g);const v=P.reduce((a,p)=>a+Math.max(0,...R.map(r=>NM.score(p.hd,r))),0)/P.length;if(v>bv){bv=v;bg=g}}if(bv>=.5)S.rgradeAuto=bg},
+ /* 12-28 명렬 학년도: 업무 데스크 안에서는 연 평가의 학년도 명렬만 읽음(새 명렬을 올려도 지난 평가의 학생 이름이 바뀌지 않게).
+    첫 화면은 지금 명렬(null), 명렬 창에서 고른 학년도(NM.hy)가 있으면 그것. 데스크 밖(파일로 열기)은 전처럼 명렬 하나 */
+ Y:void 0,hy:null,yr(){if(!PCS.on)return null;return WSCUR?+WSCUR.year||NM.sy(WSCUR.made):NM.hy},sy(t){const d=t?new Date(t):new Date();return d.getFullYear()-(d.getMonth()<2?1:0)},
  R(){const A=NM.all(),g=NM.grade();if(!g)return A;const F=A.filter(r=>r.g===g||r.g==null);return F.length?F:A},has:()=>NM.R().length>0,
  setGrade(v){S.rgrade=v?+v:null;if(!v){delete S.rgradeAuto;NM.guessG()}save();NM.match();save();render();NM.draw()},
  /* ===== 명렬 ===== */
@@ -30,13 +33,29 @@ var NM={W:null,
   if(!window.XLSX)throw new Error('엑셀 라이브러리를 불러오지 못했습니다(인터넷 연결 확인). CSV로 저장해 올리세요.');{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});return NM.parse(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''}))}},
  fromText(t){return NM.parse(String(t||'').split(/\r?\n/).map(l=>l.split(/\t|,|\s{2,}|\s(?=\S)/)))},
  /* 명렬은 이 기기 공용 하나(첫 화면·평가 안 어디서 바꿔도 모든 평가가 같이 씀) */
- async ensure(){if(!NM.G){try{const g=await tx('k','readonly',s=>s.get('ROSTER'),DBM);NM.G=Array.isArray(g)?g:[]}catch{NM.G=[]}}/* 예전(v31) 평가 안에만 넣어 둔 명렬은 앱 전체 명렬로 옮김 */if(!NM.G.length&&(S.roster||[]).length){NM.G=S.roster;tx('k','readwrite',s=>{s.put(NM.G,'ROSTER')},DBM).catch(()=>{})}},
+ async ensure(again){if(PCS.on){const y=NM.yr();if(NM.G&&NM.Y===y&&!again)return;NM.Y=y;NM.G=[];let L=null;
+   try{const d=await PCS.roster(null,y);L=Array.isArray(d.rows)?d.rows:[]}catch{}/* 못 읽으면 비워 둠 — 다른 학년도 이름을 쓰지 않게 */
+   if(NM.Y!==y||NM.yr()!==y)return NM.ensure();/* 그 사이 다른 평가를 엶 */
+   if(L)NM.G=L.length||!(S.roster||[]).length?L:S.roster;else{NM.Y=void 0;msg('⚠ 업무 데스크에서 학생 명렬을 읽지 못했습니다. 잠시 뒤 👥 학생 명렬을 다시 여세요.')}return}
+  if(!NM.G){try{const g=await tx('k','readonly',s=>s.get('ROSTER'),DBM);NM.G=Array.isArray(g)?g:[]}catch{NM.G=[]}}/* 예전(v31) 평가 안에만 넣어 둔 명렬은 앱 전체 명렬로 옮김 */if(!NM.G.length&&(S.roster||[]).length){NM.G=S.roster;tx('k','readwrite',s=>{s.put(NM.G,'ROSTER')},DBM).catch(()=>{})}},
  /* 올린 명렬은 그 학년만 바꿈(다른 학년 명렬은 그대로). 학년을 알 수 없는 줄은 고른 탭 학년(NM.tab) → 이 평가 학년 → 물어봄 */
  async set(L,src){if(!L.length)throw new Error('명렬에서 학생을 찾지 못했습니다. 학번·이름(또는 반·번호·이름) 열이 있는지 확인하세요.');
   if(L.some(r=>r.g==null)){let g=NM.tab||NM.grade();if(!g){const a=await appPrompt('이 명렬은 몇 학년인가요? (1·2·3)','1');if(a===null)return;g=+String(a).replace(/\D/g,'')||1}L.forEach(r=>{if(r.g==null)r.g=g})}
+  if(PCS.on)return NM.deskSet(L,src);
   const G=new Set(L.map(r=>r.g)),A=NM.all().filter(r=>!G.has(r.g)).concat(L).sort((a,b)=>(a.g??0)-(b.g??0)||(a.ban??0)-(b.ban??0)||(a.no??0)-(b.no??0));
   NM.G=A;if(WSCUR){delete S.roster;save()}tx('k','readwrite',s=>{s.put(A,'ROSTER')},DBM).catch(()=>{});if(!WSCUR)homeRender?.();msg(`${[...G].sort().map(g=>g+'학년').join('·')} 명렬 ${L.length}명을 이 기기에 저장했습니다${src?` (${src})`:''}. 다른 학년 명렬은 그대로 두고, 모든 평가가 학년에 맞춰 함께 씁니다. AI로는 보내지 않습니다.`)},
- async clear(g){const A=NM.all(),n=A.filter(r=>r.g===g).length;if(!await appConfirm(`${g}학년 명렬 ${n}명을 지울까요? (모든 평가에서 지워집니다)`))return;NM.G=A.filter(r=>r.g!==g);tx('k','readwrite',s=>{s.put(NM.G,'ROSTER')},DBM).catch(()=>{});if(WSCUR){NM.match();save();render()}else homeRender();NM.draw()},
+ /* 데스크 안: 올린 학년만 그 학년도 명렬로(앞 명렬은 지난 명렬로 남음). 같은 학년도 명렬과 학생이 절반 넘게 다르면 되물음 */
+ async deskSet(L,src){const y=NM.yr()||NM.sy();let r=await PCS.roster({rows:L,year:y});
+  if(r.ask){if(!await appConfirm(`이미 있는 ${y}학년도 ${r.ask.map(g=>g+'학년').join('·')} 명렬과 학생이 절반 넘게 다릅니다. ${y}학년도 명렬이 맞나요?\n(새 학년도 명렬이면 취소하고, 첫 화면 👥 학생 명렬에서 학년도를 바꿔 올리세요)`))return;r=await PCS.roster({rows:L,year:y,ok:true})}
+  if(WSCUR){delete S.roster;save()}await NM.ensure(true);if(!WSCUR)homeRender?.();msg(`${y}학년도 ${r.saved.map(g=>g+'학년').join('·')} 명렬 ${L.length}명을 이 PC에 저장했습니다${src?` (${src})`:''}. ${y}학년도 평가가 학년에 맞춰 함께 씁니다. AI로는 보내지 않습니다.`)},
+ /* 명렬 창에서 볼 학년도 고르기(첫 화면). 0 = 지금 명렬 */
+ async setY(v){NM.hy=+v||null;await NM.ensure();NM.draw()},
+ yBar(){if(!PCS.on)return'';const y=NM.yr(),n=NM.sy(),un=NM.all().some(r=>r.g===NM.tab&&r.y==null);
+  return`<p class="f" style="gap:6px;margin:0 0 8px">${WSCUR?`<b>${y}학년도 명렬</b> <span>이 평가의 학년도에 맞춰 읽습니다.</span>`:`<b>학년도</b> <select onchange="NM.setY(this.value)" aria-label="명렬 학년도">${[n+1,n,n-1,n-2].map(v=>`<option value="${v}"${v===y?' selected':''}>${v}학년도 명렬</option>`).join('')}</select> <span>새 명렬은 학년도를 고른 뒤 올리세요. 지난 학년도 평가의 이름은 그대로입니다.</span>`}</p>${un?'<p class="hint" style="margin:0 0 8px">학년도가 적혀 있지 않은 명렬입니다. 업무 데스크 ⚙ 설정 → 일반 → 학교 전체 명렬에서 학년도를 골라 주세요.</p>':''}`},
+ async clear(g){const A=NM.all(),n=A.filter(r=>r.g===g).length;
+  if(PCS.on){const y=NM.yr();if(!await appConfirm(`${y?y+'학년도 ':''}${g}학년 명렬 ${n}명을 지울까요? (그 학년도 평가 모두에서 이름이 빠집니다. 30일 안에는 업무 데스크 ⚙ 설정 → 일반 → 학교 전체 명렬에서 되돌릴 수 있습니다)`))return;
+   try{await PCS.roster({clear:g,year:y})}catch(e){return appAlert(e.message)}await NM.ensure(true);if(WSCUR){NM.match();save();render()}else homeRender();return NM.draw()}
+  if(!await appConfirm(`${g}학년 명렬 ${n}명을 지울까요? (모든 평가에서 지워집니다)`))return;NM.G=A.filter(r=>r.g!==g);tx('k','readwrite',s=>{s.put(NM.G,'ROSTER')},DBM).catch(()=>{});if(WSCUR){NM.match();save();render()}else homeRender();NM.draw()},
  /* ===== 이 브라우저 안의 글자 인식(Tesseract) — 부품은 SHA-384를 확인한 뒤에만 씀 ===== */
  b64(u8){let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)},
  async getV(u,h){const b=await(await fetch(u)).arrayBuffer(),d='sha384-'+NM.b64(new Uint8Array(await crypto.subtle.digest('SHA-384',b)));if(d!==h)throw new Error('글자 인식 부품이 예상과 달라 쓰지 않았습니다(보안 확인 실패): '+u.split('/').pop());return URL.createObjectURL(new Blob([b],{type:'text/javascript'}))},
@@ -103,9 +122,9 @@ var NM={W:null,
  badge(i){const p=S.pages[i];if(!NM.has())return'';const s=p.stu,low=!s||s.conf<.6&&!s.man,R=NM.R();
   return`<label class="nmb${low?' low':''}" title="학생 명렬과 대조한 결과(화면에서만 · AI로 보내지 않음)${p.hd?` — 읽은 글자: ${esc((p.hd.id||'')+' '+(p.hd.nm||''))}`:''}">${low?'⚠':'👤'} <select onchange="NM.pick(${i},this.value)"><option value="">${s?'':'학생 고르기'}</option>${(()=>{const M=new Set((NM.miss||[]).map(r=>r.id+'|'+r.name)),o=(r,k)=>`<option value="${k}"${s&&r.id===s.id&&r.name===s.name?' selected':''}>${esc((r.id||((r.ban??'')+'-'+(r.no??'')))+' '+r.name)}</option>`,I=R.map((r,k)=>[r,k]),A=I.filter(([r])=>M.has(r.id+'|'+r.name));return(A.length&&!s?`<optgroup label="답안지와 아직 안 맞춰진 학생">${A.map(([r,k])=>o(r,k)).join('')}</optgroup><optgroup label="전체 명렬">`:'')+I.map(([r,k])=>o(r,k)).join('')+(A.length&&!s?'</optgroup>':'')})()}</select></label>`},
  /* 명렬 창 */
- async open(){await NM.ensure();NM.tab=null;const d=$('#nmd');NM.draw();if(!d.open)d.showModal()},
+ async open(){const d=$('#nmd');if(PCS.on&&!WSCUR){NM.hy=NM.sy();d.addEventListener('close',()=>{NM.hy=null;if(!WSCUR)NM.ensure().then(homeRender)},{once:true})}await NM.ensure(PCS.on);NM.tab=null;NM.draw();if(!d.open)d.showModal()},
  draw(){const A=NM.all(),G=[1,2,3],tab=NM.tab=NM.tab||NM.grade()||(NM.gs()[0])||1,T=A.filter(r=>r.g===tab),cur=NM.grade();
-  $('#nmdb').innerHTML=`<p class="hint" style="margin:0 0 8px">학번·이름은 <b>이 기기에만</b> 저장하고 AI로 보내지 않습니다. <b>학년마다 따로</b> 넣어 두면 평가마다 맞는 학년 명렬을 씁니다(학급 이름 1-2반·2학년 3반에서 학년을 알아냄). 새 학년도에는 그 학년만 다시 올리세요.</p>
+  $('#nmdb').innerHTML=`<p class="hint" style="margin:0 0 8px">학번·이름은 <b>이 기기에만</b> 저장하고 AI로 보내지 않습니다. <b>학년마다 따로</b> 넣어 두면 평가마다 맞는 학년 명렬을 씁니다(학급 이름 1-2반·2학년 3반에서 학년을 알아냄). 새 학년도에는 그 학년만 다시 올리세요.</p>${NM.yBar()}
   ${WSCUR?`<p class="f" style="gap:6px;margin:0 0 8px"><b>이 평가</b> <select onchange="NM.setGrade(this.value)"><option value="">자동${cur&&!S.rgrade?` (${cur}학년)`:''}</option>${G.map(g=>`<option value="${g}"${S.rgrade==g?' selected':''}>${g}학년</option>`).join('')}</select> 명렬을 씁니다 ${A.length?`<button class="btn sm" onclick="$('#nmd').close();go(()=>NM.run(true),null,'👤 학번·이름 읽고 명렬과 대조(이 기기 안에서)')">🔍 학번·이름 다시 읽고 대조</button>`:''}</p>`:''}
   <div class="nmtabs">${G.map(g=>{const n=A.filter(r=>r.g===g).length;return`<button class="${g===tab?'on':''}" onclick="NM.tab=${g};NM.draw()">${g}학년 <small>${n?n+'명':'없음'}</small></button>`}).join('')}</div>
   <div class="f" style="gap:8px;flex-wrap:wrap;margin-top:8px">${fileBtn(`📂 ${tab}학년 명렬 ${T.length?'바꾸기':'올리기'}(엑셀·CSV)`,'vio','.xlsx,.xls,.csv,.txt','NM.fromFile(this.files[0]).then(async L=>{await NM.set(L,this.files[0].name);NM.draw()})')}<button class="btn ghost sm" onclick="const t=$('#nmta').value;(async()=>{try{await NM.set(NM.fromText(t),'붙여넣기');NM.draw()}catch(e){appAlert(e.message)}})()">📋 붙여넣은 글로 저장</button>${T.length?`<button class="btn ghost sm" onclick="NM.clear(${tab})">🗑 ${tab}학년 명렬 지우기</button>`:''}</div>
@@ -261,14 +280,14 @@ const wsDef=()=>{const d=new Date(),m=d.getMonth()+1,y=m<=2?d.getFullYear()-1:d.
 async function wsSaveIdx(){await tx('k','readwrite',s=>{s.put(WS,'WS')},DBM)}
 let wsT=0;function wsTouch(){if(!WSCUR)return;WSCUR.upd=Date.now();clearTimeout(wsT);wsT=setTimeout(()=>wsSaveIdx().catch(()=>{}),3000)}
 /* 처음 한 번: 예전 자료('S')가 있으면 "기존 자료" 평가로 목록에 올림(자료는 옮기지 않음) */
-async function wsInit(){try{await NM.ensure()}catch{}WS=(await tx('k','readonly',s=>s.get('WS'),DBM))||{list:[],last:''};if(!Array.isArray(WS.list))WS.list=[];
+async function wsInit(){/* 데스크 안에서는 첫 화면을 그릴 때 읽음 */if(!PCS.on)try{await NM.ensure()}catch{}WS=(await tx('k','readonly',s=>s.get('WS'),DBM))||{list:[],last:''};if(!Array.isArray(WS.list))WS.list=[];
  if(!WS.list.some(w=>w.id==='legacy')){const d=await tx('k','readonly',s=>s.get('S'),DBM);
   if(d&&((d.qs||[]).length||(d.pages||[]).length)){const perf=(d.qs||[]).length>0&&d.qs.every(q=>q.type=='rubric');WS.list.unshift({id:'legacy',kind:perf?'perf':'essay',title:'기존 자료 (이전 버전에서 쓰던 것)',made:Date.now(),upd:Date.now()});await wsSaveIdx()}}}
 async function wsStat(w){if(w.kind=='review')return XR.stat(w.id);if(w.kind=='exam')return XM.stat(w.id);try{const d=await tx('k','readonly',s=>s.get(w.id==='legacy'?'S':'S:'+w.id),w.id==='legacy'?DBM:dbWs());if(!d)return'비어 있음';const P=(d.pages||[]).filter(p=>!p.skip),Q=d.qs||[];let n=0,g=0;
  for(const p of P)for(const q of Q){const r=p.res?.[q.id];if(!r?.cropId&&!r?.text&&!r?.rv)continue;n++;if(r.rv&&r.score!==''&&r.score!=null)g++}
  return`문항 ${Q.length} · 학생 ${P.length}명${n?` · 채점 ${Math.round(100*g/n)}%`:''}`}catch{return''}}
 async function homeOpen(){if(busy)return appAlert('작업이 진행 중입니다. 중지한 뒤 평가 목록으로 가세요.');if(XC){try{await XM.leave()}catch(e){await appAlert('⚠ 출제 자료 저장에 실패했습니다: '+e.message)}}if(XRC){try{await XR.leave()}catch(e){await appAlert('⚠ 검토 자료 저장에 실패했습니다: '+e.message)}}if(WSCUR){await save();clearTimeout(wsT);await wsSaveIdx().catch(()=>{})}
- document.querySelectorAll('dialog[open]').forEach(d=>d.close());WSCUR=null;document.body.classList.add('home');$('#home').hidden=false;await homeRender()}
+ document.querySelectorAll('dialog[open]').forEach(d=>d.close());WSCUR=null;document.body.classList.add('home');$('#home').hidden=false;if(PCS.on)await NM.ensure(true);await homeRender()}
 async function homeRender(){const L=WS.list,E=L.filter(w=>w.kind!='perf'&&w.kind!='exam'&&w.kind!='review').sort((a,b)=>(b.year||0)-(a.year||0)||(b.sem||0)-(a.sem||0)||TERMS.indexOf(b.term)-TERMS.indexOf(a.term)||(b.upd||0)-(a.upd||0)),
   Pf=L.filter(w=>w.kind=='perf').sort((a,b)=>(b.year||0)-(a.year||0)||(b.sem||0)-(a.sem||0)||(b.upd||0)-(a.upd||0)),Xm=L.filter(w=>w.kind=='exam').sort((a,b)=>(b.year||0)-(a.year||0)||(b.sem||0)-(a.sem||0)||(b.round||0)-(a.round||0)||(b.upd||0)-(a.upd||0)),Rv=L.filter(w=>w.kind=='review').sort((a,b)=>(b.year||0)-(a.year||0)||(b.sem||0)-(a.sem||0)||(b.round||0)-(a.round||0)||(b.upd||0)-(a.upd||0)),st={};await Promise.all(L.map(async w=>st[w.id]=await wsStat(w)));
  const card=w=>{const ge=w.kind=='exam'&&E.find(x=>x.exam===w.id);return`<div class="wsc${w.id===WS.last||ge&&ge.id===WS.last?' last':''}" role="button" tabindex="0" onclick="wsEnter(${ja(w.id)})" onkeydown="if(event.key==='Enter')wsEnter(${ja(w.id)})"><b>${esc(wsName(w))}</b><span class="wa"><button onclick="event.stopPropagation();wsEdit(${ja(w.id)})" title="이름·학기 바꾸기">✏</button><button onclick="event.stopPropagation();wsDel(${ja(w.id)})" title="이 평가 삭제" style="color:var(--red)">🗑</button></span><small>${[wsSub(w),st[w.id],w.upd?'최근 작업 '+new Date(w.upd).toLocaleDateString('ko-KR'):''].filter(Boolean).map(esc).join(' · ')}${w.id===WS.last?' · <b style="color:var(--blue)">마지막으로 연 평가</b>':''}${ge?` · <a href="#" onclick="event.preventDefault();event.stopPropagation();wsEnter(${ja(ge.id)})">📝 서술형 채점 열기</a>`:''}</small></div>`};
@@ -292,8 +311,8 @@ function wsForm(w){const d=wsDef(),Y=new Date().getFullYear(),ys=[...new Set([Y+
  if(w.kind=='exam'){$('#wsb').innerHTML=`<div class="f">${yS.replace('<option value="">(지정 안 함)</option>','')} ${sS} <select id="wsr">${[1,2].map(r=>`<option value="${r}"${(w.round||1)==r?' selected':''}>${r}차</option>`).join('')}</select> 정기시험</div><div class="f">과목 <input id="wsj" value="${esc(w.subj||'')}" placeholder="예: 통합과학" style="width:160px"> 학년 <input id="wsg" value="${esc(w.grade||'')}" placeholder="1" style="width:50px"></div>${w.id?'':`<div class="f">객관식 <input id="wsmn" type="number" min="0" max="40" value="20" style="width:56px">문항 <input id="wsmp" type="number" min="0" step="0.5" value="70" style="width:64px">점 · 서술형 <input id="wssn" type="number" min="0" max="20" value="4" style="width:56px">문항 <input id="wssp" type="number" min="0" step="0.5" value="30" style="width:64px">점</div>`}<p class="hint">1차 = 중간고사, 2차 = 기말고사에 해당합니다. ${w.id?'':'만들면 이 수만큼 빈 문항을 만들고 배점을 나눈 뒤 1번 문항으로 바로 들어갑니다. 지난 시험의 출제 교사 명단과 학교 시험지 양식도 그대로 불러옵니다. '}시험일·과목코드·난이도별 배점은 들어가서 ⚙ 시험 설계에서 언제든 고칩니다.</p>`;return}
  $('#wsb').innerHTML=(perf?`<label class="f col">수행평가 제목 <input id="wsn" value="${esc(w.title||'')}" placeholder="예: 1학년 과학 탐구 보고서"></label><div class="f">학기(선택) ${yS} ${sS}</div><label class="f col">과목·학년 (선택) <input id="wsj" value="${esc(w.subj||'')}" placeholder="예: 통합과학 1학년"></label>`:
   `<div class="f">${yS} ${sS} <select id="wst2">${TERMS.map(t=>`<option${(w.term||d.term)==t?' selected':''}>${t}</option>`).join('')}</select>고사</div><label class="f col">과목·학년 (선택) <input id="wsj" value="${esc(w.subj||'')}" placeholder="예: 물리학Ⅰ 2학년"></label>${w.id==='legacy'?'<p class="hint">"기존 자료"에 학기를 정하면 목록에서 그 학기로 보입니다(자료는 그대로).</p>':''}`)}
-function wsNew(kind){WSE={kind,isNew:true};$('#wst').textContent=kind=='perf'?'새 수행평가':kind=='exam'?'새 정기고사 출제':kind=='review'?'새 시험 원안 검토':'새 서술형 평가';$('#wsok').textContent='만들고 들어가기';wsForm({kind});$('#wsd').showModal();setTimeout(()=>($('#wsn')||$('#wsj'))?.focus(),50)}
-function wsEdit(id){const w=WS.list.find(x=>x.id===id);if(!w)return;WSE={id,kind:w.kind};$('#wst').textContent='평가 정보 바꾸기';$('#wsok').textContent='저장';wsForm(w);$('#wsd').showModal()}
+function wsNew(kind){WSE={kind,isNew:true};$('#wst').textContent=kind=='perf'?'새 수행평가':kind=='exam'?'새 정기고사 출제':kind=='review'?'새 시험 원안 검토':'새 서술형 평가';$('#wsok').textContent='만들고 들어가기';wsForm({kind});deskSubj();$('#wsd').showModal();setTimeout(()=>($('#wsn')||$('#wsj'))?.focus(),50)}
+function wsEdit(id){const w=WS.list.find(x=>x.id===id);if(!w)return;WSE={id,kind:w.kind};$('#wst').textContent='평가 정보 바꾸기';$('#wsok').textContent='저장';wsForm(w);deskSubj();$('#wsd').showModal()}
 async function wsSubmit(){const perf=WSE.kind=='perf',y=$('#wsy').value,o={kind:WSE.kind,year:y?+y:null,sem:y?+$('#wss').value:null,subj:($('#wsj')?.value||'').trim()};
  if(WSE.kind=='review'){o.year=+y||new Date().getFullYear();o.sem=+$('#wss').value;o.round=+$('#wsr').value;delete o.subj}else if(WSE.kind=='exam'){o.year=+y||new Date().getFullYear();o.sem=+$('#wss').value;o.round=+$('#wsr').value;o.grade=$('#wsg').value.trim();if(WSE.isNew){const n=k=>Math.max(0,+($('#'+k)?.value)||0);XM._ndz={mcN:Math.min(40,Math.round(n('wsmn'))),mcPts:n('wsmp'),saN:Math.min(20,Math.round(n('wssn'))),saPts:n('wssp')};if(!XM._ndz.mcN&&!XM._ndz.saN)return appAlert('객관식이나 서술형 문항 수를 하나 이상 넣으세요.')}}else if(perf){o.title=$('#wsn').value.trim();if(!o.title)return appAlert('수행평가 제목을 입력하세요.')}else o.term=$('#wst2').value;
  if(WSE.isNew){const dup=WS.list.find(w=>w.kind=='essay'&&!perf&&w.year===o.year&&w.sem===o.sem&&w.term===o.term&&(w.subj||'')===o.subj);
@@ -310,7 +329,7 @@ async function wsEnter(id,isNew){const w=WS.list.find(x=>x.id===id);if(!w)return
  db=id==='legacy'?DBM:dbWs();SK=id==='legacy'?'S':'S:'+id;WSCUR=w;WS.last=id;wsSaveIdx().catch(()=>{});
  S={qs:[],pages:[],tpl:{},tplImg:null};PG=0;LISTON=false;qpKey='';ORD=new WeakMap();hdShow.clear();for(const k of['#ff','#qf','#pf','#tf'])if($(k))$(k).value='';
  msg('평가 자료를 불러오는 중…');try{await loadAll()}catch(e){await appAlert('저장된 자료를 불러오지 못했습니다: '+e.message)}
- S.kind=w.kind;S.dm=DM;stdMerge(S.std);if(isNew){S.step=1;await save()}
+ if(PCS.on)await NM.ensure(true);S.kind=w.kind;S.dm=DM;stdMerge(S.std);if(isNew){S.step=1;await save()}
  $('#wsTitle').textContent=wsName(w);{const b=$('#wsBack');if(b)b.innerHTML=w.exam&&WS.list.some(x=>x.id===w.exam)?`<button class="btn ghost sm" onclick="XM.backTo(${ja(w.exam)})" title="이 채점의 시험지(정기고사 출제)로">🖋 시험지로</button>`:''}$('#steps').textContent=w.kind=='perf'?'활동·루브릭 → 활동지 → 영역 → 전사 → 전사 확인 → 채점 (문제지·모범답안은 있을 때만)':'문제·기준 → 답안지 → 영역 → 전사 → 전사 확인 → 채점';document.title=wsName(w)+' — 통합 평가 도우미';$('#home').hidden=true;document.body.classList.remove('home');render();
  msg(`${wsName(w)} — ${isNew?'새 평가를 만들었습니다. 1단계부터 시작하세요.':'불러왔습니다.'}`);if($('#url').value)models()}
 const stdCell=q=>qStd(q).length?qStd(q).map(s=>`<span title="${esc(s.text)}">${esc(s.code||stdLab(s))}</span>`).join('<br>'):'<small style="color:var(--mut)">-</small>';

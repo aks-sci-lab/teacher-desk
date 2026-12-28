@@ -4,7 +4,7 @@ import base64
 import json
 import unittest
 
-from desk import evalroster, server, xlsxedit
+from desk import evalroster, schoolyear, server, xlsxedit
 from tests import test_server
 from tests.fake_firebase import FakeFirebase
 
@@ -33,7 +33,7 @@ class ApiTests(test_server.ServerTests):
         self.env.config.values.update({"grade": "1", "class_no": "3"})
         self.app.db.replace_students([{"number": 1, "name": "김가온"}, {"number": 2, "name": "이하늘"}])
         st, r = self.req("GET", "/api/roster")
-        self.assertEqual((st, r["grades"]), (200, {"1": {"students": 2, "classes": 1}}))
+        self.assertEqual((st, r["grades"]), (200, {"1": {"students": 2, "classes": 1, "year": schoolyear.of(), "mine": False}}))
         self.assertNotIn("김가온", json.dumps(r, ensure_ascii=False))
         self.assertEqual(len(self.roster()), 2)
         self.req("GET", "/api/roster")
@@ -50,7 +50,7 @@ class ApiTests(test_server.ServerTests):
         self.assertEqual(r["grades"]["1"]["students"], 2)   # 1학년은 그대로
         csv = "반,번호,이름\n1,1,김가온\n1,2,이하늘\n2,1,정새벽\n".encode("cp949")
         st, r = self.req("POST", "/api/roster", {"file": base64.b64encode(csv).decode(), "name": "명렬.csv", "grade": 1})
-        self.assertEqual((st, r["grades"]["1"]), (200, {"students": 3, "classes": 2}))   # 1학년을 통째로 바꿈(옛 3반 줄 빠짐)
+        self.assertEqual((st, r["grades"]["1"]), (200, {"students": 3, "classes": 2, "year": schoolyear.of(), "mine": False}))   # 1학년을 통째로 바꿈(옛 3반 줄 빠짐)
         book = xlsxedit.write_blank([{"name": "명렬", "rows": [["학번", "이름"], ["10101", "김가온"], ["10102", "이하늘"], ["10103", "박나래"]]}])
         st, r = self.req("POST", "/api/roster", {"file": base64.b64encode(book).decode(), "name": "명렬.xlsx"})
         self.assertEqual((st, r["saved"]), (200, 3))

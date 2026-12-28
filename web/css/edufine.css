@@ -17,7 +17,10 @@
 .ef-item:hover { background: var(--surface-2); }
 .ef-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ef-item.on { background: var(--surface); border-color: var(--line-strong); cursor: default; }
-.ef-item-t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 품의 이름 + 끝낸 일의 ⋯ (줄 높이는 그대로) */
+.ef-item-top { display: flex; align-items: center; gap: var(--sp-1); min-width: 0; }
+.ef-item-top .row-more { margin: -4px 0 -4px auto; flex: none; }
+.ef-item-t { min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ef-item-sub { display: flex; align-items: center; gap: var(--sp-2); font-size: var(--t-sm); color: var(--muted); white-space: nowrap; overflow: hidden; }
 .ef-tag { padding: 0 var(--sp-2); border-radius: var(--r-pill); font-size: var(--t-sm); }
 .ef-tag.now { background: var(--accent-soft); color: var(--accent); }

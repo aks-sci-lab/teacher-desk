@@ -12,6 +12,7 @@ import { store } from '../store.js';
 import { icon } from '../icons.js';
 import { openForm, openRoster } from './passes.js';
 import { openAbsenceForm } from './absence.js';
+import { showCounselOf } from './classrecords.js';
 
 const KIND_CLASS = { absent: 'absent', early: 'early', out: 'out', late: 'late' };
 let data = null;
@@ -257,9 +258,17 @@ function openStudent(d, n, name, anchor, typeFirst = false, fresh = false) {
             (d.missing[n] || []).length ? el('div.ch-pop-row', el('span.ch-pop-k', '안 낸 것'), el('span', d.missing[n].join(', '))) : null,
             el('label.ch-pop-memo', el('span.ch-pop-k', '특징'), input),
             el('div.ch-pop-row.foot', el('span.muted', '특징은 이 PC 에만 · Enter 로 저장'), el('span.spacer'),
-                el('button.btn.small.soft', { type: 'button', onclick: go(() => d.openSection('counsel')) }, '상담 기록'))),
+                el('button.btn.small.soft', { type: 'button', title: `${name} 학생의 상담 기록만`, onclick: go(() => { showCounselOf(n); d.openSection('counsel'); }) }, '상담 기록'))),
     });
     if (typeFirst) document.querySelector('.ch-pop-type button')?.focus();
+}
+
+// 다른 화면(찾기)에서 그 학생 작은 창만 띄움 — 학사 화면으로 옮기지 않음
+export async function openStudentCard(number, name, anchor) {
+    const d = await api.get('/api/class/home');
+    const { openClassroom } = await import('./classroom.js');
+    d.openSection = openClassroom;
+    openStudent(d, number, name, anchor);
 }
 
 export function renderClassHome(pane, openSection) {

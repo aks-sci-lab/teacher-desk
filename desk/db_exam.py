@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS eval_run (
     planned TEXT NOT NULL DEFAULT '', -- 예정 날짜 YYYY-MM-DD
     done TEXT NOT NULL DEFAULT '',    -- 시행 날짜 YYYY-MM-DD
     period TEXT NOT NULL DEFAULT '',  -- 교시(예: 3, 3~4)
-    source TEXT NOT NULL DEFAULT '',  -- teacher(선생님이 넣음) · cloud(태블릿 평가를 연 날)
+    source TEXT NOT NULL DEFAULT '',  -- teacher(선생님이 넣음) · cloud(태블릿 평가를 연 날) · pick(내 수업 날 후보에서 고름)
     updated_at TEXT NOT NULL,
     PRIMARY KEY (area_id, cls)
 );

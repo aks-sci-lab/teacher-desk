@@ -178,7 +178,7 @@ def _exam_rows(v):
         old if isinstance(old, list) else [])
 
 
-def _from_exam(db, config):
+def _from_exam_kv(db):
     """채점 앱에 올린 학년 명렬과 채점 자료(학번·이름). 자료가 커서 바뀐 때만 다시 읽고 db 에 붙여 둠."""
     where = ("FROM exam_kv WHERE store = 'k' AND kind = 'json' AND "
              "((dbn = 'essay-grader' AND key IN ('S', 'ROSTER')) OR (dbn = 'essay-grader-ws' AND key LIKE 'S:%'))")
@@ -198,6 +198,17 @@ def _from_exam(db, config):
                 names.add(_name(stu.get("name")))
                 ids.add(_sid(stu.get("id")))
     db._privacy_exam = (sig, names, ids)
+    return names, ids
+
+
+def _from_exam(db, config):
+    """채점 자료와 지금 명렬 + 지난 학년도·바꾸기 전 전체 명렬(roster_past)의 이름·학번."""
+    got = _from_exam_kv(db)
+    names, ids = set(got[0]), set(got[1])
+    for r in db.query("SELECT data FROM roster_past"):
+        for stu in json.loads(r["data"]):
+            names.add(_name(stu.get("name")))
+            ids.add(_sid(stu.get("id")))
     return names, ids
 
 

@@ -10,7 +10,7 @@ import csv
 import io
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
-from .. import evalroster, xlsx
+from .. import evalroster, rosteryears, schoolyear, xlsx
 
 MAX_FILE = 5 * 1024 * 1024
 
@@ -45,11 +45,20 @@ def _table(body):
     return evalroster.text_rows(text)
 
 
+def _state(app):
+    return {**evalroster.summary(app.db, app.config), **rosteryears.listing(app.db), "now": schoolyear.of()}
+
+
+def _year(v):
+    need(type(v) is int and 2000 <= v <= 2100, "학년도를 골라 주세요.")
+    return v
+
+
 @api("GET", "/api/roster")
 def roster_state(app, q, body):
-    """전체 명렬 요약(학년마다 반 수·학생 수) — 이름은 주지 않음."""
+    """전체 명렬 요약(학년마다 학년도·반 수·학생 수, 지난 명렬 past, 되돌릴 것 undo) — 이름은 주지 않음."""
     evalroster.migrate(app.db, app.config, app.config.data_dir)
-    return evalroster.summary(app.db, app.config)
+    return _state(app)
 
 
 @api("GET", "/api/roster/names")
@@ -64,11 +73,34 @@ def roster_names(app, q, body):
 
 @api("POST", "/api/roster")
 def roster_save(app, q, body):
-    """전체 명렬 올리기: {text} 또는 {file(base64), name}, grade(학년이 없는 줄에 붙일 학년). 올린 학년만 바뀜."""
+    """전체 명렬 올리기: {text} 또는 {file(base64), name}, grade(학년이 없는 줄에 붙일 학년), year(학년도, 없으면 올해). 올린 학년만 바뀜.
+    같은 학년도 명렬과 학생이 절반 넘게 다르면 저장하지 않고 {ask: [학년], year} — 맞으면 ok 를 붙여 다시."""
     grade = body.get("grade")
     need(grade in (None, "", 1, 2, 3), "학년은 1~3 이에요")
     rows = evalroster.parse_whole(_table(body), grade or None)
     need(rows, "명렬에서 학생을 찾지 못했어요. 한 줄에 '학번 이름' 또는 '학년 반 번호 이름'이 있어야 해요.")
-    grades = evalroster.save_whole(app.db, app.config.data_dir, rows)
-    app.db.log(f"전체 명렬: {'·'.join(f'{g}학년' for g in grades)} {len(rows)}명 올림")   # 이름은 남기지 않음
-    return {**evalroster.summary(app.db, app.config), "saved": len(rows), "saved_grades": grades}
+    year = _year(body["year"]) if body.get("year") is not None else schoolyear.of()
+    odd = [] if body.get("ok") is True else rosteryears.suspicious(app.db, app.config, rows, year)
+    if odd:
+        return {"ask": odd, "year": year}
+    grades = evalroster.save_whole(app.db, app.config.data_dir, rows, year)
+    app.db.log(f"전체 명렬({year}학년도): {'·'.join(f'{g}학년' for g in grades)} {len(rows)}명 올림")   # 이름은 남기지 않음
+    return {**_state(app), "saved": len(rows), "saved_grades": grades, "saved_year": year}
+
+
+@api("POST", "/api/roster/year")
+def roster_year(app, q, body):
+    """지금 명렬이 몇 학년도 것인지 선생님이 고름: {grade, year}."""
+    need(body.get("grade") in (1, 2, 3), "학년은 1~3 이에요")
+    year = _year(body.get("year"))
+    need(rosteryears.set_year(app.db, app.config.data_dir, body["grade"], year), "그 학년 명렬이 없어요. 창을 다시 열어 주세요.")
+    app.db.log(f"전체 명렬: {body['grade']}학년을 {year}학년도로 적음")
+    return _state(app)
+
+
+@api("POST", "/api/roster/undo")
+def roster_undo(app, q, body):
+    """바꾸거나 지우기 전 명렬로 되돌리기(30일): {id}."""
+    need(type(body.get("id")) is int and rosteryears.undo(app.db, app.config.data_dir, body["id"]), "되돌릴 명렬이 없어요. 창을 다시 열어 주세요.")
+    app.db.log("전체 명렬: 바꾸기 전 명렬로 되돌림")
+    return _state(app)

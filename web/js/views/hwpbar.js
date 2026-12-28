@@ -8,6 +8,7 @@ import * as RCV from './hwprowcol.js';
 import * as TV from './hwptable.js';
 import * as TT from './hwptext.js';
 import * as MEMO from './hwpmemo.js';
+import * as CMT from './hwpcomment.js';
 import * as CODES from './hwpcodes.js';
 import * as SYM from './hwpsymbol.js';
 import * as PG from './hwppage.js';
@@ -75,7 +76,8 @@ export function buildBar(ed) {
         ed.colorBtn = tile(el('span.hwp-color-a', '가'), '글자 색', '', () => TT.colorMenu(ed, ed.colorBtn), { kind: 'q', need: needSlot, tip: '고른 글의 글자 색 — 누르면 색 고르기' });
         ed.markBtn = tile('mark', '형광펜', '', () => TT.markMenu(ed, ed.markBtn), { kind: 'q', need: needSlot, on: (s, ctx) => TX.hasMark(ctx.cp), tip: '고른 글에 형광펜 — 색 고르기·지우기' });
         const quick = quickBox([ed.saveBtn, ed.undoBtn, ed.redoBtn,
-            tile('search', '찾기', 'F2 · Ctrl+F', () => TT.findPanel(ed, false), { kind: 'big', tip: '문서 전체에서 찾기 (Ctrl+L 다시 찾기, Ctrl+F2·Ctrl+H 찾아 바꾸기, 표 칸 안도)' })],
+            tile('search', '찾기', 'F2 · Ctrl+F', () => TT.findPanel(ed, false), { kind: 'big', tip: '문서 전체에서 찾기 (Ctrl+L 다시 찾기, Ctrl+F2·Ctrl+H 찾아 바꾸기, 표 칸 안도)' }),
+            tile('comment', '댓글', '', () => CMT.toggle(ed), { kind: 'big', on: () => CMT.isOn(ed), tip: '댓글로 고치기 — 고칠 곳(문단·표 칸)을 누르고 어떻게 고칠지 적으면 AI 가 그곳만 고쳐 보여 줘요' })],
             el('div.hwp-qrow', ed.fontSel,
                 fmt('－', '글자 작게', 'Alt+Shift+R', s => ed.bump(s, -1), { kind: 'mini' }), ed.size,
                 fmt('＋', '글자 크게', 'Alt+Shift+E', s => ed.bump(s, 1), { kind: 'mini' })),

@@ -71,6 +71,19 @@
     return String(s);
   }
 
+  // 되돌린 줄의 상태도 넣기 전으로(실제 나이스는 조회 직후 'EMPTIED' 로 나옴, 2026-12-28). 함수가 없거나 막히면 그대로 둠
+  function restoreRowState(ds, r, before) {
+    const now = rowStateName(ds, r);
+    const RS = window.cpr?.data?.tabledata?.RowState;
+    if (!before || now === before || !RS || RS[before] === undefined || typeof ds.setRowState !== 'function') return;
+    try { ds.setRowState(r, RS[before]); } catch (_) {}
+  }
+
+  function rowStateTable() {
+    const RS = window.cpr?.data?.tabledata?.RowState || {};
+    return Object.fromEntries(Object.keys(RS).filter((k) => ['number', 'string'].includes(typeof RS[k])).map((k) => [k, RS[k]]));
+  }
+
   function lengthsOf(ds, r) {
     const o = {};
     for (const c of LEN_COLS) { try { const v = ds.getValue(r, c); if (v !== undefined && v !== null && v !== '') o[c] = String(v); } catch (_) {} }
@@ -106,11 +119,14 @@
   }
 
   // [저장]이 무엇을 보내는지(검토 고칠 것 28): 서버 요청(submission)이 어떤 표를, 모든 줄인지 바뀐 줄만인지. 읽기만.
+  // 실제 나이스 앱에는 getAllSubmissions 가 없어(2026-12-28) [화면 분석]에서 본 요청 이름으로 하나씩 찾음.
   // eXBuilder6 함수 이름을 모르니 있는 것만 찾아 이름·숫자로 돌려줌(주소·값은 안 담음)
+  const SAVE_SUBS = ['subSave1', 'subSave2', 'subSaveOmGrd', 'subExcelUpload'];
   function saveInfo(app) {
     const out = { appFunctions: fnNames(app, /submission|submit/i), submissions: [] };
     let subs = [];
     try { if (typeof app.getAllSubmissions === 'function') subs = app.getAllSubmissions() || []; } catch (_) {}
+    if (!subs.length) subs = SAVE_SUBS.map((id) => { try { return app.lookup?.(id); } catch (_) { return null; } }).filter(Boolean);
     for (const sm of subs.slice(0, 20)) {
       const o = { id: String(sm?.id ?? ''), functions: fnNames(sm || {}, /request|data|payload|send/i), requests: [] };
       let n = 0;
@@ -159,6 +175,7 @@
       hasColumns: Object.fromEntries([COL_NUM, COL_NAME, COL_TEXT, 'enableYn', ...LEN_COLS].map((c) => [c, cols.length ? cols.includes(c) : null])),
       classNoShape: rows.slice(0, 3).map((g) => g.classNo.replace(/\d/g, '9')),
       rowStates: states,
+      rowStateTable: rowStateTable(),
       byteSamples: samples,
       emptyRowLengths: firstEmpty ? lengthsOf(ds, firstEmpty.r) : null,
       dsFunctions: fnNames(ds, /(row|state|modif|update|revert|commit|value|change)/i),
@@ -246,6 +263,7 @@
         // 나이스가 줄 되돌리기(revertRow)를 주면 그걸로 — 줄 상태도 '안 바뀜'으로 돌아감. 없으면 옛 글을 다시 넣음
         if (typeof ds.revertRow === 'function' && u.stateBefore === 'UNCHANGED') ds.revertRow(u.r); else ds.setValue(u.r, COL_TEXT, u.before);
         if (String(ds.getValue(u.r, COL_TEXT) ?? '') !== u.before) ds.setValue(u.r, COL_TEXT, u.before);
+        restoreRowState(ds, u.r, u.stateBefore);
         restored++;
       } catch (_) { skipped.push(u.r); }
     }
