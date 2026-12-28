@@ -12,6 +12,7 @@ from pathlib import Path, PurePosixPath
 
 NAME_YEAR = re.compile(r"(20\d\d)\s*학년도")
 NAME_TERM = re.compile(r"([12])\s*학기")
+FORM_END = re.compile(r"(양식|서식)$")
 VERSION_WORDS = (("최종", 3), ("제출", 2), ("수정", 1))
 OPEN_CHECKS = 12          # 이름만 있는 파일로 의심될 때 실제로 열어 보는 수
 
@@ -45,6 +46,18 @@ def family(path, keep_year=False, keep_term=False):
     return (left, name_year(path) if keep_year else None, term and term.group(1))
 
 
+def _join_forms(spots, names):
+    """'○○ 평가서 양식'(작년)과 '○○ 평가서(배부용)'(올해)처럼 '양식' 이 붙고 안 붙은 묶음을 하나로.
+    이름에 적힌 해가 모두 있고 겹치지 않을 때만 — 같은 해의 빈 양식과 채운 문서는 다른 문서."""
+    for fam in [f for f in spots if FORM_END.search(f[0])]:
+        plain = (FORM_END.sub("", fam[0]), *fam[1:])
+        if plain not in spots or len(plain[0]) < 3:
+            continue
+        a, b = ({name_year(names[i]) for i in spots[f]} for f in (fam, plain))
+        if None not in a | b and not a & b:
+            spots[plain] = sorted(spots[plain] + spots.pop(fam))
+
+
 def order(items, path, year, mtime, keep_year=False, text="", fixed=lambda x: False):
     """점수 순 목록 → 같은 묶음끼리만 자리를 바꿔 최신부터.
     keep_year: 해를 정해서 찾는 중이면(작년 시수표, '2025학년도 …') 다른 해끼리는 바꾸지 않음.
@@ -54,6 +67,8 @@ def order(items, path, year, mtime, keep_year=False, text="", fixed=lambda x: Fa
         fam = None if fixed(x) else family(path(x), keep_year, keep_term)
         if fam:
             spots.setdefault((fam, year(x)) if keep_year else fam, []).append(i)
+    if not keep_year:
+        _join_forms(spots, [path(x) for x in items])
     out = list(items)
     for at in spots.values():
         if len(at) > 1:

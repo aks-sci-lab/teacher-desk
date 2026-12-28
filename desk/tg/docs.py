@@ -3,7 +3,7 @@
 Bot 이 이 클래스를 물려받아 씁니다 (desk/telegram.py).
 """
 
-from .. import refpick
+from .. import folderfresh, refpick
 from .common import *  # noqa: F401,F403  명령 낱말·한도·도우미 함수
 
 
@@ -56,6 +56,7 @@ class DocsMixin:
         elif not folderdoc.counts(self.db)["files"]:
             note = "아직 폴더 색인이 없습니다 ('/색인' 을 보내면 지금 만듭니다, 파일 수에 따라 몇 분)."
         else:
+            folderfresh.before_search(self.db, self.config, task)
             names = [s["name"] for s in self.db.students()]   # 앱 AI 채팅과 같은 추천 부품: 학생 자료·관계없는 파일은 미리 체크하지 않음 (12-24)
             found = refpick.suggest(self.db, self.config["folderdoc_folder"], task, names=names, make=True)["files"]
             found = [f for f in found if not f.get("empty")][:DOC_CANDIDATES]
