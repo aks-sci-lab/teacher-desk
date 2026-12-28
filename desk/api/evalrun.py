@@ -63,7 +63,7 @@ def evalrun_fill(app, q, body):
 
 @api("GET", "/api/evalexport")
 def evalexport_get(app, q, body):
-    """평가 자료 꺼내기(읽기만): ?ws=채점 앱 평가 id[&area=영역 줄] → 학생마다 점수·결시·세특 초안·자기 평가서.
+    """평가 자료 꺼내기(읽기만): ?ws=채점 앱 평가 id[&area=영역 줄] → 학생마다 점수·결시·보내도 되는지(state·why)·세특 초안·자기 평가서.
     ws 가 없으면 채점 앱 평가 목록. 나이스 점수 파일·세특 넣기가 씀(이 PC 안에서만)."""
     ws = q.get("ws") or ""
     if not ws:
@@ -73,6 +73,6 @@ def evalexport_get(app, q, body):
     except ValueError:
         area = None
     try:
-        return evalexport.export(app.db, ws, area)
+        return evalexport.export(app.db, ws, area, app.config)
     except evalexport.ExportError as e:
         raise ApiError(400, str(e)) from e

@@ -1,0 +1,28 @@
+{
+ "_": "채점 앱(web/exam/js)과 desk/evalready.py 가 같은 답을 내는지 두 쪽 시험이 함께 보는 표. 지어낸 자료.",
+ "rv": [
+  [{"id": "1", "pts": 10}, "10|||"],
+  [{"id": "1", "pts": 5.5, "crit": "① 2점", "kw": "수소", "text": "쓰시오"}, "5.5|① 2점|수소|쓰시오"],
+  [{"id": "1", "pts": 5, "crit": "", "kw": "", "text": "", "ans": "물", "sim": null, "type": "text"}, "5||||물|"],
+  [{"id": "1", "pts": 5, "crit": "c", "kw": "", "text": "t", "sim": "비슷", "type": "fig"}, "5|c||t||비슷|t:fig"],
+  [{"id": "1", "pts": 5, "text": "활동", "type": "rubric", "rub": [{"name": "탐구", "lv": [{"n": "상", "pts": 5, "d": "표준편차를 \"씀\"\n둘째 줄"}, {"n": "하", "pts": 1.5, "d": ""}]}]}, "5|||활동|t:rubric|r:[{\"name\":\"탐구\",\"lv\":[{\"n\":\"상\",\"pts\":5,\"d\":\"표준편차를 \\\"씀\\\"\\n둘째 줄\"},{\"n\":\"하\",\"pts\":1.5,\"d\":\"\"}]}]"],
+  [{"id": "1", "pts": 5, "text": "활동", "type": "rubric"}, "5|||활동|t:rubric|r:[]"],
+  [{"id": "1", "pts": 3, "text": "식", "type": "math", "mx": {"final": "x=1/2", "tol": 0.05}}, "3|||식|t:math|mx:{\"final\":\"x=1/2\",\"tol\":0.05}"]
+ ],
+ "off": [
+  [{"rv": "x", "score": 3, "elems": [{"got": 2}, {"got": 2}]}, {"pts": 5}, true],
+  [{"rv": "x", "score": 4, "elems": [{"got": 2}, {"got": 2}]}, {"pts": 5}, false],
+  [{"rv": "x", "score": 3, "sumOk": 3, "elems": [{"got": 2}, {"got": 2}]}, {"pts": 5}, false],
+  [{"rv": "x", "score": 3, "tEdit": true, "elems": [{"got": 2}, {"got": 2}]}, {"pts": 5}, false],
+  [{"rv": "x", "score": 3, "tEdit": true, "ruling": "인정", "elems": [{"got": 2}, {"got": 2}]}, {"pts": 5}, true],
+  [{"rv": "x", "score": 5, "elems": [{"got": 4}, {"got": 2}]}, {"pts": 5}, false],
+  [{"rv": "x", "score": 3, "elems": [{"got": 2}]}, {"pts": 5, "type": "rubric"}, false]
+ ],
+ "part": [
+  [{"score": 2, "elems": [{"got": 2}, {"got": null}]}, true],
+  [{"score": 2, "sumOk": 2, "elems": [{"got": 2}, {"got": null}]}, false],
+  [{"score": 4, "elems": [{"got": 2}, {"got": 2}]}, false],
+  [{"score": 3, "elems": [{"got": 2}, {"got": null}]}, false],
+  [{"score": 3}, false]
+ ]
+}
