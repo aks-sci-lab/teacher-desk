@@ -10,12 +10,12 @@ const DIR = path.join(__dirname, '..', 'neis-work-auto');
 const read = (f) => fs.readFileSync(path.join(DIR, f), 'utf8');
 const C = require(path.join(DIR, 'seteuk-core.js'));
 
-const RowState = { UNCHANGED: 0, INSERTED: 1, UPDATED: 2, DELETED: 4 };
+const RowState = { UNCHANGED: 0, INSERTED: 1, UPDATED: 2, DELETED: 4, EMPTIED: 8 };
 
-function fakeNeis(rows, { subject = '물리학Ⅰ', setValueThrows = false, finYn = 'N', noDirty = false, cols = null } = {}) {
+function fakeNeis(rows, { subject = '물리학Ⅰ', setValueThrows = false, finYn = 'N', noDirty = false, cols = null, startState = RowState.UNCHANGED, subs = {} } = {}) {
   const search = { sbjtNm: subject, sbjtCd: 'S1', grd: '2', sem: '1', ayr: '2026', etbClrmCd: 'C3' };
   const data = rows.map((r) => ({ enableYn: 'Y', genDetaAbtSpablMteCnLength: '1500', ...r }));
-  const state = data.map(() => RowState.UNCHANGED);
+  const state = data.map(() => startState);
   const clicks = [];
   const ds = {
     id: 'dsGridMain',
@@ -23,13 +23,14 @@ function fakeNeis(rows, { subject = '물리학Ⅰ', setValueThrows = false, finY
     getValue: (r, c) => data[r][c],
     setValue: (r, c, v) => { if (setValueThrows) throw new Error('막힘'); data[r][c] = v; if (!noDirty) state[r] = RowState.UPDATED; },
     getRowState: (r) => state[r],
+    setRowState: (r, s) => { state[r] = s; },
     getColumnNames: () => cols || ['classNo', 'stuFlnm', 'genDetaAbtSpablMteCn', 'enableYn', 'genDetaAbtSpablMteCnLength', 'totalLength', 'stuInvlNo'],
   };
   const grd = { id: 'grdMain', dataSet: ds, redraw() {}, click() { clicks.push('grd'); } };
   const dm = { getValue: (k) => search[k] };
   const dmChk = { getValue: (k) => (k === 'finYn' ? finYn : '') };
   const btn = (id) => ({ id, type: 'button', click() { clicks.push(id); } });
-  const ctrls = { grdMain: grd, dsGridMain: ds, dmSearch: dm, dmCheckTeukDesc: dmChk, btnSave: btn('btnSave'), btnSearch: btn('btnSearch'), btnDelete: btn('btnDelete'), txa1: { type: 'textarea' } };
+  const ctrls = { grdMain: grd, dsGridMain: ds, dmSearch: dm, dmCheckTeukDesc: dmChk, btnSave: btn('btnSave'), btnSearch: btn('btnSearch'), btnDelete: btn('btnDelete'), txa1: { type: 'textarea' }, ...subs };
   const inst = { app: { id: 'edu/sw/his/scr/mc/his_scrmc50_m00' }, lookup: (id) => ctrls[id] };
 
   const listeners = [];
@@ -258,4 +259,23 @@ test('진단은 [저장]이 보내는 것(서버 요청)을 이름·숫자로만
   const d = f.call('SETEUK_DIAGNOSE');
   assert.ok(d.saveInfo && Array.isArray(d.saveInfo.submissions));
   assert.doesNotMatch(JSON.stringify(d), /김가온|비밀 글/);
+});
+
+test('실제 나이스처럼 조회 직후 줄 상태가 EMPTIED: 넣고 되돌리면 글과 줄 상태가 처음으로', () => {
+  const f = fakeNeis(ROWS, { startState: RowState.EMPTIED });
+  const inputs = [{ line: 1, classNo: '3/1', name: '김가온', text: '새 글' }];
+  const p = f.call('SETEUK_PLAN', { inputs });
+  const r = f.call('SETEUK_FILL', { inputs, fingerprint: p.fingerprint });
+  assert.equal(r.results[0].rowState, 'UPDATED');
+  assert.equal(r.results[0].stateWarn, false);
+  assert.equal(f.call('SETEUK_UNDO').restored, 1);
+  assert.equal(f.data[0].genDetaAbtSpablMteCn, '');
+  assert.equal(f.state[0], RowState.EMPTIED);
+});
+
+test('읽기 진단: getAllSubmissions 가 없으면 저장 요청을 이름으로 찾아 어떤 표를 어떻게 보내는지 적음', () => {
+  const subSave1 = { id: 'subSave1', getRequestDataCount: () => 1, getRequestData: () => ({ data: { id: 'dsGridMain' }, payloadType: 'modified' }), send() { throw new Error('보내면 안 됨'); } };
+  const d = fakeNeis(ROWS, { subs: { subSave1 } }).call('SETEUK_DIAGNOSE');
+  assert.deepEqual(d.saveInfo.submissions.map((s) => [s.id, s.requests]), [['subSave1', [{ data: 'dsGridMain', payload: 'modified' }]]]);
+  assert.equal(d.rowStateTable.EMPTIED, RowState.EMPTIED);
 });

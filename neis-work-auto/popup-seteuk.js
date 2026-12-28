@@ -146,7 +146,7 @@
     const L = [`## 세특 화면 읽기 진단`, `- 과목: ${d.subject?.sbjtNm || '?'} (${d.subject?.ayr || ''} ${d.subject?.sem || ''}학기 ${d.subject?.grd || ''}학년)`,
       `- 줄 ${d.rowCount} · 입력 가능 ${d.enabledRows} · 글 있음 ${d.filledRows}`,
       `- 반/번호 모양: ${d.classNoShape.join(', ')}`, `- 열 있음: ${JSON.stringify(d.hasColumns)}`,
-      `- 줄 상태: ${JSON.stringify(d.rowStates)}`, `- 빈 줄 숫자 열: ${JSON.stringify(d.emptyRowLengths)}`, `- 글자 수 견주기(우리 셈 / 화면 숫자):`];
+      `- 줄 상태: ${JSON.stringify(d.rowStates)} · 상태 표: ${JSON.stringify(d.rowStateTable || {})}`, `- 빈 줄 숫자 열: ${JSON.stringify(d.emptyRowLengths)}`, `- 글자 수 견주기(우리 셈 / 화면 숫자):`];
     d.byteSamples.forEach((s, i) => L.push(`  ${i + 1}. 한글3+줄바꿈2=${s.ours}, 한글3=${s.utf8NoNewline}, 한글2=${s.twoPerHangul}, 줄바꿈 ${s.newlines} → 화면 ${JSON.stringify(s.screen)}`));
     L.push(`- 한 학생 여러 줄: ${d.studentsWithManyRows}명 · taGb: ${JSON.stringify(d.taGbKinds)} · 줄바꿈: ${JSON.stringify(d.newlineKinds)} · 학적변동/전입 줄: ${d.changedRows} · 마감: ${d.closed}`);
     L.push(`- dsGridMain 함수: ${d.dsFunctions.join(', ')}`, `- grdMain 함수: ${d.grdFunctions.join(', ')}`, `- 편집창: ${JSON.stringify(d.editors)}`);
