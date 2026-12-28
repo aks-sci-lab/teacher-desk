@@ -10,10 +10,9 @@
 - 주의: 창·단추 규칙은 `docs/UI-RULES.md` '업무 흐름 규칙'.
 
 ## 디자인
-- 지금: 색 분위기 '섞은 안 3 + One UI', 아래 상태 줄, 브리핑 위젯, 위쪽 탭 = 열린 창 모음, 증 쓰기 한 장, 학사(자리 배치도 첫 화면, 시간표·달력은 큰 팝업), 이달 출석부(주·달), 앱 창, 브리핑 '오늘 남은 것'.
-- 다음: P4·P6 끝(12-21). P5 시간표·일정 화면(`DESIGN.md`, 새 일정은 `eventpop.js` 를 씀).
-- 주의: 정해진 것·거절 시안 `docs/DESIGN-HANDOFF.md`, 규칙 `docs/UI-RULES.md`.
-
+- 지금: **12-28 부터 안티그래비티가 맡음.** B안(One UI) 기준값·88px 아이콘 막대·큰 제목 머리·칸 떠오름, 브리핑 위젯, 학사(시간표·달력은 큰 팝업), 설정 네 칸, 일정·쪽지·공문 창(0.6.339).
+- 다음: `docs/DESIGN-HANDOFF.md` 2장 차례 — 1번 시간표·달력 팝업 다듬기(P5)부터.
+- 주의: 피할 파일·선생님 취향·규칙은 `docs/DESIGN-HANDOFF.md`, 화면 규칙 `docs/UI-RULES.md`.
 ## 수업·진도
 - 지금: 왼쪽 메뉴 [수업] = 진도표 화면(`web/js/views/lessons.js`, 옛 길은 모두 `openLessons`, 평가계획서의 평가 줄 `desk/lessonevals.py`, 학기 지도 띠 `lessonmap.js`, 수업 카드 `lesson-card.js`), 브리핑 '오늘 수업' 교시 카드, 텔레그램 '3반 진도'(R4), 전자칠판 짧은 주소·폰 QR·번호(R3, `pass/board/`).
 - 다음: **차시 슬라이드**(개발자 모드, `web/js/slides/`·`desk/slidestore.py`): 보기·발표·교실용 파일, 교과서 PDF 에서 쪽 고르기(`desk/bookread.py`, 사본은 `data/books/` 에만), AI 원고(`desk/slidedraft.py`), 교과서 밖 추천(`desk/slidebeyond.py`, Claude API 연결만), 교과서 그림 잘라 넣기(`crop.js`), 화면에서 고치기(`edit.js`·`desk/slideedit.py`), 평가·성취기준 잇기(`desk/slideplan.py`), 의견 달아 고치기·내용 점검(`notes.js`·`desk/slidenotes.py`·`slidecheck.py`)까지 됨 → 교실 PC·전자칠판에서 파일 열기, Claude API 로 원고 쓰기·추천 찾기(관문 1, 추천은 다시 채점 전까지 개발자 모드만) → 실제 수업에 한 차시 써 보기(관문 2). R2 드라이브 고르기 열쇠 넣음(개발자 모드) → 학교 PC 확인 뒤 숨김 풀기. [수업] 카드에서 활동지 만들기(12-09 계획 L4).
