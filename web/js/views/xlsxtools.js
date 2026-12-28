@@ -13,6 +13,7 @@ import { quickSort, openSort, openFilter } from './xlsxsort.js';
 import { toggleMerge, toggleFreeze, hideSel, unhideSel, sizeDialog, headMenuItems } from './xlsxlayout.js';
 import { toGrid } from './xlsxkeys.js';
 import { insertSel, deleteSel, structMenuItems } from './xlsxstruct.js';
+import * as CMT from './xlsxcomment.js';
 
 // 단추 하나: 그림(앱 아이콘 한 벌) + 이름·단축키 풍선. kind 는 edkit/bar.js (big 빠른 줄 · sm 작은 단추)
 const toolBtn = (ico, label, keys, fn, opt = {}) => barBtn(ico, label, keys, guarded(fn), opt);
@@ -50,7 +51,8 @@ export function buildPanel(ed) {
     ed.undoBtn.disabled = true;
     ed.redoBtn = toolBtn('redo', '다시 실행', 'Ctrl+Y', () => ed.redo(), { kind: 'big' });
     ed.redoBtn.disabled = true;
-    const quick = quickBox([ed.saveBtn, ed.undoBtn, ed.redoBtn, toolBtn('search', '찾기', 'Ctrl+F', () => openFind(ed, false), { kind: 'big', tip: '시트에서 글자 찾기 (Ctrl+H 바꾸기)' })],
+    const quick = quickBox([ed.saveBtn, ed.undoBtn, ed.redoBtn, toolBtn('search', '찾기', 'Ctrl+F', () => openFind(ed, false), { kind: 'big', tip: '시트에서 글자 찾기 (Ctrl+H 바꾸기)' }),
+        ed.cmtBtn = toolBtn('comment', '댓글', '', () => CMT.toggle(ed), { kind: 'big', tip: '댓글로 고치기 — 고칠 칸을 누르고 어떻게 고칠지 적으면 AI 가 그 칸만 고쳐 보여 줘요' })],
         buildFmtBar(ed));
 
     // 파일 묶음은 파일 이름 바로 아래 맨 위 (한글 편집기와 같은 자리, 선생님 12-15 "파일도 제일 위로 올려줘")
@@ -148,6 +150,7 @@ export function showCellMenu(ed, e, r, c) {
         { label: '잘라내기', keys: 'Ctrl+X', onclick: () => ed.cutRange() },
         { label: '내용 지우기', keys: 'Delete', onclick: () => ed.clearRange() },
         { label: '선택 범위 합계 넣기', keys: 'Alt+=', onclick: () => autoFunc(ed, 'SUM') },
+        { label: '댓글로 고치기…', onclick: () => CMT.here(ed) },
         '-',
         { label: '셀 서식…', keys: 'Ctrl+1', onclick: () => openFormatDialog(ed) },
         { label: '칸 병합 / 풀기', onclick: () => toggleMerge(ed) },

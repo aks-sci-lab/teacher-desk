@@ -1,15 +1,16 @@
 // 댓글로 고치기 (2026-12-28, 선생님 "클릭해서 댓글 달고 댓글 단 부분만 보도록 / 예전 클로드에서 슬라이드 편집하던 것 처럼") — 편집기 공통.
 // 흐름: [댓글]을 켬 → 고칠 곳을 누름 → 그 옆 작은 칸에 적고 Enter → AI 가 그곳만 보고 고침 → 바뀐 낱말을 견주어 보고 [넣기].
 // 여러 곳에 달아 두고 [모두 고치기]도 됨(차례로 하나씩). 댓글은 이 화면에만 있고 파일에는 안 들어감(닫으면 사라짐).
-// 어디를 골랐는지·글 읽기·넣기·자리 그리기는 편집기 몫(host): 한글 views/hwpcomment.js. 엑셀도 같은 모양으로 붙임.
-//   host = { wrap, area(굴리는 칸), docName(), name(targets), items(targets) → [{ text, where, around }], piece(targets) → [글],
-//            rect(targets) → 화면 사각형 | null, put(댓글, texts) → 되돌리기 함수, redraw(), focus(), alive() }
+// 어디를 골랐는지·글 읽기·넣기·자리 그리기는 편집기 몫(host): 한글 views/hwpcomment.js, 엑셀 views/xlsxcomment.js.
+//   host = { wrap, area(굴리는 칸), hint(위 한 줄 안내), docName(), name(targets), items(targets) → [{ text, where, around }], piece(targets) → [글],
+//            rect(targets) → 화면 사각형 | null, put(댓글, texts) → 되돌리기 함수, redraw(), focus(), alive(), reveal(targets),
+//            (있으면) label(target) 견주기 앞에 붙일 칸 이름, extra(targets) 서버에 더 보낼 것, check(targets, 옛 글, 새 글) → { texts, note } 넣어도 되는지 }
 import { api } from '../api.js';
-import { el, clear, toast, guarded } from '../ui.js';
+import { el, toast, guarded } from '../ui.js';
 import { icon } from '../icons.js';
 import { wordDiff } from './textdiff.js';
 
-const MAX_ITEMS = 60, MAX_TEXT = 4000, MAX_ALL = 14000;   // desk/docfix.py 와 같음 (모두 합친 글자 수는 화면에서만)
+const MAX_ITEMS = 200, MAX_TEXT = 4000, MAX_ALL = 14000;   // desk/docfix.py 와 같음 (모두 합친 글자 수는 화면에서만)
 
 export class Comments {
     constructor(host) {
@@ -45,7 +46,7 @@ export class Comments {
         if (!this.on && !done && !run) return;
         const b = (t, tip, fn, cls = '') => el(`button.btn.small${cls}`, { type: 'button', title: tip, onclick: guarded(fn) }, t);
         this.strip = el('div.ed-cmt-strip', icon('comment'),
-            el('span', { role: 'status' }, run ? `AI 가 ${run}곳을 고치는 중이에요` : this.on ? '고칠 곳을 누르고 댓글을 적으세요 · 글을 끌면 그 글만' : 'AI 가 고친 곳이 있어요'),
+            el('span', { role: 'status' }, run ? `AI 가 ${run}곳을 고치는 중이에요` : this.on ? this.h.hint : 'AI 가 고친 곳이 있어요'),
             el('span.sp'),
             drafts > 1 ? b(`모두 고치기 ${drafts}`, '적어 둔 댓글을 차례로 AI 에게 보내요', () => this.sendAll()) : null,
             done ? b(`고친 곳 보기 ${done}`, 'AI 가 고친 글을 견주어 보고 넣어요', () => this.next()) : null,
@@ -99,12 +100,13 @@ export class Comments {
         c.state = 'run';
         const old = this.h.piece(c.targets), sent = JSON.stringify(old);
         try {
-            const r = await api.post('/api/ai/docfix', { doc: this.h.docName(), say, items: this.h.items(c.targets), before: c.before });
+            const r = await api.post('/api/ai/docfix', { doc: this.h.docName(), say, items: this.h.items(c.targets), before: c.before, ...this.h.extra?.(c.targets) });
             if (!this.h.alive() || !this.list.includes(c)) return;
             if (JSON.stringify(this.h.piece(c.targets)) !== sent) throw new Error('고치는 사이 이 부분의 글이 바뀌었어요. [다시 고치기]를 눌러 주세요.');
             const last = c.before[c.before.length - 1]?.texts;   // 더 고치기에서 AI 가 안 보낸 곳은 앞에 고친 글 그대로
             const texts = old.map((t, i) => r.items.find(x => x.i === i)?.text ?? last?.[i] ?? t);
-            Object.assign(c, { state: 'done', texts, old, note: r.note, model: r.model, said: say, say: '' });
+            const chk = this.h.check?.(c.targets, old, texts) || { texts, note: '' };
+            Object.assign(c, { state: 'done', texts: chk.texts, old, note: [r.note, chk.note].filter(Boolean).join(' '), model: r.model, said: say, say: '' });
         } catch (e) {
             if (!this.h.alive()) return;
             Object.assign(c, { state: 'fail', err: e.message || String(e) });
@@ -157,7 +159,7 @@ export class Comments {
             el('div.ed-cmt-head', icon('comment'), el('b', c.gone ? `댓글 ${c.n}` : this.h.name(c.targets)),
                 el('button.ed-find-x', { type: 'button', title: '닫기 (Esc)', 'aria-label': '닫기', onclick: () => this.shut() }, '×')),
             done ? el('p.ed-cmt-said', c.said) : null,
-            done && !same ? el('div.ed-cmt-diff', c.texts.map((t, i) => (t === c.old[i] ? null : diffNode(c.old[i], t)))) : null,
+            done && !same ? el('div.ed-cmt-diff', c.texts.map((t, i) => (t === c.old[i] ? null : diffNode(c.old[i], t, c.texts.length > 1 ? this.h.label?.(c.targets[i]) : '')))) : null,
             same ? el('p.ed-cmt-note', c.note || '바꿀 곳이 없다고 해요.') : null,
             done && !same && c.note ? el('p.ed-cmt-note', `확인할 점: ${c.note}`) : null,
             busy ? el('p.ed-cmt-wait', { role: 'status' }, el('span.spin', { 'aria-hidden': 'true' }), '고치는 중… 그동안 다른 곳에 댓글을 달아도 돼요.') : null,
@@ -226,9 +228,12 @@ export class Comments {
 
 function grow(ta) { ta.style.height = 'auto'; ta.style.height = `${Math.min(ta.scrollHeight + 2, 140)}px`; }
 
-function diffNode(a, b) {
-    if (!b) return el('div.ed-cmt-one', el('del', a), el('span.muted', ' (지움)'));
-    return el('div.ed-cmt-one', wordDiff(a, b).map(p => (p.k ? el(p.k, p.t) : p.t)));
+function diffNode(a, b, label) {
+    const at = label ? el('span.ed-cmt-at', label) : null;
+    if (!b) return el('div.ed-cmt-one', at, el('del', a), el('span.muted', ' (지움)'));
+    const d = wordDiff(a, b);
+    if (d.length === 2 && d[0].k && d[1].k) return el('div.ed-cmt-one', at, el('del', a), ' → ', el('ins', b));   // 통째로 바뀐 숫자·짧은 글
+    return el('div.ed-cmt-one', at, d.map(p => (p.k ? el(p.k, p.t) : p.t)));
 }
 
 // 댓글 번호표에 쓸 모양: 적는 중 · 고치는 중 · 고침 나옴 · 못 함
