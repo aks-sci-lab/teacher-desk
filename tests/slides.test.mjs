@@ -1,10 +1,11 @@
 // 차시 슬라이드 (web/js/slides/): 화면 없이 되는 계산과, 교실용 파일에 들어가면 안 되는 것. 원고는 지어낸 것
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { richParts, blanks, eqAt, halves, eqGroups, judge } from '../web/js/slides/split.js';
+import { richParts, blanks, eqAt, halves, eqGroups, judge, lostSay } from '../web/js/slides/split.js';
 import { parseFaces, inRange } from '../web/js/slides/fonts.js';
 import { buildHtml, playScript } from '../web/js/slides/export.js';
 import { drawSlide, raise } from '../web/js/slides/draw.js';
+import { noteParts } from '../web/js/slides/scene.js';
 import { player } from '../web/js/slides/player.js';
 import { Node } from './fake_dom.mjs';
 
@@ -72,6 +73,28 @@ test('글꼴 조각 고르기', () => {
 
 // 가짜 화면의 칸 → 글(속성까지)
 const dump = n => n.nodeType === 3 ? n.data : `<${n.tagName} class="${n.className}" ${[...n.attrs].map(a => a.join('=')).join(' ')}>${n.childNodes.map(dump).join('')}</>`;
+
+// 식 도구 흉내: 무엇을 줘도 빈 그림 하나
+const fakeMath = { tex2svg: () => ({ querySelector: () => ({ querySelector: () => null, querySelectorAll: () => [], getAttribute: () => '0 0 1000 1000', setAttribute() {}, removeAttribute() {}, attributes: [], outerHTML: '<svg></svg>' }) }),
+    tex2mml: t => `<math>${t}</math>` };
+
+test('식의 원문은 화면에만 있고(파워포인트로 옮길 때 씀) 교실용 파일에는 안 들어감', () => {
+    globalThis.document = { createElement: t => new Node(t) };
+    globalThis.window = { MathJax: fakeMath };
+    const slide = { id: 's', kind: 'explain', title: '가 $p_1$', cols: [[{ id: 'a', t: 'eq', tex: 'q_1+r', step: 0 }, { id: 'b', t: 'eq', tex: 'u=v', step: 0 }]] };
+    assert.match(dump(drawSlide(slide)), /data-tex=p_1/);
+    assert.doesNotMatch(dump(drawSlide(slide, { ids: false })), /data-tex/);
+    delete globalThis.document;
+    delete globalThis.window;
+});
+
+test('파워포인트: 메모 속 식은 따로 넘기고, 못 옮긴 것은 장마다 알림', () => {
+    globalThis.window = { MathJax: fakeMath };
+    assert.deepEqual(noteParts('가 $x$ 나\n다', richParts), [[{ t: '가 ' }, { mml: '<math>x</math>' }, { t: ' 나' }], [{ t: '다' }]]);
+    delete globalThis.window;
+    assert.equal(lostSay({}), '');
+    assert.match(lostSay({ 3: ['글: 가', '글: 가'], 7: ['식: x'] }), /3장: 글: 가\n7장: 식: x/);
+});
 
 test('교실용 파일에는 메모·계산식·답 표시·항목 번호가 없음', () => {
     globalThis.document = { createElement: t => new Node(t) };

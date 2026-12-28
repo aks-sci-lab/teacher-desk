@@ -19,6 +19,7 @@ function mathNode(tex, block, cls = 'span.m') {
     if (got.bad) return h('span.raw', tex);
     const n = h(cls);
     n.innerHTML = got.html;   // 식 도구가 만든 SVG
+    n.dataset.tex = tex;      // 파워포인트로 옮길 때 씀(scene.js)
     return n;
 }
 
@@ -108,7 +109,7 @@ function itemNode(x, ctx) {
     return n;
 }
 
-// slide: 원고의 장 하나, img(name) → { svg } | { data } | null, ids: 화면에서 고르기용 번호를 붙일지(저장 파일에는 안 붙임)
+// slide: 원고의 장 하나, img(name) → { svg } | { data } | null, ids: 화면에서 고르기용 번호와 식의 원문을 붙일지(저장 파일에는 안 붙임)
 export function drawSlide(slide, { img = () => null, ids = true } = {}) {
     const ctx = { img, ids, left: new Map(), sum: slide.kind === 'summary' };   // 정리 장의 식은 다시 적은 것이라도 흐리지 않게
     const cols = slide.cols.map(col => {
@@ -130,8 +131,10 @@ export function drawSlide(slide, { img = () => null, ids = true } = {}) {
     const two = slide.cols.length === 2 && slide.cols.map(isFig);
     const shape = two && two[0] !== two[1] ? (two[0] ? '.figl' : '.figr') : '';
     const eye = slide.eye || slide.sec;
-    return h(`div.sheet.${slide.kind}`, h('div.in',
+    const sheet = h(`div.sheet.${slide.kind}`, h('div.in',
         h('div.hd', eye && h('p.eye.w7', ...rich(eye)), slide.title && h('h2.tt.w7', ...rich(slide.title))),
         cols.length ? h(`div.cols${shape}`, ...cols) : null),
     slide.beyond && h('p.src', `출처: ${slide.beyond.sources.map(s => [s.org, s.title, s.date].filter(Boolean).join(', ')).join(' / ')}${slide.beyond.edited ? ' · 선생님이 고침' : ''}`));   // 글자까지만. 주소·근거 문장은 창에서
+    if (!ids) sheet.querySelectorAll('.m, .r').forEach(n => n.removeAttribute('data-tex'));
+    return sheet;
 }
