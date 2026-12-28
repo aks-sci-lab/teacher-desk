@@ -16,7 +16,7 @@ FILE_MAX = 50 * 1024 * 1024
 def get_uploadpick_suggest(app, q, body):
     from .. import folderfresh, uploadsuggest
     kind = text_field(q.get("kind"), "종류", 30) or ""
-    folderfresh.before_search(app.db, app.config, q.get("q") or "")
+    folderfresh.before_search(app.db, app.config, q.get("q") or "", () if q.get("q") else uploadsuggest.KINDS.get(kind, ((), 0))[0])
     memo = None
     item = text_field(q.get("item"), "쪽지", 20) or ""
     if kind == "msg" and item.isdigit():   # 12-08 답장 칸: 그 쪽지의 관련 자료를 맨 위에 (쪽지 창 '자료' 탭과 같은 목록)

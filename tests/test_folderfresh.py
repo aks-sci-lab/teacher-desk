@@ -21,8 +21,8 @@ class FreshTests(unittest.TestCase):
         self.addCleanup(self.env.close)
         self.db, self.work = self.env.db, Path(self.env.tmp.name) / "업무"
         self.env.config.values.update(folderdoc_folder=str(self.work), folder_use=True)
-        folderfresh._last.clear()
-        self.addCleanup(folderfresh._last.clear)
+        folderfresh._seen.clear()
+        self.addCleanup(folderfresh._seen.clear)
         p = patch("desk.folderdoc.school_year", lambda ts=None, _f=folderdoc.school_year: _f(ts or NOW))
         p.start()
         self.addCleanup(p.stop)
@@ -57,13 +57,43 @@ class FreshTests(unittest.TestCase):
             self.assertEqual([f["path"] for f in r["files"][:2]], [F26, F25], q)
 
     def test_asked_word_first_when_time_is_short(self):
-        self.put("2026학년도/급식 안내.txt", "급식", NOW + DAY)
+        self.put("2026학년도/급식 안내.txt", "급식", NOW + DAY)   # 이름에 찾는 말이 없으면 뒤에서 읽을 몫
+        self.put("2026학년도/자기실적 예전.txt", "예전", NOW - DAY)
         self.put(F26, "성명", NOW)
-        clock = iter([0, 0, 9])
+        clock = iter([0, 0, 0, 9])
         with patch("desk.folderfresh.time.monotonic", lambda: next(clock)):
             r = folderfresh.catch_up(self.db, self.work, ["자기실적"], seconds=2)
         self.assertEqual(r, {"added": 1, "left": 1})
+        self.assertEqual(self.paths(), {F25, PLAN, F26})
+
+    def test_search_does_not_wait_for_background_read(self):
+        self.put(F26, "성명", NOW)
+        with patch("desk.folderfresh.SEARCH_SECONDS", 0.05), folderfresh._step:   # 뒤에서 큰 파일을 읽는 중
+            folderfresh.before_search(self.db, self.env.config, "자기실적")
+        self.assertNotIn(F26, self.paths())
+        folderfresh.before_search(self.db, self.env.config, "자기실적")            # 남겼으면 바로 다시 살펴봄
         self.assertIn(F26, self.paths())
+
+    def test_slow_walk_gives_up_and_leaves_it_to_background(self):
+        self.put(F26, "성명", NOW)
+        walks = []
+        real = folderfresh._walk
+        with patch("desk.folderfresh.SEARCH_SECONDS", -1), \
+                patch("desk.folderfresh._walk", lambda *a: walks.append(1) or real(*a)):
+            folderfresh.before_search(self.db, self.env.config, "자기실적")
+            folderfresh.before_search(self.db, self.env.config, "평가서")
+        self.assertEqual(len(walks), 1)
+        self.assertNotIn(F26, self.paths())
+
+    def test_no_ai_and_only_changed_files_opened(self):
+        self.put(F26, "성명", NOW)
+        opened = []
+        real = folderdoc.read_text
+        with patch("desk.ai.ask", side_effect=AssertionError("AI 를 부르면 안 됨")), \
+                patch("desk.folderdoc.read_text", lambda p: opened.append(Path(p).name) or real(p)):
+            folderfresh.catch_up(self.db, self.work)
+            folderfresh.catch_up(self.db, self.work)
+        self.assertEqual(opened, [Path(F26).name])
 
     def test_changed_and_touched(self):
         self.db.execute("UPDATE folder_files SET summary = '요약'")
