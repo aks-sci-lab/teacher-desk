@@ -75,6 +75,20 @@ class ShippedCopyTests(unittest.TestCase):
         self.assertIn("keep: () =>", view)
 
 
+class NewEvalFormTests(unittest.TestCase):
+    """새 평가 창: 빠진 칸은 알림 창을 겹치지 않고 창 안에 적음 (2026-12-28)."""
+
+    def test_missing_fields_shown_inside_the_form(self):
+        web = Path(__file__).resolve().parents[1] / "web"
+        js = (web / "exam/js/09-home.js").read_text(encoding="utf-8")
+        self.assertIn("wsWarn('수행평가 제목을 입력하세요.','wsn')", js)
+        self.assertNotIn("appAlert('수행평가 제목을", js)
+        html = (web / "exam/index.html").read_text(encoding="utf-8")
+        self.assertIn('id="wse" role="alert"', html)
+        self.assertIn('rel="icon"', html)
+        self.assertIn('rel="icon"', (web / "neis-practice.html").read_text(encoding="utf-8"))
+
+
 class GateTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
