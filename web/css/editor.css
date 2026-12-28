@@ -413,6 +413,9 @@
 .ed-cmt-one del { color: var(--danger); }
 .ed-cmt-wait { display: flex; align-items: center; gap: 8px; }
 .ed-cmt-wait .spin { flex: none; color: var(--accent); }
+.ed-cmt-at { display: inline-block; min-width: 34px; margin-right: 8px; color: var(--muted); font-size: var(--t-sm); }
+.xlsx-wrap.commenting .xlsx-cell { cursor: pointer; }
+.xlsx-cmt-layer { position: absolute; inset: 0 auto auto 0; width: 0; height: 0; }
 .ed-cmt-note { color: var(--muted); }
 .ed-cmt-note.err { color: var(--danger); }
 .ed-cmt-row { display: flex; align-items: center; gap: 6px; }

@@ -23,6 +23,7 @@ import { printKeyAnywhere } from './docprint.js';
 import { openXlsxPrint } from './xlsxprint.js';
 import { bindDropZone } from '../filedrag.js';
 import { DROP_EXTS, openDropped } from './opendrop.js';
+import * as CMT from './xlsxcomment.js';
 
 const MAX_UNDO = 40;
 
@@ -185,6 +186,7 @@ class XlsxEditor {
         if (!on) this.valuesTouched = this.savedTouched;
         this.setState(on ? '● 저장하지 않은 고침' : this.savedText, on);
         this.undoBtn.disabled = !this.undoStack.length;
+        CMT.sync(this);
     }
 
     // 칸 값 묶음([{r, c, prev}]) 또는 종류 있는 기록({kind, …}, xlsxkeys.js UNDO_KINDS)
@@ -511,7 +513,7 @@ class XlsxEditor {
     }
 
     dispose() {
-        this.gone = true; this.shelf?.dispose();
+        this.gone = true; this.shelf?.dispose(); CMT.dispose(this);
         document.removeEventListener('mouseup', this._onDocUp);
     }
 }

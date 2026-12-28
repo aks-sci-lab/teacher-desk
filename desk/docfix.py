@@ -3,14 +3,14 @@
 문서에서 누른 곳(문단·표 칸, 또는 끌어서 고른 글)과 거기 단 댓글만 AI 에게 보내고, 고친 글을 받는다.
 - AI 는 문서의 다른 곳을 보지 않는다. 곁들이는 것은 표 칸이면 줄·열 이름, 문단 일부만 골랐으면 그 문단뿐.
 - 넣는 일은 화면이 한다(한글: web/js/hwp/comment.js — 글자 모양 그대로, 댓글 단 곳만).
-- 새 AI 길이 아니라 문서에 넣기(docput)와 같은 설정·이름 가림(ai.ask)·답 읽기를 쓴다. 엑셀 편집기도 이 길을 쓸 예정.
+- 새 AI 길이 아니라 문서에 넣기(docput)와 같은 설정·이름 가림(ai.ask)·답 읽기를 쓴다. 엑셀 편집기도 이 길(kind='xlsx').
 """
 
 import re
 
 from . import ai, cleantext, docmeta, docput
 
-MAX_ITEMS = 60      # 한 댓글에 걸린 문단·칸 수 (web/js/edkit/comments.js 와 같음)
+MAX_ITEMS = 200     # 한 댓글에 걸린 문단·칸 수 (web/js/edkit/comments.js 와 같음)
 MAX_TEXT = 4000     # 한 곳 글자 수. 더 길면 화면이 보내기 전에 알림
 MAX_TOKENS = 8000
 
@@ -36,11 +36,21 @@ PROMPT = """[할 일]
 [내 정보] (댓글에 필요할 때만 쓴다)
 {me}
 
-[고칠 곳]
+{sheet}[고칠 곳]
 {items}
 {before}
 [댓글]
 {say}
+"""
+
+
+SHEET = """[엑셀 표]
+- 번호 하나가 칸 하나다. 칸 이름은 C5 처럼 열 글자와 줄 번호다. {about}
+- '=' 로 시작하는 글은 수식이다. 댓글이 수식을 고치라고 할 때만 고치고, 고쳐도 '=' 로 시작하는 수식으로 쓴다. 수식을 값으로 바꾸지 않는다.
+- 셈한 값이 필요한 댓글(합계·평균 등)이면 값을 셈하지 말고 엑셀 수식으로 쓴다. 고칠 곳에 없는 칸도 위 머리글을 보고 수식에서 가리킬 수 있다.
+- 숫자만 든 칸은 숫자만 쓴다(단위·설명을 붙이지 않는다). 날짜는 적힌 모양 그대로 쓴다.
+- 한 칸 안에서 줄을 나누지 않는다. 다만 원래 줄이 나뉜 칸은 그대로 둔다.
+
 """
 
 
@@ -60,13 +70,15 @@ def _before(rows):
     return "\n".join(out) + "\n"
 
 
-def build_prompt(doc, say, items, before=(), me=""):
+def build_prompt(doc, say, items, before=(), me="", kind="", about=""):
     return PROMPT.format(doc=doc or "(이름 없음)", me=me or "(없음)", items="\n".join(_item(i, it) for i, it in enumerate(items, 1)),
-                         before=_before(before), say=say.strip())
+                         before=_before(before), sheet=SHEET.format(about=about) if kind == "xlsx" else "", say=say.strip())
 
 
 def tidy(text, old):
     """AI 가 준 글 → 문서에 넣을 글. 고치지 않은 줄은 앞뒤 빈칸까지 옛 줄 그대로."""
+    if text.strip().startswith("="):   # 엑셀 수식: 글 다듬기를 하지 않음 (** 나 줄 앞 빈칸도 뜻이 있음)
+        return text.strip()
     text = re.sub(r"[ \t]*⏎[ \t]*", "\n", cleantext.clean(text.replace("\r", "").replace("\\n", "\n")))
     if "**" not in old:
         text = re.sub(r"\*\*(?=\S)(.+?)(?<=\S)\*\*", r"\1", text)
@@ -102,14 +114,14 @@ def parse(raw, items):
     return out, note.strip()[:700], bool(data.get("cut"))
 
 
-def fix(db, config, doc, say, items, before=()):
+def fix(db, config, doc, say, items, before=(), kind="", about=""):
     if not config["ai_enabled"]:
         raise docput.DocPutError("AI 가 꺼져 있어요. ⚙ 설정 → AI 에서 'AI 쓰기'를 켜 주세요.")
     try:
         if ai.work_provider(config) == "local":
             ai.check_local(config["ai_base"])
         model = ai.pick_model(config)
-        raw = ai.ask(config["ai_base"], model, build_prompt(doc, say, items, before, docput.my_info(config)),
+        raw = ai.ask(config["ai_base"], model, build_prompt(doc, say, items, before, docput.my_info(config), kind, about),
                      timeout=180, system=SYSTEM, max_tokens=MAX_TOKENS, db=db)
     except ai.AIError as e:
         raise docput.DocPutError(str(e)) from e

@@ -112,7 +112,8 @@ def ai_docfix(app, q, body):
     before = [{"say": text_field(b.get("say"), "앞 댓글", 2000), "texts": [text_field(t, "앞서 고친 글", docfix.MAX_TEXT * 2) for t in (b.get("texts") or [])[:len(items)]]}
               for b in raw[-3:] if isinstance(b, dict) and isinstance(b.get("texts"), list)]
     try:
-        return docfix.fix(app.db, app.config, text_field(body.get("doc"), "문서 이름", 300), text_field(body.get("say"), "댓글", 2000, True), items, before)
+        return docfix.fix(app.db, app.config, text_field(body.get("doc"), "문서 이름", 300), text_field(body.get("say"), "댓글", 2000, True), items, before,
+                          kind="xlsx" if body.get("kind") == "xlsx" else "", about=text_field(body.get("about"), "표 머리글", 2000))
     except docput.DocPutError as e:
         raise ApiError(400, str(e)) from e
 

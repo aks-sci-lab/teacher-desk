@@ -31,6 +31,14 @@ class DocFixTests(unittest.TestCase):
         for t in ("짧게", "표 칸 · 줄: 1차", "12월 3일 수요일", "존댓말로", "활동합니다."):
             self.assertIn(t, prompt)
 
+    def test_xlsx(self):
+        a, b, c, d = fake('{"items": [{"id": 1, "text": " =SUM(B3:C3)**2 "}], "note": ""}')
+        with a, b, c, d as ask:
+            r = docfix.fix(None, CFG, "성적.xlsx", "합계", [{"text": "", "where": "D3 칸", "around": ""}], (), "xlsx", "2줄 머리글 A=이름")
+        self.assertEqual(r["items"], [{"i": 0, "text": "=SUM(B3:C3)**2"}])
+        self.assertIn("2줄 머리글 A=이름", ask.call_args.args[2])
+        self.assertIn("수식을 값으로 바꾸지 않는다", ask.call_args.args[2])
+
     def test_errors(self):
         with self.assertRaises(DocPutError):
             self.run_fix("고칠 수 없어요")
