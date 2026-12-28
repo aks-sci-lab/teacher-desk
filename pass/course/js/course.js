@@ -8,7 +8,7 @@ export class CourseError extends Error {
 }
 
 // 어떤 까닭이든 학생에게는 같은 말(코드가 있는지 없는지 알려 주지 않음)
-const ENTER_FAIL = '들어가지 못했어요. 코드를 다시 확인하고, 계속 안 되면 선생님께 말해 주세요.';
+const ENTER_FAIL = '들어가지 못했어요. 코드를 다시 확인해 주세요. 전에 다른 기기로 들어간 적이 있으면 선생님께 기기를 바꾼다고 말해 주세요.';
 
 function friendly(e, fallback) {
     if (e instanceof CourseError) return e;

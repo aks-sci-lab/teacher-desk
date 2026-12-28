@@ -66,6 +66,9 @@ test('잠김 까닭: 준비 중·마감·마감 시각·다시 고를 것 없음
     assert.equal(lockReason(META, SEAT, now), '');
     assert.match(lockReason({ ...META, status: 'draft' }, SEAT, now), /열리지 않았/);
     assert.match(lockReason({ ...META, status: 'closed' }, SEAT, now), /마감/);
+    // 고르기만 하고 안 낸 학생에게 '낸 과목'이라고 하지 않음(점검 139)
+    assert.match(lockReason({ ...META, status: 'closed' }, { ...SEAT, submittedAt: null }, now), /한 번도 내지 않/);
+    assert.match(lockReason({ ...META, status: 'closed' }, { ...SEAT, submittedAt: 5 }, now), /낸 과목은 아래/);
     assert.match(lockReason(META, SEAT, META.closesAt), /지났/);
     assert.match(lockReason(META, { ...SEAT, canChange: false }, now), /다시 고를 과목이 없/);
 });
