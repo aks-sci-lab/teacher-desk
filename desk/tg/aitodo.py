@@ -8,7 +8,7 @@
 import re
 from datetime import date, timedelta
 
-from .. import ai
+from .. import ai, aicarry
 
 P_MD = re.compile(r"(\d{1,2})\s*[/.월]\s*(\d{1,2})")
 P_TIME = re.compile(r"(\d{1,2}):(\d{2})")
@@ -30,7 +30,7 @@ def ai_todos(db, today=None):
     """[{date: 'YYYY-MM-DD'|None, time, text}] — AI 요약의 '할 일' 줄 (날짜 순, 날짜 없는 것은 뒤)."""
     today = today or date.today()
     res = db.get_meta("ai_weekly") or {}
-    hidden = set(db.get_meta("ai_hidden", []))
+    hidden = aicarry.gone_keys(db, today)   # 지운 줄·끝낸 자료의 줄
     texts = [u.get("text", "") for u in (res.get("updates") or [])] + ([res["text"]] if res.get("text") else [])
     out, seen = [], set()
     week = today + timedelta(days=7)

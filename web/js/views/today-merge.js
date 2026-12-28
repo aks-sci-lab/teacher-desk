@@ -97,9 +97,10 @@ export function ddayOf(iso, today) {
 
 // 전체 요약 + 그 뒤 '새로 들어온 것' 들을 한 벌로: 같은 줄은 하나만, 새 줄에는 fresh(시각)
 // blocks: [{ text, ids, fresh }] (새 것 먼저). 줄마다 itemIds(참고 번호 → 자료 번호), date, time, key 를 붙임
-export function mergeAi(blocks, today) {
+// finished: 끝낸 자료의 줄 이름표(서버가 셈, 텔레그램과 같음) — 뺌
+export function mergeAi(blocks, today, finished) {
     const out = { todo: [], event: [], note: [] };
-    const seen = new Set();
+    const seen = new Set(finished || []);
     let parsed = 0;
     for (const b of blocks || []) {
         const secs = parseAi(b.text);

@@ -167,6 +167,27 @@ class TelegramMenuTests(unittest.TestCase):
         self.env.config.values["telegram_detail"] = "counts"
         self.assertNotIn("안내", self.bot.handle_update(msg("/unread")))
 
+    def test_unread_count_is_the_same_as_the_app(self):
+        """12-28 업무 잇기 가5: 붙여넣은 글도 세고, 내가 보낸 쪽지는 빼고, 할 일 남은 자료 수를 같이."""
+        from desk import queries
+        db = self.env.db
+        add_text_item(db, "cool", "가짜 안내 하나 내용입니다", title="가짜 안내", received_at="2026-11-01 09:00:00")
+        add_text_item(db, "paste", "붙여넣은 가짜 글 내용입니다", title="붙여넣은 글", received_at="2026-11-01 10:00:00")
+        add_text_item(db, "cool_sent", "내가 보낸 가짜 쪽지입니다", title="보낸 것", received_at="2026-11-01 11:00:00")
+        done = add_text_item(db, "cool", "읽고 할 일로 옮긴 가짜 쪽지", title="할 일 쪽지", received_at="2026-11-01 12:00:00")["id"]
+        db.execute("UPDATE items SET status = 'read' WHERE id = ?", (done,))
+        db.execute("INSERT INTO todos(text, item_id, origin, created_at) VALUES('가짜 할 일', ?, 'item', '2026-11-01')", (done,))
+        n = queries.inbox_counts(db)
+        self.assertEqual((n["unread"], n["todo_left"]), (2, 1))
+        out = self.bot.handle_update(msg("안 읽은 자료"))
+        self.assertIn("안 읽은 자료 2건 · 할 일 남은 자료 1건", out)
+        self.assertIn("붙여넣은 글", out)
+        self.assertNotIn("보낸 것", out)
+        self.env.config.values["telegram_detail"] = "counts"
+        self.assertIn("할 일 남은 자료 1건", self.bot.unread_text()[0])
+        db.execute("UPDATE items SET status = 'read' WHERE status = 'new'")
+        self.assertIn("안 읽은 자료가 없습니다 👍 · 할 일 남은 자료 1건", self.bot.unread_text()[0])
+
     def test_month_stats_are_class_totals_without_names_or_reasons(self):
         today = date.today()
         for kind in ("early", "early", "out"):

@@ -306,7 +306,7 @@ function restoreScroll(pane) {
 
 function drawToday(pane, { s, st }) {
     const today = todayIso();
-    const ai = st?.enabled ? mergeAi(aiBlocks(st), today) : null;
+    const ai = st?.enabled ? mergeAi(aiBlocks(st), today, st.finished) : null;
     const todos = s.todos || [];
     const r = arrange(s, todos, ai, st?.hidden || [], nowHm(), today);
     pane.replaceChildren();
