@@ -9,6 +9,11 @@ export function placeCard(ans, idx, bin) {
     return next;
 }
 
+// 카드 selected 를 고른 채 카드 i 를 누름 → 놓을 칸(놓지 않으면 null). 다른 칸에 이미 놓인 카드 위도 그 칸으로 봄
+export function tapTarget(ans, selected, i) {
+    return selected >= 0 && selected !== i && ans[i] >= 0 && ans[i] !== ans[selected] ? ans[i] : null;
+}
+
 export function mount(item, ctx) {
     let selected = -1;
     const pool = h('div', { class: 'sort-pool bin', 'data-bin': '-1', 'aria-label': '카드 모음' });
@@ -22,6 +27,13 @@ export function mount(item, ctx) {
         selected = -1;
         const a = placeCard(ctx.get(item.id), idx, bin);
         ctx.set(item.id, a);
+        paint();
+    };
+    const tap = (i) => {
+        const ans = ctx.get(item.id);
+        const to = tapTarget(ans, selected, i);
+        if (to !== null) { move(selected, to); return; }
+        selected = selected === i ? -1 : i;
         paint();
     };
     const binOf = (el) => {
@@ -38,9 +50,9 @@ export function mount(item, ctx) {
                 targetAt: binOf,
                 onHover: (t) => [pool, ...bins].forEach((x) => x.classList.toggle('hot', x === t)),
                 onDrop: (t) => move(i, Number(t.getAttribute('data-bin'))),
-                onTap: () => { selected = selected === i ? -1 : i; paint(); },
+                onTap: () => tap(i),
             });
-            card.addEventListener('click', (e) => { if (e.detail === 0) { selected = selected === i ? -1 : i; paint(); } }); // 키보드
+            card.addEventListener('click', (e) => { if (e.detail === 0) tap(i); }); // 키보드
             (ans[i] >= 0 ? bins[ans[i]].lastChild : pool).appendChild(card);
         });
         if (!pool.firstChild) pool.appendChild(h('span', { class: 'sort-empty' }, '모든 카드를 놓았어요'));

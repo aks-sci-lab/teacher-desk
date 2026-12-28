@@ -17,8 +17,11 @@ export function mount(item, ctx) {
                 paint();
             },
         }, label));
+        // 칸 수는 글(style="…")이 아니라 코드로 넣음: 학생 페이지의 보안 설정이 style 글을 막아 5단계가 두 줄로 나뉘었음
+        const opts = h('div', { class: 'scale-opts' }, btns);
+        opts.style.setProperty('--n', String(item.lv.length));
         return { btns, el: h('div', { class: 'scale-row', role: 'radiogroup', 'aria-label': text },
-            h('div', { class: 'scale-q' }, `${r + 1}. ${text}`), h('div', { class: 'scale-opts', style: `--n:${item.lv.length}` }, btns)) };
+            h('div', { class: 'scale-q' }, `${r + 1}. ${text}`), opts) };
     });
     const paint = () => {
         const a = cur();
