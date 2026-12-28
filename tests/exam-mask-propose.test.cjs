@@ -44,3 +44,6 @@ test('다른 쪽은 1쪽 이름 줄과 칸막이가 같을 때만 가린다',asy
  assert.ok(!(await c.PF.tplMasks(['앞','뒤'])).some(m=>'cx'in m||'sure'in m),'셈에 쓴 값은 저장하지 않음')});
 test('가리지 않는 쪽에 이름 칸처럼 보이는 줄이 있으면 처음 한 번만 본보기를 보인다',async()=>{const go=async(row,done)=>{const{c,L}=mk(cls(3));c.pgsOf=()=>[{mk:{}},done?{mk:{}}:{}];c.S.pages=[{}];const lm=c.PF.lineMask;c.PF.lineMask=async u=>u==='F2'&&row?{sure:1}:lm(u);await c.PF.plan(L);await c.PF.rowHint(L);return L.filter(x=>x.off).map(x=>x.k+x.why).join()};
  assert.equal(await go(1),'2row');assert.equal(await go(1,1),'');assert.equal(await go(0),'')});
+test('1쪽 아닌 쪽도 가리면 처음 한 번 본보기를 맨 앞에 보이고, 고치면 같이 스캔한 학생 모두에게 간다',async()=>{const go=async sn=>{const{c,L}=mk(cls(3));c.S.sheet.masks.push({pg:2,...NAME});c.S.sheet.sn=sn;c.pgsOf=()=>[{},{}];c.S.pages=[{}];await c.PF.plan(L);await c.PF.rowHint(L);c.NMK={L};vm.runInContext('NMK=this.NMK',c);const x=L.find(x=>x.off);return x?[x.k,x.why,c.PF.mkSame(x).length].join():''};
+ assert.equal(await go(),'2,auto,3');assert.equal(await go([1,2]),'');
+ const{c}=mk([]),g={file:'2반.pdf',n:30};c.NMK={L:['row','',''].map(why=>({g,p:{},k:2,why}))};vm.runInContext('NMK=this.NMK',c);assert.equal(c.PF.mkSame(c.NMK.L[0]).length,3,'이름 줄 본보기를 고치면 나머지도')});

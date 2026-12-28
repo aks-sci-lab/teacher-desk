@@ -412,8 +412,8 @@ JSON만: {"text":"전사(줄바꿈은 \\n)","unc":[{"i":1,"b":[0.1,0.2,0.15,0.03
   const sig=[],ink=[];for(const[k,g]of L.entries()){if(k%10==0)msg(`쪽 모양 다시 보는 중… ${k+1}/${L.length}쪽`);sig.push(await pgSig(g));ink.push(await inkOf(g.img))}
   const D=PF.period(sig,1,[L.length],ink,N),sh=S.sheet;await PF.frontPg(D,L.map(g=>g.img),sig,ink,sh);const av=D.rep.map(t=>ink[t]),mx=Math.max(...av),use=[];av.forEach((v,j)=>{if(v>=Math.max(.04,mx*.08))use.push(j+1)});if(!use.length)use.push(1);
   const om=JSON.stringify((sh.masks||[]).filter(m=>m.pg===1));sh.fr=D.fr;sh.th=await Promise.all(D.rep.map(t=>PF.small(L[t].img)));sh.n=N;sh.pps=N;sh.use=use;
-  /* 1쪽이 바뀌었을 수 있으니 1쪽 가림 칸(학번·이름 줄)을 새 1쪽 그림에서 다시 찾음(다른 쪽 가림 칸은 그대로) */
-  const O=(sh.masks||[]).filter(m=>m.pg>1&&m.pg<=N);sh.masks=[...(await PF.tplMasks(sh.th)).filter(m=>m.pg<2||!O.some(x=>x.pg===m.pg)),...O];sh.at=Date.now();
+  /* 1쪽 가림 칸을 새 1쪽 그림에서 다시 찾음(다른 쪽 가림 칸은 그대로) */
+  const O=(sh.masks||[]).filter(m=>m.pg>1&&m.pg<=N);sh.masks=[...(await PF.tplMasks(sh.th)).filter(m=>m.pg<2||!O.some(x=>x.pg===m.pg)),...O];sh.sn=[];sh.at=Date.now();
   PF.autoTpl();return JSON.stringify(S.sheet.masks.filter(m=>m.pg===1))!==om},
  NOASK:'이름이 가려졌는지 확인하지 않아 멈췄습니다. AI 로 보낸 것은 없습니다. 다시 해서 가린 모습을 보고 [이름이 안 보여요 · 계속]을 눌러 주세요.',
  /* 학습지 쪽수 묻기: 취소하면 올리기를 멈춤 */
