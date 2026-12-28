@@ -18,10 +18,11 @@ import secrets
 import shutil
 import sqlite3
 import time
+from html import escape
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import applog, capture as capture_mod, cloudfs, cloudsync, dbhealth, examgate, gdrive, neisfill, visits, webhost, window as window_mod
+from . import applog, capture as capture_mod, cloudfs, cloudsync, dbhealth, examgate, gdrive, lessonyear, neisfill, visits, webhost, window as window_mod
 from .config import APP_DIR
 
 mimetypes.add_type("text/javascript", ".mjs")   # 0.6.120 pdf.js (윈도우 레지스트리가 모를 수 있음)
@@ -141,6 +142,16 @@ def cloud_block_message(app):
         return "드라이브에서 최신 자료를 확인하는 중입니다. 잠시 뒤 다시 하세요"
     holder = (st.get("holder") or {}).get("pc_name") or "다른 PC"
     return f"{holder} 에서 쓰는 중이라 이 PC 는 읽기 전용입니다. ⚙ 설정 → 여러 PC 이어 쓰기에서 [이 PC 에서 쓰기]를 누르면 바꿀 수 있습니다"
+
+
+def _curriculum_defaults(html, school):
+    """교육과정 화면의 학교명·학년도 칸 처음 값을 데스크 설정과 오늘 학년도로 (12-28 업무 잇기 가13).
+    칸의 처음 값만 바꾸므로, 교육과정에 저장해 둔 값이 있으면 앱이 그 값을 그대로 씀(web/curriculum/app.js 되살리기)."""
+    html = html.replace(b'id="schoolYear" type="number" value="2026"', f'id="schoolYear" type="number" value="{lessonyear.school_year()}"'.encode(), 1)
+    school = str(school or "").strip()
+    if school and "○" not in school:   # 보기 글('○○고등학교')은 넣지 않음
+        html = html.replace(b'id="schoolName" type="text" value=""', f'id="schoolName" type="text" value="{escape(school)}"'.encode(), 1)
+    return html
 
 
 def html_escape(text):
@@ -466,7 +477,7 @@ def make_handler(app):
             data = target.read_bytes()
             if path == "/curriculum/index.html":
                 # 교육과정 C1: 교육과정 창이 이 PC 로 자동 백업을 보내도록 데스크 화면과 같은 토큰을 심어 줌(화면 index.html 과 같은 방식)
-                data = data.replace(b"__DESK_TOKEN__", app.token.encode("ascii"))
+                data = _curriculum_defaults(data.replace(b"__DESK_TOKEN__", app.token.encode("ascii")), app.config["school_name"])
             self.send_bytes(200, data, ctype, headers)
 
         def do_GET(self):

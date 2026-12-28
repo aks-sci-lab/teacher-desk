@@ -4,7 +4,7 @@ import http.client
 import json
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from unittest import mock
 from urllib.parse import quote
@@ -207,6 +207,17 @@ class CurBackupApiTests(ApiBase):
         self.assertIn(f'content="{self.app.token}"'.encode(), body)
         self.assertNotIn(b"__DESK_TOKEN__", body)
         self.assertEqual(resp.getheader("Cache-Control"), "no-store")
+
+    def test_school_and_year_start_from_desk_settings(self):
+        """12-28 업무 잇기 가13: 처음 여는 교육과정의 학교명·학년도 칸 처음 값 (저장한 값이 있으면 앱이 그 값을 씀)."""
+        self.env.config.values["school_name"] = '가짜 "고등"학교 <1>'
+        with mock.patch("desk.lessonyear.today", return_value=date(2028, 2, 10)):
+            page = self.call("GET", "/curriculum/", token=False)[1].decode("utf-8")
+        self.assertIn('<input id="schoolYear" type="number" value="2027"', page)
+        self.assertIn('<input id="schoolName" type="text" value="가짜 &quot;고등&quot;학교 &lt;1&gt;"', page)
+        for blank in ("", "○○고등학교"):
+            self.env.config.values["school_name"] = blank
+            self.assertIn('<input id="schoolName" type="text" value=""', self.call("GET", "/curriculum/", token=False)[1].decode("utf-8"))
 
 
 if __name__ == "__main__":
