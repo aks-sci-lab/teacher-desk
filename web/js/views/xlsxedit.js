@@ -131,7 +131,7 @@ class XlsxEditor {
         this.viewing = !!v;
         this.wrap.classList.toggle('viewing', this.viewing);
         this.fxInp.readOnly = this.viewing || this.isLocked(this.sel.r, this.sel.c);
-        drawViewButton(this.tab.spec?.viewBtn, this.viewing);
+        drawViewButton(this.tab.spec?.viewBtn, this.viewing, this.failed);
         if (!this.viewing) this.focusGrid({ preventScroll: true });
     }
 
@@ -164,12 +164,14 @@ class XlsxEditor {
             snapshotFmt(this.sheets); snapshotLayout(this.sheets);
             this.undoStack.length = 0; this.redoStack.length = 0; this.valuesTouched = this.sheets.some(s => s.recalc); this.structOps = [];   // 다시 열면(판 되돌리기 포함) 되돌리기 기록은 새로
             this.loaded = true; this.failed = false;
+            drawViewButton(this.tab.spec?.viewBtn, this.viewing);
             markSaved(this, '고친 것 없음');   // 저장 상태 글은 한글 편집기와 같은 말 (D2)
             this.renderSheets();
             this.renderGrid();
             this.syncFx();
         } catch (err) {
             this.failed = true;   // 같은 파일을 다시 누르면 그 탭에서 다시 엶
+            drawViewButton(this.tab.spec?.viewBtn, this.viewing, true);
             this.setState('열기 실패', false);
             toast(err?.message || '엑셀 파일을 열지 못했습니다', 'error');
         }
