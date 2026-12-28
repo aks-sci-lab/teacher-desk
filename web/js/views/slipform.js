@@ -81,3 +81,32 @@ export const periodNumbers = text => {
     const parts = String(text || '').split(/[\s,·]+/).map(x => x.replace(/교시$/, '')).filter(Boolean);
     return parts.every(x => /^\d{1,2}$/.test(x)) ? parts.map(Number) : null;
 };
+
+// 출석부 체크에 적힌 교시를 읽는 글로 (서버 desk/register.py 의 period_text 와 같은 규칙).
+// 지각은 '그 교시까지', 조퇴는 '그 교시부터' 빠진 것이라 교시 하나만 적음. 옛 기록처럼 여럿이면 적힌 그대로
+export function periodText(kind, periods) {
+    const text = String(periods || '').trim();
+    if (!text) return '';
+    const has = periodNumbers(text);
+    if (!has?.length) return text;
+    return `${text.replace(/교시/g, '')}교시${has.length === 1 ? { late: '까지', early: '부터' }[kind] || '' : ''}`;
+}
+
+// 출석부 교시 고르기 칩: 지각·조퇴는 하나만(수업이 아닌 조회·종례만 빠진 날도 고름), 결과는 여러 개.
+// 칩으로 보여 줄 수 없으면(시간표 없음·다른 말이 적힘) null → 화면은 글 칸
+export function periodPicks(kind, periods, lessons) {
+    if (!lessons?.length) return null;
+    const one = kind !== 'result';
+    const only = { late: '조회', early: '종례' }[kind];
+    const text = String(periods || '').trim();
+    const has = only && text === only ? [] : periodNumbers(text);
+    if (!has || has.some(n => !lessons.some(l => l.p === n)) || (one && has.length > 1)) return null;
+    const chips = lessons.map(l => {
+        const on = has.includes(l.p);
+        const next = one ? (on ? [] : [l.p]) : (on ? has.filter(n => n !== l.p) : [...has, l.p]).sort((a, b) => a - b);
+        return { key: `p${l.p}`, label: `${l.p} ${l.subj}`, on, next: next.join(',') };
+    });
+    if (!only) return chips;
+    const extra = { key: 'only', label: `${only}만`, on: text === only, next: text === only ? '' : only };
+    return kind === 'late' ? [extra, ...chips] : [...chips, extra];
+}
