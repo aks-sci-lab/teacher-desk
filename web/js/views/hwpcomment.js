@@ -56,11 +56,11 @@ function hostOf(ed) {
             const at = spots(ed, ts[0])[0];
             if (at) ed.select(ts[0].key, true);
         },
-        put(ts, texts) {
+        put(c, texts) {
             if (ed.viewing) ed.setViewing(false);
             ed.flushTyping();
-            sync(ed, true);
-            const c = ed.cmt.list.find(x => x.targets === ts) || { targets: ts };   // sync 가 자리를 옮겼을 수 있음
+            sync(ed, true);   // 아직 못 따라간 자리가 있으면 c.targets 를 옮김
+            if (c.state === 'fail') throw new Error('그사이 이 부분의 글이 바뀌었어요');
             let keys = [];
             BL.clear(ed);
             ed.caret = ed.anchor = null;   // 커서가 든 문단이 없어질 수 있음

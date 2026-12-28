@@ -3,7 +3,7 @@
 // 여러 곳에 달아 두고 [모두 고치기]도 됨(차례로 하나씩). 댓글은 이 화면에만 있고 파일에는 안 들어감(닫으면 사라짐).
 // 어디를 골랐는지·글 읽기·넣기·자리 그리기는 편집기 몫(host): 한글 views/hwpcomment.js. 엑셀도 같은 모양으로 붙임.
 //   host = { wrap, area(굴리는 칸), docName(), name(targets), items(targets) → [{ text, where, around }], piece(targets) → [글],
-//            rect(targets) → 화면 사각형 | null, put(targets, texts) → 되돌리기 함수, redraw(), focus(), alive() }
+//            rect(targets) → 화면 사각형 | null, put(댓글, texts) → 되돌리기 함수, redraw(), focus(), alive() }
 import { api } from '../api.js';
 import { el, clear, toast, guarded } from '../ui.js';
 import { icon } from '../icons.js';
@@ -126,7 +126,7 @@ export class Comments {
     put(c) {
         const texts = c.texts.map((t, i) => (t === c.old[i] ? null : t));
         let undo;
-        try { undo = this.h.put(c.targets, texts); } catch (e) {
+        try { undo = this.h.put(c, texts); } catch (e) {
             Object.assign(c, { state: 'fail', err: `넣지 못했어요: ${e.message || e}` });
             return this.changed(c);
         }
