@@ -46,6 +46,12 @@ def changed(db, sid, doc):
     return [s["id"] for s in lessonslides.core(doc)["slides"] if s["kind"] != "cover" and seen.get(s["id"]) != _sum(s)]
 
 
+def stale(db, sid, doc):
+    """점검한 뒤 글이 바뀐 장들: 찾아 둔 것이 이제 안 맞을 수 있음. 판을 되돌려 같은 글이 되면 다시 맞음."""
+    now = {s["id"]: s for s in doc["slides"]}
+    return {r["page"] for r in db.query("SELECT page, sum FROM lesson_slide_checks WHERE slide_id = ?", (sid,)) if r["page"] in now and _sum(now[r["page"]]) != r["sum"]}
+
+
 # ---------------------------------------------------------------- 묶음과 교과서 쪽
 def book_of(db, config, step):
     """이 차시의 교과서와 묶음 {book, units, covers}. 없으면 {}."""

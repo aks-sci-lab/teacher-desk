@@ -55,6 +55,8 @@ class Clean(unittest.TestCase):
         still = copy.deepcopy(BASE)
         for x in (x for col in still["cols"] for x in col):
             x["step"] = 0
+        whole = HTML.replace('<path data-step="1"', "<path").replace('<svg class="abs" style="left:900px', '<svg data-step="1" class="abs" style="left:900px')   # 그림 전체에 단 차례도 살림
+        self.assertEqual(slideclean.early(self.ok(html=whole)[0], BASE), ["이름표 '늘어난 길이'"])
         self.assertEqual(slideclean.early(self.ok()[0], still), [])   # 누르기가 없는 장은 볼 것 없음
 
     def test_answer_in_a_code_box(self):

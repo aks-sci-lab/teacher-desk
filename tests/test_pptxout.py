@@ -122,6 +122,15 @@ class Pieces(unittest.TestCase):
         _, root, _ = self.slide(text({"t": "값 "}, {"mml": X}))
         self.assertEqual(list(root.iter(M + "jc")), [])
 
+    def test_line_with_a_fraction_is_not_pushed_down(self):
+        """글 속 분수(12-28 학교 PC, 렌즈 8장): 파워포인트가 분수만큼 줄을 키우므로 상자를 그만큼 위에서 시작."""
+        where = lambda **k: next((int(o.get("y")), int(e.get("cy"))) for s in self.slide(text({"t": "대입 "}, {"mml": X}, fs=30, lh=43.5, **k))[1].iter(A + "xfrm") for o, e in [(s.find(A + "off"), s.find(A + "ext"))] if e.get("cx") != "0")
+        y, h = where()
+        self.assertEqual(where(mt=108, mb=139), (y, h))                       # 줄보다 작은 식
+        up, tall = where(mt=101, mb=153)                                      # 밑선 134.8 에서 위로 34, 아래로 18
+        self.assertTrue(6 < (y - up) / pptxout.emu(1) < 10 and (up + tall) > (y + h), (y - up) / pptxout.emu(1))
+        self.assertEqual(where(mt=101, mb=153, n=2), where(n=2))
+
     def test_words_stay_inside_an_empty_picture(self):
         """빈 그림 칸의 가운데 글: 고쳐 쓸 자리를 주되 점선에 걸치지 않게."""
         t = {**text({"t": "그림 설명"}, x=163, w=650, ix=165, iw=646, n=2, al="ctr"), "lim": [140, 836]}

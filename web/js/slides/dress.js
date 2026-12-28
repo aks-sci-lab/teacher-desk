@@ -1,5 +1,6 @@
 // 디자인을 입힌 장: 원고의 디자인 조각(slide.design.html)을 장에 얹음. 조각에는 글이 없고 자리표 <x-i> 만 있어, 글·식·그림은 늘 원고에서 가져옴.
 // 조각은 서버가 정해 둔 태그·속성만으로 새로 쓴 것(desk/slideclean.py). 색과 글자 단계는 theme.js 의 .dz.
+import { partsOf } from './follow.js';
 import { drawTex } from './math.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -59,10 +60,12 @@ export function dress(slide, sheet, { rich, tag, ids }) {
     const nodes = [...sheet.querySelectorAll('.it')], whole = new Map(slide.cols.flat().map((x, i) => [x.id, nodes[i]]));
     dz.className = `dz t-${slide.design.look || 'lesson'}`;
     dz.innerHTML = slide.design.html;
+    sheet.parts = partsOf(dz);
     for (const n of dz.querySelectorAll('[data-with]')) {
         n.dataset.s = items.get(n.dataset.with)?.step ?? 0;
         n.removeAttribute('data-with');
     }
+    Object.entries(slide.design.tie || {}).forEach(([i, s]) => { sheet.parts[i].dataset.s = s; });   // AI 가 빠뜨린 차례(follow.js, window.js 가 적음)
     for (const q of dz.querySelectorAll('x-m')) {
         const tex = q.textContent, got = drawTex(tex, false);
         if (got.bad) { q.className += ' raw'; continue; }

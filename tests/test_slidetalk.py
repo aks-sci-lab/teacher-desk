@@ -4,7 +4,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from desk import ai, docask, slidenotes, slidedraft, sliderules, slidestore
+from desk import ai, docask, docmeta, slidenotes, slidedraft, sliderules, slidestore, slidetalkask
 from tests.test_classroom_api import ApiBase
 
 T = lambda i, text: {"id": i, "t": "text", "text": text, "step": 0}  # noqa: E731
@@ -23,6 +23,19 @@ class Numbers(unittest.TestCase):
         for text, source, odd in (("1,200명", "1200명", []), ("09시 30분", "9시 30분", []), ("12.10까지", "12월 10일", []), ("3가지", "", []), ("정원 250명", "정원 25명", ["250"]), ("3.5%", "3%와 5%", [])):
             with self.subTest(text=text):
                 self.assertEqual(sliderules.strange(self.doc(text), source), odd)
+
+
+    def test_check_marks_without_brackets(self):
+        """메모 첫 줄의 '확인 필요: …' 도 발표 전에 볼 곳(12-28 학교 PC)."""
+        said = lambda text, note="": [m["text"] for m in sliderules.unsure({"slides": [{**self.doc(text)["slides"][0], "note": note}]}, [])]
+        self.assertEqual(said("장소 (확인 필요)", "확인 필요: 자료마다 날짜가 달라요.\n안녕하세요"), ["'(확인 필요)' 2곳을 채워 주세요. 발표자 메모에도 있어요"])
+        self.assertEqual(said("가", "(확인 필요: 날짜가 달라요)"), ["'(확인 필요)' 1곳을 채워 주세요. 발표자 메모에도 있어요"])
+        self.assertEqual(said("신청서 확인 필요합니다"), [])
+
+    def test_hidden_values_are_explained(self):
+        """가려 보낸 전화번호([전화1])를 빈 자리로 알고 지우지 않게."""
+        for text in (slidetalkask.RULES, slidetalkask.REVIEW):
+            self.assertIn(docmeta.HIDDEN, text)
 
 
 class Asking(unittest.TestCase):

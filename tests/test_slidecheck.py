@@ -130,6 +130,18 @@ class Check(NotesFlow):
         self.assertEqual([n["page"] for n in self.view()["notes"]], ["s2"])
         self.assertEqual(self.call("/999/take")[0], 400)
 
+    def test_findings_of_another_version_are_marked(self):
+        """점검한 뒤 글이 바뀌거나 앞 판으로 돌아가면 바랜 것으로(12-28 학교 PC). 같은 글로 돌아오면 다시 맞음."""
+        self.check({"finds": [self.find()]})
+        old = lambda: [n.get("old", False) for n in self.view()["notes"]]
+        self.assertEqual(old(), [False])
+        edit = lambda text, rev: self.req("POST", f"/api/lesson-slides/{self.sid}/edit", {"ops": [{"op": "set", "slide": "s2", "id": "a1", "value": {"text": text}}], "rev": rev})
+        was = next(x["text"] for s in self.deck()["doc"]["slides"] for c in s["cols"] for x in c if x["id"] == "a1")
+        self.assertEqual(edit("다른 글", self.deck()["rev"])[0], 200)
+        self.assertEqual(old(), [True])
+        edit(was, self.deck()["rev"])
+        self.assertEqual(old(), [False])
+
     def test_passed_ones_are_told_and_not_shown_again(self):
         self.check({"finds": [self.find()]})
         self.req("DELETE", f"/api/slide-notes/{self.sid}/{self.view()['notes'][0]['id']}")

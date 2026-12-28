@@ -98,8 +98,8 @@ export class Notes {
         if (!d) return '';
         if (id in d.asking) return '답 쓰는 중';
         if (d.answers[id]) return '답 옴';
-        const mine = d.notes.filter(x => x.page === id), found = mine.filter(x => x.state === 'found').length;
-        return mine.length > found ? `의견 ${mine.length - found}` : found ? `점검 ${found}` : '';
+        const mine = d.notes.filter(x => x.page === id), found = mine.filter(x => x.state === 'found').length, fresh = mine.filter(x => x.state === 'found' && !x.old).length;
+        return mine.length > found ? `의견 ${mine.length - found}` : fresh ? `점검 ${fresh}` : '';
     }
 
     // 다른 장으로 갔거나 원고가 바뀜 (window.js go 가 부름)
@@ -138,6 +138,7 @@ export class Notes {
         clear(this.box, this.head(), this.checkRow(),
             s.beyond ? el('p.muted', '교과서 밖 추천 장은 출처와 맞춰 둔 글이라 AI 가 고치지 않아요. 직접 눌러 고쳐 주세요') : null,
             a ? this.answerCard(a, notes.filter(n => asked.has(n.id))) : null,
+            found.some(n => n.old) ? el('p.muted', '점검한 뒤에 이 장이 바뀌었어요. 아래는 바뀌기 전 글에서 찾은 거예요') : null,
             found.map(n => this.foundCard(n, wait !== undefined)),
             left.length ? el('div.nt-list', left.map(n => this.noteRow(n))) : null,
             this.data.errors[s.id] ? el('div.sl-warn', this.data.errors[s.id]) : null,
@@ -213,12 +214,12 @@ export class Notes {
             pages.length && !(this.open && pages.includes(this.win.at)) ? { action: { label: '보기', onClick: () => { if (!this.open) this.show(); this.win.go(pages[0]); } } } : {});
     }
 
-    foundPages = notes => this.win.data.doc.slides.flatMap((s, i) => (notes.some(n => n.state === 'found' && n.page === s.id) ? [i] : []));
+    foundPages = notes => this.win.data.doc.slides.flatMap((s, i) => (notes.some(n => n.state === 'found' && !n.old && n.page === s.id) ? [i] : []));
 
     foundCard(n, busy) {
         const [, kind, say, fix] = n.text.match(/^\[([^\]]+)\] ([\s\S]*?)(?: → ([\s\S]*))?$/) || [null, '점검', n.text, ''], fig = this.say(n.item) === NAME.fig;
         const act = (run) => guarded(async () => { await this.win.edit.wait; this.take(await run()); });
-        return el('div.by-card.nt-answer', { onclick: e => { if (!e.target.closest('button') && n.item) this.pick(n.item); } },
+        return el('div.by-card.nt-answer', { class: n.old ? 'by-card nt-answer nt-old' : 'by-card nt-answer', onclick: e => { if (!e.target.closest('button') && n.item) this.pick(n.item); } },
             el('div.nt-note', el('span.by-type', kind), el('span', rich(say))), fix ? el('p.muted', rich(fix)) : null,
             el('div.by-foot', el('span.spacer'), el('button.btn.small', { type: 'button', title: '고치지 않고 넘김. 다음 점검에서 다시 알리지 않아요', onclick: act(() => api.del(this.url(`/${n.id}`))) }, '넘기기'),
                 el('button.btn.small.primary', { type: 'button', disabled: busy, onclick: act(() => api.post(this.url(`/${n.id}/take`), {})) }, fig ? '부탁 목록에 담기' : '고쳐 달라고 하기')));
