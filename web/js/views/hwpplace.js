@@ -8,6 +8,7 @@ import { el, toast, guarded } from '../ui.js';
 import { icon } from '../icons.js';
 import { openPopover, closePopover } from '../popover.js';
 import { pickFolder, dirChips } from '../folderpick.js';
+import { tabSource } from '../memoctx.js';
 import { folderOn } from '../store.js';
 
 const asked = new Set();   // 문서마다 처음 한 번만 저절로 물어봄 (그 뒤엔 [📁 업무 폴더로])
@@ -33,7 +34,7 @@ export function syncPlace(ed, r, ask) {
 
 const openPlace = guarded(async ed => {
     if (!ed.docId || !ed.placeBtn?.isConnected) return;
-    const info = await api.post('/api/hwpedit/place-suggest', { doc: ed.docId });
+    const info = await api.post('/api/hwpedit/place-suggest', { doc: ed.docId, item: tabSource(ed.src.id)?.id || null });   // 쪽지에서 만든 문서면 그 쪽지 첨부를 둔 폴더부터
     const other = el('button.dirchip.other', {
         type: 'button', title: '다른 폴더 고르기 · 새 폴더 만들기',
         onclick: () => pickFolder(ed.placeBtn, info, choice => place(ed, choice), { title: '어느 폴더에 넣을까요?' }),

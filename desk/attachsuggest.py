@@ -75,6 +75,18 @@ def recent_dirs(db, root, dec, limit=MAX_RECENT):
     return out
 
 
+def of_item(db, item_id):
+    """쪽지·공문 번호 → suggest 에 넘길 그 자료의 정보. 그 자료에서 만든 문서도 첨부와 같은 근거로 추천 (12-28 업무 잇기 가10). 없는 번호면 {}."""
+    from . import extract
+    if not isinstance(item_id, int) or isinstance(item_id, bool):
+        return {}
+    it = db.one("SELECT id, title, body FROM items WHERE id = ?", (item_id,))
+    if not it:
+        return {}
+    m = extract.P_MEMO_FROM.search((it["body"] or "").rstrip())
+    return {"item_id": it["id"], "title": it["title"] or "", "body": it["body"] or "", "sender": m.group(1).strip() if m else ""}
+
+
 def suggest(db, config, org, name="", title="", body="", sender="", now=None, item_id=None, file_text=""):
     """{'best': {'dir','why'} | None, 'suggest': [{'dir','why'}], 'recent': [dir], 'dirs': [dir]}
     file_text = 그 파일 앞부분(한글 편집기 '업무 폴더로' 처럼 쪽지 없이 파일만 있을 때 닮은 폴더 찾기에). 업무 폴더가 없거나 꺼져 있으면 빈 추천."""
