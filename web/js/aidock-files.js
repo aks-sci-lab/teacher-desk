@@ -242,8 +242,9 @@ export function createChatFiles({ dock, question, onChange, onStatus, onAttach, 
         loading: () => items.some(x => x.loading),
         names: () => items.filter(x => !x.loading).map(x => x.name),
         payload: () => items.filter(x => !x.loading).map(({ name, kind, text }) => ({ name, kind, text })),
-        used: () => items.filter(x => !x.loading).map(({ name, path, chars }) => ({ name, path, chars })),   // 답 아래 '참고한 파일'
+        used: () => items.filter(x => !x.loading).map(({ id, name, path, chars, rawFile }) => ({ id, name, path, chars, file: rawFile })),   // 답 아래 '참고한 파일'
         drop: paths => items.filter(x => x.path && paths.includes(x.path)).forEach(x => remove(x.id)),
+        take: remove,
         clear: clearAll,
     };
 }

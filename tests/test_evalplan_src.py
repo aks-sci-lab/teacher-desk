@@ -92,6 +92,35 @@ class RuleTests(unittest.TestCase):
         # 칸 수가 안 맞으면 억지로 짝짓지 않음
         self.assertEqual(evalplan_src.rule_rows("중간고사\n기말고사\n보고서\n50%\n50%\n"), [])
 
+    # 학교 공통 양식: 칸이 한 줄에 하나씩. 유형 줄이 이름 줄 앞에, 본문 뒤에 결시자 인정점 60% 가 있음 (12-28 안티그래비티 점검 2)
+    ABSENT = ("5. 결시자 처리\n수행평가 평균의 60%를 부여함\n신체장애로 인한 수행평가(실기평가 등) 결시 : 수행평가 평균의 60%를\n")
+
+    def plan(self, names, ratios, when, subs=""):
+        kinds = "정기시험\n수행평가\n반영 비율\n60%\n40%" if len(ratios) == 4 else "수행평가\n반영 비율\n100%"
+        return (f"3. 평가의 종류 및 반영 비율\n평가 종류\n{kinds}\n평가 유형\n및\n평가 영역명\n{names}\n만 점\n100점\n100점\n세부반영비율\n"
+                + "\n".join(ratios) + f"\n평가 시기/횟수\n{when}\n관련 성취 기준\n4. 과정중심평가(수행평가) 세부 내용 및 평가 기준\n{subs}" + self.ABSENT)
+
+    def test_school_form_with_detail_ratio_row(self):
+        got = lambda t: [(r["label"], r["title"], r["ratio"], r["when_text"]) for r in evalplan_src.rule_rows(t)]   # noqa: E731
+        self.assertEqual(got(self.plan("1차 정기시험\n2차 정기시험\n서술논술 평가\n프로젝트평가\n선택형\n서‧논술형\n독서 일기 쓰기\n별빛 탐구보고서",
+                                       ["30%", "30%", "20%", "20%"], "10월\n12월\n10월/1회\n/1회")),
+                         [("지필 1차", "1차 정기시험", 30, "10월"), ("지필 2차", "2차 정기시험", 30, "12월"),
+                          ("수행 A", "독서 일기 쓰기", 20, "10월"), ("수행 B", "별빛 탐구보고서", 20, "")])
+        # 유형이 이름 뒤에 있어도, 유형을 영역으로 넣지 않음
+        self.assertEqual(got(self.plan("환경 이슈 해석 활동\n심화 주제 탐구\n서술 ․ 논술형\n서술 ․ 논술형", ["40%", "60%"], "8월~9월/5회\n9월/1회")),
+                         [("수행 A", "환경 이슈 해석 활동", 40, "8월~9월"), ("수행 B", "심화 주제 탐구", 60, "9월")])
+
+    def test_school_form_names_from_section_titles(self):
+        """긴 이름이 두 줄로 나뉘면 아래 '가. 나.' 제목으로, 그것도 없으면 짐작하지 않고 빈 목록."""
+        names, ratios = "포트폴리오 및 발표\n프로젝트 평가\n에너지 효율 개선\n기사 쓰기\n생물 카드 만들기", ["50%", "50%"]
+        subs = "가. 에너지 효율 개선을 위한 기사 쓰기(성취수준 5단계인 경우의 예시1)\n평가요소\n나. 생물 카드 만들기\n"
+        self.assertEqual([r["title"] for r in evalplan_src.rule_rows(self.plan(names, ratios, "9월\n10월", subs))],
+                         ["에너지 효율 개선을 위한 기사 쓰기", "생물 카드 만들기"])
+        self.assertEqual(evalplan_src.rule_rows(self.plan(names, ratios, "9월\n10월")), [])
+
+    def test_wrong_total_gives_nothing(self):
+        self.assertEqual(evalplan_src.rule_rows("평가 계획\n반영 비율\n100%\n" + self.ABSENT), [])   # 예전엔 60%+60% 두 줄
+
     def test_parse_ai(self):
         rows = evalplan_src.parse_ai('설명\n{"areas":[{"kind":"written","title":"중간고사","ratio":"35","when":"4월"},'
                                      '{"kind":"x","title":"실험 보고서","ratio":15},{"title":"","ratio":0}]}')

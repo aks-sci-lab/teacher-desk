@@ -1,6 +1,6 @@
 """서버 API: 업무 폴더에서 문서 만들기 (선생님 2026-12-08 '파일·폴더 둘 다').
 
-- POST /api/docmake/folder {dir}: 그 폴더에서 읽을 파일·뺀 파일(학생 정보, 오래된 문서) — 만들기 전에 보여 주고 고르게.
+- POST /api/docmake/folder {dir, task?}: 그 폴더에서(task 를 주면 그 일과 관련 있는 것부터) 읽을 파일·뺀 파일(학생 정보, 오래된 문서) — 만들기 전에 보여 주고 고르게.
 - POST /api/docmake/source {path} 또는 {dir, files?}: 색인에 읽어 둔 글로 '자료' 를 만들어 줌 (desk/docsource.py).
   화면(web/js/docmake.js)이 이 자료로 새 한글 문서를 열고 AI 채팅창이 글을 써 넣음 — AI 로 보내는 건 /api/ai/chat(ai.ask 가림).
 """
@@ -17,7 +17,7 @@ def _out_dir(app):
 def docmake_folder(app, q, body):
     from .. import docsource
     try:
-        return docsource.folder_choices(app.db, app.config.get("folderdoc_folder") or "", text_field(body.get("dir"), "폴더", 500) or "")
+        return docsource.folder_choices(app.db, app.config.get("folderdoc_folder") or "", text_field(body.get("dir"), "폴더", 500) or "", task=text_field(body.get("task"), "할 일", 2000) or "")
     except docsource.SourceError as e:
         raise ApiError(400, str(e)) from e
 

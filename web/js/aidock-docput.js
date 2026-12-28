@@ -121,6 +121,7 @@ async function run(ctx) {
         const text = asked ? '' : deletedText(dm, o);
         return { ...o, on: !text, ...(text ? { why: `글이 든 줄이라 지우지 않게 꺼 뒀어요: ${text.slice(0, 120)}` } : {}) };
     });
+    for (const x of rows) if (x.old) Object.assign(x, { on: false, past: `${x.old.year}학년도 자료에만 있는 값이에요: ${x.old.values.join(' · ')}. 올해도 맞으면 켜세요.` });   // 작년 숫자·이름 (desk/oldvalues.py)
     const shifted = checkColumns(dm, rows, ops, r.note);
     if (fill && !String(job.question || '').trim()) for (const x of rows) {   // 부탁이 없는데 '선생님이 고쳐 달라고 한 곳'이라며 바꾼 것 (12-24 C7)
         if (x.said !== 'edit' || x.why) continue;

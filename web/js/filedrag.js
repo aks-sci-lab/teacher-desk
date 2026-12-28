@@ -125,6 +125,25 @@ export function makeDeskFileDraggable(node, { path, name, ext = '', onStart, get
     return node;
 }
 
+// 업무 폴더 창 왼쪽의 폴더 한 줄 끌기 → AI 참고 목록(refpick.js)에 놓으면 그 폴더에서 자료를 고름.
+// 파일 끌기와 다른 이름이라 쪽지·문서 창처럼 파일만 받는 자리는 켜지지 않음
+export const DESK_FOLDER_MIME = 'application/x-teacher-desk-folder';
+export function makeDeskFolderDraggable(node, dir) {
+    node.draggable = true;
+    node.addEventListener('dragstart', e => {
+        e.stopPropagation();
+        e.dataTransfer.setData(DESK_FOLDER_MIME, dir);
+        e.dataTransfer.effectAllowed = 'copy';
+    });
+    return node;
+}
+export function bindFolderDrop(zone, onFolder, activeClass = 'drop-active') {
+    const has = e => [...(e.dataTransfer?.types || [])].includes(DESK_FOLDER_MIME);
+    zone.addEventListener('dragover', e => { if (!has(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; zone.classList.add(activeClass); });
+    zone.addEventListener('dragleave', e => { if (has(e) && !zone.contains(e.relatedTarget)) zone.classList.remove(activeClass); });
+    zone.addEventListener('drop', e => { if (!has(e)) return; e.preventDefault(); e.stopPropagation(); zone.classList.remove(activeClass); onFolder(e.dataTransfer.getData(DESK_FOLDER_MIME)); });
+}
+
 // 끌기가 끝나면(dragend) 지금 파란 테두리가 켜진 자리만 되돌림 — 창 듣기는 하나만(자리마다 달면 다시 그릴 때마다 쌓임)
 const litZones = new Set();
 let dragendHooked = false;
@@ -150,6 +169,7 @@ export function bindDropZone(zone, {
     onDeskFile,
     onDeskFiles,
     onReject,
+    nested = false,   // 다른 놓는 자리(AI 채팅창) 안에 있음: 바깥 자리가 '여기에 놓으면' 을 켜지 않게
 } = {}) {
     let depth = 0;
     const exts = acceptExts(accept);
@@ -168,6 +188,7 @@ export function bindDropZone(zone, {
     zone.addEventListener('dragenter', e => {
         if (!canTake(e)) return;
         e.preventDefault();
+        if (nested) e.stopPropagation();
         depth += 1;
         if (depth === 1) {
             hookDragend();
@@ -183,6 +204,7 @@ export function bindDropZone(zone, {
     });
     zone.addEventListener('dragleave', e => {
         if (!canTake(e)) return;
+        if (nested) e.stopPropagation();
         depth = Math.max(0, depth - 1);
         if (depth === 0) {
             litZones.delete(reset);

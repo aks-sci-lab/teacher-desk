@@ -344,6 +344,13 @@ class FolderDocApiTests(ApiBase):
         self.assertEqual(self.req("POST", "/api/folderdoc/draft", {"task": "회의록", "files": ["a"]})[0], 400)
         self.assertEqual(self.req("POST", "/api/folderdoc/draft", {"task": "회의록", "files": []})[0], 400)
         self.assertEqual(self.req("GET", "/api/folderdoc/output?name=..%2Fdesk.db")[0], 404)
+        # 받기가 되는 형식은 모두 형식 이름이 있어야 함 (.xlsx 가 빠져 앱이 만든 엑셀 받기가 오류였음)
+        from desk.api import files
+        out = files._folderdoc_dir(self.app)
+        out.mkdir(parents=True, exist_ok=True)
+        for ext in (".docx", ".hwpx", ".hwp", ".xlsx"):
+            (out / f"a{ext}").write_bytes(b"x")
+            self.assertEqual(files.get_folderdoc_output(self.app, {"name": f"a{ext}"}, None)[0], 200, ext)
 
 
 if __name__ == "__main__":

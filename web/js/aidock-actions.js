@@ -6,7 +6,7 @@
 // - 결석계·조퇴·외출증: 공식 기록이라 채운 '증 쓰기' 칸을 열고 선생님이 [저장] (12-09 흐름 검토 공통 규칙 9)
 import { api } from './api.js';
 import { el, clear, toast } from './ui.js';
-import { showView, emit, findTab } from './shell.js';
+import { showView, emit } from './shell.js';
 import { eventUrl, eventFrom, todoUrl } from './rowref.js';
 import { openEventForm } from './views/calendar.js';
 import { openForm as openPassForm } from './views/passes.js';
@@ -17,6 +17,7 @@ import { settingsBtn } from './gosettings.js';
 import { folderOn } from './store.js';
 import { sync } from './views/msgdraft.js';
 import { agentCard } from './aidock-agent.js';
+import { docCard } from './aidock-doccard.js';
 
 const TYPES = ['질병', '출석인정', '기타', '미인정'];
 const REASON = { 질병: '질병(병결)', 출석인정: '출석인정', 기타: '기타', 미인정: '미인정' };
@@ -35,7 +36,7 @@ const day = iso => {
 // ctx: { done(text) — 실행 결과를 대화 기록에 남김, scroll(), hold — 누르기 전에는 아무것도 열지 않음(여러 장일 때) }
 export function actionCard(plan, ctx) {
     const make = { event: eventCard, todo: todoCard, cool: coolCard, absence: absenceCard, pass: passCard,
-        fileorg: fileorgCard, doc: docCard, tidyrules: tidyrulesCard, agent: (p, c) => agentCard(p, c, actionCard) }[plan.kind];
+        fileorg: fileorgCard, doc: (p, c) => docCard(p, c, { card, warnList, field, input, runner }), tidyrules: tidyrulesCard, agent: (p, c) => agentCard(p, c, actionCard) }[plan.kind];
     return make ? make(plan, ctx) : null;
 }
 
@@ -316,42 +317,5 @@ function fileorgCard(plan, ctx) {
 function tidyrulesCard(plan, ctx) {
     const c = card('🧹 파일 정리 규칙 다듬기', el('p.small.muted', '의견을 보내면 AI 가 규칙을 고칠 제안을 하고, [이대로 적용] 을 눌러야 바뀝니다.'),
         rulesPanel({ compact: true, initial: plan.text }));
-    return c.node;
-}
-
-// ---------------------------------------------------------------- 📄 문서 작성
-// 12-22: 누르면 바로 쓰고 문서 창으로 엶(docmake.js). 문서가 열려 있으면 '그 문서에 쓸지' 도 고름 —
-// 말만으로는 새 문서인지 열린 문서인지 알 수 없어 카드에서 정함. 빈 새 문서면 그 자리에.
-function docCard(plan, ctx) {
-    const task = input(plan.task, { maxLength: 300 });
-    const boxes = plan.files.map((f, i) => el('label.check', el('input', { type: 'checkbox', value: f.path, checked: i < 3 && !f.student }),
-        el('span', { title: f.path }, f.name, f.student ? el('small.muted', f.student[1] ? ` · 학생 이름 있음: ${f.student[0]}` : ` · 학생 이름일 수 있음: ${f.student[0]}`) : null)));
-    const open = ctx.openDoc?.();
-    const blank = !!open?.isEmpty?.();
-    const go = el('button.btn.primary.small', { type: 'button' }, '새 문서로 만들기');
-    const here = open?.applyPlan && !blank ? el('button.btn.small', { type: 'button', title: `지금 열린 '${open.docName}' 의 알맞은 자리에 쓸 글을 골라 미리 보여 줘요` }, '열린 문서에 쓰기') : null;
-    const c = card('📄 문서 만들기', boxes.length || plan.nofile ? warnList(plan) : null, field('무엇을 쓸까요', task),
-        boxes.length ? el('div.dock-card-files', el('span.small.muted', '참고할 업무 폴더 파일'), boxes)
-            : plan.nofile ? null : el('p.small.muted', '참고할 업무 폴더 파일을 찾지 못했어요. 자료가 있으면 이 채팅창에 끌어 놓고 누르세요.'),
-        plan.files.some(f => f.student) ? el('p.small.muted', "학생 이름이 나오는 파일은 체크를 꺼 뒀어요. 켜면 이름은 가리지만 내용은 AI 로 가요.") : null,
-        plan.files.some(f => f.student && !f.student[1]) ? el('p.small.muted', "'일 수 있음'은 낱말인지 이름인지 헷갈린 것이라, 켜면 이름이 안 가려질 수 있어요.") : null,
-        plan.left ? el('p.small.muted', `학생 정보가 있을 수 있는 파일 ${plan.left}개는 뺐어요. 꼭 필요하면 이 채팅창에 끌어 놓으세요.`) : null,
-        el('div.dock-card-btns', go, here));
-    const ticked = () => plan.files.filter((f, i) => boxes[i].querySelector('input').checked).map(f => ({ path: f.path, name: f.name })).slice(0, 8);
-    const said = () => { const t = task.value.trim(); if (!t) throw new Error('무엇을 쓸지 적어 주세요.'); return t; };
-    go.onclick = runner(c.status, ctx)(go, async () => {
-        const { writeDoc } = await import('./docmake.js');
-        const files = ticked().map(f => f.path);
-        const made = await writeDoc({ ...plan.extra, task: said(), ...(boxes.length || !plan.nofile ? { files } : {}), quiet: true, label: `새 문서: ${said()}`,
-            blankTab: blank ? findTab(open.tabId) : null });
-        c.status.textContent = made ? `✅ ${made.file}` : '';
-        return 'enable';
-    });
-    if (here) here.onclick = runner(c.status, ctx)(here, async () => {
-        const { fillOpen } = await import('./docmake.js');
-        c.status.textContent = '';
-        await fillOpen(open.tabId, said(), plan.files.length ? ticked() : null);
-        return 'enable';
-    });
     return c.node;
 }

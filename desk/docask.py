@@ -130,7 +130,7 @@ def source_of(item):
 
 
 def plan(db, config, text, ctx, item=None):
-    """→ (문서 카드 dict, 가리키는 말을 뺀 글) 또는 (None, ''). ctx: 화면이 알려 준 것 {talk, doc, doc_name, attached}."""
+    """→ (문서 카드 dict, 가리키는 말을 뺀 글) 또는 (None, ''). ctx: 화면이 알려 준 것 {talk, doc, doc_name, attached, form: 붙인 것이 서식 하나뿐}."""
     from . import chatact
     from .config import folder_on
     got = parse(text, bool(ctx.get("talk")), bool(item), ctx.get("doc") or "", ctx.get("doc_name") or "", bool(ctx.get("attached")))
@@ -142,7 +142,8 @@ def plan(db, config, text, ctx, item=None):
     if got.get("lost") and not ctx.get("attached"):
         return {**base, "go": False, "files": [], "left": 0, "nofile": True, "warn": ["어느 쪽지·공문인지 못 찾았어요. 그 창을 열어 둔 채 다시 부탁해 주세요."]}, got["core"]
     if got["where"] == "open" or got["from"] or ctx.get("attached"):
-        return {**base, "go": True, "files": [], "left": 0, "warn": []}, got["core"]
+        pool = chatact.doc_card(db, got["task"], config) if ctx.get("form") and got["where"] == "new" and not got["from"] else {}   # 서식만 붙임: 화면이 카드에 참고 자료도 보여 줌
+        return {**base, "go": True, "files": pool.get("files", []), "left": pool.get("left", 0), "warn": []}, got["core"]
     if got["bare"] and not ctx.get("talk"):
         return {**base, "go": False, "files": [], "left": 0, "nofile": True, "warn": ["무엇에 대한 문서인지 적어 주세요. 예: 과학의 날 운영 계획서"]}, got["core"]
     if _wants_files(db, config, got["task"]):

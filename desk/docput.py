@@ -18,7 +18,7 @@ import re
 import threading
 from datetime import date
 
-from . import ai, chatmem, cleantext, docmaterials, docmeta, evalplan, evalterm, schoolyear, studentdoc
+from . import ai, chatmem, cleantext, docmaterials, docmeta, evalplan, evalterm, folderdoc, foldersearch, oldvalues, schoolyear, studentdoc
 
 MAX_ITEMS = 200          # 예전 60: 81곳인 양식 뒤쪽이 말없이 빠졌음(12-24 점검 4번). 넘거나 답이 잘리면 more → 화면이 이어서 물음
 MAX_OPS = 40
@@ -372,6 +372,8 @@ def plan(db, config, doc, question, answer, cells, ids, mode="answer", doc_text=
     finally:
         _LOCK.release()
     items, ops, note = parse_plan(text, {i for i in ids if i > after}, tables)
+    if mode == "fill":   # 작년 자료에만 있는 숫자·이름이면 화면이 꺼 두고 알림
+        oldvalues.mark(db, items, refs, info.get("want"), (question, doc_text or cells, my_info(config, db=db), *(a["text"] for a in attachments or ())))
     more = len(items) >= MAX_ITEMS or bool(_load(text).get("cut"))
     said = []
     for it in items:   # 칸에 남은 AI 말("제공된 자료에는 …")은 빼서 '확인할 점' 으로
@@ -390,6 +392,10 @@ def _materials(db, config, doc, question, doc_text, files, attachments, item_id,
     task = " ".join(x for x in (re.sub(r"\.(?:hwpx?|docx)$", "", doc or "", flags=re.I), (part or {}).get("title") or "", (question or "")[:600]) if x)
     try:
         paths = docmaterials.known(db, files) if files is not None else docmaterials.pick(db, config, task, doc, doc_text, item_id, left=left)
-        return paths, docmaterials.text(db, config, paths, task, attachments, info)
+        want = foldersearch.target_year(task, folderdoc.school_year())
+        body = docmaterials.text(db, config, paths, task, attachments, info, want)
+        if info is not None:
+            info["want"] = want
+        return paths, body
     except Exception:   # noqa: BLE001
         return [], ""

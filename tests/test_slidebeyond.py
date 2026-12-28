@@ -9,7 +9,7 @@ from unittest.mock import patch
 from desk import ai, bookread, docmeta, lessons, lessonslides, slidebeyond, slidedraft, slidestore, webcheck, webget
 from tests.fake_slides import fake_deck
 from tests.test_classroom_api import ApiBase
-from tests.test_scanread import make_pdf
+from tests.test_scanread import make_pdf, needs_pdf
 
 URL = "https://sci.go.kr/chair"
 SENTS = ["가짜 과학관은 도는 의자를 1987년에 들여놓았다.", "팔을 오므리면 의자가 더 빨리 돈다.", "의자는 하루에 1,200명이 탈 수 있다.", "안전 요원 두 사람이 늘 곁에 서 있다."]
@@ -147,6 +147,7 @@ class Deck(unittest.TestCase):
         self.assertIn("바뀌었어요", said(changed=True)[0])
 
 
+@needs_pdf
 class Flow(ApiBase):
     def setUp(self):
         super().setUp()

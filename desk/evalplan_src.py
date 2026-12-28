@@ -16,7 +16,7 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-from . import ai, evalplan, newest
+from . import ai, evalplan, evalplan_ratio, newest
 
 SRC_EXTS = (".hwp", ".hwpx", ".docx", ".pdf", ".txt", ".md")
 MAX_SRC = 12 * 1024 * 1024   # base64 로 받음(서버 JSON 한도 20MB)
@@ -378,6 +378,9 @@ def _labels(rows):
 def rule_rows(text):
     """계획서 글 → 미리 보기 줄 [{kind,label,title,ratio,when_text}] (못 읽으면 빈 목록 → 화면이 [AI 로 읽기] 권함)."""
     lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    rows = evalplan_ratio.read(lines)
+    if rows is not None:        # '세부 반영 비율' 줄이 있는 학교 양식: 못 맞추면 다른 방법으로 짐작하지 않음(유형 이름이 영역으로 들어갔음)
+        return _labels(rows[:MAX_ROWS]) if abs(sum(r["ratio"] for r in rows) - 100) < 0.05 else []
     rows = _first_100(_same_line(lines))
     if not _ok(rows):
         cells = _cells(lines)
@@ -386,7 +389,7 @@ def rule_rows(text):
             if _ok(got):
                 rows = got
                 break
-    if not rows:
+    if not _ok(rows):           # 합이 100% 가 아니면 본문의 다른 숫자(결시자 인정점 60% 등)를 읽은 것 → [AI 로 읽기]
         return []
     return _labels(rows[:MAX_ROWS])
 
