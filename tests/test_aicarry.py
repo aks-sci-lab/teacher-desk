@@ -84,6 +84,15 @@ class CarryTests(unittest.TestCase):
         self.db.execute("UPDATE items SET status = 'read' WHERE id = ?", (three,))
         self.assertIn("방과후 신청서 제출", todos())
 
+    def test_period_row_is_reminded_on_its_last_day(self):
+        """기간으로 쓴 할 일은 시작하는 날이 아니라 끝나는 날(마감) 아침에 알림 — 브리핑·'할 일' 과 같은 날."""
+        from desk.tg.remind import RemindMixin
+        tg = RemindMixin()
+        tg.db = self.db
+        self.db.set_meta("ai_weekly", {"text": "## 꼭 할 일\n- 12/7(월)~12/16(수) · 가짜 조사 내기 [1]", "ids": [self.old[0]]})
+        self.assertEqual(tg.remind_ai_todos(date(2026, 12, 7)), [])
+        self.assertEqual([r["text"] for r in tg.remind_ai_todos(date(2026, 12, 16))], ["가짜 조사 내기"])
+
     def test_same_row_from_an_open_item_stays(self):
         self.evening()
         week = self.db.get_meta("ai_weekly")
