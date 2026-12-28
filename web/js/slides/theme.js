@@ -95,6 +95,8 @@ export const SHEET_CSS = `
 .t-lesson { --bg: #EEF1F5; --panel: #FBFCFE; --ink: #14213D; --soft: #4A5568; --line: #D3DAE4; --main: #2B6CB0; --main2: #DCE8F6; --main3: #A9C6E6; --point: #B5651D; --point2: #F6E3CC; }
 .t-paper { --bg: #FFFFFF; --panel: #FFFFFF; --ink: #1D2733; --soft: #55606C; --line: #CFD8D6; --main: #1F6F5C; --main2: #E4F1EC; --main3: #A8D0C2; --point: #C2571A; --point2: #FBE7DA; }
 .t-warm { --bg: #FBF6EE; --panel: #FFFDF9; --ink: #2B2118; --soft: #655848; --line: #E2D6C4; --main: #9A3F2B; --main2: #F6E4DC; --main3: #E2B5A4; --point: #1F6E73; --point2: #D9ECEB; }
+/* 기본 모양의 장도 같은 색 분위기로 */
+.sheet.tone { --paper: var(--bg); --card: var(--panel); --blue: var(--main); --hl: var(--main2); --bub: var(--point2); --bub-line: var(--point); --bub-ink: var(--ink); --dash: var(--point); --warm: var(--point); }
 .dz .abs { position: absolute; } .dz .col { display: flex; flex: 0 1 auto; flex-direction: column; } .dz .row { display: flex; }
 .dz .title { font-size: 64px; line-height: 1.2; font-weight: 700; } .dz .huge { font-size: 104px; line-height: 1.18; font-weight: 700; } .dz .big { font-size: 84px; line-height: 1.1; font-weight: 700; }
 .dz .head, .dz .key { font-size: 44px; line-height: 1.3; } .dz .body { font-size: 34px; line-height: 1.45; } .dz .small { font-size: 30px; line-height: 1.4; }

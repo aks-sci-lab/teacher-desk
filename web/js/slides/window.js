@@ -22,6 +22,7 @@ import { Beyond } from './beyond.js';
 import { Crop } from './crop.js';
 import { Edit, EDIT_CSS } from './edit.js';
 import { Notes } from './notes.js';
+import { Dresser } from './dresser.js';
 import { isHole } from './cutmath.js';
 import { AI_WARN, fileName, savePop } from './save.js';
 import { cutsIn } from './export.js';
@@ -61,9 +62,10 @@ class SlideWin {
         this.crop = new Crop(this);
         this.edit = new Edit(this);
         this.notes = new Notes(this);
+        this.dresser = new Dresser(this);
     }
 
-    close() { this.closed = true; this.draft.close(); this.far.close(); this.crop.close(); this.edit.close(); this.notes.close(); this.sizer.disconnect(); this.show?.quit(); closePopover(); }
+    close() { this.closed = true; this.draft.close(); this.far.close(); this.crop.close(); this.edit.close(); this.notes.close(); this.dresser.close(); this.sizer.disconnect(); this.show?.quit(); closePopover(); }
 
     load = async () => {
         this.shell = false;
@@ -73,6 +75,7 @@ class SlideWin {
             this.orphans = r.orphans;
             await this.use(r.slides);
             this.draft.look();
+            this.dresser.look();
             this.notes.load();
         } catch (e) {
             if (!this.closed) clear(this.pane, errorState(e.message || String(e), this.load));
@@ -225,11 +228,12 @@ class SlideWin {
                 this.edit.undoBtn, this.edit.redoBtn,
                 el('span.spacer'),
                 btn('', 'ai', 'AI 원고', '고른 교과서 쪽으로 AI 가 원고를 써요', () => { this.crop.forget(); this.draft.open(); }),
+                btn('', 'brush', '디자인', '색 분위기를 고르거나, AI 로 그림까지 입혀요', a => this.dresser.open(a)),
                 btn('', 'edit', this.notes.label, '의견을 달면 AI 가 고칠 것을 보여 주고, 고른 것만 바꿔요', () => this.notes.toggle()),
                 btn('', 'globe', '교과서 밖 추천', '이 차시와 이어지는 바깥 이야기를 출처까지 확인해 보여 줘요', () => { this.crop.shut(); this.notes.shut(); this.far.toggle(); }),
                 btn('', 'book', this.bookText = el('span', '교과서'), '이 차시에 쓸 교과서 쪽 고르기', () => this.book()),
                 el('button.btn.small', { type: 'button', title: '원고 열기·저장, 지난 판, 지우기', onclick: e => this.more(e.currentTarget) }, '⋯ 더 보기')),
-            this.draft.line, this.warns,
+            this.draft.line, this.dresser.line, this.warns,
             el('div.sl-body', el('div.sl-side', this.count, this.list, this.edit.foot), el('div.sl-main', this.stage, el('div.sl-under', this.look, this.note)), this.far.box, this.crop.box, this.notes.box));
         this.far.dropOn(this.list, this.edit.takes);
         this.showPick();

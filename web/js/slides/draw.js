@@ -136,6 +136,7 @@ export function drawSlide(slide, { img = () => null, ids = true } = {}) {
         h('div.hd', eye && h('p.eye.w7', ...rich(eye)), slide.title && h('h2.tt.w7', ...rich(slide.title))),
         cols.length ? h(`div.cols${shape}`, ...cols) : null),
     slide.beyond && h('p.src', `출처: ${slide.beyond.sources.map(s => [s.org, s.title, s.date].filter(Boolean).join(', ')).join(' / ')}${slide.beyond.edited ? ' · 선생님이 고침' : ''}`));   // 글자까지만. 주소·근거 문장은 창에서
+    if (slide.tone) sheet.classList.add('tone', `t-${slide.tone}`);
     if (dressed(slide)) dress(slide, sheet, { rich, tag, ids });   // AI 가 입힌 디자인(원고와 맞을 때만)
     if (!ids) sheet.querySelectorAll('.m, .r').forEach(n => n.removeAttribute('data-tex'));
     return sheet;

@@ -6,6 +6,7 @@
 - 점검한 장은 글의 지문을 적어 두고 다음에는 바뀐 장만. AI 끼리 견준 것이라 '통과'라고 하지 않음.
 """
 import hashlib
+import html
 import json
 import re
 
@@ -24,8 +25,15 @@ def lean(s):
     return {**lessonslides.plain(s), "cols": [[{k: v for k, v in x.items() if k not in HIDE} for x in c] for c in s["cols"]]}
 
 
+def shown(s):
+    """점검할 장: 디자인을 입힐 때 AI 가 그림에 새로 적은 이름표도 함께(원고에 없던 글이라 아무도 안 본 것)."""
+    d = s.get("design") or {}
+    words = [html.unescape(t) for t in re.findall(r"<p\b[^>]*>([^<]+)</p>", d.get("html", ""))] if not d.get("off") else []
+    return {**lean(s), **({"pic_words": words} if words else {})}
+
+
 def _sum(s):
-    return hashlib.sha1(json.dumps(lean(s), ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+    return hashlib.sha1(json.dumps(shown(s), ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
 def _items(s):
@@ -95,7 +103,7 @@ def _flat(t):
 
 
 def _words(s):
-    return _flat("".join(str(t) for t in (s["title"], s.get("eye"), s.get("note"), *(json.dumps(list(x.values()), ensure_ascii=False).replace("\\\\", "\\") for x in _items(s)))))
+    return _flat("".join(str(t) for t in (s["title"], s.get("eye"), s.get("note"), *shown(s).get("pic_words", ()), *(json.dumps(list(x.values()), ensure_ascii=False).replace("\\\\", "\\") for x in _items(s)))))
 
 
 def finds(raw, slides, look):
@@ -168,7 +176,7 @@ def run(db, config, sid, group, doc, step, book, texts, pics):
     images = [x for _, _, x in pages if x]
     info = db.one("SELECT s.title, COALESCE(NULLIF(c.title, ''), c.subj) course FROM lesson_steps s JOIN lesson_courses c ON c.id = s.course_id WHERE s.id = ?", (step,)) or {}
     passed = [r["text"] for r in db.query("SELECT page, text FROM lesson_slide_notes WHERE slide_id = ? AND state = 'skip'", (sid,)) if r["page"] in look]
-    prompt = slideprompt.review(course=info.get("course"), lesson=info.get("title") or doc["title"], slides=[lean(s) for s in slides], look=group["look"],
+    prompt = slideprompt.review(course=info.get("course"), lesson=info.get("title") or doc["title"], slides=[shown(s) for s in slides], look=group["look"],
                                 titles=[s["title"] for s in lessonslides.core(doc)["slides"]], symbols=doc["symbols"][-80:], passed=passed, before=before(doc, slides),
                                 pages=[(no, t) for no, t, _ in pages], pics=[no for no, _, x in pages if x])
     found = finds(slidedraft.loads(slidedraft.ask(db, config, prompt, slideprompt.REVIEW, images), "finds")["finds"], slides, look)

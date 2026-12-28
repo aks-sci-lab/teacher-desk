@@ -1,6 +1,7 @@
 """슬라이드 디자인 조각 거르기 (desk/slideclean.py)와, 원고를 고칠 때 디자인이 따라가는 규칙. 원고는 지어낸 것."""
 import copy
 import json
+import re
 import unittest
 
 from desk import lessonslides, slidecheck, slideclean, slidedraft, slideedit
@@ -167,7 +168,9 @@ class Deck(unittest.TestCase):
 
     def test_ai_never_sees_or_writes_it_with_the_text(self):
         plain = slide(check(fake_deck()))
-        self.assertEqual(slidecheck._sum(slide(self.doc)), slidecheck._sum(plain))   # 모양만 바꿔도 내용 점검은 그대로 맞음
+        quiet = copy.deepcopy(slide(self.doc))
+        quiet["design"]["html"] = re.sub(r"<p\b.*?</p>", "", quiet["design"]["html"])
+        self.assertEqual(slidecheck._sum(quiet), slidecheck._sum(plain))   # 모양만 바꿔도 내용 점검은 그대로 맞음. 새 이름표가 있으면 다시 봄(test_slidedress.py)
         self.assertNotIn("design", json.dumps(slidecheck.lean(slide(self.doc))))
         slides, _, _ = slidedraft.tidy({"slides": [copy.deepcopy(slide(self.doc))]}, "p1")
         self.assertNotIn("design", slides[0])
