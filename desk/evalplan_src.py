@@ -440,7 +440,7 @@ def ai_rows(db, config, text):
         if ai.work_provider(config) == "local":
             ai.check_local(config["ai_base"])
         model = ai.pick_model(config)
-        answer = ai.ask(config["ai_base"], model, ai_prompt(text), timeout=300, system=AI_SYSTEM, max_tokens=3000, db=db)
+        answer = ai.whole(ai.ask(config["ai_base"], model, ai_prompt(text), timeout=300, system=AI_SYSTEM, max_tokens=3000, db=db))
     except ai.AIError as e:
         raise SrcError(str(e)) from e
     finally:

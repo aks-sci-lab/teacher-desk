@@ -2,7 +2,7 @@
 // - 문서를 열면 그 문서 전용 대화 목록으로 자동 전환(일반 화면은 메뉴 대화·전체 대화).
 // - 업무 폴더 파일끼리 태그가 겹칠 때, 선생님이 [함께 참고]를 켠 대화만 이 문서의 AI 질문에 함께 보냄(개인정보 가림 유지).
 import { api } from './api.js';
-import { askConfirm, clear, el, guarded } from './ui.js';
+import { askConfirm, clear, el, guarded, whenLabel } from './ui.js';
 import { undoToast } from './undo.js';
 
 export function createDocScope({ onOpenConv, onCleared, onStatus }) {
@@ -191,7 +191,7 @@ export function createDocScope({ onOpenConv, onCleared, onStatus }) {
                 },
                     badge,
                     el('span', c.title || '(제목 없음)'),
-                    el('span.small.muted', `${(c.at || '').slice(5, 16)} · ${c.n}번`)),
+                    el('span.small.muted', `${whenLabel(c.at)} · ${c.n}번`)),
                 el('button.icon-btn', {
                     type: 'button', title: '이 대화 지우기',
                     onclick: guarded(async e => {   // 하나는 바로 지우고 [되돌리기]

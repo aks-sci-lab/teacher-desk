@@ -8,7 +8,7 @@ import re
 
 CHECK = "(확인 필요)"
 HIDDEN = "[이름1]·[학생2]·[학번1]·[전화1]·[이메일1] 처럼 대괄호로 적힌 것은 가려 둔 진짜 값이다. 그대로 옮겨 쓰고, 바꾸라거나 확인하라는 말은 하지 않는다."   # 가림 표시(privacy.py)를 AI 가 모르고 "실제 값으로 바꾸세요" 라고 적었음 (12-24 C4)
-CUT_NOTE = '(※ 답변이 길어 출력 한도에서 멈췄습니다. "이어서 써 줘"라고 입력하면 계속 작성합니다.)'   # providers.py 가 끊긴 답 끝에 붙임
+CUT_NOTE = "(※ 답변이 길어 출력 한도에서 멈췄습니다. 여기까지만 쓴 답입니다.)"   # 스스로 이어 받고도(aicont.py) 못 마친 답 끝에 붙임. 화면은 bodyput.js·aidock-more.js 가 앞부분 글자로 알아봄
 REFUSE = re.compile(r"\s*(?:정말\s*)?죄송|[^\n]{0,80}(?:도와|작성해|써|만들어|제공해)\s*드릴\s*수\s*(?:가\s*)?없")   # 답의 첫 줄에서만 봄
 # 문서 앞뒤의 AI 말. '문의 사항은 … 말씀해 주세요' 처럼 가정통신문에도 나오는 말은 넣지 않음
 HELLO = re.compile(r"\s*(?:\*\*)?결론(?:\*\*)?\s*[:：]|\s*(?:네|알겠습니다)[,.!]|.{0,40}(?:요청|말씀|부탁)하신\s.{0,40}(?:입니다|이에요|예요)[.!]?\s*$"
@@ -32,12 +32,15 @@ def _cut(text):
     return left, [re.sub(r"^[\s\-*•○◦※#]+", "", p).strip() for p in gone]
 
 
+def strip_note(text):
+    """→ (끊김 안내를 뺀 글, 안내가 있었는지). 글 모양으로 짐작하지 않음."""
+    body = (text or "").rstrip()
+    return (body[:-len(CUT_NOTE)].rstrip(), True) if body.endswith(CUT_NOTE) else (text, False)
+
+
 def split_cut(text):
     """AI 답 → (안내 문장을 뺀 글, 중간에 끊겼는지). CLI 는 끊겼다는 표시가 없어 글 모양(안 닫힌 표 줄·괄호, 쉼표로 끝남)으로 봄."""
-    body = (text or "").rstrip()
-    cut = body.endswith(CUT_NOTE)
-    if cut:
-        body = body[:-len(CUT_NOTE)].rstrip()
+    body, cut = strip_note((text or "").rstrip())
     lines = body.split("\n")
     last = lines[-1].strip()
     if last.startswith("|") and not last.endswith("|"):

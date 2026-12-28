@@ -938,6 +938,7 @@ def make_document(db, config, task, paths, form=None, fmt="hwpx", out_dir=None, 
     task = (task or "").strip()
     if not task:
         raise FolderDocError("할 작업을 적어 주세요")
+    tell, ask = ask, lambda *a: ai.whole(tell(*a))   # 끊긴 답으로 문서를 만들지 않음 (12-28)
     extras = [e for e in extras or () if e.get("text")]
     if not paths and not extras:
         raise FolderDocError("참고할 파일을 하나 이상 고르세요")

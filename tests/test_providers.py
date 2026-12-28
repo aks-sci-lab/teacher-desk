@@ -138,7 +138,7 @@ class ProviderTests(unittest.TestCase):
                    return_value={"content": [{"type": "text", "text": "긴 답변 본문"}], "stop_reason": "max_tokens"}):
             got = providers.api_chat(self.env.config, "anthropic", "claude-sonnet", "sys", "질문", max_tokens=1200)
             self.assertIn("긴 답변 본문", got)
-            self.assertIn("이어서 써 줘", got)
+            self.assertIn("출력 한도에서 멈췄습니다", got)
         with patch("desk.providers._request", return_value=RESPONSES["gemini"]) as req:
             providers.api_chat(self.env.config, "gemini", "gemini-2.5-flash", "sys", "질문", max_tokens=500)
             self.assertGreaterEqual(req.call_args.args[2]["generationConfig"]["maxOutputTokens"], 4096)

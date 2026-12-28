@@ -16,7 +16,7 @@ export const settingsBtn = (group, label = '설정 열기') =>
 // AI 채팅의 답 말풍선({ node, body })에 오류 글. '설정 → ○○' 을 가리키는 글이면 [설정 열기]도 (aidock.js)
 export function showFail({ node, body }, e) {
     node.classList.remove('wait');
-    node.classList.add('err');
+    node.classList.toggle('err', e.data?.kind !== 'halted');   // [그만]을 누른 것은 오류가 아님
     body.textContent = e.message || String(e);
     const set = settingsIn(body.textContent);
     if (set) node.append(settingsBtn(set));

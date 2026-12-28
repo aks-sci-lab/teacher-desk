@@ -15,7 +15,7 @@ import re
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from . import ai, chatctx, chatinbox, chatmem, chatrelay, chatsum, duelist
+from . import ai, chatctx, chatinbox, chatmem, chatrelay, chatsum, docmeta, duelist
 from .chatattach import (  # noqa: F401  (2026-12-09 나눔, api/ai.py·evalwb·evalplan_src 가 sidechat.extract_attachment 로 씀)
     ATTACH_CHARS, ATTACH_IMAGE_EXTS, ATTACH_KIND, ATTACH_MAX_EXTRACT, ATTACH_MAX_FILES, _clip, _select_lines, attach_blocks, attach_context,
     extract_attachment)
@@ -41,7 +41,8 @@ HISTORY_CHARS = 2400    # 0.6.142 앞 대화 전체 글자 예산 (LM Studio 기
 CROSS_CHARS = 1200      # 0.6.142 다른 메뉴 대화에서 골라 붙이는 글자 예산 (chatctx.cross_context)
 LOG_KEEP_DAYS = 60
 LOG_KEEP_CONVS = 100
-LOG_TEXT = 8000         # 한 줄(질문·답)에 저장하는 글자 수
+LOG_TEXT = 8000         # 질문 한 줄에 저장하는 글자 수
+LOG_ANSWER = 20000      # 답 — 8,000자에서 말없이 잘려 저장되던 것 (12-28)
 MAX_SHARED_CONVS = 3
 
 
@@ -178,10 +179,12 @@ def build_prompt(question, screen="", view="", history=(), today=None, folder=""
 
 
 def ask(db, config, question, screen="", view="", history=(), today=None, use_folder=False, shared_convs=(), attachments=(), form_meta=None,
-        menu=None, conv="", info=None, listed=(), all_years=False, personal=False, blank_doc=False):
+        menu=None, conv="", info=None, listed=(), all_years=False, personal=False, blank_doc=False,
+        more="", halt=None):
     """menu 를 주면(0.6.142, ''=일반 대화) 다른 메뉴 대화 중 관계있는 것을 골라 붙이고 info["cross"] 에 무엇을 붙였는지 적음.
     0.6.147 기억: 관계있는 기억을 붙이고(info["memory"] = 개수), 대화 저장이 켜져 있으면 답 끝 [기억할 것] 을 저절로 저장(info["remembered"]).
-    화면 글(과 첨부 파일·업무 폴더 관련 파일·공유한 관련 문서 대화·채울 양식)을 곁들인 질문 → (답 글, 쓴 모델 이름, 참고한 파일 경로)."""
+    화면 글(과 첨부 파일·업무 폴더 관련 파일·공유한 관련 문서 대화·채울 양식)을 곁들인 질문 → (답 글, 쓴 모델 이름, 참고한 파일 경로).
+    more·halt: [이어서 쓰기]로 이어 갈 앞 답·[그만] (ai.ask)."""
     if not isinstance(question, str) or not question.strip() or len(question) > MAX_QUESTION:
         raise ai.AIError(f"질문은 1~{MAX_QUESTION}자로 입력하세요.")
     if not config["ai_enabled"]:
@@ -206,12 +209,12 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
         got = []
     try:
         gone = chatinbox.gone_notes(db, got, today)
-        due, more = ("", []) if form_meta else duelist.context(db, question, today, got)
+        due, due_items = ("", []) if form_meta else duelist.context(db, question, today, got)
     except Exception:
-        gone, due, more = {}, "", []
+        gone, due, due_items = {}, "", []
     inbox = chatinbox.context(got, chatinbox.CHARS_LOCAL if ai.work_provider(config) == "local" else chatinbox.CHARS_CLI, question,
                               today, gone)
-    got = got + more
+    got = got + due_items
     shared = shared_context(db, shared_convs, lim.get("shared_chars", SHARED_CHARS)) if shared_convs else ""
     attached, sent = attach_blocks(attachments, question, lim.get("attach_chars", ATTACH_CHARS)) if attachments else ("", [])
     if info is not None and sent:   # 12-22 답 아래 '참고한 파일'에 얼마나 보냈는지
@@ -247,7 +250,10 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
                                         listed=listed_text, inbox=inbox, due=due), names)
     model = ai.pick_model(config)
     text = ai.ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM_CHAT + (BLANK_DOC if blank_doc else "") + (chatmem.GUIDE if auto else ""),
-                  max_tokens=1600 if form_meta else 1200, db=db)
+                  max_tokens=1600 if form_meta else 1200, db=db, more=ai.mask_names(more, names) if more else "", halt=halt)
+    text, cut = docmeta.strip_note(text)   # 스스로 이어 받고도 못 마친 답 → 화면이 [이어서 쓰기]
+    if info is not None and cut:
+        info["cut"] = True
     text, facts = chatmem.split_answer(ai.unmask_names(text, names))
     if info is not None and use_folder:   # 0.6.176 답에 쓴 파일만 추천 · 파일별 학년도·고른 까닭·일치 부분 · 뺀 것
         used_paths = foldersearch.cited(text, paths)
@@ -306,15 +312,19 @@ def ensure_log(db):
                "created_at TEXT NOT NULL, PRIMARY KEY(doc_key, shared_conv))")
 
 
-def save_turn(db, conv, q, a, screen=False, note="", kind="ai", now=None, doc_key="", doc_title="", menu=""):
-    """대화 한 번(질문·답). 화면 글·업무 폴더 글은 넣지 않음. 오래된 대화는 여기서 정리."""
+def save_turn(db, conv, q, a, screen=False, note="", kind="ai", now=None, doc_key="", doc_title="", menu="", fix=False):
+    """대화 한 번(질문·답). fix: [이어서 쓰기]로 길어진 답 — 새 줄을 더하지 않고 그 질문의 답을 바꿈. 화면 글·업무 폴더 글은 넣지 않음. 오래된 대화는 여기서 정리."""
     ensure_log(db)
     now = now or datetime.now()
+    old = fix and db.one("SELECT id FROM chat_log WHERE conv = ? AND q = ? ORDER BY id DESC LIMIT 1", (conv, (q or "")[:LOG_TEXT]))
+    if old:
+        db.execute("UPDATE chat_log SET a = ? WHERE id = ?", ((a or "")[:LOG_ANSWER], old["id"]))
+        return
     dk = (doc_key or "").strip()[:400]
     dt = (doc_title or "").strip()[:120]
     mn = menu if isinstance(menu, str) and re.fullmatch(r"[a-z-]{0,30}", menu) else ""
     db.execute("INSERT INTO chat_log(conv, at, q, a, screen, note, kind, doc_key, doc_title, menu) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-               (conv, now.strftime("%Y-%m-%d %H:%M:%S"), (q or "")[:LOG_TEXT], (a or "")[:LOG_TEXT],
+               (conv, now.strftime("%Y-%m-%d %H:%M:%S"), (q or "")[:LOG_TEXT], (a or "")[:LOG_ANSWER],
                 1 if screen else 0, (note or "")[:300], kind if kind in ("ai", "act", "find", "answer") else "ai", dk, dt, mn))
     prune(db, now)
 

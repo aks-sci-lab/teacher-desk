@@ -18,7 +18,7 @@ import hashlib
 import urllib.request
 from datetime import date, datetime, timedelta
 
-from . import aicarry, applog, coolmsg, datelines, extract, privacy_josa, shortmemo, visits
+from . import aicarry, applog, coolmsg, datelines, docmeta, extract, privacy_josa, shortmemo, visits
 from .aiparse import P_HEAD, P_MD, apply_summary, md_date, parse_summary, row_date  # noqa: F401  요약 글 읽기 (옮긴 이름 그대로 씀)
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -367,43 +367,59 @@ def vision_model(config):
     return pick_model(config)
 
 
-def ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM, max_tokens=2500, db=None, images=(), restore=True, effort=None, wait=None, halt=None):
+def ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM, max_tokens=2500, db=None, images=(), restore=True, effort=None, wait=None, halt=None, more=""):
     """LM Studio 에 요약(또는 텔레그램 질문의 답)을 부탁하고 글만 돌려줌.
     images: 함께 보낼 사진 바이트(jpg·png) — 사진을 읽는 모델(예: Gemma 4)만 (0.6.11 텔레그램 참고자료 사진).
     restore=False: 가렸던 이름을 답에 되살리지 않음(그 답을 다시 밖으로 보낼 때 — PR 2c 웹에서 찾을 말).
     effort: 얼마나 깊이 생각할지(low·medium·high). Claude API 만 따름, 안 적으면 모델의 기본값.
     wait: CLI 차례를 기다리는 시간(cliai.ask). 안 적으면 지금대로 길게.
-    halt: 켜지면(threading.Event) 돌던 CLI 를 끄고 멈춤. API 는 부른 쪽이 답을 버림.
+    halt: 켜지면(threading.Event) 돌던 CLI 를 끄고 멈춤. API·LM Studio 는 답을 기다리지 않고 버림.
+    more: 이어서 쓸 앞 답([이어서 쓰기]) — 돌려주는 글은 앞 답까지 합친 것.
+    답이 길이 한도에서 끊기면 스스로 이어 받고(aicont.py), 끝내 못 마치면 글 끝에 docmeta.CUT_NOTE 가 붙음(저장할 글이면 whole 로 거름).
     0.6.15 사용 기록: 모델·글자 수·걸린 시간·부른 곳만 남김 (보낸 글·답은 남기지 않음)."""
     if is_external(model):
-        return _ask_external(model, prompt, timeout, system, max_tokens, db, images, restore, effort, wait, halt)
+        return _ask_external(model, prompt, timeout, system, max_tokens, db, images, restore, effort, wait, halt, more)
     names = [s["name"] for s in db.students()] if db is not None else []
     with applog.timed("ai", "LM Studio 요청", model=model, chars_in=len(prompt), images=len(images) or None,
                       timeout=timeout, **{"from": applog.caller({"ask", "_ask_lm", "<lambda>"})}) as extra:
-        text = _ask_lm(base, model, prompt, timeout, system, max_tokens, db, images)
+        text = _ask_lm(base, model, prompt, timeout, system, max_tokens, db, images, more=more, halt=halt)
         extra["chars_out"] = len(text)
         return unmask_names(text, names)
 
 
-def _ask_external(model, prompt, timeout, system, max_tokens, db, images, restore=True, effort=None, wait=None, halt=None):
+def _ask_external(model, prompt, timeout, system, max_tokens, db, images, restore=True, effort=None, wait=None, halt=None, more=""):
     """0.6.24 CLI · 0.6.50 API: 업무자료를 외부 AI 로. privacy.protect 로 규칙 가림(+ 켜 두면 로컬 LLM 거치기) 뒤 보내고,
     답의 자리표는 이 PC 안에서 원래 글자로 되돌림."""
-    from . import cliai, privacy, providers
+    from . import aicont, cliai, privacy, providers
     _, provider, name = model.split(":", 2)
     config = _ACTIVE["config"]
     if model.startswith(CLI_PREFIX) and provider not in cliai.TOOLS or \
             model.startswith(API_PREFIX) and (provider not in WORK_API or config is None):
         raise AIError("업무자료 AI 사용 방식이 잘못되었습니다. 설정 → AI 에서 다시 고르세요.")
-    safe_prompt, masker = privacy.protect(prompt, config, db)
+    safe_prompt, sofar, masker = privacy.protect_pair(prompt, more, config, db)
     safe_system = masker.rules(system) if system else system
     # 0.6.120 그림(스캔 PDF 쪽)은 가릴 수 없어 그대로 보냄 — 선생님 허용(2026-12-04, 팀 플랜·유료 API)
     applog.event("ai", "외부로 보냄", to=provider, hidden=masker.total() or None, guard=masker.guard,
                  images=len(images) or None)
     if model.startswith(CLI_PREFIX):
-        text = cliai.ask(provider, name, safe_prompt, safe_system, timeout=timeout, images=images, **{k: v for k, v in (("wait", wait), ("halt", halt)) if v is not None})
+        text = cliai.ask(provider, name, with_more(safe_prompt, sofar), safe_system, timeout=timeout, images=images, **{k: v for k, v in (("wait", wait), ("halt", halt)) if v is not None})
+        text = aicont.join(sofar, text)
     else:
-        text = providers.api_chat(config, provider, name, safe_system, safe_prompt, max_tokens, timeout, images=images, db=db, effort=effort)
+        text = providers.api_chat(config, provider, name, safe_system, safe_prompt, max_tokens, timeout, images=images, db=db, effort=effort, sofar=sofar, halt=halt)
     return masker.restore(text) if restore else text
+
+
+def with_more(prompt, sofar):
+    """대화 칸이 따로 없는 CLI 에 '앞 답을 이어 써라'를 한 글로."""
+    from . import aicont
+    return f"{prompt}{aicont.SOFAR}{sofar}\n\n{aicont.MORE}" if sofar else prompt
+
+
+def whole(text):
+    """저장하거나 문서가 될 답: 끝내 끊긴 답이면 말없이 쓰지 않고 오류로 알림."""
+    if docmeta.strip_note(text)[1]:
+        raise AIError("AI 답이 너무 길어 끝까지 쓰지 못했습니다. 반만 쓴 글은 넣지 않았어요. 나눠서 다시 해 주세요.", kind="cut")
+    return text
 
 
 def web_search(model, words, news=False, db=None):
@@ -417,7 +433,16 @@ def web_search(model, words, news=False, db=None):
     return websearch.from_api(providers.anthropic_search(_ACTIVE["config"], name, words, news))
 
 
-def _ask_lm(base, model, prompt, timeout, system, max_tokens, db, images):
+def _ask_lm(base, model, prompt, timeout, system, max_tokens, db, images, more="", halt=None):
+    """LM Studio 에 묻기. 답이 한도에서 끊기면 이어 받고, 못 마치면 끝에 안내 (2026-12-28 — 예전에는 잘린 답을 말없이 돌려줬음)."""
+    from . import aicont
+    text, cut = aicont.run(lambda sofar, left: _lm_once(base, model, prompt, left, system, max_tokens, db, images, sofar),
+                           timeout, aicont.ROUNDS_LOCAL, more, halt)
+    return f"{text.strip()}\n\n{docmeta.CUT_NOTE}" if cut else text.strip()
+
+
+def _lm_once(base, model, prompt, timeout, system, max_tokens, db, images, sofar):
+    from . import aicont
     if "qwen" in model.lower():
         prompt += "\n/no_think"   # Qwen3: 생각 단계 끄기
     content = prompt
@@ -427,7 +452,8 @@ def _ask_lm(base, model, prompt, timeout, system, max_tokens, db, images):
             for b in images]
     payload = {
         "model": model,
-        "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}]
+        + ([{"role": "assistant", "content": sofar.rstrip()}, {"role": "user", "content": aicont.MORE}] if sofar.strip() else []),
         "temperature": 0.2, "max_tokens": max_tokens, "stream": False,
     }
     # 요약에는 '생각' 단계가 필요 없어 끔 (이 칸을 아는 모델만 따름)
@@ -458,11 +484,13 @@ def _ask_lm(base, model, prompt, timeout, system, max_tokens, db, images):
     except (KeyError, IndexError, TypeError, AttributeError):
         raise AIError("LM Studio 의 답에 요약이 없습니다")
     # 생각 과정(<think>…</think>)을 내보내는 모델은 그 부분을 뺌
-    text = re.sub(r"(?is)<think>.*?(</think>|$)", "", text).strip()
-    if not text:
+    text = re.sub(r"(?is)<think>.*?(</think>|$)", "", text)
+    if sofar and not text.strip() and finish != "length":   # 끊긴 줄 알았는데 다 쓴 답이었음
+        return "", False
+    if not text.strip():
         raise AIError("AI 가 생각만 하다가 요약을 쓰지 못했습니다" + (" (답 길이 한도)" if finish == "length" else "")
                       + ". LM Studio 모델 설정에서 Reasoning Budget 을 줄이거나 끄세요.")
-    return text
+    return text, finish == "length"
 
 
 IMAGE_SYSTEM = "너는 사진 속 글자를 정확히 옮겨 적는 도우미다. 사진에 없는 내용은 쓰지 않는다."
@@ -1017,7 +1045,7 @@ def summarize_item(base, model, it, body, names, size=ITEM_CHARS, db=None, progr
         head = CHUNK_INSTRUCTION.replace("{n}", str(total)).replace("{i}", str(i)).replace("{title}", title)
         note = ask(base, model, mask_names(head + part, names), timeout, system=ITEM_SYSTEM,
                    max_tokens=CHUNK_NOTE_TOKENS, db=db)
-        note = unmask_names(note, names).strip()
+        note = docmeta.strip_note(unmask_names(note, names))[0].strip()
         if note and not re.fullmatch(r"[-\s]*없음[.\s]*", note):
             notes.append(f"({i}/{total}) {note}")
     if progress:
@@ -1035,7 +1063,7 @@ def summarize_item(base, model, it, body, names, size=ITEM_CHARS, db=None, progr
         for group in split_chunks(joined, room):
             out = ask(base, model, mask_names(MERGE_INSTRUCTION.replace("{title}", title) + group, names), timeout,
                       system=ITEM_SYSTEM, max_tokens=CHUNK_NOTE_TOKENS, db=db)
-            merged.append(unmask_names(out, names).strip())
+            merged.append(docmeta.strip_note(unmask_names(out, names))[0].strip())
         joined = "\n".join(merged)
     joined = joined[:room]
     prompt = mask_names(f"[{source}] " + FINAL_HEAD.replace("{n}", str(total))

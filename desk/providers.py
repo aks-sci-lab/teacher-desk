@@ -9,7 +9,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import ai, aicache, aihealth, applog, cliai, docmeta, privacy, websearch
+from . import ai, aicache, aicont, aihealth, applog, cliai, docmeta, privacy, websearch
 
 PROVIDERS = {"local": "로컬", "browser": "브라우저 내장", "openai": "OpenAI",
              "anthropic": "Claude", "gemini": "Gemini", "compat": "OpenAI 호환",
@@ -55,6 +55,7 @@ def check_public(db, config, question):
         raise ai.AIError("수신한 쪽지·공문과 겹치는 내용입니다. 업무자료는 로컬 AI로 질문하세요.")
 
 
+GENERAL_TIMEOUT = 300     # 외부 API 일반 질문: 한도를 올려 90초로는 모자랄 수 있음 (2026-12-28)
 LOCAL_TIMEOUT = 300       # 이 PC 의 LM Studio 일반 질문 (0.6.7 전에는 90초라 Gemma 4 가 끊겼음)
 
 
@@ -292,10 +293,11 @@ def list_models(config, provider, key=None):
     return names
 
 
-def ask(db, config, question, *, provider=None, confirmed=False, memory=""):
+def ask(db, config, question, *, provider=None, confirmed=False, memory="", more="", halt=None):
     """memory: 🧠 기억 글(0.6.161). 공개 자료 검사는 질문에만 하고, 검사가 끝난 뒤 질문 앞에 붙임.
     외부로 갈 때는 기억 글과 질문을 업무자료와 같은 규칙으로 가리고(privacy.protect) 답에서 되돌림 — 기억에는
-    선생님이 직접 남긴 학생 이름·연락처가 있을 수 있는데 검사를 거치지 않기 때문(2026-12-14)."""
+    선생님이 직접 남긴 학생 이름·연락처가 있을 수 있는데 검사를 거치지 않기 때문(2026-12-14).
+    more: 이어서 쓸 앞 답([이어서 쓰기]), halt: [그만] — ai.ask 와 같음."""
     question = validate_question(question)
     note = ("[기억 — 선생님이 전에 정하거나 알려 준 것. 질문과 관계있을 때만 쓰고, 서로 다르면 나중에 적은 것이 맞음]\n" + memory + "\n\n") if memory else ""
     provider = provider or config["ai_provider"]
@@ -307,17 +309,18 @@ def ask(db, config, question, *, provider=None, confirmed=False, memory=""):
         # '로컬' 은 업무자료 AI 를 CLI 로 골랐어도 이 PC 의 LM Studio (예전엔 CLI 로 새어 나감, 0.6.44)
         # 이 PC 의 LM Studio 는 느릴 수 있어(모델 바꿔 끼우기·내장 그래픽) 자료 검색(assist)과 같이 5분까지 기다림
         return ai.ask(config["ai_base"], ai.local_model(config), note + question, timeout=LOCAL_TIMEOUT,
-                      system=SYSTEM, max_tokens=1200, db=db)
+                      system=SYSTEM, max_tokens=1200, db=db, more=more, halt=halt)
     if confirmed is not True and not config["ai_external_ok"]:
         raise ai.AIError("공개 자료·일반 질문이며 외부 전송과 비용 발생에 동의하는지 먼저 확인하세요. (처음 한 번만 동의하면 됩니다)")
     check_public(db, config, question)
     head = "질문:\n" if provider in CLI else ""
-    safe, masker = privacy.protect(note + head + question, config, db)
+    safe, sofar, masker = privacy.protect_pair(note + head + question, more, config, db)
     applog.event("ai", "외부로 보냄", to=provider, hidden=masker.total() or None, guard=masker.guard, kind="일반 질문")
     if provider in CLI:
-        text = cliai.ask(provider, config[f"ai_{provider}_model"], safe, SYSTEM)
+        text = cliai.ask(provider, config[f"ai_{provider}_model"], ai.with_more(safe, sofar), SYSTEM, **({"halt": halt} if halt else {}))
+        text = aicont.join(sofar, text)
     else:
-        text = api_chat(config, provider, config[f"ai_{provider}_model"], SYSTEM, safe, 1600, 90, db=db)
+        text = api_chat(config, provider, config[f"ai_{provider}_model"], SYSTEM, safe, 1600, GENERAL_TIMEOUT, db=db, sofar=sofar, halt=halt)
     return masker.restore(text)
 
 
@@ -404,12 +407,21 @@ def _effort(model, effort):
     return {"output_config": {"effort": effort}} if effort and _EFFORT.match(model) else {}
 
 
+# 답 길이 한도. 생각한 글도 한도에 들어가(세 회사 문서 모두) 4,096 으로는 짧은 답도 끊겼음 (2026-12-28 학교 PC, claude-sonnet-5-5).
+# 쓴 만큼만 돈이 드니 넉넉히 두되, 스트리밍을 켜는 기준(STREAM_FROM)은 넘지 않음. 옛 모델이 거절(400)하면 예전 값으로 한 번 더.
+OUT_MIN = {"anthropic": 16000, "openai": 16000, "gemini": 16000, "compat": 8192}
+OUT_OLD = {"anthropic": 4096, "openai": 4096, "gemini": 4096, "compat": 2048}
+_SMALL = set()   # 큰 한도를 거절한 (연결, 모델) — 이번 실행 동안 기억
+
+
 @aihealth.watched(1)
-def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=90, images=(), db=None, effort=None):
-    """API 키로 외부 AI 에 한 번 묻고 글만 돌려줌. 일반 질문과 업무자료 AI(0.6.50, 가린 뒤)가 같이 씀.
+def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=90, images=(), db=None, effort=None, sofar="", halt=None):
+    """API 키로 외부 AI 에 묻고 글만 돌려줌. 일반 질문과 업무자료 AI(0.6.50, 가린 뒤)가 같이 씀.
     images: 0.6.120 함께 보낼 그림(JPEG·PNG 바이트) — 스캔 PDF 쪽 읽기.
     db: 캐시 적중 통계를 남길 곳 (설정 → AI 한 줄, aicache).
-    effort: ai.ask 와 같음."""
+    effort: ai.ask 와 같음.
+    답이 한도에서 끊기면 스스로 이어 받고(aicont.run), 그래도 못 마치면 끝에 docmeta.CUT_NOTE 를 붙임.
+    sofar: 이어 갈 앞 답(있으면 앞 답까지 합쳐 돌려줌), halt: [그만]."""
     if provider not in EXTERNAL:
         raise ai.AIError("AI 사용 방식이 잘못되었습니다.")
     key = config[f"ai_{provider}_key"]
@@ -417,29 +429,40 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
         raise ai.AIError("설정 → AI 에서 해당 서비스의 API 키와 모델 이름을 저장하세요.")
     if not (COMPAT_MODEL if provider == "compat" else MODEL_NAME).fullmatch(model) or any(not 33 <= ord(c) <= 126 for c in key):
         raise ai.AIError("API 키 또는 모델 이름 형식이 잘못되었습니다. 설정 → AI 에서 다시 저장하세요.")
-    question, sys_text = prompt, system or ""
+    asked = int(max_tokens or 0)
+
+    def once(written, left):
+        small = max(asked, OUT_OLD[provider])
+        out = small if (provider, model) in _SMALL else max(asked, OUT_MIN[provider])
+        send = lambda n: _chat_once(config, provider, key, model, system or "", prompt, n, left, images, db, effort, written)
+        try:
+            return send(out)
+        except APIError as e:
+            if out == small or e.status not in (400, 402, 422) or e.kind == "limit" or (e.fatal and provider != "compat"):
+                raise
+            got = send(small)
+            _SMALL.add((provider, model))
+            return got
+    # 아주 긴 답을 부탁한 곳(수업 슬라이드)은 끊긴 것을 스스로 다루고 한 번이 몇 분이라 이어 받지 않음
+    text, cut = aicont.run(once, timeout, 0 if asked > STREAM_FROM else aicont.ROUNDS, sofar, halt)
+    return f"{text.strip()}\n\n{docmeta.CUT_NOTE}" if cut else text.strip()
+
+
+def _chat_once(config, provider, key, model, sys_text, question, out_tokens, timeout, images, db, effort, sofar):
+    """한 번 묻기 → (글, 한도에서 끊겼는지). sofar: 지금까지 쓴 답(있으면 그 뒤를 이어 쓰게 함).
+    답 앞부분을 미리 채워 잇는 방법(prefill)은 요즘 Claude 가 받지 않아, 쓴 답 뒤에 '이어서 써라'를 한 번 더 말함."""
     prefix, tail = _split_cache_prefix(question)
     if images:
         prefix, tail = "", question   # 그림 질문은 짧아 캐시 나누기를 하지 않음
     chain = aicache.chain_key(provider, model, sys_text)
     messages = [{"role": "user", "content": _with_images(provider, [question], images) if images else question}]
-    # 0.6.89: 한국어 답변·문서 초안·양식 채우기는 1200토큰(한글 약 600~800자)으로 자주 잘림 → 외부 API 최소 4096 확보 (실제 쓴 만큼만 과금)
-    out_tokens = max(int(max_tokens or 0), 4096 if provider in ("anthropic", "openai", "gemini") else 2048)
+    more = [{"role": "assistant", "content": sofar.rstrip()}, {"role": "user", "content": aicont.MORE}] if sofar.strip() else []
     if provider == "compat":
         data = _request(compat_base(config) + "/chat/completions", {"Authorization": f"Bearer {key}"},
                         {"model": model, "max_tokens": out_tokens, "stream": False,
-                         "messages": ([{"role": "system", "content": sys_text}] if sys_text else []) + messages}, timeout=timeout)
-        aicache.record(provider, model, chain, sys_text, prefix, data, db)
-        try:
-            text = data["choices"][0]["message"]["content"]
-            if not isinstance(text, str) or not text.strip():
-                raise ValueError
-        except (KeyError, IndexError, TypeError, ValueError):
-            raise ai.AIError("외부 AI가 완성된 글 답변을 반환하지 않았습니다. 모델 설정을 확인하세요.") from None
-        text = re.sub(r"(?is)<think>.*?(</think>|$)", "", text).strip()
-        return f"{text}\n\n{docmeta.CUT_NOTE}" if data["choices"][0].get("finish_reason") == "length" else text
-    if provider == "openai":
-        payload = {"model": model, "instructions": sys_text, "input": messages if images else question,
+                         "messages": ([{"role": "system", "content": sys_text}] if sys_text else []) + messages + more}, timeout=timeout)
+    elif provider == "openai":
+        payload = {"model": model, "instructions": sys_text, "input": messages + more if images or more else question,
                    "max_output_tokens": out_tokens, "store": False}
         if sys_text or prefix:
             payload["prompt_cache_key"] = _cache_key(sys_text, prefix)
@@ -451,7 +474,7 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
             {"type": "text", "text": prefix, "cache_control": {"type": "ephemeral"}},
             {"type": "text", "text": tail},
         ]}] if prefix else messages)
-        payload = {"model": model, "messages": anth_messages, "max_tokens": out_tokens, **_effort(model, effort)}
+        payload = {"model": model, "messages": anth_messages + more, "max_tokens": out_tokens, **_effort(model, effort)}
         if out_tokens > STREAM_FROM:
             payload["stream"] = True
         if sys_text:
@@ -465,55 +488,58 @@ def api_chat(config, provider, model, system, prompt, max_tokens=1600, timeout=9
         data = _request(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                         {"x-goog-api-key": key},
                         {"systemInstruction": {"parts": [{"text": sys_text}]},
-                         "contents": [{"role": "user", "parts": user_parts}],
+                         "contents": [{"role": "user", "parts": user_parts}]
+                         + [{"role": "user" if m["role"] == "user" else "model", "parts": [{"text": m["content"]}]} for m in more],
                          "generationConfig": {"maxOutputTokens": out_tokens}}, timeout=timeout)
-    aicache.record(provider, model, chain, sys_text, prefix, data, db, cached=bool(sys_text or prefix))
-    reason = ""
-    truncated = False
+    aicache.record(provider, model, chain, sys_text, prefix, data, db, **({} if provider == "compat" else {"cached": bool(sys_text or prefix)}))
+    reason, truncated = "", False
     try:
-        if provider == "openai":
+        if provider == "compat":
+            choice = data["choices"][0]
+            truncated = choice.get("finish_reason") == "length"
+            reason = "length" if truncated else ""
+            text = choice["message"]["content"]
+            parts = [re.sub(r"(?is)<think>.*?(</think>|$)", "", text)] if isinstance(text, str) else []
+        elif provider == "openai":
             if data.get("status") != "completed":
                 inc = data.get("incomplete_details")
                 reason = (inc.get("reason") if isinstance(inc, dict) else "") or str(data.get("status") or "")
-                if reason == "max_output_tokens":
-                    truncated = True
-                else:
+                truncated = reason == "max_output_tokens"
+                if not truncated:
                     raise ValueError
             parts = [part["text"] for output in data["output"] if output.get("type") == "message"
                      for part in output["content"] if part.get("type") == "output_text"]
         elif provider == "anthropic":
             sr = str(data.get("stop_reason") or "")
             if sr not in ("end_turn", "stop_sequence"):
-                reason = sr
-                if sr == "max_tokens":
-                    truncated = True
-                else:
+                reason, truncated = sr, sr == "max_tokens"
+                if not truncated:
                     raise ValueError
             parts = [part["text"] for part in data["content"] if part.get("type") == "text"]
-            if truncated and not "".join(parts).strip():
-                raise ai.AIError("AI 가 생각하는 데 답 길이를 다 써서 글을 쓰지 못했습니다. 나눠서 부탁하거나 설정 → AI 에서 다른 모델을 골라 주세요.", kind="cut")
         else:
             cand = data["candidates"][0]
             fr = str(cand.get("finishReason") or "")
             if fr != "STOP":
-                reason = fr
-                if fr == "MAX_TOKENS":
-                    truncated = True
-                else:
+                reason, truncated = fr, fr == "MAX_TOKENS"
+                if not truncated:
                     raise ValueError
-            parts = [part["text"] for part in cand["content"]["parts"]
+            parts = [part["text"] for part in (cand.get("content") or {}).get("parts") or []
                      if "text" in part and not part.get("thought")]
-        if not parts or not all(isinstance(part, str) for part in parts):
+        if not all(isinstance(part, str) for part in parts):
             raise ValueError
-        text = "\n".join(parts).strip()
-        if not text:
+        text = "\n".join(parts)
+        if truncated and not text.strip():
+            raise ai.AIError(f"AI 가 생각하는 데 답 길이를 다 써서 글을 쓰지 못했습니다 (사유: {reason}). 나눠서 부탁하거나 설정 → AI 에서 다른 모델을 골라 주세요.", kind="cut")
+        if not text.strip():
+            if more:   # 끊긴 줄 알았는데 다 쓴 답이었음
+                return "", False
             raise ValueError
     except (KeyError, IndexError, TypeError, AttributeError, ValueError):
         tail_msg = f" (사유: {reason})" if reason else ""
         raise ai.AIError(f"외부 AI가 완성된 글 답변을 반환하지 않았습니다{tail_msg}. 안전 차단·출력 한도·모델 설정을 확인하세요.") from None
-    if truncated:
-        return f"{text}\n\n{docmeta.CUT_NOTE}"
-    return text
+    if truncated:   # 다음에 까닭을 바로 알 수 있게 토큰 수만 남김 (글은 안 남김)
+        applog.event("ai", "답 끊김", to=provider, model=model, limit=out_tokens, chars=len(text), more=bool(more) or None)
+    return text, truncated
 
 
 def anthropic_search(config, model, words, news=False):

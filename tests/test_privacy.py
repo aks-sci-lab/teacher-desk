@@ -114,7 +114,7 @@ class PrivacyTests(unittest.TestCase):
         self.assertEqual(model, "api:compat:openai/gpt-5-mini")
         self.assertEqual(ai.model_label(model), "OpenAI 호환 API · openai/gpt-5-mini")
         reply = {"choices": [{"message": {"content": "[학생2] 건은 [이름1] 님께 [전화1] 로 회신"}}]}
-        with patch("desk.ai._ask_lm", side_effect=lambda base, m, prompt, *a: guard(base, m, prompt)), \
+        with patch("desk.ai._ask_lm", side_effect=lambda base, m, prompt, *a, **k: guard(base, m, prompt)), \
                 patch("desk.providers._request", return_value=reply) as request:
             text = ai.ask(self.env.config["ai_base"], model, TEXT, db=self.env.db)
         url, headers, payload = request.call_args.args

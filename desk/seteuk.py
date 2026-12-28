@@ -465,7 +465,7 @@ def _ask_fn(db, config):
         if ai.work_provider(config) == "local":
             ai.check_local(config["ai_base"])
         model = ai.pick_model(config)
-        return ai.ask(config["ai_base"], model, p, timeout=600, system=SYSTEM, max_tokens=2500, db=db), ai.model_label(model)
+        return ai.whole(ai.ask(config["ai_base"], model, p, timeout=600, system=SYSTEM, max_tokens=2500, db=db)), ai.model_label(model)
     return ask
 
 

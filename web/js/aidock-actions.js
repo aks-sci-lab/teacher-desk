@@ -196,6 +196,7 @@ function coolCard(plan, ctx) {
         if (!before?.trim()) throw new Error('다듬을 내용이 없어요. 쓰기 칸에 먼저 적어 주세요.');
         const r = await api.post('/api/ai/chat', { question: '아래 내용을 동료 교사에게 보내는 짧고 정중한 쿨메신저 쪽지 본문으로 다듬어 줘. '
             + '인사 한 줄과 본문만, 3~5줄, 사실(날짜·시각·숫자)은 바꾸지 말 것. 다듬은 본문만 답해.\n\n' + before.trim(), screen: '', view: '', history: [] });
+        if (r.cut) throw new Error('글이 길어 끝까지 다듬지 못했어요. 나눠서 다듬어 주세요.');
         if (memo.draft.body !== before) throw new Error('다듬는 사이 쓰기 칸이 바뀌어 넣지 않았어요. 다시 눌러 주세요.');
         memo.draft.body = r.text.trim();
         sync(memo.draft);
