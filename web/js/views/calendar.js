@@ -22,14 +22,15 @@ function setCalMode(m, tab) {
 }
 
 function modeSwitchEl(tab) {
-    return el('span.wk-toggle', { role: 'group', 'aria-label': '달력 보기 방식' },
-        el('button', { type: 'button', className: `btn small${calMode === 'month' ? ' primary' : ''}`, onclick: () => setCalMode('month', tab) }, '월간 달력'),
-        el('button', { type: 'button', className: `btn small${calMode === 'week' ? ' primary' : ''}`, onclick: () => setCalMode('week', tab) }, '주간 계획'));
+    return el('div.seg', { role: 'group', 'aria-label': '달력 보기 방식' },
+        [['month', '월간 달력'], ['week', '주간 계획']].map(([m, name]) =>
+            el('button', { type: 'button', className: calMode === m ? 'on' : '', 'aria-pressed': calMode === m ? 'true' : 'false',
+                onclick: () => setCalMode(m, tab) }, name)));
 }
 
 function openEvent(e) {
     if (e.item_source === 'school') openEventForm({ ...e, school: true });   // 학사일정은 묶음 항목 대신 그 줄을 고치기 (0.6.18)
-    else openEventForm(e);   // 12-10 점검 고-8: 쪽지로 만든 일정도 고치기 창부터(쪽지 창이 달력 뒤에 숨던 것) — [📨 쪽지 보기]로 원래 쪽지
+    else openEventForm(e);   // 12-10 점검 고-8: 쪽지로 만든 일정도 고치기 창부터(쪽지 창이 달력 뒤에 숨던 것) — [쪽지 보기]로 원래 쪽지
 }
 
 export const exportIcs = guarded(async () => {
@@ -53,7 +54,7 @@ export function eventMenu(node, e) {
     const items = () => [
         { label: '고치기', onclick: () => openEventForm(e.item_source === 'school' ? { ...e, school: true } : e) },
         copyItem(() => copyEvent(e), '같은 내용으로 새 일정 창을 열어요 (날짜만 바꿔 저장)'),
-        e.item_id && { label: '📨 쪽지 보기', onclick: () => showMemo(e) },
+        e.item_id && { label: '쪽지 보기', onclick: () => showMemo(e) },
     ];
     return rowMenu(el('div.ev-row', node, moreButton(items, '고치기·복사')), items);
 }
@@ -101,7 +102,7 @@ export function openEventForm(e = {}) {
                     await api.del(eventUrl(e) + note());
                     tab.close();
                     emit('data-changed');
-                }) }, '지우기'), e.item_id ? el('button.btn.ghost', { type: 'button', onclick: guarded(toMemo) }, '📨 쪽지 보기') : null,
+                }) }, '지우기'), e.item_id ? el('button.btn.ghost', { type: 'button', onclick: guarded(toMemo) }, icon('messenger'), '쪽지 보기') : null,
                     el('button.btn.ghost', { type: 'button', title: '고치던 내용 그대로 새 일정 창을 열어요 (이 일정은 그대로)', onclick: () => {
                         tab.close();
                         copyEvent({ date: f.date.value, end_date: f.end.value, time: f.time.value, kind: f.kind.value, category: f.cat.value, text: f.text.value });
@@ -158,21 +159,26 @@ function renderMonth(pane, tab) {
         month = isoDate(d).slice(0, 7);
         tab.rerender();
     };
+    pane.classList?.remove('wk-pane', 'two-weeks');
+    pane.classList?.add('sched-pane', 'cal-pane');
+    tab.box?.classList.add('sched-modal');
     pane.append(
         el('div.cal-head',
             modeSwitchEl(tab),
             el('h1', title),
-            el('button.btn.small', { onclick: move(-1) }, '◀'),
-            el('button.btn.small', { onclick: () => { month = todayIso().slice(0, 7); tab.rerender(); } }, '오늘'),
-            el('button.btn.small', { onclick: move(1) }, '▶'),
+            el('div.sched-nav',
+                el('button.btn.small.sched-nav-step', { type: 'button', title: '이전 달', 'aria-label': '이전 달', onclick: move(-1) }, '◀'),
+                el('button.btn.small', { type: 'button', onclick: () => { month = todayIso().slice(0, 7); tab.rerender(); } }, '오늘'),
+                el('button.btn.small.sched-nav-step', { type: 'button', title: '다음 달', 'aria-label': '다음 달', onclick: move(1) }, '▶')),
             el('span.spacer'),
-            el('button.btn.small', { onclick: e => openEventPop(e.currentTarget, { date: todayIso() }) }, '📅 일정·할 일'),
-            el('button.btn.small', { onclick: openSchoolCal, title: '학교 학사일정을 한꺼번에 넣기' }, '학사일정 가져오기'),
-            el('button.btn.small', { onclick: openSchoolEdits, title: '학사일정을 언제·어떻게 고쳤는지 보기' }, '고친 기록'),
-            el('button.btn.small', { onclick: exportIcs, title: '구글 캘린더 가져오기용' }, '.ics 내보내기')),
+            el('button.btn.small.primary', { type: 'button', onclick: e => openEventPop(e.currentTarget, { date: todayIso() }) }, icon('plus'), '일정·할 일'),
+            el('button.btn.small', { type: 'button', onclick: openSchoolCal, title: '학교 학사일정을 한꺼번에 넣기' }, '학사일정 가져오기'),
+            el('button.btn.small', { type: 'button', onclick: openSchoolEdits, title: '학사일정을 언제·어떻게 고쳤는지 보기' }, '고친 기록'),
+            el('button.btn.small', { type: 'button', onclick: exportIcs, title: '구글 캘린더 가져오기용' }, '.ics 내보내기')),
         grid,
-        el('p.small.muted', '공휴일 표: 2026~2028년. 2028년은 한국천문연구원의 공식 발표 전 자료입니다. 그 밖의 연도와 임시공휴일은 직접 확인해 주세요.'),
-        el('p.small.muted', '날짜 칸의 + 로 일정·할 일을 넣어요(칸을 두 번 눌러도 돼요). 일정을 누르면 고치기, 일정 옆 ⋯ 에서 복사(같은 일정을 다른 날에).'));
+        el('div.sched-notes',
+            el('p.sched-note', '날짜 칸의 + 로 일정·할 일을 넣어요(칸을 두 번 눌러도 돼요). 일정을 누르면 고치기, 일정 옆 ⋯ 에서 복사(같은 일정을 다른 날에).'),
+            el('p.sched-note', '공휴일 표: 2026~2028년. 2028년은 한국천문연구원의 공식 발표 전 자료입니다. 그 밖의 연도와 임시공휴일은 직접 확인해 주세요.')));
     guarded(async () => {
         const [evs, holidayNames, gevs] = await Promise.all([
             api.get(`/api/events?from=${days[0]}&to=${days[41]}`),
@@ -228,7 +234,8 @@ export function openCalendar(mode) {
         try { localStorage.setItem(MODE_KEY, calMode); } catch { /* 무시 */ }
     }
     markDay = '';
-    openPopup({ id: 'calendar', title: '달력', size: 'big', refresh: !!mode, render: renderCalendar });   // [+ 일정] 은 달력 안 단추 줄에 이미 있음
+    const pop = openPopup({ id: 'calendar', title: '달력', size: 'big', refresh: !!mode, render: renderCalendar });   // [+ 일정] 은 달력 안 단추 줄에 이미 있음
+    pop?.box?.classList.add('sched-modal');
 }
 
 // 찾기에서 고른 일정: 그 달을 펴고 그 날 칸에 테두리 (전에는 늘 이번 달이 열려 못 찾았음, 12-28 점검 S7)
@@ -236,7 +243,8 @@ export function openCalendarAt(iso) {
     month = iso.slice(0, 7);
     markDay = iso;
     calMode = 'month';
-    openPopup({ id: 'calendar', title: '달력', size: 'big', refresh: true, render: renderCalendar });
+    const pop = openPopup({ id: 'calendar', title: '달력', size: 'big', refresh: true, render: renderCalendar });
+    pop?.box?.classList.add('sched-modal');
 }
 
 // 12-09 학사: 메뉴 대신 큰 판 팝업 (학사 [달력] 단추·브리핑·쪽지 날짜·찾기에서 엶). 30일 일정 목록은 브리핑 '다가오는 일정' 위젯이 맡음

@@ -210,6 +210,20 @@ class RuleKeeperTests(unittest.TestCase):
             self.assertIn("tab.setFoot(", src, name)
             self.assertNotIn("pass-actions", src, name)
 
+    def test_schedule_popups_use_b_parts(self):
+        # 디자인 개편 P5: 학사 [시간표]·[달력]·[주간 계획] 큰 팝업은 전용 schedule.css + B안 칸 바꾸기(.seg)·선 아이콘
+        css = (CSS_DIR / "schedule.css").read_text(encoding="utf-8")
+        for sel in (".modal.sched-modal", ".sched-pane .seg", ".sched-nav", ".tt-wrap", ".cal", ".wk-col"):
+            self.assertIn(sel, css, sel)
+        for name in ("calendar.js", "week.js"):
+            src = (WEB / "js" / "views" / name).read_text(encoding="utf-8")
+            self.assertIn("el('div.seg'", src, name)
+            self.assertNotIn("wk-toggle", src, name)
+            self.assertIn("sched-modal", src, name)
+        tt = (WEB / "js" / "views" / "timetable.js").read_text(encoding="utf-8")
+        self.assertIn("sched-modal", tt)
+        self.assertIn("foot: [", tt)
+
 
 class MotionRuleTests(unittest.TestCase):
     """움직임과 손맛(2026-12-08, UI-RULES '움직임과 손맛'): 기준값은 tokens.css, 가속·튀는 곡선 없음, 동작 줄이기 지킴."""
@@ -333,10 +347,10 @@ class DepthLayerTests(unittest.TestCase):
 
 
 # 단추 이모지 → 선 아이콘(디자인 개편 P3, 맨 위 DESIGN.md '해도 되는 것'). 아직 다른 줄기가 고칠 화면은 뒤로 미룸:
-# 쪽지 창·메신저(받은 자료 줄기 A2·A4 뒤), AI 채팅창 안쪽, 평가·시험(평가 줄기), 달력·주간(A3·P5), 수신함·브리핑(받은 자료·P4),
-# 문서 창(A4 공문 창), 한글 편집기 안쪽(이미 선 아이콘 막대).
+# 쪽지 창·메신저(받은 자료 줄기 A2·A4 뒤), AI 채팅창 안쪽, 평가·시험(평가 줄기), 수신함·브리핑(받은 자료·P4),
+# 문서 창(A4 공문 창), 한글 편집기 안쪽(이미 선 아이콘 막대). (달력·주간은 P5 에서 선 아이콘으로 바꿔 이 목록에서 뺌)
 ICON_LATER = re.compile(r"web/js/(views/(messenger|msg[a-z-]*|evalwb[a-z-]*|evalhome|evaldash|evalplan[a-z-]*|evalseteuk|evalcloud"
-                        r"|exam[a-z-]*|calendar|week|inbox|today-[a-z-]+|today)\.js|aidock[a-z-]*\.js|msgdock\.js|msgnotify\.js"
+                        r"|exam[a-z-]*|inbox|today-[a-z-]+|today)\.js|aidock[a-z-]*\.js|msgdock\.js|msgnotify\.js"
                         r"|sendbar\.js|docwin\.js|hwp/)")
 # 그림 문자(이모지). ✓ ✕ 같은 글자 표시는 뺌
 PICTO = "[\U0001F000-\U0001FAFF\u2600-\u26FF\u2700-\u2712\u2714\u2716-\u27BF\u2B50\u23F0-\u23FF\u2630\u25A6]"

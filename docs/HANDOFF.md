@@ -10,8 +10,8 @@
 - 주의: 창·단추 규칙은 `docs/UI-RULES.md` '업무 흐름 규칙'.
 
 ## 디자인
-- 지금: **12-28 부터 안티그래비티가 맡음.** B안(One UI) 기준값·88px 아이콘 막대·큰 제목 머리·칸 떠오름, 브리핑 위젯, 학사(시간표·달력은 큰 팝업), 설정 네 칸, 일정·쪽지·공문 창(0.6.339).
-- 다음: `docs/DESIGN-HANDOFF.md` 2장 차례 — 1번 시간표·달력 팝업 다듬기(P5)부터.
+- 지금: **12-28 부터 안티그래비티가 맡음.** P5 시간표·달력·주간 계획 큰 팝업 B안 다듬기(`web/css/schedule.css` 분리, `.seg`·선 아이콘·노트북 7교시/6주 맞춤) PR 올림.
+- 다음: `docs/DESIGN-HANDOFF.md` 2장 2번 선 아이콘 남은 곳(메신저·쪽지·수신함) · 3번 옛 값 줄이기(`messenger.css`·`files.css`·`frame.css`·`hwpstart.css`).
 - 주의: 피할 파일·선생님 취향·규칙은 `docs/DESIGN-HANDOFF.md`, 화면 규칙 `docs/UI-RULES.md`.
 ## 수업·진도
 - 지금: 왼쪽 메뉴 [수업] = 진도표 화면(`web/js/views/lessons.js`, 옛 길은 모두 `openLessons`, 평가계획서의 평가 줄 `desk/lessonevals.py`, 학기 지도 띠 `lessonmap.js`, 수업 카드 `lesson-card.js`), 브리핑 '오늘 수업' 교시 카드, 텔레그램 '3반 진도'(R4), 전자칠판 짧은 주소·폰 QR·번호(R3, `pass/board/`).
