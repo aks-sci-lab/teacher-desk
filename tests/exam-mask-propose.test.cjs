@@ -36,3 +36,14 @@ test('반 전체가 다른 활동지면 본보기 한 장만 살펴보게 하고
 
 test('같이 스캔한 학생 모두는 모양이 같은 쪽끼리만 고친다',()=>{const{c}=mk([]),g={file:'2반.pdf',n:30},L=[{g,p:{},k:1,why:''},{g,p:{},k:1,why:'rep'},{g,p:{},k:1,why:'odd'},{g,p:{},k:2,why:''},{g:{file:'3반.pdf',n:30},p:{},k:1,why:''}];
  c.NMK={L};vm.runInContext('NMK=this.NMK',c);assert.deepEqual([...c.PF.mkSame(L[1])].map(x=>L.indexOf(x)),[0,1],'본보기를 고치면 나머지도');assert.deepEqual([...c.PF.mkSame(L[2])].map(x=>L.indexOf(x)),[2])});
+
+/* 양식을 만들 때(tplMasks): 장마다 이름 칸이 있는 활동지는 모두 가리고, 뒤쪽의 표는 가리지 않음 */
+const cx=(...a)=>a.map(x=>x/100);
+test('다른 쪽은 1쪽 이름 줄과 칸막이가 같을 때만 가린다',async()=>{const{c}=mk([]),Z={앞:{sure:1,cx:cx(6,19,33,44,63,73,94)},뒤:{sure:1,cx:cx(7,20,34,45,64,74,95)},표:{sure:1,cx:cx(6,18,31,43,56,69,81)},줄없음:{}},pg=async(...k)=>[...await c.PF.tplMasks(k)].map(m=>m.pg).join();
+ c.PF.lineMask=async u=>({pg:1,x:.03,y:.06,w:.94,h:.04,...Z[u]});assert.equal(await pg('앞','뒤'),'1,2');assert.equal(await pg('앞','표'),'1');assert.equal(await pg('앞','줄없음','앞'),'1,3');assert.equal(await pg('줄없음','표'),'1');
+ assert.ok(!(await c.PF.tplMasks(['앞','뒤'])).some(m=>'cx'in m||'sure'in m),'셈에 쓴 값은 저장하지 않음')});
+test('가리지 않는 쪽에 이름 칸처럼 보이는 줄이 있으면 처음 한 번만 본보기를 보인다',async()=>{const go=async(row,done)=>{const{c,L}=mk(cls(3));c.pgsOf=()=>[{mk:{}},done?{mk:{}}:{}];c.S.pages=[{}];const lm=c.PF.lineMask;c.PF.lineMask=async u=>u==='F2'&&row?{sure:1}:lm(u);await c.PF.plan(L);await c.PF.rowHint(L);return L.filter(x=>x.off).map(x=>x.k+x.why).join()};
+ assert.equal(await go(1),'2row');assert.equal(await go(1,1),'');assert.equal(await go(0),'')});
+test('1쪽 아닌 쪽도 가리면 처음 한 번 본보기를 맨 앞에 보이고, 고치면 같이 스캔한 학생 모두에게 간다',async()=>{const go=async sn=>{const{c,L}=mk(cls(3));c.S.sheet.masks.push({pg:2,...NAME});c.S.sheet.sn=sn;c.pgsOf=()=>[{},{}];c.S.pages=[{}];await c.PF.plan(L);await c.PF.rowHint(L);c.NMK={L};vm.runInContext('NMK=this.NMK',c);const x=L.find(x=>x.off);return x?[x.k,x.why,c.PF.mkSame(x).length].join():''};
+ assert.equal(await go(),'2,auto,3');assert.equal(await go([1,2]),'');
+ const{c}=mk([]),g={file:'2반.pdf',n:30};c.NMK={L:['row','',''].map(why=>({g,p:{},k:2,why}))};vm.runInContext('NMK=this.NMK',c);assert.equal(c.PF.mkSame(c.NMK.L[0]).length,3,'이름 줄 본보기를 고치면 나머지도')});

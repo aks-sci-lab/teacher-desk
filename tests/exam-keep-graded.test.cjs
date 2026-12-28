@@ -58,3 +58,7 @@ test('점수를 지우는 자리는 직접 넣은 점수를 남기거나 먼저 
  assert.equal((G.match(/KG\.wipe\(/g)||[]).length,2);assert.doesNotMatch(F,/r\.score=''/);assert.equal((F.match(/KG\.zap\(r\)/g)||[]).length,4);
  assert.match(JS('06-list.js'),/const H=T\.filter\(x=>PJ\.byHand\(x\.r\)\);.*?held:held\.concat\(H\)/);
  assert.match(JS('08-perf.js'),/onclick="KG\.clear\(\)"[^>]*>✕/,'알림 ✕ 가 [되돌리기]까지 지우지 않음')});
+test('[↻ N쪽씩 다시 묶기]는 쪽 수가 모두 맞아도 보인다(잘못 묶인 반만 바로잡게). 학생마다 파일 하나면 안 보인다',()=>{
+ const c=vm.createContext({S:{pps:2,pages:[{n:2}]},pgN:p=>p.n});vm.runInContext(JS('03-pages.js').match(/^const rgOk=.*$/m)[0]+';this.R=()=>[rgOk(),rgNeed()].join()',c);
+ assert.equal(c.R(),'true,false');c.S.grp='file';assert.equal(c.R(),'false,false');c.S.grp='seq';c.S.pps=1;assert.equal(c.R(),'false,true');
+ assert.match(JS('03-pages.js'),/PGI==null&&\(rgOk\(\)\|\|rgNeed\(\)\)\?`<button/)});
