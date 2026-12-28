@@ -34,7 +34,7 @@ export function docDrop(node, fn) {
     return node;
 }
 
-// area: 계획서 줄 { id, label, title } · doc: 들고 온 문서 · fill: 문서로 채울 빈 평가 { mode }
+// area: 계획서 줄 { id, label, title } · doc: 들고 온 문서 · fill: 문서로 채울 빈 평가 { mode, area_id }
 // → { mode, doc: { name, bytes } | null, place: { area_id, subject_id } } | null(닫음)
 export function askNew({ area = null, doc = null, fill = null } = {}) {
     return new Promise(resolve => {
@@ -136,6 +136,7 @@ export function askNew({ area = null, doc = null, fill = null } = {}) {
         paintDocs();
         if (fill && !doc) { lock(true); say('문서를 고르면 태블릿·종이를 누를 수 있어요.'); } else note();
         if (doc) choose({ ...doc });
-        api.get(`/api/evalwb/docs${area ? `?area=${area.id}` : ''}`).then(r => { made = r.docs || []; used = !!r.used; paintDocs(); note(); }).catch(() => { /* 목록이 없어도 [고르기]로 */ });
+        const line = area?.id || fill?.area_id;
+        api.get(`/api/evalwb/docs${line ? `?area=${line}` : ''}`).then(r => { made = r.docs || []; used = !!r.used; paintDocs(); note(); }).catch(() => { /* 목록이 없어도 [고르기]로 */ });
     });
 }

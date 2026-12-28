@@ -260,7 +260,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
     // 새 평가 만들기(evalnew.js 창 하나): 과목 카드 { area } · 문서 창에서 온 문서 { doc } · 준비 단계의 빈 평가를 문서로 { fill: true }
     // 문서를 골랐으면 원본을 평가에 붙여 두고 AI 초안을 채팅창 카드로. 만들었으면 true
     const makeNew = guarded(async ({ area = null, doc = null, fill = false } = {}) => {
-        const r = await askNew({ area, doc, fill: fill ? { mode: evalMode() } : null });
+        const r = await askNew({ area, doc, fill: fill ? { mode: evalMode(), area_id: wb.cur.area_id } : null });
         if (!r) return false;
         if (saveTimer) await saveNow();
         let made = null;
