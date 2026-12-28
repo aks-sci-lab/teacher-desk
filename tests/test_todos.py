@@ -122,9 +122,13 @@ class TodoApiTests(unittest.TestCase):
         self.assertEqual(self.req("PATCH", f"/api/events/{ev['id']}", {"date": "2026-11-20", "time": None})[0], 200)
         got = lambda: self.env.db.one("SELECT date, time FROM todos WHERE id = ?", (t["id"],))
         self.assertEqual(got(), {"date": "2026-11-20", "time": None})
-        self.req("PATCH", f"/api/todos/{t['id']}", {"date": "2026-11-10"})
+        self.req("PATCH", f"/api/todos/{t['id']}", {"date": "2026-11-10"})   # 12-28 가7: 할 일 날짜를 고치면 그 마감도 같이
+        self.assertEqual(self.env.db.one("SELECT date FROM events WHERE id = ?", (ev["id"],))["date"], "2026-11-10")
+        self.env.db.execute("UPDATE todos SET date = '2026-11-08' WHERE id = ?", (t["id"],))   # 그 전에 따로 고쳐 어긋나 있던 할 일
         self.req("PATCH", f"/api/events/{ev['id']}", {"date": "2026-11-25"})
-        self.assertEqual(got()["date"], "2026-11-10")
+        self.assertEqual(got()["date"], "2026-11-08")
+        self.req("PATCH", f"/api/todos/{t['id']}", {"date": "2026-11-09"})
+        self.assertEqual(self.env.db.one("SELECT date FROM events WHERE id = ?", (ev["id"],))["date"], "2026-11-25")
         self.req("DELETE", f"/api/todos/{t['id']}")
 
     def test_period_event_dates_stay_in_order(self):

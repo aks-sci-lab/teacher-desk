@@ -13,9 +13,11 @@ const save = guarded(async (t, date, time, after) => {
     closePopover();
     const old = { date: t.date || null, time: t.time || null };
     if (same(old.date, date) && same(old.time, time)) return;
-    await put(t, t.date, { date: date || null, time: time || null });
-    toast(date ? `${dayLabel(date, false)}${time ? ` ${time}` : ''} 까지로 바꿨어요` : '날짜를 없앴어요', 'info', 6000,
-        { action: { label: '되돌리기', onClick: guarded(async () => { await put(t, date, old); after(); }) } });
+    const r = await put(t, t.date, { date: date || null, time: time || null });
+    const both = r?.event_moved;   // 할 일과 달력의 마감이 같이 바뀜 → 되돌리기도 하나로
+    const undo = () => (both ? api.post('/api/undo', { undo: both.undo }) : put(t, date, old));
+    toast(date ? `${dayLabel(date, false)}${time ? ` ${time}` : ''} 까지로 바꿨어요${both ? ' (달력의 마감도)' : ''}` : '날짜를 없앴어요', 'info', 6000,
+        { action: { label: '되돌리기', onClick: guarded(async () => { await undo(); after(); }) } });
     after();
 });
 
@@ -28,7 +30,7 @@ export function openDue(anchor, t, after) {
         el('div.due-quick', quickDays(todayIso()).map(([label, d]) =>
             el('button.btn.small', { type: 'button', title: dayLabel(d, false), 'aria-pressed': String(d === t.date), onclick: () => save(t, d, t.time, after) }, label))),
         el('div.due-pick', date, time),
-        t.ev || t.event_id ? el('div.small.muted', t.ev ? '달력의 마감 날짜도 같이 바뀌어요.' : '달력의 일정 날짜는 그대로예요.') : null,
+        t.ev || t.event_id ? el('div.small.muted', t.ev || (t.event_due && t.event_due === t.date) ? '달력의 마감 날짜도 같이 바뀌어요.' : '달력의 일정 날짜는 그대로예요.') : null,
         el('div.due-foot',
             t.date && !t.ev ? el('button.btn.small.ghost', { type: 'button', onclick: () => save(t, null, null, after) }, '날짜 없애기') : el('span'),
             el('button.btn.small.primary', { type: 'button', onclick: go }, '바꾸기'))) });
