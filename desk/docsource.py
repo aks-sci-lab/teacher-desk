@@ -10,12 +10,13 @@ AI 로 보낼 때 가림은 그대로 ai.ask 한 곳(privacy.py).
 
 from pathlib import PurePosixPath
 
-from . import folderdoc, foldersearch, studentdoc
+from . import docrelate, folderdoc, foldersearch, newest, studentdoc
 
 BODY_MAX = 3000
 FOLDER_FILES = 6
 LOOK = 60                 # 최근 파일 몇 개까지 살펴볼지
 PER_FILE = 700
+PICK_FILES, PICK_SHOW = 5, 20   # 할 일에 맞춰 고를 때: 미리 체크할 수, 목록에 보일 수
 
 
 class SourceError(Exception):
@@ -45,14 +46,17 @@ def _name(p):
     return PurePosixPath(p.replace("\\", "/")).name
 
 
-def _look(db, folder, dir_path, this_year=None):
-    """그 폴더(아래 폴더 포함) 최근 파일 → (읽을 파일 [(경로, 줄)], 학생 정보로 뺀 파일 [(경로, 줄)], 오래돼 뺀 수)."""
+def _look(db, folder, dir_path, this_year=None, words=(), limit=FOLDER_FILES):
+    """그 폴더(아래 폴더 포함) 최근 파일 → (읽을 파일 [(경로, 줄)], 학생 정보로 뺀 파일 [(경로, 줄)], 오래돼 뺀 수). words 를 주면 이름에 그 낱말이 든 것부터 살펴봄(파일이 많은 폴더)."""
     folderdoc.ensure_schema(db)
     key = _key(folder)
     d = (dir_path or "").replace("\\", "/").strip("/")
     this_year = this_year or folderdoc.school_year()
     rows = db.query("SELECT path, mtime FROM folder_files WHERE folder = ? ORDER BY mtime DESC", (key,))
-    cand = [r["path"] for r in rows if not d or r["path"].replace("\\", "/").startswith(d + "/")][:LOOK]
+    cand = [r["path"] for r in rows if not d or r["path"].replace("\\", "/").startswith(d + "/")]
+    if words:   # 파이썬 정렬은 차례를 지키므로 같은 수면 최근 것 먼저
+        cand.sort(key=lambda p: -sum(folderdoc.norm(w) in folderdoc.norm(_name(p)) for w in words))
+    cand = cand[:LOOK]
     full = foldersearch._rows(db, cand, full=True)   # 학생 이름이 글 뒤쪽에만 있을 수 있어 앞부분만 보지 않음
     names = studentdoc.known_names(db)
     good, student, old = [], [], 0
@@ -65,7 +69,7 @@ def _look(db, folder, dir_path, this_year=None):
             old += 1
         elif studentdoc.has_students(p, r["body"], names):
             student.append((p, r))
-        elif len(good) < FOLDER_FILES:
+        elif len(good) < limit:
             good.append((p, r))
     return good, student, old
 
@@ -76,16 +80,42 @@ def _none(student, old):
     return "이 폴더에는 참고할 만한 올해 문서가 없어요" if old else "이 폴더에는 읽은 문서가 없어요"
 
 
-def folder_choices(db, folder, dir_path, this_year=None):
-    """만들기 전에 보여 줄 파일 → {files: [{path, name, dir, mtime, why[], preset}], student, old}. 학생 정보로 뺀 파일은 체크를 끈 채로."""
-    good, student, old = _look(db, folder, dir_path, this_year)
+def _rank(good, task, words, this_year):
+    """할 일과 관련 있는 것부터 [(경로, 줄, 까닭, 미리 체크)]. 선생님이 그 폴더를 보라고 했으므로 파일이 몇 개뿐이면 다 체크하고, 관련 있는 것이 하나도 없으면 최근 것 셋을 체크."""
+    want = foldersearch.target_year(task, this_year)
+    out = []
+    for p, r in good:
+        name, body = folderdoc.norm(_name(p)), folderdoc.norm(r["body"])
+        hits = [w for w in words if folderdoc.norm(w) in name]
+        inside = [w for w in words if w not in hits and folderdoc.norm(w) in body]
+        year = newest.name_year(p, foldersearch.file_year(p, r["mtime"], r["body"][:foldersearch.HEAD_CHARS], r["summary"])[0])
+        score = (2 * len(hits) + len(inside)) * docrelate.weight(p, year, want)
+        why = [f"이름에 '{hits[0]}'"] if hits else [f"내용에 '{inside[0]}'"] if inside else []
+        if want and year and year < want:
+            why.insert(0, f"{year}학년도")
+        out.append((score, p, r, why, docrelate.related(p, r["body"], words)))
+    out.sort(key=lambda x: -x[0])
+    if len(out) <= PICK_FILES:
+        return [(p, r, why, True) for _, p, r, why, _ in out]
+    if any(x[4] for x in out):
+        picked = [x[1] for x in out if x[4]][:PICK_FILES]
+        return [(p, r, why, p in picked) for _, p, r, why, _ in out]
+    return [(p, r, ["최근 것", *why] if i < 3 else why, i < 3) for i, (_, p, r, why, _) in enumerate(sorted(out, key=lambda x: -(x[2]["mtime"] or 0)))]
+
+
+def folder_choices(db, folder, dir_path, this_year=None, task=""):
+    """만들기 전에 보여 줄 파일 → {files: [{path, name, dir, mtime, why[], preset}], student, old}. 학생 정보로 뺀 파일은 체크를 끈 채로.
+    task(할 일·질문)를 주면 그 일과 관련 있는 것부터 놓고 몇 개만 체크 (선생님 2026-12-28 "참고할 파일이나 폴더도 지정할 수 있게")."""
+    words = docrelate.words(task) if task else []
+    good, student, old = _look(db, folder, dir_path, this_year, words, LOOK if task else FOLDER_FILES)
     if not good and not student:
         raise SourceError(_none(student, old))
 
     def row(p, r, why, preset):
         d = str(PurePosixPath(p.replace("\\", "/")).parent)
         return {"path": p, "name": _name(p), "dir": "" if d == "." else d, "mtime": r["mtime"], "why": why, "preset": preset}
-    return {"files": [row(p, r, [], True) for p, r in good] + [row(p, r, ["학생 정보가 있을 수 있음"], False) for p, r in student],
+    ranked = _rank(good, task, words, this_year or folderdoc.school_year())[:PICK_SHOW] if task else [(p, r, [], True) for p, r in good]
+    return {"files": [row(*x) for x in ranked] + [row(p, r, ["학생 정보가 있을 수 있음"], False) for p, r in student],
             "student": len(student), "old": old}
 
 

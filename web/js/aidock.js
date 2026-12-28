@@ -204,7 +204,7 @@ function build() {
         } catch { return false; }
         if (!r.match) return false;
         if (r.plan?.kind === 'doc') {
-            if (goesNow(r.plan, text)) return () => runDoc(r.plan, text, docDeps);
+            if (goesNow(r.plan, text, docDeps)) return () => runDoc(r.plan, text, docDeps);
             if (r.plan.go) return false;
             r.plan.extra = docExtra(r.plan, docDeps);
         }
@@ -245,8 +245,8 @@ function build() {
             done: msg => { saveTurn(saved ? '' : text, msg, { kind: 'act' }); saved = true; },
         });
         if (!node) return false;
-        log.append(el('div.dock-msg.ai.dock-msg-card', node));
-        log.scrollTop = log.scrollHeight;
+        const box = log.appendChild(el('div.dock-msg.ai.dock-msg-card', node));
+        log.scrollTop = box.offsetHeight > log.clientHeight - 16 ? log.scrollTop + box.getBoundingClientRect().top - log.getBoundingClientRect().top - 8 : log.scrollHeight;   // 긴 카드는 첫 줄부터
         return true;
     };
 

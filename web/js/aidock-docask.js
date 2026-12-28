@@ -7,11 +7,14 @@ import { TABLE_ASK } from './aidock-docput.js';
 
 const TALK_MAX = 19000;
 const isBlank = h => !!h?.isEmpty?.();
+// 붙인 파일 가운데 양식처럼 보이는 한글 파일(이름에 서식·양식·(00고)) → 새 문서로 바로 쓰지 않고 카드에서 '양식 / 새 문서' 를 고르게
+const FORM_NAME = /서식|양식|(?:0{2,}|[○◯〇]{2,})\s*(?:고|중|초|학교)/;
+const formOf = d => d?.files?.used().find(x => /\.hwpx?$/i.test(x.name) && FORM_NAME.test(x.name) && (x.file || x.path));
 
 // d: { helper(), turns(), screen(), bubble, question, files: 붙인 파일(used) }
 export function docCtx(d, attached = false) {
     const h = d.helper();
-    return { talk: d.turns().length > 0, attached, doc: h?.applyPlan ? (isBlank(h) ? 'blank' : 'text') : '', doc_name: h?.docName || '' };
+    return { talk: d.turns().length > 0, attached, form: !!formOf(d) && d.files.used().length === 1, doc: h?.applyPlan ? (isBlank(h) ? 'blank' : 'text') : '', doc_name: h?.docName || '' };
 }
 
 // 이 부탁과 같이 보낼 것 (바로 쓸 때도, 카드에서 누를 때도 같음)
@@ -27,7 +30,14 @@ export function docExtra(plan, d) {
 }
 
 // 바로 할 수 있는 부탁인가 (아니면 카드나 지금까지의 답). 표에 줄·칸을 넣는 부탁은 원래 길(답 → 표 미리보기 카드)이 맡음
-export const goesNow = (plan, text) => plan.kind === 'doc' && !!plan.go && !(plan.where === 'open' && TABLE_ASK.test(text));
+export function goesNow(plan, text, d) {
+    if (plan.kind !== 'doc' || !plan.go || (plan.where === 'open' && TABLE_ASK.test(text))) return false;
+    const f = plan.where === 'new' && !FORM_NAME.test(plan.task) && formOf(d);
+    if (!f) return true;
+    // 다른 파일도 같이 붙였으면 그것이 참고 자료 → 업무 폴더 추천은 보이지 않음
+    Object.assign(plan, { go: false, nofile: d.files.used().length > 1, own: true, form: { name: f.name, path: f.path || '', file: f.file || null, taken: () => d.files.take(f.id) } });
+    return false;
+}
 
 export async function runDoc(plan, text, d) {
     const h = d.helper(), extra = docExtra(plan, d);

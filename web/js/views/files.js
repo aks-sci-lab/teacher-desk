@@ -20,7 +20,7 @@ import { SORT_COLS, RECENT_COLS, sizeText, dateText, openedText, collator, sortL
 import { attachDeskFile } from '../aidock.js';
 import { fileIcon } from '../fileicon.js';
 import { folderDropZone } from '../attachdrag.js';
-import { makeDeskFileDraggable } from '../filedrag.js';
+import { makeDeskFileDraggable, makeDeskFolderDraggable } from '../filedrag.js';
 import { openWin, sendFiles } from '../docwin.js';
 import { sendToPopup } from '../sendto.js';
 import { setFolderWin, folderOff, tidyOn } from './folderwin.js';   // Esc 로 접기, F4 스위치
@@ -232,7 +232,7 @@ function filesSpec(opts = {}) {
                             has ? el('button.fx-tw', { type: 'button', 'aria-label': open ? '접기' : '펴기', onclick: toggle }, open ? '▾' : '▸') : el('span.fx-tw'),
                             el('button.fx-node', { type: 'button', onclick: n.virtual ? toggle : () => pick(n.path), title: n.virtual ? '오래된 연도 폴더 묶음 (실제 파일 위치는 그대로)' : n.path },
                                 el('span.fx-name', `${ico} ${n.name}`), el('span.fx-n', (n.n || 0).toLocaleString())));
-                        rows.push(n.virtual ? row : folderDropZone(row, n.path, saved));
+                        rows.push(n.virtual ? row : makeDeskFolderDraggable(folderDropZone(row, n.path, saved), n.path));   // 끌어서 AI 참고 목록에
                         if (open && has) walk(n.children, depth + 1);
                     }
                 };

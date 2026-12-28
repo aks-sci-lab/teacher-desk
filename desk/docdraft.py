@@ -11,7 +11,7 @@ import threading
 from datetime import date
 from pathlib import Path
 
-from . import ai, docmaterials, docmeta, docput, docwrite, extract, folderdoc, gongmun
+from . import ai, docmaterials, docmeta, docput, docwrite, extract, folderdoc, foldersearch, gongmun
 
 MAX_TOKENS = 8000        # 긴 계획서가 4,096 에서 끊겼음 (2026-12-24). 이 PC 의 작은 AI 는 절반
 SRC_LOCAL, SRC_CLI = 3000, 16000
@@ -133,7 +133,10 @@ def write(db, config, out_dir, task, src=None, files=None, attachments=(), today
             src = {**src, "files": True}
         source = source_block(db, src, SRC_LOCAL if local else SRC_CLI)
         info = {}
-        extra = docmaterials.text(db, config, paths, ask_for, attachments, info)
+        # 몇 학년도 문서인지 적었을 때만 앞선 해 자료를 '짜임만' 으로 (안 적었으면 지난 일을 정리하는 문서일 수 있음)
+        year = folderdoc.school_year()
+        want = foldersearch.target_year(ask_for, year) if foldersearch.named_years(ask_for, year) else None
+        extra = docmaterials.text(db, config, paths, ask_for, attachments, info, want)
         asked = asked_block(request, talk, talk_must, local)
         known = "\n\n".join(x for x in (source, extra) if x) or ("" if talk_must else "(없음 — 아는 사실이 없으니 칸을 만들고 '(확인 필요)' 로 남긴다)")
         materials = "\n\n".join(x for x in (asked, known) if x)
