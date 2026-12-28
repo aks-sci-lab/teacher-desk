@@ -15,7 +15,7 @@ from unittest.mock import patch
 from desk import bookread, lessons, mydata
 from desk.bookread import BookError
 from tests.test_classroom_api import ApiBase
-from tests.test_scanread import make_pdf
+from tests.test_scanread import make_pdf, needs_pdf
 
 FRONT = 3   # 번호 없는 표지
 
@@ -104,6 +104,7 @@ def wait(fn, sec=20):
     raise AssertionError("기다려도 안 됨")
 
 
+@needs_pdf
 class Store(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -167,6 +168,7 @@ class Store(unittest.TestCase):
                 bookread.view(self.data, bad)
 
 
+@needs_pdf
 class Api(ApiBase):
     def tearDown(self):
         wait(lambda: not bookread._JOBS)

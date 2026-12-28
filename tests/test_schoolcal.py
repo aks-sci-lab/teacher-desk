@@ -5,7 +5,7 @@ import os
 import threading
 import unittest
 import zipfile
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
@@ -135,6 +135,77 @@ class TableTests(unittest.TestCase):
             self.assertEqual({e["item_title"] for e in march}, {None})   # 달력에는 행사 이름이 보임
         finally:
             env.close()
+
+
+class WeekTableTests(unittest.TestCase):
+    """주간 달력표(구분 | 주차 | 월 | (행사) | 화 | … | 토 | 일 | 수업일수). 예전엔 글로 읽혀 방학 세 줄만 나왔음 (12-28 안티그래비티 점검 1)."""
+    def rows(self, put, first=date(2026, 3, 2), weeks=10):
+        out = [["2026학년도 학사일정"], ["구분", "주차", "월", "", "화", "", "수", "", "목", "", "금", "", "토", "일", "수업일수"]]
+        month = None
+        for w in range(weeks):
+            row, days = [""] * 15, [first + timedelta(days=7 * w + i) for i in range(7)]
+            if w == 0 or days[4].month != month:
+                month = days[4].month
+                row[0] = month
+            row[1], row[14] = w + 1, 5
+            for i, d in enumerate(days):
+                row[2 + 2 * i if i < 5 else 7 + i] = d.day
+                if i < 5:
+                    row[3 + 2 * i] = put.get((d.month, d.day), "")
+            out.append(row)
+        return out
+
+    PUT = {(3, 2): "대체공휴일", (3, 3): "입학식\n개학식", (3, 24): "전국연합학력\n평가(1,3년)\n수학여행(2년)", (3, 25): "수학여행(2년)",
+           (3, 26): "수학여행(2년)", (4, 1): "인성주간 \n실천 행사", (4, 7): "학력평가/ 모의평가", (4, 8): "수업교체(12/25 수업)",
+           (4, 27): "중간고사", (4, 28): "중간고사", (4, 29): "중간고사", (4, 30): "중간고사"}
+    WANT = [("2026-03-02", None, "대체공휴일"), ("2026-03-03", None, "개학식"), ("2026-03-03", None, "입학식"),
+            ("2026-03-24", "2026-03-26", "수학여행(2년)"), ("2026-03-24", None, "전국연합학력 평가(1,3년)"),
+            ("2026-04-01", None, "인성주간 실천 행사"), ("2026-04-07", None, "모의평가"), ("2026-04-07", None, "학력평가"),
+            ("2026-04-08", None, "수업교체(12/25 수업)"), ("2026-04-27", "2026-04-30", "중간고사")]
+
+    def test_pairs_of_day_and_event(self):
+        rows = self.rows(self.PUT)
+        rows[4][2] = 1                          # 날짜 숫자 하나를 잘못 친 줄(16 → 1)도 그 주로 읽음
+        rows += [["1학기 소계", "", 19, "", 19, "", 19, "", 20, "", 18, "", " ", " ", 95],
+                 ["", "", "여름방학(2026. 7. 22.(수) ~ 8. 17.(월)) 휴일 포함 27일간"],
+                 ["", "", "*겨울방학: 2026.12.31.(목)~2027.1.31.(일) 32일간, 봄방학: 2.6.(토)~3.1.(월) 24일간"]]
+        r = schoolcal.parse(2026, "학사일정.xlsx", build_xlsx([("학사일정(안)", rows, ["C14:N14"])]))
+        self.assertEqual((r["mode"], r["sheet"]), ("weeks", "학사일정(안)"))
+        self.assertEqual(ev(r), self.WANT + [("2026-07-22", "2026-08-17", "여름방학"), ("2026-12-31", "2027-01-31", "겨울방학"),
+                                             ("2027-02-06", "2027-03-01", "봄방학")])
+
+    def test_two_terms_and_january(self):
+        rows = self.rows({(3, 3): "입학식"}, weeks=4) + self.rows({(12, 30): "방학식"}, first=date(2026, 12, 21), weeks=2) \
+            + self.rows({(2, 4): "졸업식"}, first=date(2027, 2, 1), weeks=1)[2:]
+        rows[-1][0] = 27.2                      # '27년 2월' 을 27.2 로 적은 칸
+        self.assertEqual(ev(schoolcal.parse(2026, "a.xlsx", build_xlsx([("s", rows, [])]))),
+                         [("2026-03-03", None, "입학식"), ("2026-12-30", None, "방학식"), ("2027-02-04", None, "졸업식")])
+
+    def test_event_in_the_day_cell_or_the_row_below(self):
+        head = ["주", "일", "월", "화", "수", "목", "금", "토"]
+        first = date(2026, 3, 1)
+        cell = lambda w, i, t="": f"{(first + timedelta(days=7 * w + i)).day}{t}"   # noqa: E731
+        same = [head] + [[f"{w + 1}주"] + [cell(w, i, "\n입학식" if (w, i) == (0, 2) else "") for i in range(7)] for w in range(5)]
+        below = [head]
+        for w in range(5):
+            below += [[f"{w + 1}주"] + [cell(w, i) for i in range(7)], ["", "", "", "입학식" if w == 0 else "", "", "", "", ""]]
+        for rows in (same, below):
+            self.assertEqual(ev(schoolcal.parse(2026, "a.xlsx", build_xlsx([("s", rows, [])]))), [("2026-03-03", None, "입학식")])
+
+    def test_merged_days_are_a_period(self):
+        rows = self.rows({(3, 10): "수련회"})
+        r = schoolcal.parse(2026, "a.xlsx", build_xlsx([("s", rows, ["F4:J4"])]))
+        self.assertEqual(ev(r), [("2026-03-10", "2026-03-12", "수련회")])
+
+    def test_other_year_says_which(self):
+        book = build_xlsx([("s", self.rows(self.PUT), [])])
+        with self.assertRaises(schoolcal.CalError) as cm:
+            schoolcal.parse(2027, "a.xlsx", book)
+        self.assertIn("2026학년도와 맞아요", str(cm.exception))
+
+    def test_class_timetable_is_not_a_calendar(self):
+        rows = [["교시", "월", "화", "수", "목", "금"]] + [[n, "국어", "수학", "영어", "과학", "체육"] for n in range(1, 8)]
+        self.assertEqual(schoolcal.parse(2026, "a.xlsx", build_xlsx([("s", rows, [])]))["events"], [])
 
 
 class FakeNeis:

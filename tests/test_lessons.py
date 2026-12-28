@@ -175,6 +175,11 @@ class LessonsCore(unittest.TestCase):
         self.assertEqual(lessonpaste.parse_lines("주차\t학습 내용\t특이사항\t교과 역량\n1주차\t속도\t없음\t탐구"), [("", "속도")])
         self.assertEqual(lessonpaste.parse_lines("단원\t내용\n힘\t속도\n전기\t\n파동\t소리"), [("힘", "속도"), ("전기", ""), ("파동", "소리")])
 
+    def test_paste_subject_and_phrase_heads(self):
+        # 12-28 안티그래비티 점검 3: '과목'·'문구' 를 머리 글로 몰라 첫 줄이 차시로 들어감
+        r = lessonpaste.read("과목\t교과 내용\t문구(예시)\n통합과학2(4)\t재난안전\t지진 대처 요령\n통합과학2(4)\t생활안전\t기호식품의 특성")
+        self.assertEqual((r["rows"], [c["name"] for c in r["cols"]]), ([("", "재난안전"), ("", "생활안전")], ["과목", "교과 내용", "문구(예시)"]))
+
     def test_paste_columns_picked_by_teacher(self):
         text = "힘\t속도\t실험\n전기\t전하\t토론"
         r = lessonpaste.read(text)

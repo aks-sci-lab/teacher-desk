@@ -1,6 +1,7 @@
 """0.6.120 AI 채팅창에서 스캔한 PDF(글자 없는 그림 PDF) 읽기."""
 
 import base64
+import importlib.util
 import json
 import os
 import subprocess
@@ -12,6 +13,10 @@ from tests import test_server as _ts
 from tests.test_collect import Env
 
 JPEG = b"\xff\xd8\xff\xe0" + b"\0" * 60   # 쪽 그림 자리 (내용은 보지 않음)
+
+
+# pypdf 는 있으면 쓰는 것(AGENTS '코드'). 없는 PC 에서는 PDF 를 읽어야 하는 시험만 건너뜀 — GitHub 자동 시험에는 늘 깔려 있음
+needs_pdf = unittest.skipUnless(importlib.util.find_spec("pypdf"), "pypdf 없음")
 
 
 def make_pdf(pages):
@@ -43,6 +48,7 @@ def done(out="", code=0, err=""):
     return subprocess.CompletedProcess([], code, out, err)
 
 
+@needs_pdf
 class InspectTests(unittest.TestCase):
     def test_text_pdf_reads_as_before(self):
         got = sidechat.extract_attachment("안내.pdf", make_pdf(["Field trip starts at nine o'clock"]))
@@ -191,6 +197,7 @@ class ReadPageApiTests(unittest.TestCase):
         c.close()
         return res.status, body
 
+    @needs_pdf
     def test_extract_then_read_page(self):
         st, info = self.raw("/api/ai/chat/extract", make_pdf([""]), {"name": "스캔.pdf"})
         self.assertEqual(st, 200)

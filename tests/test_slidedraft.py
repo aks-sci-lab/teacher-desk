@@ -10,7 +10,7 @@ from desk import ai, bookread, docmeta, lessons, lessonslides, privacy, provider
 from desk.slidedraft import DraftCut, DraftError
 from tests.fake_slides import fake_deck
 from tests.test_classroom_api import ApiBase
-from tests.test_scanread import make_pdf
+from tests.test_scanread import make_pdf, needs_pdf
 
 JPG = b"\xff\xd8\xff\xe0 fake"
 SECTIONS = [{"title": "01 용수철", "unit": "", "sub": "", "first": 2, "last": 4}, {"title": "02 진자", "unit": "", "sub": "", "first": 5, "last": 12}]
@@ -170,6 +170,7 @@ class Stream(unittest.TestCase):
             self.assertEqual(e.exception.kind, kind)
 
 
+@needs_pdf
 class Flow(ApiBase):
     def setUp(self):
         super().setUp()

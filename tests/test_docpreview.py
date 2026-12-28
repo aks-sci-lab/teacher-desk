@@ -48,6 +48,15 @@ class DocPreviewTests(unittest.TestCase):
         for k in ("'KeyV'", "'KeyZ'", "'KeyY'", "'KeyT'"):   # 붙이기·되돌리기·지우기 단축키는 막힘
             self.assertNotIn(k, vm)
 
+    def test_failed_file_cannot_switch_to_edit(self):
+        # 못 연 파일은 고칠 글이 없으므로 [고치기] 를 막음 (빈 편집 칸으로 바뀌던 것)
+        self.assertIn("b.disabled = failed;", read("js/hwp/viewmode.js"))
+        ed = read("js/views/hwpedit.js")
+        self.assertIn("this.markFailed(true);", ed)
+        self.assertIn("this.markFailed(false);", ed)   # [다시 시도] 하면 다시 누를 수 있음
+        self.assertIn("if (this.failed) return;", ed)
+        self.assertIn("drawViewButton(this.tab.spec?.viewBtn, this.viewing, true);", read("js/views/xlsxedit.js"))
+
     def test_index_list_gone(self):
         ed = read("js/views/hwpedit.js")
         self.assertNotIn("el('details.hwp-slots'", ed)

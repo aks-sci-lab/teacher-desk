@@ -231,7 +231,7 @@ function drawDetail(box, student, day, entries, row) {
                     ? el('button.btn', { onclick: guarded(() => openAbsenceById(absence.id)) }, '결석계 열기')
                     : el('button.btn', { onclick: () => absenceFor(student, day) }, '결석계'))),
         el('dl.att-detail-month',
-            el('dt', '이번 달'), el('dd', `결석 ${n.absent} · 지각 ${n.late} · 조퇴 ${n.early} · 결과 ${n.result} · 외출 ${n.out}`),
+            el('dt', '이번 달'), el('dd', [...STAT_KINDS.slice(0, 3), ['result', '결과'], STAT_KINDS[3]].map(([k, name]) => `${name}\u00a0${n[k]}일`).join(' · ')),
             phone && el('dt', '보호자'), phone && el('dd', phone)));
     const back = refocus && box.querySelector(`[data-f="${refocus}"]`);
     if (back) {
@@ -391,7 +391,7 @@ export function renderRegister(pane, { onMonth } = {}) {
                         return el('th', { className: `reg-day${day === today ? ' today' : ''}${fresh.has(day) ? ' reg-new' : ''}`, title: day, style: fresh.has(day) ? `--i: ${order.get(day)}` : null },
                             week ? `${d.getMonth() + 1}/${d.getDate()}` : String(d.getDate()), el('small', WEEK[d.getDay()]));
                     }),
-                    STAT_KINDS.map(([k, name], i) => el('th', { className: `reg-stat-h k-${k}${i === 0 ? ' first' : ''}`, title: `이달 ${name} 날 수` }, name, el('small', '이달'))))),
+                    STAT_KINDS.map(([k, name], i) => el('th', { className: `reg-stat-h k-${k}${i === 0 ? ' first' : ''}`, title: `이달 ${name} 날 수` }, name, el('small', '이달(일)'))))),
                 el('tbody', data.students.map(s => {
                     const row = data.cells[keyOf(s)] || {};
                     return el('tr', { className: s.student_number != null ? `reg-row-${s.student_number}` : '' },

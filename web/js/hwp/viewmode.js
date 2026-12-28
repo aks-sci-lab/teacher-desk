@@ -28,9 +28,11 @@ export function viewButton(getEditor) {
     return el('button.dw-send.dw-view', { type: 'button', onclick: () => { const ed = getEditor(); ed?.setViewing(!ed.viewing); } }, '✎ 고치기');
 }
 
-export function drawViewButton(b, viewing) {
+// failed = 파일을 못 엶: 고칠 글이 없으니 누를 수 없게 (12-28, 빈 편집 칸으로 바뀌던 것)
+export function drawViewButton(b, viewing, failed = false) {
     if (!b) return;
+    b.disabled = failed;
     b.textContent = viewing ? '✎ 고치기' : '👁 보기만';
-    b.title = viewing ? '왼쪽 편집 칸을 열고 문서를 고칩니다 (문서를 두 번 눌러도 돼요)' : '편집 칸을 닫고 문서만 넓게 봅니다 (고친 내용은 그대로)';
+    b.title = failed ? '파일을 열지 못해 고칠 수 없어요' : viewing ? '왼쪽 편집 칸을 열고 문서를 고칩니다 (문서를 두 번 눌러도 돼요)' : '편집 칸을 닫고 문서만 넓게 봅니다 (고친 내용은 그대로)';
     b.classList.toggle('on', !viewing);
 }

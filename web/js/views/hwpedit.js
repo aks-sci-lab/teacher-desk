@@ -220,15 +220,19 @@ class Editor {
     ensureLoaded() {
         if (this.loadStarted) return;
         this.loadStarted = true;
+        this.markFailed(false);
         clear(this.desk, el('div.hwp-empty', '한글 엔진을 준비하는 중…'));
         this.load().catch(e => {
             const msg = e.message || String(e);
+            this.markFailed(true);
             // B2: 오류 한 줄 + 할 일 단추 하나. 엔진·연결 문제는 [다시 시도], 옮겨진 옛 파일은 [이 탭 닫기]
             clear(this.desk, this.src.restored
                 ? errorState(msg, () => this.tab.close(), { label: '이 탭 닫기', hint: '예전에 열어 두었던 파일이 옮겨졌거나 지워졌을 수 있어요.' })
                 : errorState(msg, () => { this.loadStarted = false; this.ensureLoaded(); }));
         });
     }
+
+    markFailed(v) { this.failed = v; drawViewButton(this.tab.spec?.viewBtn, this.viewing, v); }   // 못 연 파일은 [고치기] 를 막음
 
     get dirty() { return this.rev !== this.savedRev; }
 
@@ -282,6 +286,7 @@ class Editor {
 
     // 미리보기 ↔ 고치기: 왼쪽 편집 칸·눈금자·커서는 CSS(.hwp-wrap.viewing)로 숨기고, 글 넣는 칸은 읽기만
     setViewing(v) {
+        if (this.failed) return;
         this.viewing = !!v;
         this.wrap.classList.toggle('viewing', this.viewing);
         this.ime.readOnly = this.viewing;
