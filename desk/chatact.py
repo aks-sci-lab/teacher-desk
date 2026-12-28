@@ -421,7 +421,8 @@ def plan_fileorg(text):
 
 
 def plan_doc(db, text, config=None):
-    if not P_DOC.search(text) or not P_DOC_DO.search(text):
+    from . import docask
+    if not P_DOC.search(text) or not P_DOC_DO.search(text) or docask.is_small(text):
         return None
     task = re.sub(r"(계획)(?:을|를)?(?:\s*(?:좀|하나|한\s*장|한\s*부|간단히|짧게|새로))*$", r"\1", _squash(P_DOC_DO.sub("", text)))
     return doc_card(db, _squash(re.sub(r"^(?:업무\s*폴더\s*(?:보고|참고해서|참고해)\s*)", "", task)), config)
@@ -465,12 +466,17 @@ def plan_open(text):
     return None
 
 
-def plan(db, config, text, today=None, item=None):
-    """채팅창 글 → 미리 채운 카드 dict (kind 포함) 또는 None (일 시키기가 아니면 지금처럼 AI 로)."""
+def plan(db, config, text, today=None, item=None, ctx=None):
+    """채팅창 글 → 미리 채운 카드 dict (kind 포함) 또는 None (일 시키기가 아니면 지금처럼 AI 로).
+    ctx: 화면이 알려 준 것 {talk, doc, doc_name, attached} — 문서 써 달라는 말에만 씀 (docask.py)."""
+    from . import docask
     today = _today(today)
     text = (text or "").strip()
     if not text or len(text) > 2000:
         return None
+    doc, core = docask.plan(db, config, text, ctx or {}, item)
+    if (ctx or {}).get("attached"):   # 파일을 붙인 말: 문서 써 달라는 것만 여기서, 나머지는 그 파일을 읽고 AI 가 답함
+        return doc
     lead = P_DOC_LEAD.match(text)
     if lead and P_DOC.search(lead["cmd"]) and not P_ASK.search(lead["rest"]):
         text = f"{lead['rest']} {lead['cmd'].strip()}"
@@ -480,7 +486,7 @@ def plan(db, config, text, today=None, item=None):
         return opened
     if (config or {}).get("dev_mode"):   # 시키는 말이 둘 이상이면 카드 여러 장으로 (개발 중 기능, 에이전트 AG2)
         from . import agent
-        if agent.wants(config, text):
+        if agent.wants(config, text) and not (doc and core != text and not agent.wants(config, core)):   # '이 쪽지 보고 계획서 써 줘' 는 한 가지 일
             return {"kind": "agent", "ask": text, "item_id": item["id"] if item else None}
     named = callname.expand(text, db.students() if db else [])[0]   # '가온이 결석계' → '김가온이 결석계'
     if is_absence_short(db, named) and not is_command(text):
@@ -489,6 +495,8 @@ def plan(db, config, text, today=None, item=None):
             return p
     if P_TIDYRULE.search(text) and not P_ASK.search(text):
         return {"kind": "tidyrules", "text": text[:1500], "warn": []}
+    if doc:   # '상담 일정 안내문 써 줘' 가 일정 카드로 가지 않게 먼저
+        return doc
     if not is_command(text) and not P_TG_COOL.match(text) and not (P_TG_PASS.match(first) and assist.intent(first)):
         return None   # '쪽지 김철수 내용'·'7번 조퇴 1시 30분' 같은 텔레그램 모양은 끝말 없이도
     for fn in (lambda: plan_absence(db, named, today, config), lambda: plan_pass(db, named, today),

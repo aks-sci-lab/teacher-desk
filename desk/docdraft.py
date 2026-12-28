@@ -11,7 +11,7 @@ import threading
 from datetime import date
 from pathlib import Path
 
-from . import ai, docmaterials, docmeta, docput, docwrite, folderdoc, gongmun
+from . import ai, docmaterials, docmeta, docput, docwrite, extract, folderdoc, gongmun
 
 MAX_TOKENS = 8000        # 긴 계획서가 4,096 에서 끊겼음 (2026-12-24). 이 PC 의 작은 AI 는 절반
 SRC_LOCAL, SRC_CLI = 3000, 16000
@@ -58,14 +58,18 @@ def source_block(db, src, room):
         return ""
     if src.get("files"):   # 업무 폴더 파일·폴더: 글은 아래 자료로 따로 감
         return f"[{src.get('kind') or '자료'}] {src.get('title') or ''} — 아래 자료가 선생님이 고른 파일"
+    top = ""
     body, who = src.get("body") or "", src.get("from") or ""
     if src.get("id") and src.get("kind") in ("쪽지", "공문"):
-        it = db.one("SELECT body, ai_summary FROM items WHERE id = ?", (int(src["id"]),))
+        it = db.one("SELECT body, ai_summary, received_at, file_path FROM items WHERE id = ?", (int(src["id"]),))
         if it:
             body = "\n".join(x for x in (it["body"] or "", f"[AI 요약]\n{it['ai_summary']}" if it["ai_summary"] else "") if x)
+            own = extract.name_number(it["file_path"])   # 글 속 번호는 다른 공문의 것일 수 있어, 파일 이름에 적힌 이 공문 번호만
+            day = (it["received_at"] or "")[:10]
+            top = " · ".join(x for x in (f"문서번호: {own}" if own else "", f"받은 날: {day}" if day else "") if x)
     head = f"[{src.get('kind') or '자료'}{f' · 보낸 분 {who}' if who else ''}] {src.get('title') or ''}"
     cut = "\n…(뒤는 줄임)" if len(body) > room else ""
-    return f"{head}\n{body[:room]}{cut}"
+    return "\n".join(x for x in (head, top, f"{body[:room]}{cut}") if x)
 
 
 def clean(text):
@@ -91,7 +95,19 @@ def file_name(out_dir, title):
     return p
 
 
-def write(db, config, out_dir, task, src=None, files=None, attachments=(), today=None):
+def asked_block(request, talk, must, local):
+    """채팅에서 시킨 말 전체와 앞서 나눈 대화 (2026-12-28, 화면은 aidock-docask.js)."""
+    out = []
+    if (request or "").strip():
+        out.append(f"[선생님 부탁 전체] 여기 적힌 내용·조건을 빠뜨리지 않는다.\n{request.strip()[:2000]}")
+    if (talk or "").strip():
+        room = 2500 if local else 12000
+        how = "선생님이 이 내용으로 문서를 쓰라고 했다. 사실을 빠뜨리거나 바꾸지 말고 문서 모양으로 옮긴다." if must else "이 문서와 관계있는 사실만 참고하고, 관계없으면 쓰지 않는다."
+        out.append(f"[앞서 채팅에서 나눈 대화] {how}\n{talk.strip()[-room:]}")
+    return "\n\n".join(out)
+
+
+def write(db, config, out_dir, task, src=None, files=None, attachments=(), today=None, request="", talk="", talk_must=False):
     """→ {file, title, text, refs:[{path,name}], model}. files=None 이면 참고 자료를 저절로 고름, [] 이면 안 씀."""
     task = (task or "").strip()
     if not task:
@@ -118,14 +134,17 @@ def write(db, config, out_dir, task, src=None, files=None, attachments=(), today
         source = source_block(db, src, SRC_LOCAL if local else SRC_CLI)
         info = {}
         extra = docmaterials.text(db, config, paths, ask_for, attachments, info)
-        materials = "\n\n".join(x for x in (source, extra) if x) or "(없음 — 아는 사실이 없으니 칸을 만들고 '(확인 필요)' 로 남긴다)"
+        asked = asked_block(request, talk, talk_must, local)
+        known = "\n\n".join(x for x in (source, extra) if x) or ("" if talk_must else "(없음 — 아는 사실이 없으니 칸을 만들고 '(확인 필요)' 로 남긴다)")
+        materials = "\n\n".join(x for x in (asked, known) if x)
         today_day = today or date.today()
         today = f"{today_day:%Y-%m-%d}"
         gian = gongmun.is_gian(re.sub(r"「[^」]*」", " ", task))
+        me = docput.my_info(config, today_day, db, f"{ask_for} {request[:600]}")
         if gian:
-            prompt = gongmun.GIAN_INSTRUCTION.format(today=today, task=task, materials=materials)
+            prompt = gongmun.GIAN_INSTRUCTION.format(today=today, task=task, materials=f"[내 정보]\n{me}\n\n{materials}")
         else:
-            prompt = "\n".join((f'[문서 쓰기] 오늘은 {today}이다. 교사가 할 일: "{task}"', SHAPE, shape_for(task), "", "[내 정보] (학교 이름·내 이름이 들어갈 자리에만 쓴다)", docput.my_info(config, today_day), "", "참고 자료:", materials))
+            prompt = "\n".join((f'[문서 쓰기] 오늘은 {today}이다. 교사가 할 일: "{task}"', SHAPE, shape_for(task), "", "[내 정보] (학교 이름·내 이름·과목·부서가 들어갈 자리에만 쓴다)", me, "", "참고 자료:", materials))
         model = ai.pick_model(config)
         text = ai.ask(config["ai_base"], model, ai.mask_names(prompt, names), timeout=300, system=folderdoc.DRAFT_SYSTEM,
                       max_tokens=MAX_TOKENS // 2 if local else MAX_TOKENS, db=db)

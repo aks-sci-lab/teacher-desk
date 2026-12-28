@@ -3,12 +3,12 @@
 // - 할 일로: 한 번 누르면 제목과 가까운 마감이 할 일로 (선생님 12-25 '[할 일로] 단추 하나'). 안 끝난 할 일이 이미 있으면 흐리게.
 //   일정은 글 속 날짜를 눌러 넣고 일정 단추는 따로 두지 않음.
 // - ✓ 끝냄: 그 자료에서 만든 할 일·마감도 같이 끝내고, 알림의 [되돌리기] 하나로 모두 돌아옴.
-// - 만든 것: 달력에 넣은 일정·만든 할 일이 있을 때만 한 줄 (이미 만들었는지 모르고 또 만들지 않게).
+// - 만든 것: 달력에 넣은 일정·만든 할 일·만든 한글 문서가 있을 때만 한 줄 (이미 만들었는지 모르고 또 만들지 않게).
 import { api } from '../api.js';
 import { el, guarded } from '../ui.js';
 import { emit, showView } from '../shell.js';
 import { showMenu } from '../ctxmenu.js';
-import { makeDocFromItem } from '../docmake.js';
+import { makeDocFromItem, openMade } from '../docmake.js';
 import { memoSource } from '../memoctx.js';
 import { dueText } from '../memodue.js';
 import { undoToast, movedToast, finishedText } from '../undo.js';
@@ -69,6 +69,8 @@ export function madeLine(it, { events = true } = {}) {
             onclick: guarded(async () => (await import('./calendar.js')).openEventForm({ ...e, item_id: null })) }, `📅 ${shortDay(e.date)} ${e.text}`)),
         ...(it.todos || []).map(t => el(t.done ? 'button.made-chip.done' : 'button.made-chip', { type: 'button', title: `${t.done ? '끝낸 할 일' : '할 일'}이에요. 누르면 브리핑의 할 일 칸으로 가요`,
             onclick: () => showView('today') }, `${t.done ? '✓' : '☐'} 할 일${t.date ? ` ${shortDay(t.date)}` : ''} ${t.text}`)),
+        ...(it.docs || []).map(d => el('button.made-chip', { type: 'button', title: `${d.name} — 누르면 문서 창으로 열려요`,
+            onclick: guarded(() => openMade(d)) }, `📄 ${d.name}`)),
     ];
     return chips.length ? el('div.made-line', el('span.muted', '만든 것'), chips) : null;
 }

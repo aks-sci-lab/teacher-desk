@@ -1,4 +1,5 @@
 // 일반 질문 전용: 수신함·명단·출결·브리핑 자료를 자동으로 붙이지 않음.
+import { withCut } from '../aidock-more.js';
 import { api } from '../api.js';
 import { askBrowser, browserAvailability } from '../browser-ai.js';
 import { el, clear, guarded, toast, askConfirm } from '../ui.js';
@@ -122,7 +123,7 @@ export function openAI() {
             try {
                 answer.textContent = selected === 'browser'
                     ? await askBrowser(text, { signal: controller.signal, progress: message => { status.textContent = message; } })
-                    : (await api.post('/api/ai/question', { provider: selected, question: text, confirmed })).text;
+                    : await api.post('/api/ai/question', { provider: selected, question: text, confirmed }).then(r => withCut(r.text, r.cut));
                 status.textContent = '완료 · AI 답변은 틀릴 수 있으니 중요한 내용은 확인하세요. 질문·답변은 기록에 저장하지 않습니다.';
             } catch (e) {
                 status.textContent = e.name === 'AbortError' ? '브라우저 AI 실행을 중단했습니다.' : e.message;

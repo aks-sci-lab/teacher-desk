@@ -19,18 +19,19 @@ export function flashStatus(node, msg) {
 const BUSY = '앞의 AI 답을 기다리는 중이에요. 끝나면 다시 눌러 주세요.';
 
 // opt.tabId: 방금 연 문서(열릴 때까지 기다림), opt.request: 적어 둔 부탁(없으면 채팅 입력 칸의 글), opt.files: 카드에서 체크한 참고 파일 [{path, name}](없으면 저절로 고름)
-export async function fillJob(d, { tabId = '', request = '', files: picked = null } = {}) {
+// opt.say: 채팅에 보일 말(시킨 글 그대로), opt.only: 부탁한 곳만 (다른 빈칸·예시는 안 건드림)
+export async function fillJob(d, { tabId = '', request = '', files: picked = null, say = '', only = false } = {}) {
     if (d.busy()) { d.status(BUSY); return; }
     const h = tabId ? await waitDoc(d, tabId) : d.helper();
     if (!h?.cells) { if (tabId) d.status('문서를 여는 데 오래 걸려요. 열리면 [🪄 양식 채우기]를 눌러 주세요.'); return; }
     if (d.busy()) { d.status(BUSY); return; }
     const req = request || d.takeQuestion();
-    const src = h.source;
-    const ask = [src ? (src.used ? `${src.kind} 「${src.title}」 자료로 이 양식을 채워 줘.` : `아래 ${src.kind} 내용으로 이 양식을 채워 줘.\n${sourceText(src)}`) : '', req].filter(Boolean).join('\n\n').slice(0, 3900);
-    const label = `🪄 ${src ? `${src.kind} 내용으로 채우기` : '양식 채우기'}${req ? `: ${req}` : ''}`;
+    const src = only ? null : h.source;
+    const ask = [only && '선생님이 부탁한 곳만 고른다. 부탁하지 않은 빈칸·예시·다른 글은 고르지 않는다.', src ? (src.used ? `${src.kind} 「${src.title}」 자료로 이 양식을 채워 줘.` : `아래 ${src.kind} 내용으로 이 양식을 채워 줘.\n${sourceText(src)}`) : '', req].filter(Boolean).join('\n\n').slice(0, 3900);
+    const label = say || `🪄 ${src ? `${src.kind} 내용으로 채우기` : '양식 채우기'}${req ? `: ${req}` : ''}`;
     const files = d.attachments();
     d.bubble('me', label, [`📝 ${h.docName} 전체를 읽고`, src && `${src.kind} '${src.title}'`, files.length && `📎 ${files.map(a => a.name).join(', ')}`].filter(Boolean).join(' · '));
-    const pending = d.bubble('ai', '문서 전체를 읽고 바꿀 곳을 채우는 중이에요…');
+    const pending = d.bubble('ai', only ? '문서를 읽고 고칠 곳을 찾는 중이에요…' : '문서 전체를 읽고 바꿀 곳을 채우는 중이에요…');
     d.setBusy(true);
     try {
         await fillBlanks({ helper: h, question: ask, node: pending.node, scroll: d.scroll, attachments: d.attachments, itemId: src?.id || null, files: src?.used || picked });
@@ -41,8 +42,8 @@ export async function fillJob(d, { tabId = '', request = '', files: picked = nul
     } finally { d.setBusy(false); }
 }
 
-// task·src·files: docmake.js writeDoc. open(made): 다 쓴 파일을 문서 창으로 여는 함수(편집기 쪽 일이라 밖에서 받음)
-export async function writeDocJob(d, { task, src = null, files, label = '', quiet = false, open }) {
+// refNote: 업무 폴더를 못 본 까닭(꺼 둠) — '맞는 자료를 찾지 못했어요' 대신 보임. task·src·files: docmake.js writeDoc. open(made): 다 쓴 파일을 문서 창으로 여는 함수(편집기 쪽 일이라 밖에서 받음)
+export async function writeDocJob(d, { task, src = null, files, label = '', quiet = false, request = '', talk = '', talkMust = false, ask = '', refNote = '', open }) {
     if (d.busy()) { d.status(BUSY); return null; }
     const say = `📝 ${label || `새 문서 쓰기: ${task}`}`;
     const attachments = d.attachments();
@@ -53,7 +54,7 @@ export async function writeDocJob(d, { task, src = null, files, label = '', quie
     d.setBusy(true);
     let made;
     try {
-        made = await api.post('/api/docmake/write', { task, attachments, ...(files ? { files } : {}),
+        made = await api.post('/api/docmake/write', { task, attachments, ...(files ? { files } : {}), ...(request ? { request } : {}), ...(talk ? { talk, talk_must: talkMust } : {}),
             ...(src ? { src: { kind: src.kind, title: src.title, from: src.from || '', body: src.body, id: src.id || null } } : {}) });
     } catch (e) {
         pending.node.classList.add('err');
@@ -66,16 +67,16 @@ export async function writeDocJob(d, { task, src = null, files, label = '', quie
     }
     const check = (made.text.match(/\(확인 필요\)/g) || []).length;
     const text = `✅ 「${made.file}」 문서를 써서 열었어요.${check ? ` '(확인 필요)' ${check}곳은 직접 채워 주세요.` : ''} 날짜·숫자·이름은 꼭 맞춰 보세요.${made.cut ? ' ⚠ AI 답이 중간에 끊겨 뒷부분이 없어요. 문서 끝을 보고 이어 쓰거나, 나눠서 다시 부탁해 주세요.' : ''}`;
-    const foot = () => [refRow(made.refs, null, made.left), made.said?.length ? el('div.dock-note', `자료에서 못 찾은 것: ${made.said.join(' / ')}`) : '', el('div.dock-note', `${made.model ? `${made.model} · ` : ''}고칠 때는 '두 번째 표에 줄 하나 더 넣어 줘'처럼 여기에 말해도 돼요`)];
+    const foot = () => [files && !files.length ? '' : refNote ? el('div.dock-note', refNote) : refRow(made.refs, null, made.left), made.said?.length ? el('div.dock-note', `자료에서 못 찾은 것: ${made.said.join(' / ')}`) : '', el('div.dock-note', `${made.model ? `${made.model} · ` : ''}고칠 때는 '두 번째 표에 줄 하나 더 넣어 줘'처럼 여기에 말해도 돼요`)];
     pending.body.textContent = text;
     pending.node.append(...foot());
-    d.saveTurn(quiet ? '' : say, text, { screen: true, kind: 'act', note: made.model || '' });
+    d.saveTurn(ask || (quiet ? '' : say), text, { screen: true, kind: 'act', note: made.model || '' });
     d.setBusy(false);
     await open(made);
     if (!pending.node.isConnected) {   // 문서 창이 열리며 채팅이 그 문서의 대화로 바뀜 → 거기에도 결과를 남김
-        d.bubble('me', say, note || null);
+        d.bubble('me', ask || say, note || null);
         d.bubble('ai', text).node.append(...foot());
-        d.saveTurn(say, text, { screen: true, kind: 'act', note: made.model || '' });
+        d.saveTurn(ask || say, text, { screen: true, kind: 'act', note: made.model || '' });
     }
     d.scroll();
     return made;

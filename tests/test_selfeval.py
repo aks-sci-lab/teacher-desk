@@ -121,7 +121,7 @@ class ApiTests(test_server.ServerTests):
         roster = [{"id": "10101", "g": 1, "ban": 1, "no": 1, "name": "김가온"}, {"id": "10102", "g": 1, "ban": 1, "no": 2, "name": "이하늘"},
                   {"id": "10103", "g": 1, "ban": 1, "no": 3, "name": "박나래"}, {"id": "10201", "g": 1, "ban": 2, "no": 1, "name": "최바다"},
                   {"id": "10202", "name": "정새벽"}]   # 학번만 있는 줄도
-        self.app.db.execute("INSERT INTO exam_kv (dbn, store, key, kind, value, updated_at) VALUES ('essay-grader','k','ROSTER','json',?,'2026-12-16')",
+        self.app.db.execute("INSERT INTO exam_kv (dbn, store, key, kind, value, updated_at) VALUES ('essay-grader','k','ROSTER','json',?,date('now'))",
                             (json.dumps(roster, ensure_ascii=False),))
         st, d = self.req("POST", "/api/evalwb", {"mode": "self"})
         d["sheet"]["mode"] = "tablet"   # 인증코드 길은 태블릿 평가로 시험(설문은 공통 QR — tests/test_selfseat.py)
@@ -169,7 +169,7 @@ class ApiTests(test_server.ServerTests):
             self.assertIn(used3, got)
             self.assertFalse(any(k.startswith(f"evals/{spare2}") for k in fake.docs))
             # 명렬 없이 35자리로 먼저 올린 반도 정리 때 데스크 명렬로 채우고 남는 코드는 지움('/35' → '/2')
-            self.app.db.execute("INSERT INTO exam_kv (dbn, store, key, kind, value, updated_at) VALUES ('essay-grader','k','ROSTER','json',?,'2026-12-16') "
+            self.app.db.execute("INSERT INTO exam_kv (dbn, store, key, kind, value, updated_at) VALUES ('essay-grader','k','ROSTER','json',?,date('now')) "
                                 "ON CONFLICT(dbn, store, key) DO UPDATE SET value = excluded.value",
                                 (json.dumps(roster + [{"id": "10401", "name": "김가온"}, {"id": "10402", "name": "이하늘"}], ensure_ascii=False),))
             late = self.req("POST", f"/api/evalwb/{did}/classes", {"action": "add", "names": ["1-5"], "count": 35})[1]["classes"][-1]["eval_id"]

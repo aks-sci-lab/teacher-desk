@@ -100,6 +100,8 @@ def set_run(db, area_id, cls, planned=None, done=None, period=None, source="teac
     vals = {"planned": _day(planned) if planned is not None else cur.get("planned", ""),
             "done": _day(done) if done is not None else cur.get("done", ""),
             "period": str(period).strip()[:20] if period is not None else cur.get("period", "")}
+    if period is None and cur.get("source") == "pick" and vals["planned"] != cur["planned"]:
+        vals["period"] = ""   # 후보와 함께 넣은 교시는 그 날짜 것
     db.execute("INSERT INTO eval_run (area_id, cls, planned, done, period, source, updated_at) VALUES (?,?,?,?,?,?,?) "
                "ON CONFLICT(area_id, cls) DO UPDATE SET planned = excluded.planned, done = excluded.done, period = excluded.period, "
                "source = excluded.source, updated_at = excluded.updated_at",

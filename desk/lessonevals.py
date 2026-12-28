@@ -4,13 +4,13 @@
   그래서 차시 번호·'다음 차시'·전자칠판·텔레그램 진도 계산은 평가 줄을 아예 모른다(건너뛰는 코드가 필요 없음).
 - 영역 이름·비율·시기는 계획서(eval_area)에서, 반별 예정·시행 날짜는 eval_run 한 곳에서 그때그때 읽는다. 베껴 두지 않는다.
   시행 날짜는 선생님이 눌렀을 때만 바뀐다(줄을 옮겨도 날짜는 그대로).
-- 과목 이름이 같으면 저절로 잇고(저장하지 않아 학기가 바뀌면 새 학기 계획서로), 다르면 선생님이 고른 것(lesson_plans)을 쓴다.
+- 진도표가 이어진 평가 과목(desk/lessonsubj.py)의 이번 학기 계획서를 저절로 쓰고, 선생님이 고른 것(lesson_plans)이 있으면 그것이 이긴다.
 - 자리를 정하지 않은 평가는 표 맨 끝에 보인다. before_step 이 비었는데 줄이 있으면 '맨 끝에 놓은 것'.
 """
 import re
 from datetime import date
 
-from . import evalplan, evalrun, lessoncard, lessons
+from . import evalplan, evalrun, lessoncard, lessons, lessonsubj
 
 
 def _key(name):
@@ -31,10 +31,8 @@ def plan_of(db, course, found=None):
     r = db.one("SELECT plan_id FROM lesson_plans WHERE course_id = ?", (course["id"],))
     if r:
         return next((p for p in found if p["id"] == r["plan_id"]), None)   # 비었으면 '잇지 않음'
-    same = [p for p in found if _key(p["name"]) == _key(course["subj"])]
-    if len({p["subject_id"] for p in same}) != 1:   # 같은 이름 과목이 둘이면 짐작하지 않음
-        return None
-    return next((p for p in same if (p["year"], p["term"]) == evalplan.current_term()), None)   # 지난 학기 것은 짐작해 잇지 않음
+    sub = lessonsubj.subject_for(db, course)
+    return next((p for p in found if sub and p["subject_id"] == sub["id"] and (p["year"], p["term"]) == evalplan.current_term()), None)   # 지난 학기 것은 짐작해 잇지 않음
 
 
 def set_plan(db, cid, plan):

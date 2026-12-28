@@ -10,6 +10,7 @@ import mimetypes
 import os
 import re
 import secrets
+import sqlite3
 import threading
 import time
 from datetime import date, datetime, timedelta
@@ -119,6 +120,11 @@ class App:
         self.item_ai = ai.ItemJob(db, config, busy=lambda: self.ai_job.running,
                                   gate=lambda: aiclass.allowed(db, config))
         self.gcal = gcal.Sync(db, config)   # 선생님 구글 캘린더와 일정 공유 (desk.py 가 뒤에서 켬)
+        from . import rosteryears
+        try:   # 우리 반 명단이 몇 반 것인지 처음 한 번 적어 둠(새 학년도로 넘길 때 지난 명렬로 두려고)
+            rosteryears.mark_class(db, config)
+        except sqlite3.Error:
+            pass
         self.evalcloud = evalcloud.EvalCloud(db, config)   # 0.6.137 수행평가 클라우드(평가용 Firebase)
         from . import studentai
         self.studentai = studentai.Answerer(db, config, self.evalcloud)   # 0.6.155 학생 AI 질문에 데스크 AI 가 답함(desk.py 가 켬)
@@ -523,6 +529,8 @@ def get_item(app, q, body, item_id):
         e["context"] = extract.event_context(it.get("body") or "", e["date"], ref)
     it["ai"] = ai.item_ai(app.db, it, app.item_ai)
     it["who"] = extract.sender_info(it["source"], it.get("body") or "", it.get("file_path"))
+    from . import hwpown
+    it["docs"] = hwpown.docs_of(app, it["id"])   # 이 자료로 만든 한글 문서 ('만든 것' 줄)
     for k in ("ai_summary", "ai_summary_hash", "ai_summary_at", "ai_summary_model"):
         it.pop(k, None)
     p = _item_file(app, it)
@@ -788,7 +796,7 @@ def update_item(app, q, body, item_id):
     r = done(app.db, int(item_id)) if done else None
     it = app.db.item(int(item_id))
     if r:   # 'todos' 는 자료 안 칸 이름과 겹칠 수 있어 done_ 을 붙여 돌려줌
-        it.update(undo=r["undo"], done_todos=r.get("todos", 0), done_deadlines=r.get("deadlines", 0))
+        it.update(undo=r["undo"], done_todos=r.get("todos", 0), done_deadlines=r.get("deadlines", 0), done_days=r.get("days", []))
     return it
 
 

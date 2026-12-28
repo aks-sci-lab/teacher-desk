@@ -2,7 +2,7 @@
 분석할 수 있도록 … 이건 공통 규칙", "추천 파일은 관련도 순과 최신 순 두가지를 탭으로 전환"). 화면은 web/js/refpick.js.
 
 - 질문마다 묻지 않음: 분석·검토·작성처럼 자료가 필요한 말이고 이름이 맞는 파일이 있을 때만 need=True.
-- 앱에서 정한 업무 폴더 색인만 봄(파일을 새로 열지 않음). 2년 넘은 오래된 문서·시험 잠금 폴더·AI 가 못 읽는 종류는 뺌.
+- 앱에서 정한 업무 폴더 색인만 봄(새로 받은 파일은 부르는 쪽이 folderfresh.before_search 로 먼저 색인에 넣음). 2년 넘은 오래된 문서·시험 잠금 폴더·AI 가 못 읽는 종류는 뺌.
 - 관련도 순: 질문 낱말이 이름에 많이 든 것 먼저, 같은 문서끼리는 최신 먼저(desk/newest.py). 내용이 이 PC 에 없는 파일은 맨 뒤.
 - 최신 순: 관련 있다고 고른 이 목록 안에서만 화면이 고친 날로 줄 세움 → 관계없는 새 파일이 위로 오지 않음.
 - preset: 미리 체크해 둘 파일. 학생 개인 자료·다른 학년도 파일은 선생님이 직접 고를 때만.
@@ -60,7 +60,7 @@ def _files(db, question, words, want, this_year, names, personal_ok):
         stem, parent = folderdoc.norm(p.stem), folderdoc.norm(str(p.parent))
         hits = [w for w, k in zip(words, keys) if k and k in stem]
         near = [w for w, k in zip(words, keys) if k and k in parent and w not in hits]
-        year, _how = foldersearch.file_year(f["path"], r["mtime"], r["body"], r["summary"])
+        year = newest.name_year(f["path"], foldersearch.file_year(f["path"], r["mtime"], r["body"], r["summary"])[0])
         why = []
         if hits:
             why.append("이름에 " + "·".join(f"'{w}'" for w in hits[:3] if not any(w != x and w in x for x in hits)))

@@ -52,6 +52,18 @@ class WidgetBoardTest(unittest.TestCase):
         self.assertNotRegex(self.css, r"inset\s+[2-9]px\s+0\s+0", "위젯에 안쪽 한쪽 띠 금지")
         self.assertNotRegex(self.css, r"box-shadow:[^;]*-?[2-9]px 0 0 0", "놓을 자리 표시도 한쪽 띠 말고 테두리")
 
+    def test_lesson_text_grows_with_the_card(self):
+        """12-28 선생님 "글자가 너무 작아": 글자는 창이 아니라 카드·위젯 크기에 맞추고, 이름 폭(--one·--two)으로 잘리지 않게."""
+        self.assertIn("container: tl / size", self.css)
+        self.assertIn("container: wg / size", self.css)
+        name = re.search(r"\.tl-card-c \{[^}]*\}", self.css).group(0)
+        for part in ("cqh", "--one", "--two", "var(--t-sm)"):
+            self.assertIn(part, name)
+        strip = read("js/views/today-lessons.js")
+        self.assertIn("nameWidths(", strip)
+        self.assertIn("수업 시간이 바뀔 수 있어요", strip, "'확인' 이 무엇을 확인하라는 뜻인지")
+        self.assertEqual(self.css.count("{"), self.css.count("}"))
+
     def test_menu_pieces(self):
         for word in ("표시할 정보", "이 위젯 빼기", "처음 배치로 되돌리기", "wg-resize", "Escape"):
             self.assertIn(word, self.eng)

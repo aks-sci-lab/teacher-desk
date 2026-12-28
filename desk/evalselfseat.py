@@ -13,10 +13,11 @@ import json
 import re
 import unicodedata
 
-from . import evalroster
+from . import evalroster, evalyear
 
 SID = re.compile(r"[1-3][0-9]{4}")
 NH = re.compile(r"[0-9a-f]{12}")
+LABEL = re.compile(r"(\d{1,2}) ([^·(]+?)(?: · [1-3]-\d{1,2} 반)?(?: \(두 번 냄\))?")   # label() 이 붙인 '3 김가온' 꼴
 # 옛 규칙(v3 이하)은 who 문서·학생이 만드는 자리를 막음 → 학생 화면이 인증코드 칸으로 남음(2026-12-16 선생님 "인증코드를 입력하라고 그래")
 RULES_MSG = ("설문을 학번·이름으로 받으려면 평가 클라우드 규칙을 새 판(v4)으로 다시 게시해야 해요. "
              "⚙ 설정 → 학생 태블릿 평가 → [규칙 복사] → Firebase 콘솔 규칙에 붙여 넣고 [게시] 한 뒤, 여기서 [⟳ 고친 문항 다시 올리기]를 눌러 주세요.")
@@ -79,7 +80,7 @@ def _sync(cloud, classes, db, config, make_write):
     base = entry_meta(classes)
     writes = []
     for c in classes:
-        rows = evalroster.for_class(db, config, c["name"]) if db is not None else []
+        rows = evalroster.for_eval(db, config, c["eval_id"], c["name"]) if db is not None else []
         key = evalroster.norm(c["name"])
         want = set()
         if rows and re.fullmatch(r"[1-3]-\d{1,2}", key):
@@ -93,10 +94,10 @@ def _sync(cloud, classes, db, config, make_write):
     return len(classes)
 
 
-def _roster(db, config):
-    """학번 → {no, name} (이 PC 의 전체 명렬)."""
+def _roster(db, config, year):
+    """학번 → {no, name} (이 PC 의 그 학년도 전체 명렬)."""
     out = {}
-    for r in evalroster.desk_rows(db, config):
+    for r in evalroster.desk_rows(db, config, year):
         if r["no"]:
             out.setdefault(f"{r['g']}{r['ban']:02d}{r['no']:02d}", {"no": r["no"], "name": r["name"]})
     return out
@@ -116,19 +117,24 @@ def record(db, eval_id, seats):
 
 def label(db, config, eval_id):
     """이 평가의 스스로 들어온 자리에 이름 붙이기(명렬과 맞춤·다른 반·두 번 냄). → 붙인 자리 수"""
-    seats = db.query("SELECT s.code, s.sid, s.nh, e.status, e.rowid AS r FROM eval_selfseat s "
+    seats = db.query("SELECT s.code, s.sid, s.nh, e.status, e.label, e.rowid AS r FROM eval_selfseat s "
                      "JOIN eval_seat e ON e.eval_id = s.eval_id AND e.code = s.code WHERE s.eval_id = ?", (eval_id,))
     if not seats:
         return 0
     cls = db.one("SELECT name FROM eval_class WHERE eval_id = ?", (eval_id,))
     key = evalroster.norm(cls["name"]) if cls else ""
-    roster = _roster(db, config)
+    roster = _roster(db, config, evalyear.of_eval(db, eval_id))
+    for s in seats:   # 명렬에서 못 찾아도, 전에 붙인 이름이 학생이 적은 이름 지문과 맞으면 그 학생이 맞음(명렬을 지우거나 바꿔도 이름을 잃지 않게)
+        m = LABEL.fullmatch(s["label"] or "")
+        r = roster.get(s["sid"])
+        if m and not (r and name_hash(eval_id, s["sid"], r["name"]) == s["nh"]) and name_hash(eval_id, s["sid"], m[2]) == s["nh"]:
+            s["was"] = {"no": int(m[1]), "name": m[2]}
     # 같은 학번이 여럿이면 낸 것·이름이 맞는 것·먼저 들어온 것을 첫째로
     order = sorted(seats, key=lambda s: (s["status"] != "submitted",
-                                         not (s["sid"] in roster and name_hash(eval_id, s["sid"], roster[s["sid"]]["name"]) == s["nh"]), s["r"]))
+                                         not (s.get("was") or s["sid"] in roster and name_hash(eval_id, s["sid"], roster[s["sid"]]["name"]) == s["nh"]), s["r"]))
     seen, out = set(), []
     for s in order:
-        sid, r = s["sid"], roster.get(s["sid"])
+        sid, r = s["sid"], s.get("was") or roster.get(s["sid"])
         if r and name_hash(eval_id, sid, r["name"]) == s["nh"]:
             text, serial = f"{r['no']} {r['name']}", r["no"]
         else:
@@ -156,7 +162,7 @@ def apply(db, config, eval_id, seats):
 def class_board(db, config, eval_id, name):
     """설문 반의 명렬 학생마다 들어왔는지(전체 명렬에서 바로, 2026-12-16 선생님 "설문에서도 학급 명렬 바로 불러오는 기능").
     → [{no, name, key(학생을 가리키는 표), status: none·in·writing·submitted}] — 이름은 이 PC 화면에만(클라우드로 안 감)."""
-    rows = evalroster.for_class(db, config, name)
+    rows = evalroster.for_eval(db, config, eval_id, name)
     if not rows:
         return []
     key = evalroster.norm(name)

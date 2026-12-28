@@ -25,7 +25,7 @@ from contextlib import contextmanager
 from datetime import date, datetime
 from pathlib import Path
 
-from . import ai, applog, collectkeep, docs, docwrite, examlock, fileorg, formfill, gongmun
+from . import ai, applog, collectkeep, docs, docwrite, examlock, fileorg, formfill, gongmun, schoolyear
 
 SUPPORTED = tuple(docs.SUPPORTED) + (".docx",)
 SKIP_PREFIX = ("~$", ".")          # 오피스 임시 잠금 파일, 숨은 파일
@@ -597,8 +597,7 @@ SAME_CATEGORY_BOOST = 1.2
 
 
 def school_year(ts=None):
-    d = datetime.fromtimestamp(ts) if ts else datetime.now()
-    return d.year if d.month >= 3 else d.year - 1
+    return schoolyear.of(ts or datetime.now())
 
 
 def category_of(path):
@@ -938,6 +937,7 @@ def make_document(db, config, task, paths, form=None, fmt="hwpx", out_dir=None, 
     task = (task or "").strip()
     if not task:
         raise FolderDocError("할 작업을 적어 주세요")
+    tell, ask = ask, lambda *a: ai.whole(tell(*a))   # 끊긴 답으로 문서를 만들지 않음 (12-28)
     extras = [e for e in extras or () if e.get("text")]
     if not paths and not extras:
         raise FolderDocError("참고할 파일을 하나 이상 고르세요")

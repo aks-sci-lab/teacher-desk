@@ -15,6 +15,21 @@ export function restWord(lessons) {
     return liveLessons(lessons).length ? '오늘 수업 끝' : `오늘 수업 없음 · ${lessons[0].note.text.slice(0, 14)}`;
 }
 
+// 수업 이름들이 차지하는 가로 폭(글자 크기의 몇 배인지): [한 줄로 쓸 때, 두 줄로 나눌 때] 가운데 가장 긴 것.
+// 브리핑 '오늘 수업' 카드의 글자를 이름이 잘리지 않는 가장 큰 크기로 키우는 데 씀 (12-28 선생님 "글자가 너무 작아")
+const chWidth = c => (/[\u1100-\uffff]/.test(c) ? .9 : c === ' ' ? .3 : c === '-' ? .5 : .68);
+const textWidth = t => [...t].reduce((n, c) => n + chWidth(c), 0);
+export function nameWidths(names) {
+    const fit = name => {
+        const words = name.trim().split(/\s+/);
+        const one = textWidth(words.join(' '));
+        const two = words.slice(1).map((_, i) => Math.max(textWidth(words.slice(0, i + 1).join(' ')), textWidth(words.slice(i + 1).join(' '))));
+        return [one, Math.min(one, ...two)];
+    };
+    const all = names.map(fit);
+    return [0, 1].map(i => Math.round(Math.max(3, ...all.map(x => x[i])) * 100) / 100);
+}
+
 export const AI_KINDS = [
     { test: /할\s*일|마감/, cls: 'todo', title: '꼭 할 일' },
     { test: /행사|회의|일정/, cls: 'event', title: '다가오는 행사·회의' },
@@ -82,9 +97,10 @@ export function ddayOf(iso, today) {
 
 // 전체 요약 + 그 뒤 '새로 들어온 것' 들을 한 벌로: 같은 줄은 하나만, 새 줄에는 fresh(시각)
 // blocks: [{ text, ids, fresh }] (새 것 먼저). 줄마다 itemIds(참고 번호 → 자료 번호), date, time, key 를 붙임
-export function mergeAi(blocks, today) {
+// finished: 끝낸 자료의 줄 이름표(서버가 셈, 텔레그램과 같음) — 뺌
+export function mergeAi(blocks, today, finished) {
     const out = { todo: [], event: [], note: [] };
-    const seen = new Set();
+    const seen = new Set(finished || []);
     let parsed = 0;
     for (const b of blocks || []) {
         const secs = parseAi(b.text);

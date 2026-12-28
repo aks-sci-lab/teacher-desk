@@ -423,6 +423,15 @@ export async function newPumui() {
     }) } });
 }
 
+// 왼쪽 목록 '끝낸 일' 의 ⋯ [이 품의처럼 새로]: 제목·예산·개요·물건을 옮긴 새 품의 (12-28 업무 잇기 가12, 매년 비슷한 품의)
+export async function copyPumui(id) {
+    const r = await api.post('/api/pumui/copy', { id });
+    setState(r); draw();
+    toast('이 품의처럼 새 품의를 만들었어요. 개요의 날짜·문서 번호와 가격은 지금 것으로 고쳐 주세요', 'info', 9000, { action: { label: '되돌리기', onClick: guarded(async () => {
+        setState(await api.post('/api/pumui/reopen', { id: r.undo, made: r.made })); draw();
+    }) } });
+}
+
 export const pastePumui = text => openPaste(text, { fresh: true });
 
 // 예전 여는 길(찾기·쪽지 표 [🧾 품의로]) → 에듀파인 화면으로

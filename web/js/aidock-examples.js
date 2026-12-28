@@ -8,5 +8,6 @@ export const EXAMPLES = [
     { text: '내일 3시 학년 협의회 일정 넣어 줘', to: 'event' },
     { text: '김철수 선생님께 "회의 자료 보냈습니다" 쪽지 보내 줘', to: 'cool' },
     { text: '7번 병결 결석계 써 줘 12/1', to: 'absence' },
+    { text: '현장체험학습 가정통신문 써 줘', to: 'doc' },
     { text: '업무 폴더 파일 정리해 줘', to: 'open' },
 ];

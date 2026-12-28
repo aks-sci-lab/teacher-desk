@@ -66,7 +66,7 @@ class BoardTests(unittest.TestCase):
         self.assertEqual((rows["1-1"]["state"], rows["1-1"]["label"], rows["1-1"]["planned"]), ("soon", "12/11", "2026-12-11"))
         self.assertTrue(rows["1-1"].get("from_plan"))
         self.assertEqual(rows["1-2"]["label"], "12/20")
-        self.assertEqual(b["counts"]["empty"], 0)
+        self.assertEqual(b["counts"]["empty"], 2)   # 계획서 시기만 있는 1-1·1-3 은 반 날짜를 아직 안 정한 반 (12-28)
         self.assertEqual(b["counts"]["week"], 2)   # 1-1·1-3
 
     def test_draft_carries_linked_grading_ws(self):
@@ -83,7 +83,7 @@ class BoardTests(unittest.TestCase):
         put = lambda pages: examstore.apply(self.db, self.dir, "essay-grader-ws", "k",   # noqa: E731
                                             [{"op": "put", "key": "S:w1", "value": {"qs": [{"id": "q1"}], "pages": pages}}])
         roster = [{"no": 1, "name": "김가온"}, {"no": 2, "name": "이하늘"}, {"no": 3, "name": "박나래"}]
-        with mock.patch.object(evaldash.evalroster, "for_class", lambda db, c, cls: roster if cls == "1-1" else []):
+        with mock.patch.object(evaldash.evalroster, "for_class", lambda db, c, cls, year=None: roster if cls == "1-1" else []):
             put([page(1), page(3)])
             g = evaldash._grading(self.db, "w1", 1, {})
             self.assertEqual((list(g), g["1-1"]["done"], g["1-1"]["total"], g["1-1"]["absent"]), (["1-1"], 3, 3, [("r:1-1:2", 2, "이하늘")]))

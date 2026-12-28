@@ -2,16 +2,16 @@
 
 - 반 이름: 브리핑·나이스·시행 날짜가 쓰는 evalrun.norm_class 모양 하나로('1학년 1반'·'1-1'·'101' → '1-1').
   같은 반이 두 번 생기지 않게 더하기·이름 바꾸기에서 맞추고, 이미 겹친 반은 tidy 로 정리(답이 없으면 저절로 지움).
-- 명렬: 이 PC 에 있는 것만 씀 — 채점 앱에 올린 학년 명렬(exam_kv 'ROSTER', 학번·반·번호·이름)과 데스크 우리 반 명단.
+- 명렬: 이 PC 에 있는 것만, 평가 학년도에 맞는 것으로(rosteryears·evalyear) 씀 — 채점 앱에 올린 학년 명렬(exam_kv 'ROSTER', 학번·반·번호·이름)과 데스크 우리 반 명단.
   이름은 이 PC 의 eval_seat.label 에만 붙고 클라우드에는 올라가지 않음(evalseats.set_roster).
 """
 
 import json
 import re
 
-from . import evalrun
+from . import evalrun, evalyear, rosteryears, schoolyear
 
-ROSTER_WHERE = "dbn = 'essay-grader' AND store = 'k' AND key = 'ROSTER' AND kind = 'json'"
+ROSTER_WHERE = rosteryears.WHERE
 
 
 def norm(name):
@@ -19,48 +19,29 @@ def norm(name):
     return evalrun.norm_class(name) or re.sub(r"\s+", " ", str(name or "")).strip()
 
 
-def _digits(v):
-    try:
-        return int(re.sub(r"\D", "", str(v or "")) or 0)
-    except ValueError:
-        return 0
+_digits = rosteryears.digits
 
 
-def desk_rows(db, config):
+def desk_rows(db, config, year=None):
     """이 PC 의 명렬 줄 [{g, ban, no, name}] — 학교 전체 명렬(채점 앱 학년 명렬과 같은 자리) 하나.
-    그 학년 명렬을 아직 안 올렸으면 우리 반 명단으로 대신함."""
-    out, seen = [], set()
-    try:
-        row = db.one(f"SELECT value FROM exam_kv WHERE {ROSTER_WHERE}")
-        data = json.loads(row["value"] or "[]") if row else []
-    except Exception:   # 옛 DB 에 표가 없거나 글이 깨졌으면 우리 반 명단만
-        data = []
-    for r in data if isinstance(data, list) else []:
-        if not isinstance(r, dict) or not str(r.get("name") or "").strip():
-            continue
-        g, ban, no = _digits(r.get("g")), _digits(r.get("ban")), _digits(r.get("no"))
-        sid = str(r.get("id") or "")
-        if len(sid) == 5 and sid.isdigit():   # 학번 5자리(학년·반 2·번호 2)만 있는 줄
-            g, ban, no = g or int(sid[0]), ban or int(sid[1:3]), no or int(sid[3:])
-        if g and ban and (g, ban, no) not in seen:
-            seen.add((g, ban, no))
-            out.append({"g": g, "ban": ban, "no": no or None, "name": str(r["name"]).strip()[:30]})
-    g, ban = _digits(config.get("grade")), _digits(config.get("class_no"))
-    if 1 <= g <= 3 and ban and not any(r["g"] == g for r in out):   # 그 학년 전체 명렬을 올렸으면 그것 하나만
-        out += [{"g": g, "ban": ban, "no": r["number"], "name": r["name"]}
-                for r in db.query("SELECT number, name FROM students ORDER BY number") if str(r["name"] or "").strip()]
-    return out
+    그 학년 명렬을 아직 안 올렸으면 우리 반 명단으로 대신함. year 를 주면 그 학년도 명렬만(지난 평가에 새 학생 이름이 붙지 않게)."""
+    return rosteryears.rows(db, config, year)
 
 
-def for_class(db, config, name):
-    """반 이름('1-3')에 맞는 명렬 [{no, name}] (번호 차례). 이 PC 에 없으면 []."""
+def for_class(db, config, name, year=None):
+    """반 이름('1-3')에 맞는 명렬 [{no, name}] (번호 차례). 이 PC 에 없으면 []. 평가의 반이면 year 에 그 평가 학년도(evalyear)를."""
     m = re.fullmatch(r"([1-3])-(\d{1,2})", norm(name))
     if not m:
         return []
     g, ban = int(m.group(1)), int(m.group(2))
-    rows = [r for r in desk_rows(db, config) if r["g"] == g and r["ban"] == ban]
+    rows = [r for r in desk_rows(db, config, year) if r["g"] == g and r["ban"] == ban]
     rows.sort(key=lambda r: (r["no"] is None, r["no"] or 0))
     return [{"no": r["no"], "name": r["name"]} for r in rows]
+
+
+def for_eval(db, config, eval_id, name):
+    """학생에게 올린 평가의 반 명렬: 그 평가 학년도 것."""
+    return for_class(db, config, name, evalyear.of_eval(db, eval_id))
 
 
 def plan_tidy(classes, labels):
@@ -128,30 +109,17 @@ def text_rows(text):
     return out
 
 
-def save_whole(db, data_dir, rows):
-    """올린 학년만 바꾸고 다른 학년은 그대로 둠(채점 앱과 같은 규칙). → 저장한 학년 목록"""
-    from . import examstore
-    grades = sorted({r["g"] for r in rows})
-    try:
-        row = db.one(f"SELECT value FROM exam_kv WHERE {ROSTER_WHERE}")
-        old = json.loads(row["value"] or "[]") if row else []
-    except Exception:
-        old = []
-    keep = [r for r in old if isinstance(r, dict) and _digits(r.get("g")) not in grades] if isinstance(old, list) else []
-    merged = sorted(keep + rows, key=lambda r: (_digits(r.get("g")), _digits(r.get("ban")), _digits(r.get("no"))))
-    examstore.apply(db, data_dir, "essay-grader", "k", [{"op": "put", "key": "ROSTER", "value": merged}])
-    return grades
+def save_whole(db, data_dir, rows, year=None):
+    """올린 학년만 바꾸고 다른 학년은 그대로 둠(채점 앱과 같은 규칙). 앞 학년도 명렬은 지난 명렬로 남음. → 저장한 학년 목록"""
+    return rosteryears.save(db, data_dir, rows, year)
 
 
 def summary(db, config):
-    """전체 명렬에 있는 학년·반·학생 수 → {total, grades: {'1': {students, classes}}}"""
-    g = {}
-    for r in desk_rows(db, config):
-        x = g.setdefault(str(r["g"]), {"students": 0, "classes": set()})
-        x["students"] += 1
-        x["classes"].add(r["ban"])
-    return {"total": sum(x["students"] for x in g.values()),
-            "grades": {k: {"students": v["students"], "classes": len(v["classes"])} for k, v in sorted(g.items())}}
+    """전체 명렬에 있는 학년·반·학생 수 → {total, grades: {'1': {students, classes, year(모르면 null), mine(우리 반 명단에서)}}}"""
+    out = {}
+    for g, o in sorted(rosteryears.groups(db, config).items()):
+        out[str(g)] = {"students": len(o["rows"]), "classes": len({r["ban"] for r in o["rows"]}), "year": o["y"], "mine": bool(o.get("mine"))}
+    return {"total": sum(x["students"] for x in out.values()), "grades": out}
 
 
 def migrate(db, config, data_dir):
@@ -173,7 +141,10 @@ def migrate(db, config, data_dir):
                 if str(r["name"] or "").strip() and 1 <= int(r["number"] or 0) <= 99]
         if rows:
             from . import examstore
-            merged = [r for r in (old if isinstance(old, list) else []) if isinstance(r, dict)] + rows
+            old = [r for r in (old if isinstance(old, list) else []) if isinstance(r, dict)]
+            same = next((r for r in old if _digits(r.get("g")) == g), None)   # 같은 학년 줄과 학년도 표시를 맞춤(없으면 올해)
+            mark = {"y": schoolyear.of()} if not same else {k: same[k] for k in ("y", "u") if k in same}
+            merged = old + [{**r, **mark} for r in rows]
             examstore.apply(db, data_dir, "essay-grader", "k", [{"op": "put", "key": "ROSTER", "value": merged}])
             moved = len(rows)
     db.set_meta("roster_whole_migrated", "1")

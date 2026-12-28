@@ -24,7 +24,7 @@ class AuditFixTests(unittest.TestCase):
 
     def test_text_only_modal_has_padding(self):
         self.assertRegex(read("css/desk.css"), r"\.modal-body > \.modal-pad \{ padding:")
-        self.assertIn("el('div.modal-pad'", read("js/aidock.js"))
+        self.assertIn("el('div.modal-pad'", read("js/aidock-consent.js"))
 
     def test_brief_card_title_does_not_wrap(self):
         css = read("css/brief.css")

@@ -142,6 +142,116 @@ class ItemDoneTests(unittest.TestCase):
         self.assertEqual((s["new_total"], s["inbox"]["unread"]), (2, 2))   # 오래된 것도 안 읽었으면 셈
         self.assertEqual(s["new_total"], self.req("GET", "/api/state")[1]["counts"]["new_items"])
 
+    # ---- 할 일 하나 ↔ 마감 하나 (12-28 업무 잇기 가7) ----
+    def _day(self, n):
+        return (datetime.now().date() + timedelta(days=n)).isoformat()
+
+    def _dl(self, iid, n, text="자료 제출", end=None, kind="deadline"):
+        return self.env.db.execute("INSERT INTO events(item_id, date, end_date, kind, text) VALUES(?, ?, ?, ?, ?)",
+                                   (iid, self._day(n), None if end is None else self._day(end), kind, text))
+
+    def _ev_todo(self, iid, eid, n):
+        return self.req("POST", "/api/todos", {"text": "내기", "date": self._day(n), "item_id": iid, "event_id": eid, "origin": "event"})[1]
+
+    def _state(self, iid, tids=(), eids=()):
+        db = self.env.db
+        return (db.one("SELECT status FROM items WHERE id = ?", (iid,))["status"], [db.one("SELECT done FROM todos WHERE id = ?", (t,))["done"] for t in tids],
+                [db.one("SELECT done FROM events WHERE id = ?", (e,))["done"] for e in eids])
+
+    def _check(self, t, done=True):
+        s, r = self.req("PATCH", f"/api/todos/{t['id']}", {"done": done})
+        self.assertEqual(s, 200, r)
+        return r["item_done"]
+
+    def test_two_deadlines_later_one_stays(self):
+        """마감이 둘(내일·열흘 뒤)인 쪽지: 앞의 것을 하면 뒤 마감과 쪽지는 남고, 뒤의 것까지 하면 쪽지도 끝."""
+        iid = self._memo("자료를 두 번 내 주세요", "두 번 내기")
+        a, b = self._dl(iid, 1, "1차 제출"), self._dl(iid, 10, "2차 제출")
+        t = self._todo(iid)   # 가장 가까운 마감 날짜로 만들어짐
+        r = self._check(t)
+        self.assertEqual((r["finished"], r["days"], r["left"]), (False, [self._day(1)], [self._day(10)]))
+        self.assertEqual(self._state(iid, [t["id"]], [a, b]), ("read", [1], [1, 0]))
+        self.assertEqual(self.req("POST", "/api/undo", {"undo": r["undo"]})[0], 200)
+        self.assertEqual(self._state(iid, [t["id"]], [a, b]), ("read", [0], [0, 0]))
+        self._check(t)
+        t2 = self._ev_todo(iid, b, 10)
+        r = self._check(t2)
+        self.assertEqual((r["finished"], r["days"]), (True, [self._day(10)]))
+        self.assertEqual(self._state(iid, [t["id"], t2["id"]], [a, b]), ("done", [1, 1], [1, 1]))
+        self.req("POST", "/api/undo", {"undo": r["undo"]})   # 한 번에 할 일·마감·쪽지가 돌아오고 앞서 끝낸 것은 그대로
+        self.assertEqual(self._state(iid, [t["id"], t2["id"]], [a, b]), ("read", [1, 0], [1, 0]))
+
+    def test_same_day_and_unknown_deadlines_are_left(self):
+        iid = self._memo("같은 날 두 가지", "같은 날 둘")
+        a, b = self._dl(iid, 3, "명단"), self._dl(iid, 3, "동의서")
+        t = self._ev_todo(iid, a, 3)
+        r = self._check(t)
+        self.assertEqual((r["finished"], r["left"]), (False, [self._day(3)]))
+        self.assertEqual(self._state(iid, [t["id"]], [a, b]), ("read", [1], [1, 0]))
+        # 어느 마감인지 모르면(이어진 것이 없고 같은 날이 둘) 마감은 그대로
+        iid = self._memo("또 같은 날 두 가지", "같은 날 둘 더")
+        a, b = self._dl(iid, 3, "명단"), self._dl(iid, 3, "동의서")
+        t = self._todo(iid, origin="manual")
+        self.assertIsNone(self._check(t))
+        self.assertEqual(self._state(iid, [t["id"]], [a, b]), ("read", [1], [0, 0]))
+
+    def test_period_deadline_and_passed_ones(self):
+        """기간 마감은 끝나는 날로 봄. 남은 마감이 모두 지났으면 쪽지까지 끝냄."""
+        iid = self._memo("기간 안에 내 주세요", "기간 마감")
+        old, per = self._dl(iid, -5, "지난 것"), self._dl(iid, -1, "기간", end=4)
+        t = self._todo(iid)
+        self.assertEqual(t["date"], self._day(4))
+        r = self._check(t)
+        self.assertEqual((r["finished"], r["days"]), (True, sorted([self._day(-5), self._day(4)])))
+        self.assertEqual(self._state(iid, [t["id"]], [old, per]), ("done", [1], [1, 1]))
+        self._check(t, False)   # 체크를 풀면 그 할 일의 마감과 쪽지가 다시 남음
+        self.assertEqual(self._state(iid, [t["id"]], [old, per]), ("read", [0], [1, 0]))
+
+    def test_deadline_waits_for_other_todos_and_events_stay(self):
+        iid = self._memo("두 사람 몫", "두 몫")
+        a = self._dl(iid, 2)
+        t1, t2 = self._todo(iid, "하나"), self._todo(iid, "둘", origin="manual")
+        self.assertIsNone(self._check(t1))   # 같은 마감을 보는 할 일이 남음
+        self.assertEqual(self._state(iid, [], [a]), ("read", [], [0]))
+        self.assertTrue(self._check(t2)["finished"])
+        eid = self._dl(None, 2, "협의회", kind="event")   # 회의에서 만든 할 일: 달력은 그대로
+        self.assertIsNone(self._check(self._ev_todo(None, eid, 2)))
+        self.assertEqual(self.env.db.one("SELECT done FROM events WHERE id = ?", (eid,))["done"], 0)
+        eid = self._dl(None, 2, "직접 넣은 마감")   # 받은 자료 없이 달력에 넣은 마감
+        t = self._ev_todo(None, eid, 2)
+        r = self._check(t)
+        self.assertEqual(self.env.db.one("SELECT done FROM events WHERE id = ?", (eid,))["done"], 1)
+        self.req("POST", "/api/undo", {"undo": r["undo"]})
+        self.assertEqual((self.env.db.one("SELECT done FROM events WHERE id = ?", (eid,))["done"], self.env.db.one("SELECT done FROM todos WHERE id = ?", (t["id"],))["done"]), (0, 0))
+
+    def test_moving_todo_moves_its_deadline_with_one_undo(self):
+        db = self.env.db
+        look = lambda e, t: (db.one("SELECT date, end_date, time FROM events WHERE id = ?", (e,)), db.one("SELECT date, time FROM todos WHERE id = ?", (t["id"],)))
+        eid = self._dl(None, 2, "옮길 마감", end=4)
+        t = self._ev_todo(None, eid, 4)
+        self.assertEqual([x["event_due"] for x in self.req("GET", "/api/todos")[1] if x["id"] == t["id"]], [self._day(4)])
+        before = look(eid, t)
+        r = self.req("PATCH", f"/api/todos/{t['id']}", {"date": self._day(6), "time": "15:00"})[1]
+        self.assertEqual(look(eid, t), ({"date": self._day(2), "end_date": self._day(6), "time": "15:00"}, {"date": self._day(6), "time": "15:00"}))
+        self.assertEqual(self.req("POST", "/api/undo", {"undo": r["event_moved"]["undo"]})[0], 200)
+        self.assertEqual(look(eid, t), before)
+        r = self.req("PATCH", f"/api/todos/{t['id']}", {"date": self._day(1)})[1]   # 기간의 첫날보다 앞이면 그날 하루 마감
+        self.assertEqual(look(eid, t)[0], {"date": self._day(1), "end_date": None, "time": None})
+        self.req("POST", "/api/undo", {"undo": r["event_moved"]["undo"]})
+        self.assertEqual(look(eid, t), before)
+        self.assertNotIn("event_moved", self.req("PATCH", f"/api/todos/{t['id']}", {"date": None})[1])   # 날짜 없애기는 할 일만
+        ev = self._dl(None, 2, "협의회", kind="event")
+        t = self._ev_todo(None, ev, 2)
+        self.assertNotIn("event_moved", self.req("PATCH", f"/api/todos/{t['id']}", {"date": self._day(7)})[1])
+        self.assertEqual(look(ev, t)[0]["date"], self._day(2))   # 마감이 아닌 행사는 그대로
+
+    def test_undo_written_by_older_version(self):
+        iid = self._memo("앞 판에서 끝낸 것", "앞 판")
+        a = self._dl(iid, 2)
+        self.env.db.execute("UPDATE events SET done = 1 WHERE id = ?", (a,))
+        self.req("POST", "/api/undo", {"undo": undo.stash(self.env.db, "item", {"item_id": iid, "status": "read", "todos": [], "deadlines": [a]})})
+        self.assertEqual(self._state(iid, [], [a]), ("read", [], [0]))
+
     def test_todo_from_finished_item_reopens_it(self):
         db = self.env.db
         iid = self._memo("끝냈다가 다시 할 일", "다시 할 일")

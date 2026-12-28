@@ -9,6 +9,7 @@ import { showView } from '../shell.js';
 import { openExamArea } from '../lazyviews.js';
 import { openPopover, closePopover } from '../popover.js';
 import { rowMenu, moreButton } from '../ctxmenu.js';
+import { dayPicks } from './evaldaypick.js';
 
 const md = iso => { const [, m, d] = iso.split('-'); return `${Number(m)}/${Number(d)}`; };
 export const evalName = e => [e.name, e.title].filter(Boolean).join(' · ');
@@ -63,36 +64,55 @@ const hide = guarded(async (c, e, load) => {
 
 const openInExam = area => { closePopover(); openExamArea(area); };
 
-// ---------------------------------------------------------------- 평가 줄 작은 창
-function evalPop(anchor, c, e, load, focus = '') {
-    const row = k => {
-        const x = e.cells[k];
-        const input = (field, label) => el('input', { type: 'date', value: x[field], 'aria-label': `${k} ${label}`, onchange: guarded(async ev => {
+// ---------------------------------------------------------------- 반별 예정일·본 날 표 (평가 첫 화면 evaldash.js 도 같이 씀)
+// rows: [{ head: '작은 제목' } | { area, key: 서버의 반 이름, label: 보이는 반, name: 평가 이름, x: { planned, done }, on }]
+// 날짜가 없는 반에는 내 수업 날 후보가 붙음(evaldaypick.js)
+// saved(): 날짜 칸을 고친 뒤, seen(): [오늘 봤어요] 를 누른 뒤(작은 창은 닫힘) — 넣지 않으면 saved 와 같음
+export function dayTable(rows, saved, seen = saved) {
+    const lines = new Map();   // 줄 → 지금 tr
+    const picks = dayPicks(rows, { saved, later: seen, redraw: r => { const old = lines.get(r); old.replaceWith(row(r)); } });
+    const row = r => {
+        const { x } = r;
+        const input = (field, label) => el('input', { type: 'date', value: x[field], 'aria-label': `${r.label} ${label}`, onchange: guarded(async ev => {
             const v = ev.target.value;
             if (v && Number(v.slice(0, 4)) < 2000) return;   // 연도를 치는 중
-            await api.put('/api/evalrun', { area_id: e.area_id, cls: x.key, [field]: v });
+            await api.put('/api/evalrun', { area_id: r.area, cls: r.key, [field]: v });
             x[field] = v;
-            tr.replaceWith(row(k));
-            load();
+            if (field === 'planned' && v && v < todayIso() && !x.done) toast(`${r.label} 예정일이 지난 날이에요. 이미 봤으면 '본 날'에 넣어 주세요.`, 'info', 6000, { key: 'evday' });
+            if (field === 'done') tr.replaceWith(row(r));   // 예정일은 뒤 단추가 그대로라 치던 칸을 바꾸지 않음
+            else picks.typed(r);
+            picks.drawBar();
+            saved();
         }) });
-        const tr = el('tr', { className: k === focus ? 'on' : '' }, el('th', k), el('td', input('planned', '예정일')), el('td', input('done', '본 날')),
+        const tr = el('tr', { className: r.on ? 'on' : '' }, el('th', r.label), el('td', input('planned', '예정일')), picks.cell(r), el('td', input('done', '본 날')),
             el('td', x.done ? el('span.lp-evok', '✓ 봄') : el('button.btn.small', { type: 'button', onclick: guarded(async () => {
                 closePopover();
-                await markSeen(e.area_id, x.key, `${k} ${e.name}`, load);
+                await markSeen(r.area, r.key, `${r.label} ${r.name}`, seen);
             }) }, '오늘 봤어요')));
+        lines.set(r, tr);
         return tr;
     };
+    const table = el('table', el('thead', el('tr', el('th', '반'), el('th', '예정일'), el('th', '내 수업 날'), el('th', '본 날'), el('th'))),
+        el('tbody', rows.map(r => (r.head ? el('tr.lp-evhead', el('th', { colSpan: 5 }, r.head)) : row(r)))));
+    setTimeout(picks.start);   // 창에 붙은 뒤에 후보를 받아 채움
+    return el('div.lp-days', picks.note, picks.bar, table);
+}
+
+// ---------------------------------------------------------------- 평가 줄 작은 창
+function evalPop(anchor, c, e, load, focus = '') {
     const mine = c.classes.filter(k => e.cells[k].mine);
     const facts = [e.kind === 'written' ? '지필평가' : '수행평가', e.ratio ? `반영 ${e.ratio}%` : '', e.when ? `시기 ${e.when}` : '', e.method].filter(Boolean);
-    openPopover(anchor, { title: evalName(e), width: 460, body: el('div.lp-evpop',
+    openPopover(anchor, { title: evalName(e), width: 680, body: el('div.lp-evpop',
         el('p', facts.join(' · ')), el('p.muted', `${c.plan.name} 평가계획서 (${term(c.plan)})`),
-        mine.length ? el('table', el('thead', el('tr', el('th', '반'), el('th', '예정일'), el('th', '본 날'), el('th'))), el('tbody', mine.map(row)))
+        mine.length ? dayTable(mine.map(k => ({ area: e.area_id, key: e.cells[k].key, label: k, name: e.name, x: e.cells[k], on: k === focus })), load)
             : el('p.muted', '반이 없어요. 위 연필 단추에서 반을 적어 주세요.'),
         el('div.row', el('span.spacer'), el('button.btn.small', { type: 'button', onclick: () => openInExam(e.area_id) }, icon('exam'), '평가에서 열기'))) });
 }
 
 // ---------------------------------------------------------------- 머리 줄 [평가계획서]
 export function planButton(c, plans, load) {
+    if (!c.plan && c.subject?.made && !plans.some(p => p.subject_id === c.subject.id)) return el('button.btn.small', { type: 'button', title: `${c.subject.name} 평가계획서에 지필·수행평가를 적으면 진도표에 저절로 들어와요`,
+        onclick: () => showView('exam') }, icon('exam'), '평가계획서 쓰기');   // 과목만 있고 평가 줄이 아직 없음
     return el('button.btn.small', { type: 'button', title: c.plan ? `${c.plan.name} ${term(c.plan)} 평가계획서와 이어져 있어요` : '평가계획서의 지필·수행평가를 진도표에 한 줄씩 넣기',
         onclick: e => planPop(e.currentTarget, c, plans, load) }, icon('exam'), c.plan ? `평가 ${c.evals.length}` : '평가계획서 잇기');
 }
@@ -115,6 +135,6 @@ function planPop(anchor, c, plans, load) {
                 await setHidden(c, e, false);
                 load();
             }) }, icon('plus'), e.name))) : null,
-            el('div.row', c.plan ? el('button.btn.small', { type: 'button', onclick: pick(null) }, '잇지 않기') : null, el('span.spacer'), goExam));
+            el('div.row', c.plan || (c.subject && !c.subject.made) ? el('button.btn.small', { type: 'button', title: c.subject && !c.subject.made ? `'${c.subject.name}' 과 다른 과목이면 눌러 주세요` : '평가 줄을 진도표에서 빼기', onclick: pick(null) }, '잇지 않기') : null, el('span.spacer'), goExam));
     openPopover(anchor, { title: `${c.title} 평가계획서`, body, width: 420 });
 }

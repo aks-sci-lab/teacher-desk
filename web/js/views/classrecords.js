@@ -187,6 +187,8 @@ let tgPending = null;   // 텔레그램으로 받은 초안 (0.5.84)
 let counselYear = null; // 보는 학년도 (null: 이번 학년도). 지난 학년도는 보관함 — 읽기·인쇄만 (0.5.90)
 const yq = (name = '') => (counselYear ? `?year=${counselYear}${name && `&name=${encodeURIComponent(name)}`}` : '');
 const pickCounsel = (number, name = '') => { counselSel = number; counselName = name; refreshSide(); rerender(); };
+// 학생 작은 창의 [상담 기록]: 여는 칸이 그 학생(이번 학년도)부터 보이게 (classhome.js)
+export function showCounselOf(number) { counselYear = null; counselSel = number; counselName = ''; }
 const isPicked = s => s.number === counselSel && (!counselName || s.name === counselName);
 async function loadCounsel() {
     counselData = await api.get(`/api/class/counsel${yq()}`);

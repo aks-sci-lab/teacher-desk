@@ -31,6 +31,21 @@ class ClassHomeApiTests(ApiBase):
         st, r = self.req("PUT", "/api/class/memo", {"number": "3", "text": "글자 번호"})
         self.assertEqual(st, 400)
 
+    def test_briefing_shows_marks_and_todo_without_reasons(self):
+        """브리핑 '우리 반' 칸(12-28 가8): 이름과 구분만. 사유·결석 종류·특징 메모는 안 가고, 텔레그램이 읽는 자료에는 아예 없음."""
+        import json
+        from desk import queries
+        day = date.today().isoformat()
+        self.req("PUT", "/api/class/memo", {"number": 6, "text": "비밀메모"})
+        self.env.db.execute("INSERT INTO absences(serial, student_number, student_name, start_date, end_date, absence_type, reason, created_at, status) "
+                            "VALUES('가8', 6, '가짜6', ?, ?, '미정', '감기몸살', ?, 'draft')", (day, day, day))
+        c = self.req("GET", "/api/today")[1]["class_today"]
+        self.assertIn({"name": "가짜6", "kind": "absent", "label": "결석"}, c["marks"])
+        self.assertIn("가짜6 결석 종류 정하기", c["todo"])
+        for word in ("감기몸살", "비밀메모", "미정"):
+            self.assertNotIn(word, json.dumps(c, ensure_ascii=False))
+        self.assertNotIn("class_today", queries.today_summary(self.env.db))
+
     def test_home_collects_today_status_tasks_and_todo(self):
         today = date.today().isoformat()
         self.req("POST", "/api/passes", {"kind": "early", "student_number": 2, "student_name": "가짜2", "date": today, "time_out": "11:30", "reason": "병원"})

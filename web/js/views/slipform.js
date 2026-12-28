@@ -2,6 +2,7 @@
 // 같은 끝 단추([저장] / [저장하고 인쇄])를 씀. 학부모 확인은 체크 칸 대신 연락처 옆 [확인함] 칩 한 번(텔레그램과 같은 규칙).
 import { el, clear } from '../ui.js';
 import { store } from '../store.js';
+import { api } from '../api.js';
 
 export const SLIP_KINDS = [['early', '조퇴증'], ['out', '외출증'], ['absence', '결석계']];
 
@@ -39,3 +40,44 @@ export function guardianRow(p, onChange) {
     row.refresh = draw;
     return row;
 }
+
+// ---- 그날 우리 반 수업 (12-28 업무 잇기 가9). 시간표가 없으면 빈 목록이라 화면은 전처럼 손으로 적음
+const days = new Map();   // 날짜 → { at, lessons } : 체크할 때마다 다시 묻거나 칸이 깜박이지 않게 잠깐 들고 있음
+const KEEP_MS = 60 * 1000;
+export const dayLessonsNow = day => days.get(day)?.lessons;
+export async function dayLessons(day) {
+    const had = days.get(day);
+    if (had && Date.now() - had.at < KEEP_MS) return had.lessons;
+    const r = await api.get(`/api/timetable/class-day?date=${day}`).catch(() => null);   // 덤으로 보여 주는 것이라 못 읽어도 조용히
+    if (r) days.set(day, { at: Date.now(), lessons: r.lessons || [] });
+    return r?.lessons || had?.lessons || [];
+}
+
+// 나가는 시각부터(외출은 돌아오는 시각까지) 걸리는 수업. 이미 시작한 수업은 late
+export function missedLessons(lessons, p) {
+    if (!p.time_out) return [];
+    return lessons.filter(l => l.start && l.end && l.end > p.time_out && (p.kind !== 'out' || !p.time_return || l.start < p.time_return))
+        .map(l => ({ ...l, late: l.start < p.time_out }));
+}
+
+// 증 쓰기의 '빠지는 수업' 한 줄. refresh() 로 날짜·시각·종류가 바뀐 뒤 다시 셈
+export function missedRow(p) {
+    const row = el('div.slip-missed', { hidden: true, 'aria-live': 'polite' });
+    const draw = lessons => {
+        const list = missedLessons(lessons, p);
+        row.hidden = !lessons.length || !p.time_out;
+        clear(row, el('b', '빠지는 수업'), ' ', list.length ? list.map(l => `${l.p}교시 ${l.subj}${l.late ? '(도중)' : ''}`).join(' · ') : '없음');
+    };
+    row.refresh = () => {
+        const day = p.date;
+        if (!day) { row.hidden = true; return; }
+        dayLessons(day).then(l => { if (p.date === day) draw(l); });
+    };
+    return row;
+}
+
+// '3,4' ↔ 교시 번호들. 숫자 말고 다른 말('조회')이 섞이면 null → 글 칸을 그대로 둠
+export const periodNumbers = text => {
+    const parts = String(text || '').split(/[\s,·]+/).map(x => x.replace(/교시$/, '')).filter(Boolean);
+    return parts.every(x => /^\d{1,2}$/.test(x)) ? parts.map(Number) : null;
+};

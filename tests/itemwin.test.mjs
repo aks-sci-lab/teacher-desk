@@ -24,6 +24,7 @@ test('다음 공문은 같은 창에서 내용만, 닫힌 공문의 새로 그�
     const a = open(1);
     const b = open(2);
     assert.equal(box.hidden, false);
+    assert.equal(box.dataset.item, '2');   // 채팅의 '이 공문으로 …써 줘' 가 이 번호를 씀 (aidock-screen.js frontItemId)
     assert.ok(!a.pane.parentElement?.closest?.('#ipop') || a.pane.parentElement !== b.pane.parentElement);
     drawn = [];
     await a.rerender();

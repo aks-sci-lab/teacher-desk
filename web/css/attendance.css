@@ -61,6 +61,7 @@
 
 /* 증 쓰기 한 장 (2026-12-09): 종류 바꾸기 줄 · 학부모 연락처 옆 [확인함] */
 .slip-kinds { align-self: flex-start; }
+.slip-missed { margin-bottom: var(--sp-2); font-size: var(--t-sm); color: var(--muted); } .slip-missed b { color: var(--ink); }
 .slip-guardian-line { display: flex; align-items: center; gap: var(--sp-2); flex-wrap: wrap; }
 
 /* ---- 출석부 주·달 보기·이달 통계 (12-09 선생님 "1주일 단위로 표시, 펼치면 월단위, 조퇴·외출·결석 통계") ---- */

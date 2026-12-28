@@ -1,7 +1,7 @@
 // 브리핑 정리 규칙: 한 가지 일은 한 칸에만 (0.6.113, 가짜 자료)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAi, mergeAi, arrange, restWord, whenToDate, ddayOf, rowKey, alike } from '../web/js/views/today-merge.js';
+import { parseAi, mergeAi, arrange, restWord, whenToDate, ddayOf, rowKey, alike, nameWidths } from '../web/js/views/today-merge.js';
 
 const TODAY = '2026-12-04';
 const AI = `### 꼭 할 일
@@ -46,6 +46,15 @@ test('요약 글을 칸으로 나누고 참고 번호를 자료 번호로', () =
     assert.equal(ai.event[0].time, '16:40');
     assert.equal(ai.event[0].key, rowKey('event', parseAi(AI)[1].rows[0]));
     assert.equal(mergeAi([{ text: '그냥 글', ids: [] }], TODAY), null);
+});
+
+test('끝낸 자료의 줄(서버가 알려 준 이름표)은 빠지고, 모두 끝나도 요약은 있는 것으로', () => {
+    const all = mergeAi([{ text: AI, ids: IDS }], TODAY);
+    const ai = mergeAi([{ text: AI, ids: IDS }], TODAY, [all.todo[0].key]);
+    assert.deepEqual(ai.todo.map(r => r.key), all.todo.slice(1).map(r => r.key));
+    assert.deepEqual(ai.event, all.event);
+    const none = mergeAi([{ text: AI, ids: IDS }], TODAY, [...all.todo, ...all.event, ...all.note].map(r => r.key));
+    assert.deepEqual(none, { todo: [], event: [], note: [] });
 });
 
 test('같은 일은 한 칸에만: 할 일로 옮긴 자료·일정이 있는 AI 줄과 마감은 빠짐', () => {
@@ -182,4 +191,12 @@ test('기간으로 적힌 할 일은 끝나는 날이 마감, 일정은 시작�
     assert.equal(whenToDate('12/7(월)~12/16(수)', TODAY, true).date.slice(5), '12-16');
     assert.equal(whenToDate('12/7(월)~12/16(수)', TODAY).date.slice(5), '12-07');
     assert.equal(whenToDate('12/7(월) 16:30', TODAY, true).time, '16:30');
+});
+
+test('오늘 수업 카드 글자: 가장 긴 이름이 폭을 정하고, 두 줄로 나누면 더 좁음 (12-28)', () => {
+    const [one, two] = nameWidths(['1-5 통과', '2-4 융합과학 탐구']);
+    assert.ok(one > nameWidths(['1-5 통과'])[0], '긴 이름이 있으면 한 줄 폭이 커짐');
+    assert.ok(two < one, '띄어쓴 곳에서 두 줄로 나눔');
+    assert.deepEqual(nameWidths([' 과학탐구실험']), [5.4, 5.4], '한 낱말은 나누지 않음, 반이 없어 앞이 비어도 됨');
+    assert.deepEqual(nameWidths([]), [3, 3], '수업이 없는 날');
 });

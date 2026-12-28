@@ -22,7 +22,8 @@ export class Node {
     get firstChild() { return this.childNodes[0] || null; }
     get firstElementChild() { return this.children[0] || null; }
     get parentNode() { return this.parentElement; }
-    get isConnected() { return true; }
+    // 붙어 있다가 떼어 낸 것(과 그 안)만 화면에 없는 것으로 침
+    get isConnected() { for (let n = this; n; n = n.parentElement) if (n.gone) return false; return true; }
     get textContent() { return this.nodeType === 3 ? this.data : this.childNodes.map(n => n.textContent).join(''); }
     set textContent(v) { this.replaceChildren(...(v === '' ? [] : [String(v)])); }
     get innerText() { return this.textContent; }
@@ -31,10 +32,10 @@ export class Node {
     before(...kids) { for (const k of kids) this.parentElement.insertAt(this.parentElement.childNodes.indexOf(this), k); }
     appendChild(k) { this.append(k); return k; }
     prepend(...kids) { kids.reverse().forEach(k => this.insertAt(0, k)); }
-    insertAt(i, k) { const n = k instanceof Node ? k : new Node('#text', String(k)); n.remove(); n.parentElement = this; this.childNodes.splice(i, 0, n); }
+    insertAt(i, k) { const n = k instanceof Node ? k : new Node('#text', String(k)); n.remove(); n.parentElement = this; n.gone = false; this.childNodes.splice(i, 0, n); }
     insertBefore(k, ref) { this.insertAt(ref ? this.childNodes.indexOf(ref) : this.childNodes.length, k); return k; }
-    replaceChildren(...kids) { for (const n of this.childNodes) n.parentElement = null; this.childNodes = []; this.append(...kids); }
-    remove() { const p = this.parentElement; if (p) p.childNodes = p.childNodes.filter(n => n !== this); this.parentElement = null; }
+    replaceChildren(...kids) { for (const n of this.childNodes) { n.parentElement = null; n.gone = true; } this.childNodes = []; this.append(...kids); }
+    remove() { const p = this.parentElement; if (p) { p.childNodes = p.childNodes.filter(n => n !== this); this.gone = true; } this.parentElement = null; }
     setAttribute(k, v) { if (k === 'class') this.className = v; else this.attrs.set(k, String(v)); }
     getAttribute(k) { return this.attrs.get(k) ?? null; }
     hasAttribute(k) { return this.attrs.has(k); }

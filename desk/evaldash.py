@@ -15,7 +15,7 @@ import json
 import re
 from datetime import date, datetime, timedelta
 
-from . import evalexport, evalgone, evalplan, evalroster, evalrun, evalselfseat, evalterm
+from . import evaldaypick, evalexport, evalgone, evalplan, evalroster, evalrun, evalselfseat, evalterm
 
 STATUSES = ("", "인정", "미인정", "재응시")
 
@@ -59,8 +59,8 @@ def _guess(name):
     return f"{m[1]}-{int(m[2])}" if m else ""
 
 
-def _grading(db, ws, grade, config=None):
-    """채점 앱 평가 하나 → {반: {done, total, absent:[(who, 번호, 이름)], known:{반의 모든 who}}}."""
+def _grading(db, ws, grade, config=None, year=None):
+    """채점 앱 평가 하나 → {반: {done, total, absent:[(who, 번호, 이름)], known:{반의 모든 who}}}. year 는 그 평가 학년도(명렬 고르기)."""
     S = _sheet(db, ws) or {}
     qids = [q.get("id") for q in S.get("qs") or [] if isinstance(q, dict) and q.get("id")]
     out, pos, skipped, paper = {}, {}, {}, {}
@@ -86,7 +86,7 @@ def _grading(db, ws, grade, config=None):
         elif _graded(p, qids):
             o["done"] += 1
     for c, o in out.items():
-        for r in _no_paper(db, config, c, paper[c]) if o["done"] + len(o["absent"]) >= o["total"] else []:   # 다 채점한 반만(아직 덜 올렸을 수 있음)
+        for r in _no_paper(db, config, c, paper[c], year) if o["done"] + len(o["absent"]) >= o["total"] else []:   # 다 채점한 반만(아직 덜 올렸을 수 있음)
             who = f"r:{c}:{r['no']}"
             o["absent"].append((who, r["no"], r["name"]))
             o["total"] += 1
@@ -97,7 +97,7 @@ def _grading(db, ws, grade, config=None):
     return out
 
 
-def _no_paper(db, config, cls, pages):
+def _no_paper(db, config, cls, pages, year=None):
     """종이 채점: 그 반 명렬에는 있는데 답안지가 없는 학생(점검 67). 누구 것인지 모르는 답안지가 하나라도 있으면 빈 목록(그 학생일 수 있음)."""
     if config is None or any(p.get("tk") for p in pages):
         return []
@@ -108,7 +108,7 @@ def _no_paper(db, config, cls, pages):
             nos.add(int(m[1]))
         elif not p.get("skip"):
             return []
-    return [r for r in evalroster.for_class(db, config, cls) if r["no"] and r["no"] not in nos]
+    return [r for r in evalroster.for_class(db, config, cls, year) if r["no"] and r["no"] not in nos]
 
 
 def _tablet(db, draft_id, grade, config=None):
@@ -290,7 +290,7 @@ def board(db, year=None, term=None, today=None, config=None):
             runs = {r["cls"]: r for r in evalrun.runs(db, a["id"])["classes"]}
             drafts = db.query("SELECT id, title, sheet FROM eval_draft WHERE area_id = ? ORDER BY id", (a["id"],))
             ws = evalexport.linked_ws(db, a["id"], [d["id"] for d in drafts], exams)   # 태블릿 답을 넘겨받은 채점 평가는 저절로 이어짐
-            grading = _grading(db, ws, g, config) if ws else {}
+            grading = _grading(db, ws, g, config, year) if ws else {}
             took = next((w.get("draft") for w in exams if w["id"] == ws), None)   # 답을 넘긴 작업대 평가(한 줄에 평가가 둘 이상일 때 그것을 엶)
             tablet = {}
             for d in drafts:
@@ -299,8 +299,12 @@ def board(db, year=None, term=None, today=None, config=None):
             marks = _absence(db, a["id"])
             when = (a.get("when_text") or "").strip()
             when = (when, plan_day(when, year), plan_week(when, year))
+            gone = evaldaypick.gone_classes(db, a["id"], runs, today)
             rows = [_row(c, runs.get(c, {}), grading.get(c), tablet.get(c), today, marks, a["id"], when)
                     for c in classes + [c for c in list(grading) + list(tablet) if c not in classes]]
+            for r in rows:
+                if r["cls"] in gone and r["count"] is None and r["state"] in ("plan", "soon"):   # 교체·학사일정이 바뀌어 그 수업이 없어짐
+                    r["label"], r["period"], r["gone"] = f"{r['label']} 수업 없음", "", True
             tone, head = _headline(rows, "perf")
             cards.append({"kind": "perf", "area_id": a["id"], "label": a["label"], "title": a["title"] or a["label"],
                           "subject": sub["name"], "subject_id": sub["id"], "grade": sub["grade"], "teachers": sub["teachers"],
@@ -329,7 +333,8 @@ def board(db, year=None, term=None, today=None, config=None):
         "week": sum(1 for c in cards for r in c["rows"] if (r["planned"] and today.isoformat() <= r["planned"] <= week_end.isoformat())
                     or (r.get("week") and r["week"][0] <= today.isoformat() <= r["week"][1])),
         "absent": sum(1 for c in cards for r in c["rows"] for a in r["absent"] if not a["status"]),
-        "empty": sum(1 for c in cards if c["kind"] == "perf" for r in c["rows"] if r["state"] == "none"),
+        # 계획서 '시기'만 있고 반 날짜를 안 정한 반도 빈 반 (전에는 0 이라 '모든 반 날짜가 있어요'로 보였음, 12-28)
+        "empty": sum(1 for c in cards if c["kind"] == "perf" for r in c["rows"] if r["state"] == "none" or r.get("from_plan")),
     }
     # 이 학기 계획서에 내 수행평가 줄이 아직 없는 과목 → 브리핑에 '평가계획서 쓰기' 줄로(12-22 "과목 생성하고 평가 계획서 작성부터 순서대로")
     has = {c["subject_id"] for c in cards if c.get("subject_id")}

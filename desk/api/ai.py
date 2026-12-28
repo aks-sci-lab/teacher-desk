@@ -3,11 +3,15 @@
 desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니다.
 """
 
+import contextlib
+
+from .. import aicarry, docmeta
 from ..server import *  # noqa: F401,F403  공통 도우미(need·check_date·api 등)와 기능 모듈
 
 @api("GET", "/api/ai/weekly")
 def ai_weekly_get(app, q, body):
-    return {**app.ai_job.state(), "auto_window": aiclass.window(app.db, app.config)}
+    # finished: 끝낸 자료에서 나온 줄 — 브리핑이 텔레그램과 똑같이 뺌 (2026-12-28 업무 잇기 가5)
+    return {**app.ai_job.state(), "auto_window": aiclass.window(app.db, app.config), "finished": sorted(aicarry.finished_keys(app.db))}
 
 
 @api("GET", "/api/ai/auto-window")
@@ -153,14 +157,47 @@ def ai_question(app, q, body):
         from .. import chatmem
         memory, _ = chatmem.pick(app.db, question, _menu_param(body.get("menu")) or "", chatmem.BUDGET_CLI)
     try:
-        text = providers.ask(app.db, app.config, question, provider=provider, confirmed=body.get("confirmed"), memory=memory)
+        with chat_run(body) as halt:
+            text = providers.ask(app.db, app.config, question, provider=provider, confirmed=body.get("confirmed"), memory=memory,
+                                 more=_more(body), halt=halt)
     except ai.AIError as e:
-        raise ApiError(400, str(e)) from e
+        raise ApiError(400, str(e), {"kind": e.kind}) from e
+    text, cut = docmeta.strip_note(text)
     # 붙여 보낸 기억을 답 아래 '참고' 칩으로 보여 줌 (화면 안내 글과 같게)
-    return {"text": text, "provider": provider, "refs": chatsum.refs(memory, memory.count("\n") + 1, None, "", [], "", 0)}
+    return {"text": text, **({"cut": True} if cut else {}), "provider": provider, "refs": chatsum.refs(memory, memory.count("\n") + 1, None, "", [], "", 0)}
 
 
 _AI_CHAT_LOCK = threading.Lock()
+_RUNS = {}   # 기다리는 채팅 질문 번호 → [그만] 신호 (화면이 run 을 보냈을 때만)
+
+
+@contextlib.contextmanager
+def chat_run(body):
+    """질문에 번호(run)가 있으면 [그만]을 들을 신호를 만들어 답이 올 때까지 둠."""
+    run = body.get("run")
+    if not (isinstance(run, str) and re.fullmatch(r"[A-Za-z0-9_-]{4,40}", run)):
+        yield None
+        return
+    try:
+        yield _RUNS.setdefault(run, threading.Event())
+    finally:
+        _RUNS.pop(run, None)
+
+
+def _more(body):
+    """[이어서 쓰기]로 이어 갈 앞 답."""
+    more = body.get("more") if isinstance(body.get("more"), str) else ""
+    need(len(more) <= 60000, "이어서 쓸 답이 너무 깁니다. 새로 나눠서 물어봐 주세요.")
+    return more
+
+
+@api("POST", "/api/ai/chat/stop")
+def ai_chat_stop(app, q, body):
+    """채팅의 [그만]: 기다리던 답을 버리고 바로 멈춤 (이어 받는 중이었으면 거기까지 쓴 글을 돌려줌)."""
+    halt = _RUNS.get(text_field(body.get("run"), "질문 번호", 40, True))
+    if halt:
+        halt.set()
+    return {"ok": bool(halt)}
 
 
 @api("POST", "/api/ai/chat/extract", raw=True)
@@ -272,9 +309,10 @@ def ai_chat(app, q, body):
         if menu is not None:   # 0.6.142 메뉴별 대화: 다른 메뉴 대화 중 관계있는 것만 골라 붙임
             conv = body.get("conv") if isinstance(body.get("conv"), str) else ""
             kw.update(menu=menu, conv=conv if re.fullmatch(r"[A-Za-z0-9_-]{0,40}", conv) else "")
-        text, model, paths = sidechat.ask(app.db, app.config, question, screen, view, history, info=info, **kw)
+        with chat_run(body) as halt:
+            text, model, paths = sidechat.ask(app.db, app.config, question, screen, view, history, info=info, more=_more(body), halt=halt, **kw)
     except ai.AIError as e:
-        raise ApiError(400, str(e)) from e
+        raise ApiError(400, str(e), {"kind": e.kind}) from e
     finally:
         _AI_CHAT_LOCK.release()
     from .. import filetags
@@ -297,7 +335,7 @@ def ai_chat(app, q, body):
         out["memory"] = info["memory"]
     if info.get("remembered"):
         out["remembered"] = info["remembered"]
-    for k in ("refs", "summary", "folding", "notified", "focus", "inbox", "attached"):   # 2026-12-09 답에 쓴 받은 쪽지·공문   # 0.6.154 참고 칩·접은 요약·접는 중, 0.6.156 알린 메뉴·이어 갈 메뉴
+    for k in ("refs", "summary", "folding", "notified", "focus", "inbox", "attached", "cut"):   # 2026-12-09 답에 쓴 받은 쪽지·공문   # 0.6.154 참고 칩·접은 요약·접는 중, 0.6.156 알린 메뉴·이어 갈 메뉴
         if info.get(k):
             out[k] = info[k]
     if form_fill:
@@ -332,10 +370,13 @@ def ai_chat_plan(app, q, body):
     item = None
     if body.get("item_id") is not None:
         need(isinstance(body["item_id"], int), "항목 번호가 잘못되었습니다")
-        item = app.db.one("SELECT id, source, title, body FROM items WHERE id = ?", (body["item_id"],))
-    plan = chatact.plan(app.db, app.config, question, item=item)
-    if plan:
-        return {"match": True, "plan": plan}
+        item = app.db.one("SELECT id, source, title, body, status FROM items WHERE id = ?", (body["item_id"],))
+    raw = body.get("ctx") if isinstance(body.get("ctx"), dict) else {}   # 문서 써 달라는 말에 씀 (desk/docask.py)
+    ctx = {"talk": raw.get("talk") is True, "attached": raw.get("attached") is True, "doc": raw.get("doc") if raw.get("doc") in ("blank", "text") else "",
+           "doc_name": str(raw.get("doc_name") or "")[:200]}
+    plan = chatact.plan(app.db, app.config, question, item=item, ctx=ctx)
+    if plan or ctx["attached"]:
+        return {"match": True, "plan": plan} if plan else {"match": False}
     try:
         answer = chatact.quick_answer(app.db, app.config, question, _chat_bot(app))
     except Exception as e:   # 읽기 명령 글을 못 만들어도 채팅은 AI 로
@@ -432,7 +473,7 @@ def ai_chat_log_add(app, q, body):
     doc_title = text_field(body.get("doc_title"), "문서 이름", 120)
     sidechat.save_turn(app.db, conv, text_field(body.get("q"), "질문", 4000), text_field(body.get("a"), "답", 20000),
                        body.get("screen") is True, text_field(body.get("note"), "메모", 300), kind,
-                       doc_key=doc_key, doc_title=doc_title, menu=_menu_param(body.get("menu")) or "")
+                       doc_key=doc_key, doc_title=doc_title, menu=_menu_param(body.get("menu")) or "", fix=body.get("fix") is True)
     return {"saved": True}
 
 

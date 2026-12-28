@@ -196,6 +196,7 @@ function coolCard(plan, ctx) {
         if (!before?.trim()) throw new Error('다듬을 내용이 없어요. 쓰기 칸에 먼저 적어 주세요.');
         const r = await api.post('/api/ai/chat', { question: '아래 내용을 동료 교사에게 보내는 짧고 정중한 쿨메신저 쪽지 본문으로 다듬어 줘. '
             + '인사 한 줄과 본문만, 3~5줄, 사실(날짜·시각·숫자)은 바꾸지 말 것. 다듬은 본문만 답해.\n\n' + before.trim(), screen: '', view: '', history: [] });
+        if (r.cut) throw new Error('글이 길어 끝까지 다듬지 못했어요. 나눠서 다듬어 주세요.');
         if (memo.draft.body !== before) throw new Error('다듬는 사이 쓰기 칸이 바뀌어 넣지 않았어요. 다시 눌러 주세요.');
         memo.draft.body = r.text.trim();
         sync(memo.draft);
@@ -329,9 +330,9 @@ function docCard(plan, ctx) {
     const blank = !!open?.isEmpty?.();
     const go = el('button.btn.primary.small', { type: 'button' }, '새 문서로 만들기');
     const here = open?.applyPlan && !blank ? el('button.btn.small', { type: 'button', title: `지금 열린 '${open.docName}' 의 알맞은 자리에 쓸 글을 골라 미리 보여 줘요` }, '열린 문서에 쓰기') : null;
-    const c = card('📄 문서 만들기', boxes.length ? warnList(plan) : null, field('무엇을 쓸까요', task),
+    const c = card('📄 문서 만들기', boxes.length || plan.nofile ? warnList(plan) : null, field('무엇을 쓸까요', task),
         boxes.length ? el('div.dock-card-files', el('span.small.muted', '참고할 업무 폴더 파일'), boxes)
-            : el('p.small.muted', '참고할 업무 폴더 파일을 찾지 못했어요. 자료가 있으면 이 채팅창에 끌어 놓고 누르세요.'),
+            : plan.nofile ? null : el('p.small.muted', '참고할 업무 폴더 파일을 찾지 못했어요. 자료가 있으면 이 채팅창에 끌어 놓고 누르세요.'),
         plan.files.some(f => f.student) ? el('p.small.muted', "학생 이름이 나오는 파일은 체크를 꺼 뒀어요. 켜면 이름은 가리지만 내용은 AI 로 가요.") : null,
         plan.files.some(f => f.student && !f.student[1]) ? el('p.small.muted', "'일 수 있음'은 낱말인지 이름인지 헷갈린 것이라, 켜면 이름이 안 가려질 수 있어요.") : null,
         plan.left ? el('p.small.muted', `학생 정보가 있을 수 있는 파일 ${plan.left}개는 뺐어요. 꼭 필요하면 이 채팅창에 끌어 놓으세요.`) : null,
@@ -341,7 +342,7 @@ function docCard(plan, ctx) {
     go.onclick = runner(c.status, ctx)(go, async () => {
         const { writeDoc } = await import('./docmake.js');
         const files = ticked().map(f => f.path);
-        const made = await writeDoc({ task: said(), files, quiet: true, label: `새 문서: ${said()}`,
+        const made = await writeDoc({ ...plan.extra, task: said(), ...(boxes.length || !plan.nofile ? { files } : {}), quiet: true, label: `새 문서: ${said()}`,
             blankTab: blank ? findTab(open.tabId) : null });
         c.status.textContent = made ? `✅ ${made.file}` : '';
         return 'enable';

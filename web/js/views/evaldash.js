@@ -5,6 +5,7 @@
 // - 글자 크기는 화면 크기를 따라감(evaldash.css), 색은 차분하게(굵은 색 띠·진한 강조 없음)
 // - 칸을 누르면 그 평가로: 채점 앱 평가가 이어져 있으면 채점 앱, 아니면 평가 작업대, 평가가 없으면 새로 만들기
 // - 결시자 칩을 누르면 작은 창에서 인정·미인정·재응시(+날짜)
+// - 반 칸의 날짜 글을 누르면 작은 창에서 반마다 예정일·본 날(진도표 평가 줄과 같은 표·같은 저장, 12-28)
 // 자료: GET /api/evaldash (desk/evaldash.py)
 import { api } from '../api.js';
 import { el, clear, toast, guarded, errorState, loadingState, stepNav, askConfirm } from '../ui.js';
@@ -12,6 +13,8 @@ import { openPopover, closePopover, anchorAt } from '../popover.js';
 import { askMode } from './evalwb-mode.js';
 import { editSubject } from './evalplan-edit.js';
 import { openSeteuk } from './evalseteuk.js';
+import { openMissing } from './evalmissing.js';
+import { dayTable } from './lesson-evals.js';
 import { undoToast, trashButton } from './evaltrash.js';
 
 const SHOW_ABS = 2;   // 반 칸 하나에 결시자 칩을 이만큼까지, 넘으면 '+N'
@@ -197,15 +200,34 @@ export function createDash({ openEval, openWs, openPlan }) {
             } }, `+${more}`)];
     }
 
+    // 반별 평가 날짜 창: 넣는 대로 저장하고(선생님이 눌렀을 때만), 화면은 창을 닫을 때 한 번 새로 그림(치는 중에 창이 닫히지 않게)
+    // 계획서 '시기'에서 온 날짜는 아직 정한 것이 아니므로 칸을 비워 두고 글로만 알림
+    const dayRow = (c, r, cls = '') => ({ area: c.area_id, key: r.cls, label: r.cls, name: c.title, on: r.cls === cls,
+        x: { planned: r.from_plan ? '' : r.planned, done: r.done_at } });
+    function dayPop(anchor, title, note, rows) {
+        let dirty = false;
+        const { box } = openPopover(anchor, { title, width: 680, onClose: () => { if (dirty && node.isConnected) load(); },
+            body: el('div.lp-evpop.ed-days', note ? el('p.muted', note) : null, dayTable(rows, () => { dirty = true; }, load)) });
+        box.querySelector('tr.on input')?.focus();   // 누른 반의 예정일 칸부터
+    }
+    const clsDays = (anchor, c, r) => dayPop(anchor, `${c.title} 반별 날짜`,
+        r.from_plan ? `계획서 시기 ${r.label.replace(' 지남', '')} — 반마다 정하면 정한 날짜로 보여요` : '', c.rows.map(x => dayRow(c, x, r.cls)));
+    const emptyDays = anchor => dayPop(anchor, '날짜 빈 반', '', st.data.cards.filter(c => c.kind === 'perf').flatMap(c => {
+        const list = c.rows.filter(r => r.state === 'none' || r.from_plan);
+        const when = list.find(r => r.from_plan)?.label.replace(' 지남', '');
+        return list.length ? [{ head: `${c.subject} · ${c.title}${when ? ` (계획서 시기 ${when})` : ''}` }, ...list.map(r => dayRow(c, r))] : [];
+    }));
+
     // 반 칸 하나: 반 이름 크게 · 상태 · 진행 숫자 · 결시자 칩 — 누르면 그 평가로
     function clsTile(c, r) {
         const n = r.count != null ? [el('b', String(r.count)), el('small', `/${r.total ?? '?'}`)] : null;
         const st = r.label + (r.period && r.state !== 'done' ? ` ${r.period}교시` : '');
-        return el(`div.eb-cls.${ST_CLASS[r.state] || 'plan'}`, { title: `${r.cls} ${st}` + (r.count != null ? ` · ${['open', 'plan'].includes(r.state) || c.kind === 'self' ? '낸 학생' : r.label === '채점 전' && !c.ws ? '낸 학생' : '채점한 답안'} ${r.count}/${r.total ?? '?'}` : '') + (r.from_plan ? ' · 계획서 시기(반 날짜는 계획서에서 바꿔요)' : ''),
+        return el(`div.eb-cls.${ST_CLASS[r.state] || 'plan'}`, { title: `${r.cls} ${st}` + (r.count != null ? ` · ${['open', 'plan'].includes(r.state) || c.kind === 'self' ? '낸 학생' : r.label === '채점 전' && !c.ws ? '낸 학생' : '채점한 답안'} ${r.count}/${r.total ?? '?'}` : '') + (r.from_plan ? ' · 계획서 시기' : r.gone ? ' · 넣은 뒤 이 시간 수업이 없어졌어요' : ''),
             onclick: e => { e.stopPropagation(); openCard(c, r); } },
             el('b.eb-cls-name', r.cls),
             n ? el('span.eb-cls-n', n) : null,
-            el('span.eb-cls-st', st),
+            c.area_id && r.count == null ? el('button.eb-cls-st.eb-cls-day', { type: 'button', title: `${r.cls} 평가 날짜 정하기`,
+                onclick: e => { e.stopPropagation(); clsDays(e.currentTarget, c, r); } }, st) : el('span.eb-cls-st', st),
             r.absent.length || (r.lost || []).length ? el('div.ed-abs-line', absents(c, r)) : null);
     }
 
@@ -366,6 +388,7 @@ export function createDash({ openEval, openWs, openPlan }) {
         const self = cards.filter(c => c.kind === 'self' && c.rows.length);
         const sDone = self.reduce((n, c) => n + c.rows.reduce((m, r) => m + (r.count || 0), 0), 0);
         const sTotal = self.reduce((n, c) => n + c.rows.reduce((m, r) => m + (r.total || 0), 0), 0);
+        const empty = st.data.counts.empty || 0;
         const byEval = list => {   // '탐구 보고서 4·5반'
             const m = new Map();
             for (const [c, r] of list) m.set(c, [...(m.get(c) || []), r.cls]);
@@ -377,20 +400,33 @@ export function createDash({ openEval, openWs, openPlan }) {
                 el('span', `${r.cls} · ${c.title}`), absentChip(c, r, a, back)))),
         });
         const tile = (key, label, num, detail, onClick, extra = null) => el(`button.eb-tile${num ? '' : '.zero'}`, {
-            type: 'button', 'data-k': key, disabled: !num && !extra, onclick: e => onClick(e),
+            type: 'button', 'data-k': key, disabled: !num && extra == null, onclick: e => onClick(e),
         }, el('span.eb-tile-k', label), el('b.eb-tile-n', String(num), extra), el('span.eb-tile-s', detail));
         const out = [
             tile('grading', '채점 남은 반', grading.length, grading.length ? byEval(grading) : allGraded(cards), () => grading[0] && openCard(grading[0][0])),
             tile('absent', '결시 확인', absent.length, absent.length ? join(absent.map(([, r, a]) => a.name || `${r.cls} ${a.no}번`)) : '확인할 결시자 없음', absPop),
-            tile('week', '이번 주 시행', week.length, week.length ? byEval(week) : '이번 주 수행평가 없음', () => week[0] && openCard(week[0][0])),
+            // 자기 평가서가 있으면 넷째 칸이 그것이라, 이번 주 평가가 없을 때 여기서 빈 반 목록으로
+            tile('week', '이번 주 시행', week.length, week.length ? byEval(week) : self.length && empty ? `날짜 빈 반 ${empty} — 눌러서 정하기` : '이번 주 수행평가 없음',
+                e => (week.length ? openCard(week[0][0]) : emptyDays(e.currentTarget)), !week.length && self.length && empty ? '' : null),
         ];
         out.push(self.length
             ? tile('self', '자기 평가서', sDone, `안 낸 학생 ${Math.max(0, sTotal - sDone)}명`, () => openCard(self[0]), el('small', ` /${sTotal}`))
-            : tile('empty', '날짜 빈 반', st.data.counts.empty || 0, st.data.counts.empty ? '계획서에서 시행 날짜를 정해 주세요' : '모든 반 날짜가 있어요', () => openPlan()));
+            : tile('empty', '날짜 빈 반', empty, empty ? '눌러서 반별 날짜를 정해 주세요' : '모든 반 날짜가 있어요', e => emptyDays(e.currentTarget)));
         return out;
     }
 
     // ---------------------------------------------------------------- 위 한 줄
+    // [미제출 명단]: 이 학기에 만든 평가를 골라 안 낸 학생을 반별로(12-28). 처음엔 받는 중이거나 덜 낸 평가부터.
+    // 데스크 평가가 없어도 웹페이지로 받은 자기 평가서가 있을 수 있어 늘 보임
+    function missingBtn() {
+        const list = st.data.cards.filter(c => c.draft_id || c.ws);
+        const left = c => c.rows.some(r => r.state !== 'plan' && r.total && r.count < r.total);
+        const open = list.findIndex(c => c.rows.some(r => r.state === 'open'));
+        const pick = Math.max(0, open >= 0 ? open : list.findIndex(left));
+        return el('button.btn.small', { type: 'button', title: '자기 평가서·수행평가를 아직 안 낸 학생을 반별로 보고 인쇄',
+            onclick: () => openMissing({ pick, onDone: () => load(), evals: list.map(c => ({ label: `${c.subject} · ${c.title}`,
+                ...(c.kind === 'self' ? { draft: c.draft_id } : { area: c.area_id }) })) }) }, '미제출 명단');
+    }
     const addSubject = () => editSubject(null, s => openPlan(s?.id, st.year, st.term), null, { year: st.year, term: st.term,
         have: [...st.data.cards.map(c => ({ name: c.subject, grade: c.grade })), ...(st.data.todo || []), ...(st.data.others || [])] });   // 보고 있는 학기의 과목으로
     function header() {
@@ -408,7 +444,7 @@ export function createDash({ openEval, openWs, openPlan }) {
             el('h1.ed-h1', '평가 브리핑'),
             stepNav({ label: `${st.year} ${st.term}학기`, onStep: step, atToday: st.year === y0 && st.term === t0,
                 onToday: () => { st.year = y0; st.term = t0; load(); }, todayLabel: '이번 학기', prevTitle: '앞 학기', nextTitle: '다음 학기' }),
-            el('span.grow'), trashButton(d.trash, () => load()),
+            el('span.grow'), trashButton(d.trash, () => load()), missingBtn(),
             el('button.btn.small', { type: 'button', title: '과목별 평가계획서·평가 목록 보기·고치기', onclick: () => openPlan() }, '과목별 평가 ›'));
     }
 

@@ -14,4 +14,4 @@ description: "교사 업무 데스크를 안티그래비티로 작업할 때만 
 - 바뀐 점 조각(`docs/changes/`, 모양은 그 폴더 `README.md`)의 CHANGELOG 줄 끝은 `— 안티그래비티`.
 - 머지하지 않고 PR 까지. `VERSION`·CHANGELOG·WHATSNEW 는 고치지 않는다(머지·판 올리기는 Claude 머지 전용 스레드, `AGENTS.md` '일하는 흐름').
 - 마치거나 선생님이 멈추라 하면 `docs/HANDOFF.md` 의 그 줄기 칸(3줄)을 바꿔 써서 커밋(나중에 Claude Code 가 이 칸만 보고 이어받음).
-- 디자인 개편은 12-09 부터 Claude 가 맡는다. 화면을 고칠 일이 생기면 `docs/UI-RULES.md` 를 따른다.
+- 디자인 개선은 12-28 부터 안티그래비티가 맡는다. 디자인 일은 `docs/DESIGN-HANDOFF.md`(된 것·남은 일·피할 파일·선생님 취향)부터 읽고, 화면 규칙은 `docs/UI-RULES.md`·`DESIGN.md` 를 따른다.

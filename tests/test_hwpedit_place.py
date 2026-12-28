@@ -40,6 +40,22 @@ class HwpPlaceTests(HwpEditBase):
         self.assertIn("2026학년도/현장체험학습", dirs)
         self.assertIn("2026학년도/현장체험학습", info["dirs"])   # [다른 곳…] 폴더 고르기 목록도 같이
 
+    def test_memo_attachment_folder_comes_first(self):
+        """12-28 업무 잇기 가10: 쪽지에서 만든 문서면 그 쪽지 첨부를 둔 폴더가 첫 칩."""
+        from desk import attachfile
+        attachfile.ensure_schema(self.env.db)
+        put(self.root, "2026학년도/가짜 협조/가짜 신청서.hwpx", docwrite.hwpx_bytes("가짜 신청서", title="t"))
+        item = self.env.db.execute("INSERT INTO items(source, created_at, title, body, received_at)"
+                                   "VALUES('cool', 'x', '가짜 자료 부탁', '내 주세요', '2026-12-10 09:00')")
+        self.env.db.execute("INSERT INTO attach_files(item_id, name, path, category, how, at) VALUES(?, '가짜 신청서.hwpx', ?, '', '직접', '2026-12-10 09:10')",
+                            (item, str(self.root / "2026학년도/가짜 협조/가짜 신청서.hwpx")))
+        folderdoc.index_folder(self.env.db, self.root)
+        r = self.dragged()
+        first = lambda **kw: self.req("POST", "/api/hwpedit/place-suggest", {"doc": r["doc"], **kw})[1]["suggest"][0]["dir"]   # noqa: E731
+        self.assertEqual(first(item=item), "2026학년도/가짜 협조")
+        for other in ({}, {"item": 9999}, {"item": "1"}):   # 쪽지가 없으면 지금까지처럼 닮은 폴더
+            self.assertEqual(first(**other), "2026학년도/현장체험학습")
+
     def test_place_moves_and_later_saves_follow(self):
         r = self.dragged()
         out = Path(self.env.config.data_dir) / "documents" / r["name"]
