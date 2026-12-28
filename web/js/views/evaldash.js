@@ -206,7 +206,7 @@ export function createDash({ openEval, openWs, openPlan }) {
         x: { planned: r.from_plan ? '' : r.planned, done: r.done_at } });
     function dayPop(anchor, title, note, rows) {
         let dirty = false;
-        const { box } = openPopover(anchor, { title, width: 460, onClose: () => { if (dirty && node.isConnected) load(); },
+        const { box } = openPopover(anchor, { title, width: 680, onClose: () => { if (dirty && node.isConnected) load(); },
             body: el('div.lp-evpop.ed-days', note ? el('p.muted', note) : null, dayTable(rows, () => { dirty = true; }, load)) });
         box.querySelector('tr.on input')?.focus();   // 누른 반의 예정일 칸부터
     }
@@ -222,7 +222,7 @@ export function createDash({ openEval, openWs, openPlan }) {
     function clsTile(c, r) {
         const n = r.count != null ? [el('b', String(r.count)), el('small', `/${r.total ?? '?'}`)] : null;
         const st = r.label + (r.period && r.state !== 'done' ? ` ${r.period}교시` : '');
-        return el(`div.eb-cls.${ST_CLASS[r.state] || 'plan'}`, { title: `${r.cls} ${st}` + (r.count != null ? ` · ${['open', 'plan'].includes(r.state) || c.kind === 'self' ? '낸 학생' : r.label === '채점 전' && !c.ws ? '낸 학생' : '채점한 답안'} ${r.count}/${r.total ?? '?'}` : '') + (r.from_plan ? ' · 계획서 시기' : ''),
+        return el(`div.eb-cls.${ST_CLASS[r.state] || 'plan'}`, { title: `${r.cls} ${st}` + (r.count != null ? ` · ${['open', 'plan'].includes(r.state) || c.kind === 'self' ? '낸 학생' : r.label === '채점 전' && !c.ws ? '낸 학생' : '채점한 답안'} ${r.count}/${r.total ?? '?'}` : '') + (r.from_plan ? ' · 계획서 시기' : r.gone ? ' · 넣은 뒤 이 시간 수업이 없어졌어요' : ''),
             onclick: e => { e.stopPropagation(); openCard(c, r); } },
             el('b.eb-cls-name', r.cls),
             n ? el('span.eb-cls-n', n) : null,

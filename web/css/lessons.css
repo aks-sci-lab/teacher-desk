@@ -167,6 +167,17 @@ button.lp-now-t:hover { color: var(--accent); text-decoration: underline; }
 .lp-evpop input { width: 100%; }
 .lp-evpop .lp-evhead th { padding-top: var(--sp-2); color: var(--muted); }
 .ed-days { max-height: 60vh; overflow: auto; padding: 0 3px 3px; }   /* 초점 테두리가 안 잘리게 */
+.lp-days { display: flex; flex-direction: column; gap: var(--sp-2); }
+.lp-pickbar { display: flex; align-items: center; gap: var(--sp-2); }
+.lp-pickbar[hidden], .lp-picknote[hidden] { display: none; }
+.lp-evpop td.lp-picks { width: 16em; }
+.lp-days td:last-child { white-space: nowrap; }
+.lp-day { border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; border-radius: var(--r-pill); padding: 2px var(--sp-2);
+    min-height: var(--hit-min); margin: 1px 2px 1px 0; cursor: pointer; white-space: nowrap; }
+.lp-day.best { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+.lp-day:hover, .lp-day:focus-visible { border-color: var(--accent); }
+.lp-day small { display: inline-block; max-width: 5.5em; margin-left: .4em; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; color: var(--warn); }
+.lp-gone { display: block; color: var(--warn); font-size: var(--t-sm); }
 .lp-evok { color: var(--ok); font-weight: 700; white-space: nowrap; }
 
 /* 끌어 놓기 */
