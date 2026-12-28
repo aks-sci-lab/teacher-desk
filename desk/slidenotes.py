@@ -6,6 +6,7 @@
 - 다른 장은 못 바꿈(newSlide 로 바로 뒤에 새 장만). 교과서 밖 장은 출처와 맞춰 둔 글이라 AI 가 고치지 않음.
 - 그림에 단 의견은 AI 에 묻지 않고(앱의 AI 는 그림을 못 그림) 부탁 목록에 담아 원고 묶음의 부탁.md 로 나감.
 - 내용 점검(desk/slidecheck.py)이 찾은 것도 같은 표에(state found). [고쳐 달라고 하기]를 누르면 의견(open)이 되고, 넘기면 skip.
+- 디자인을 입힌 장의 그림·색·자리에 단 의견(state shape)은 desk/slidewish.py 가 물음. 답과 [적용] 은 여기와 같음.
 - 그사이 그 장이 바뀌었으면 답을 쓰지 않고 다시 묻게 함. 의견과 답은 기록(log)에 남기지 않음.
 """
 import copy
@@ -15,13 +16,14 @@ import re
 import threading
 import time
 
-from . import ai, bookread, lessonslides, slidecheck, slidedraft, slideedit, slideprompt, slidestore, slidetalk, slidetalkask
+from . import ai, bookread, lessonslides, slidecheck, slidedraft, slidedress, slideedit, slideprompt, slidestore, slidetalk, slidetalkask
 from .lessonslides import SlideError
 
 MAX_TEXT, MAX_NOTES, MAX_BOOK = 1000, 200, 20000
 NAMES = {"text": "글", "label": "작은 설명", "list": "목록", "card": "카드", "eq": "식", "fig": "그림", "table": "표"}
 FIELDS = {"title": "제목", "eye": "머리줄", "note": "메모"}
 AS_IS = {"id", "t", "kind", "tex", "no", "of", "calc", "unit", "ref", "op", "before", "why"}   # 글이 아닌 칸: $ 로 감싸지 않음
+P_SPOT = re.compile(r"@(\d{1,4}),(\d{1,4})")   # 모양 의견: 항목이 아닌 그림을 누른 자리(1920×1080)
 CUT = "답이 길어서 중간에 끊겼어요. 의견을 나눠 다시 보내 주세요"
 OLD = "의견을 보낸 뒤에 이 장이 바뀌었어요. 다시 보내 주세요"
 
@@ -35,7 +37,13 @@ def _items(s):
 
 
 # ---------------------------------------------------------------- 의견
-def add(db, sid, pages, item, text):
+def can_shape(s):
+    d = s.get("design")
+    if not d or d.get("off"):
+        raise SlideError("디자인을 입힌 장에만 모양 의견을 달 수 있어요. [디자인]에서 이 장을 먼저 입혀 주세요")
+
+
+def add(db, sid, pages, item, text, shape=False):
     """pages: 의견을 달 장들. 여러 장이면 장 전체에 단 의견으로(항목 번호는 한 장의 것)."""
     text = text.strip()[:MAX_TEXT] if isinstance(text, str) else ""
     if not text:
@@ -48,10 +56,12 @@ def add(db, sid, pages, item, text):
         if s.get("beyond"):
             raise SlideError("교과서 밖 추천 장은 출처와 맞춰 둔 글이라 AI 가 고치지 않아요. 직접 눌러 고쳐 주세요")
         x = next((x for x in _items(s) if x["id"] == item), None)
-        if item and not x:
+        if shape:
+            can_shape(s)
+        if item and not x and not (shape and P_SPOT.fullmatch(item)):
             raise SlideError("그 항목이 없어졌어요. 창을 다시 열어 주세요")
-        rows.append((sid, page, item or "", text, "list" if x and x["t"] == "fig" else "open"))
-    if db.one("SELECT COUNT(*) n FROM lesson_slide_notes WHERE slide_id = ? AND state IN ('open', 'list')", (sid,))["n"] + len(rows) > MAX_NOTES:
+        rows.append((sid, page, item or "", text, "shape" if shape else "list" if x and x["t"] == "fig" else "open"))
+    if db.one("SELECT COUNT(*) n FROM lesson_slide_notes WHERE slide_id = ? AND state IN ('open', 'list', 'shape')", (sid,))["n"] + len(rows) > MAX_NOTES:
         raise SlideError(f"의견은 {MAX_NOTES}개까지 달 수 있어요")
     with db.lock:
         for r in rows:
@@ -141,12 +151,14 @@ def read_ops(raw, s):
 
 def _is_on(op, asked):
     """처음에 켜 둘지. asked: 의견을 단 항목 번호들('' 이면 장 전체)."""
-    return op["need"] or op["op"] in ("add", "newSlide") or "" in asked or op.get("id") in asked
+    return op["need"] or op["op"] in ("add", "newSlide", "dress") or "" in asked or op.get("id") in asked
 
 
 def _say(op, s):
     x = next((x for x in _items(s) if x["id"] == op.get("id")), None)
     name = NAMES[x["t"]] if x else ""
+    if op["op"] == "dress":
+        return "모양 고치기"
     if op["op"] == "set":
         return f"{name} 고치기" if x else f"{'·'.join(FIELDS[k] for k in op['value'])} 고치기"
     return {"del": f"{name} 지우기", "move": f"{name} 옮기기", "add": f"{NAMES.get(op.get('value', {}).get('t'), '')} 넣기", "newSlide": "뒤에 새 장 만들기"}[op["op"]]
@@ -182,6 +194,8 @@ def applied(doc, page, ops, avoid=()):
         if op["op"] == "newSlide":
             _new_slide(doc, page, i + n, op["value"])
             n += 1
+        elif op["op"] == "dress":
+            doc["slides"][i]["design"] = {"html": op["html"]}   # 확인했다는 표시(seen)도 지워 '그림 확인' 이 다시 나옴
         else:
             slideedit.apply(doc, [op])
     for s in doc["slides"][i:i + n]:
@@ -197,9 +211,30 @@ def _answer(db, sid, page):
     return {**r, "base": json.loads(r["base"]), "ops": json.loads(r["ops"]), "notes": json.loads(r["notes"])}
 
 
+def answer(db, sid, page, base, notes, reply, ops):
+    db.execute("INSERT OR REPLACE INTO lesson_slide_answers(slide_id, page, base, notes, reply, ops) VALUES(?, ?, ?, ?, ?, ?)",
+               (sid, page, json.dumps(base, ensure_ascii=False), json.dumps(notes), reply, json.dumps(ops, ensure_ascii=False)))
+
+
+def _old(a, s):
+    """물은 뒤에 그 장이 바뀌었는지. 모양을 고친 답이면 디자인이 바뀌어도."""
+    html = lambda x: (x.get("design") or {}).get("html")
+    return lessonslides.plain(s) != lessonslides.plain(a["base"]) or any(op["op"] == "dress" for op in a["ops"]) and html(s) != html(a["base"])
+
+
+def free(db, config, sid, page, kind):
+    """답은 장마다 하나 → 내용과 모양을 함께 묻지 않게. kind: 'dress' 면 모양."""
+    if page in asker(db, config).status(sid)["asking"] or page in slidedress.dresser(db, config).wishes(sid)["asking"]:
+        raise SlideError("이 장의 답을 쓰는 중이에요. 답이 온 뒤에 보내 주세요")
+    if db.one("SELECT page FROM lesson_slide_answers WHERE slide_id = ? AND page = ?", (sid, page)):
+        a, doc = _answer(db, sid, page), _doc(db, sid)
+        if a["ops"] and (a["ops"][0]["op"] == "dress") != (kind == "dress") and not _old(a, doc["slides"][slideedit._index(doc, page)]):
+            raise SlideError("먼저 온 답을 [적용]하거나 [그대로 두기] 한 뒤에 보내 주세요")
+
+
 def _picked(db, doc, sid, page, pick):
     a = _answer(db, sid, page)
-    if lessonslides.plain(doc["slides"][slideedit._index(doc, page)]) != lessonslides.plain(a["base"]):
+    if _old(a, doc["slides"][slideedit._index(doc, page)]):
         raise SlideError(OLD)
     if not (isinstance(pick, list) and all(type(i) is int and 0 <= i < len(a["ops"]) for i in pick)):
         raise SlideError("고친 것 고르기가 잘못되었어요")
@@ -251,9 +286,11 @@ def view(db, config, sid):
         if r["page"] in pages:
             a = _answer(db, sid, r["page"])
             asked = {item[n] for n in a["notes"] if n in item}
-            answers[r["page"]] = {"reply": a["reply"], "old": lessonslides.plain(pages[r["page"]]) != lessonslides.plain(a["base"]), "notes": a["notes"],
+            answers[r["page"]] = {"reply": a["reply"], "old": _old(a, pages[r["page"]]), "notes": a["notes"],
                                   "changes": [{"say": _say(op, a["base"]), "why": op["why"], "on": _is_on(op, asked)} for op in a["ops"]]}
-    return {"notes": notes, "answers": answers, "ai": slidedraft.who(config, _pics(db, sid)), "left": len(slidecheck.changed(db, sid, doc)), **asker(db, config).status(sid)}
+    got, wish = asker(db, config).status(sid), slidedress.dresser(db, config).wishes(sid)
+    return {"notes": notes, "answers": answers, "ai": slidedraft.who(config, _pics(db, sid)), "shape": slidedress.who(config), "left": len(slidecheck.changed(db, sid, doc)), **got,
+            "asking": {**got["asking"], **wish["asking"]}, "errors": {**got["errors"], **wish["errors"]}, "see": wish["see"]}
 
 
 # ---------------------------------------------------------------- 묻기 (뒤에서 하나씩)
@@ -291,6 +328,7 @@ class Asker:
         slideedit._index(_doc(self.db, sid), page)
         if not self.db.one("SELECT id FROM lesson_slide_notes WHERE slide_id = ? AND page = ? AND state = 'open'", (sid, page)):
             raise SlideError("보낼 의견이 없어요")
+        free(self.db, self.config, sid, page, "")
         with self.lock:
             self.errors.pop((sid, page), None)
             if (sid, page) not in self.wait and (not self.now or self.now[:2] != (sid, page)):
@@ -393,8 +431,7 @@ class Asker:
             raise SlideError("AI 의 답을 이 장에 쓸 수 없어요. 의견을 조금 더 자세히 적어 다시 보내 주세요")
         with db.lock:
             slidestore._row(db, sid)
-            db.execute("INSERT OR REPLACE INTO lesson_slide_answers(slide_id, page, base, notes, reply, ops) VALUES(?, ?, ?, ?, ?, ?)",
-                       (sid, page, json.dumps(s, ensure_ascii=False), json.dumps([n["id"] for n in notes]), reply, json.dumps(ops, ensure_ascii=False)))
+            answer(db, sid, page, s, [n["id"] for n in notes], reply, ops)
 
 
 _ASKERS, _LOCK = {}, threading.Lock()

@@ -30,6 +30,7 @@ export const EDIT_CSS = `
 .ed-size { position: absolute; right: -22px; bottom: -22px; width: 44px; height: 44px; border: 5px solid #2B6CB0; border-radius: 50%; background: #FFF; cursor: nwse-resize; opacity: 0; touch-action: none; }
 .fig:hover .ed-size, .fig.sel .ed-size { opacity: 1; }
 @media (hover: none) { .ed-size { opacity: 1; } }
+.ed-spot { position: absolute; z-index: 3; width: 64px; height: 64px; margin: -38px 0 0 -38px; border: 6px solid #2B6CB0; border-radius: 50%; background: rgba(43, 108, 176, .15); pointer-events: none; }
 .ed-line { position: absolute; z-index: 3; border-radius: 4px; background: #2B6CB0; pointer-events: none; }
 `;
 
@@ -126,7 +127,10 @@ export class Edit {
             n.title = hole ? '눌러서 교과서 그림 잘라 넣기' : '끌어서 옮기기, 눌러서 고치기';
             if (!hole && !this.free()) n.append(el('span.ed-size', { title: '끌어서 크기 바꾸기' }));
         }
-        if (this.sel) (sheet.querySelector(`.it[data-id="${this.sel}"]`) || sheet.querySelector(`.${this.sel}`))?.classList.add('sel');
+        if (this.sel?.[0] === '@') {   // 모양 의견: 항목이 아닌 그림을 누른 자리
+            const [x, y] = this.sel.slice(1).split(',');
+            sheet.append(el('div.ed-spot', { style: `left: ${x}px; top: ${y}px;` }));
+        } else if (this.sel) (sheet.querySelector(`.it[data-id="${this.sel}"]`) || sheet.querySelector(`.${this.sel}`))?.classList.add('sel');
     }
 
     wire(big) {
@@ -136,7 +140,8 @@ export class Edit {
             const path = e.composedPath(), has = c => path.find(n => n.classList?.contains(c)), it = has('it');
             const what = has('ed-size') ? 'size' : has('bub') ? 'bub' : it ? 'it' : has('eye') ? 'eye' : has('tt') ? 'tt' : 'blank';
             this.letGo();
-            this.drag = { what, id: it?.dataset.id, x: e.clientX, y: e.clientY, on: false };
+            const s = this.win.bigSheet.getBoundingClientRect(), k = this.scale();
+            this.drag = { what, id: it?.dataset.id, x: e.clientX, y: e.clientY, on: false, spot: [Math.round((e.clientX - s.left) / k), Math.round((e.clientY - s.top) / k)] };
             window.addEventListener('pointermove', this.move);
             window.addEventListener('pointerup', this.up);
             window.addEventListener('pointercancel', this.letGo);
@@ -224,7 +229,7 @@ export class Edit {
         await this.wait;   // 앞에서 고친 것이 저장된 뒤의 모습에서 엶
         if (win.closed || !win.data) return;
         const x = d.id && this.find(d.id);
-        if (win.notes.open) return win.notes.pick(x?.id);   // 의견 칸이 열려 있으면 누른 것이 의견 달 곳
+        if (win.notes.open) return win.notes.pick(x?.id, d.spot);   // 의견 칸이 열려 있으면 누른 것이 의견 달 곳
         if (x?.t === 'fig' && (win.crop.open || isHole(x, win.pic))) return win.fill(x.id);
         if (win.crop.open) return;
         if (x) return this.openItem(x);

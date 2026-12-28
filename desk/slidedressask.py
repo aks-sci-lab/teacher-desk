@@ -67,13 +67,31 @@ def first(slide, look, sizes, symbols):
                         f"[발표할 때 하는 말 — 화면에는 쓰지 않는다]\n{slide.get('note') or '없음'}", "이 장의 디자인 조각을 써라."])
 
 
-def again(slide, look, sizes, symbols, html, problems, seen=False, early=()):
-    """problems: 거르기나 재기에서 나온 말. seen: 그린 그림을 함께 보내는지. early: 차례 없이 처음부터 보이는 것들(slideclean.early)"""
+def again(slide, look, sizes, symbols, html, problems, seen=False, early=(), said=()):
+    """problems: 거르기나 재기에서 나온 말. seen: 그린 그림을 함께 보내는지. early: 차례 없이 처음부터 보이는 것들(slideclean.early). said: 모양 의견이면 그 의견들"""
     todo = "\n".join(f"- {p}" for p in problems[:30]) or "- 잰 것으로는 문제없음"
     look_at = ("함께 준 그림이 위 조각을 실제로 그린 모습이다. 잰 문제를 모두 고치고, 그림을 보며 다음도 살펴라: 그림이 원고의 수·뜻과 어긋나지 않는가, 빠지거나 겹친 막대는 없는가, "
                "말하려는 것이 가장 크게 보이는가, 줄이 맞는가, 한쪽이 비거나 몰리지 않았는가.") if seen else "잰 문제를 모두 고쳐라."
     if early:
         todo += ("\n\n[data-step 이 없어 누르기 전부터 보이는 것]\n" + "\n".join(f"- {t}" for t in early[:20])
                  + "\n뒤에 나오는 항목에 딸린 것이면 그 항목의 번호로 data-step 을 단다. 처음부터 보여도 되는 것(빈 축, 바탕 그림)은 그대로 둔다.")
-    return "\n\n".join([*_about(slide, look, sizes, symbols), f"[네가 쓴 조각]\n{html}", f"[앱이 본 결과]\n{todo}",
+    if said:
+        look_at += " 이 조각은 아래 의견대로 고친 것이다. 고친 것은 살리고, 의견이 말하지 않은 곳은 옮기지 않는다."
+    return "\n\n".join([*_about(slide, look, sizes, symbols), f"[네가 쓴 조각]\n{html}", *([f"[선생님 의견]\n{_said(said)}"] if said else []), f"[앱이 본 결과]\n{todo}",
                         f"{look_at} 좋은 곳은 그대로 두고 고친 조각 전체를 다시 써라."])
+
+
+def _said(said):
+    return "\n".join(f"{i}. ({where}) {text}" for i, (where, text) in enumerate(said, 1))
+
+
+def wish(slide, look, sizes, symbols, html, said, problems, seen=False):
+    """의견을 단 장의 모양만 고치기. html: 지금 조각, said: [(어디, 의견)], seen: 지금 모습의 그림을 함께 보내는지."""
+    return "\n\n".join([*_about(slide, look, sizes, symbols), f"[지금 조각]\n{html}", *(["함께 준 그림이 지금 조각을 실제로 그린 모습이다."] if seen else []),
+                        *(["[앱이 본 문제 — 함께 고친다]\n" + "\n".join(f"- {p}" for p in problems[:30])] if problems else []), f"[선생님 의견]\n{_said(said)}",
+                        """의견대로 지금 조각을 고쳐라.
+- 의견이 말한 곳만 고친다. 다른 곳의 자리·크기·색·그림은 그대로 두고, 자리를 내주려고 꼭 비켜야 하는 것만 옮긴다.
+- '누른 곳' 은 선생님이 화면에서 짚은 자리(px)다. 그 자리의 그림이나 글을 말하는 것이다.
+- 원고의 글과 식은 이 일로 바꿀 수 없다. 글을 바꾸거나 더하라는 의견은 하지 말고 답에 적는다. 그림이 원고의 수나 뜻과 어긋나게 되는 의견도 마찬가지다.
+- data-with="항목" 은 그 항목이 나올 때 함께 나온다는 뜻이다. 그대로 두고, 새로 그린 것에도 같은 식으로 단다.
+첫 줄에 '답: ' 으로 시작해 무엇을 어떻게 바꿨는지(못 한 것은 까닭도) 선생님께 한두 문장으로 '~요' 로 적고, 다음 줄부터 고친 조각 전체를 쓴다. 바꿀 것이 없으면 답 줄만 쓴다."""])
