@@ -58,3 +58,8 @@ const flat = s => String(s || '').replace(/[\s{}$\\]/g, '');
 const wordsOf = s => [s.title, s.eye, s.note, ...s.cols.flat().flatMap(x => [x.text, x.tex, x.say, x.ref, x.no, x.bubble?.text, ...(x.items || []), ...[x.head].flat(), ...(x.rows || []).flat()])].filter(Boolean).map(flat).join('\n');
 // 낱말이나 기호가 든 장들(교과서 밖 장은 빼고)
 export const pagesWith = (slides, word) => (flat(word) ? slides.filter(s => !s.beyond && wordsOf(s).includes(flat(word))).map(s => s.id) : []);
+
+// 디자인을 입힌 장에 적는 의견이 모양 이야기인지(그림·색·크기·자리). 적는 동안 [내용 | 모양] 을 저절로 고름. 틀리면 선생님이 눌러 바꿈
+const LOOK = /크게|작게|키워|굵게|얇게|진하게|연하게|옅게|흐리|색|칠해|글씨|글자 ?크기|위치|배치|정렬|가운데로|왼쪽|오른쪽|위로|아래로|옮겨|띄워|간격|여백|겹치|겹쳐|그림|도형|화살표|막대|그래프|배경|바탕|디자인|모양/;
+const WORDS = /문장|낱말|말투|맞춤법|오타|단위|문구/;
+export const wantsLook = text => LOOK.test(text) && !WORDS.test(text);

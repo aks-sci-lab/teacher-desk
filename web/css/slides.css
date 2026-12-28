@@ -244,6 +244,8 @@
 .nt-list, .nt-form, .nt-many { flex: none; display: flex; flex-direction: column; gap: var(--sp-2); }
 .nt-form { margin-top: auto; padding: var(--sp-2) 2px 0; }
 .nt-form textarea { resize: vertical; }
+.nt-kind { align-self: flex-start; }
+.nt-kind button { padding: 4px 14px; font-size: var(--t-sm); }
 .nt-form .by-chip { min-height: 28px; padding-right: var(--sp-3); font-size: var(--t-sm); }
 .nt-form .by-chip.on { background: var(--accent-soft); color: var(--accent); padding-right: 0; }
 .nt-note { display: flex; align-items: baseline; gap: var(--sp-2); }

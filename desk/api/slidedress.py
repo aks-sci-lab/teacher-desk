@@ -21,6 +21,30 @@ def _id(v):
     return v
 
 
+def sizes_of(v):
+    num = lambda n: isinstance(n, (int, float)) and not isinstance(n, bool)
+    need(isinstance(v, dict) and all(isinstance(m, dict) and all(isinstance(q, list) and len(q) == 2 and all(map(num, q)) for q in m.values()) for m in v.values()), "글 크기가 잘못되었습니다")
+    return v
+
+
+def says(body):
+    say = body.get("say")
+    need(isinstance(say, list) and all(isinstance(t, str) for t in say), "재 본 결과가 잘못되었습니다")
+    return [t[:200] for t in say]
+
+
+def picture(body):
+    """찍은 장(base64) → 그림. 없으면 None."""
+    if (pic := body.get("pic")) is None:
+        return None
+    try:
+        pic = base64.b64decode(pic, validate=True)
+    except (TypeError, ValueError, binascii.Error):
+        pic = b""
+    need(pic.startswith((b"\x89PNG", b"\xff\xd8\xff")) and len(pic) <= slidedress.MAX_PIC, "찍은 그림이 잘못되었습니다")
+    return pic
+
+
 def _view(app, sid):
     row = _run(slidestore._row, app.db, sid)
     return {"ai": slidedress.who(app.config), "run": slidedress.dresser(app.db, app.config).status(sid), "rev": row["rev"]}
@@ -35,25 +59,16 @@ def dress_get(app, q, body):
 @api("POST", "/api/slide-dress")
 def dress_start(app, q, body):
     sid = _id(body.get("id"))
-    sizes = body.get("sizes")
-    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
-    need(isinstance(sizes, dict) and all(isinstance(m, dict) and all(isinstance(v, list) and len(v) == 2 and all(map(num, v)) for v in m.values()) for m in sizes.values()), "글 크기가 잘못되었습니다")
-    _run(slidedress.dresser(app.db, app.config).start, int(sid), sizes)
+    _run(slidedress.dresser(app.db, app.config).start, int(sid), sizes_of(body.get("sizes")))
     return _view(app, sid)
 
 
 @api("POST", "/api/slide-dress/seen")
 def dress_seen(app, q, body):
     sid = _id(body.get("id"))
-    say, pic = body.get("say"), body.get("pic")
-    need(isinstance(body.get("page"), str) and isinstance(body.get("round"), int) and isinstance(say, list) and all(isinstance(t, str) for t in say), "재 본 결과가 잘못되었습니다")
-    if pic is not None:
-        try:
-            pic = base64.b64decode(pic, validate=True)
-        except (TypeError, ValueError, binascii.Error):
-            pic = b""
-        need(pic.startswith((b"\x89PNG", b"\xff\xd8\xff")) and len(pic) <= slidedress.MAX_PIC, "찍은 그림이 잘못되었습니다")
-    slidedress.dresser(app.db, app.config).seen(sid, body["page"], body["round"], [t[:200] for t in say], pic)
+    say, pic = says(body), picture(body)
+    need(isinstance(body.get("page"), str) and isinstance(body.get("round"), int), "재 본 결과가 잘못되었습니다")
+    _run(slidedress.dresser(app.db, app.config).seen, sid, body["page"], body["round"], say, pic)
     return _view(app, sid)
 
 

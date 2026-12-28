@@ -1,6 +1,7 @@
 // 의견 달아 고치기 (PR 4, 2026-12-24 선생님 "슬라이드에 의견을 붙이면서 수정하게"): 슬라이드 창 오른쪽 칸.
 // 칸이 열려 있으면 큰 장에서 누른 것이 의견 달 곳이 됨 → [AI 에게 보내기] → 답과 고칠 것 목록, 큰 장에 '후' 모습 → [적용].
 // [내용 점검] 은 AI 에게 다시 읽혀 찾은 것을 같은 칸에 보임(desk/slidecheck.py) → [고쳐 달라고 하기] 면 의견이 됨, [넘기기].
+// 디자인을 입힌 장은 [모양] 의견도 됨: AI 가 그 장의 그림·색·자리만 다시 짬(desk/slidewish.py). 고친 것을 재는 일은 dresser.js.
 // 묻기·고침 계산은 서버(desk/slidenotes.py)가 뒤에서 함. 저절로 바뀌는 것은 없음.
 import { api } from '../api.js';
 import { icon } from '../icons.js';
@@ -9,7 +10,7 @@ import { rich } from './draw.js';
 import { withLook } from './dress.js';
 import { measure } from './measure.js';
 import { NAME } from './edit.js';
-import { pagesWith } from './editmath.js';
+import { pagesWith, wantsLook } from './editmath.js';
 import { openPdf } from '../pdfscan.js';
 import { sendPages } from './make.js';
 
@@ -17,7 +18,7 @@ const EVERY = 1500;
 
 export class Notes {
     constructor(win) {
-        Object.assign(this, { win, open: false, data: null, item: '', look: null, picks: new Map(), draft: '', many: null, box: el('aside.sl-far.nt', { hidden: true, 'aria-label': '의견' }) });
+        Object.assign(this, { win, open: false, data: null, item: '', look: null, picks: new Map(), draft: '', many: null, kind: '', box: el('aside.sl-far.nt', { hidden: true, 'aria-label': '의견' }) });
         this.label = el('span', '의견');
     }
 
@@ -28,6 +29,10 @@ export class Notes {
     answer = () => this.data?.answers[this.page().id];
 
     toggle = () => { if (this.open) this.shut(); else this.show(); };
+
+    canShape = s => !!s.design && !s.design.off;
+    // 지금 적는 것이 모양 의견인지. 고르지 않았으면 적은 말과 누른 곳으로 짐작
+    shape = () => this.canShape(this.page()) && (this.kind ? this.kind === 'shape' : this.item[0] === '@' || wantsLook(this.draft));
 
     show(item = '') {
         this.win.crop.shut();
@@ -71,7 +76,20 @@ export class Notes {
         this.render();
         if (ran && !got.check && !got.errors[''] && !this.stopped) this.checked(got.notes);
         clearTimeout(this.timer);
-        if (got.check || Object.keys(got.asking).length) this.timer = setTimeout(this.load, EVERY);
+        if (got.see.length) this.gauge(got);
+        else if (got.check || Object.keys(got.asking).length) this.timer = setTimeout(this.load, EVERY);
+    }
+
+    // 모양을 고친 조각을 그려서 재어 보냄 → 문제가 있으면 AI 가 한 번 더 고침
+    async gauge(got) {
+        if (this.gauging) return;
+        this.gauging = true;
+        for (const job of got.see) {
+            if (this.closed || !await this.win.dresser.measure(job, got.shape.sees).then(() => true, () => false)) break;   // 못 보냈으면 잠시 뒤 다시
+        }
+        this.gauging = false;
+        clearTimeout(this.timer);
+        if (!this.closed) this.timer = setTimeout(this.load, EVERY);
     }
 
     // 목록의 장에 붙일 표시
@@ -88,13 +106,15 @@ export class Notes {
     redraw() {
         this.look = null;
         if (!this.page().cols.flat().some(x => x.id === this.item)) this.item = '';
+        this.kind = '';
         if (this.open && this.data) this.render();
     }
 
     // 큰 장에서 누름 (edit.js press). 고친 뒤 모습을 보는 중이면 고르지 않음
-    pick(id) {
+    pick(id, at = null) {
         if (this.look) return;
-        this.item = id === this.item ? '' : id || '';
+        const spot = !id && at && this.canShape(this.page()) && this.kind !== 'text' ? `@${at.map(v => Math.max(0, v))}` : '';
+        this.item = id === this.item ? '' : id || spot;
         this.many = null;
         this.render();
         this.input?.focus();
@@ -107,7 +127,7 @@ export class Notes {
 
     say(id) {   // 의견을 단 곳을 짧게
         const x = this.page().cols.flat().find(n => n.id === id);
-        return x ? NAME[x.t] : id ? '지워진 항목' : '장 전체';
+        return x ? NAME[x.t] : id?.[0] === '@' ? '누른 곳' : id ? '지워진 항목' : '장 전체';
     }
 
     render() {
@@ -128,21 +148,31 @@ export class Notes {
     }
 
     noteRow(n, done = false) {
-        return el('div.nt-note', el('span.by-type', this.say(n.item)), el('span', rich(n.text)),
+        return el('div.nt-note', el('span.by-type', `${n.state === 'shape' ? '모양 · ' : ''}${this.say(n.item)}`), el('span', rich(n.text)),
             done ? null : el('button.btn.small', { type: 'button', title: '의견 지우기', 'aria-label': '의견 지우기', onclick: guarded(async () => this.take(await api.del(this.url(`/${n.id}`)))) }, icon('x')));
     }
 
     sendRow(left) {
-        const ask = left.filter(n => n.state === 'open'), pics = left.length - ask.length, { label, why } = this.data.ai;
-        return [ask.length ? el('button.btn.primary', { type: 'button', disabled: !!why, title: why || (label ? `${label} 에게 이 장의 원고와 ${this.win.talk ? '고른 자료를' : '교과서 해당 쪽을'} 함께 보내요` : ''), onclick: this.send }, icon('send'), `AI 에게 보내기${ask.length > 1 ? ` (${ask.length}개 한 번에)` : ''}`) : null,
+        const ask = left.filter(n => n.state === 'open'), looks = left.filter(n => n.state === 'shape'), pics = left.length - ask.length - looks.length, { label, why } = this.data.ai, { shape } = this.data, can = this.canShape(this.page());
+        const n = list => (list.length > 1 ? ` (${list.length}개 한 번에)` : '');
+        return [looks.length ? el('button.btn.primary', { type: 'button', disabled: !!shape.why || !can, title: shape.why || `${shape.label} 가 이 장의 그림·색·자리만 고쳐요. 글과 식은 그대로예요`, onclick: this.sendShape }, icon('brush'), `모양 고쳐 달라고 하기${n(looks)}`) : null,
+            looks.length && (shape.why || !can) ? el('div.sl-warn', shape.why || '이 장의 디자인이 빠졌거나 내용과 안 맞아요. [디자인]에서 다시 입힌 뒤 보내 주세요') : null,
+            ask.length ? el('button.btn.primary', { type: 'button', disabled: !!why, title: why || (label ? `${label} 에게 이 장의 원고와 ${this.win.talk ? '고른 자료를' : '교과서 해당 쪽을'} 함께 보내요` : ''), onclick: this.send }, icon('send'), `AI 에게 보내기${n(ask)}`) : null,
             ask.length && why ? el('div.sl-warn', why) : null,
-            pics ? el('p.muted', '앱의 AI 는 그림을 그리지 못해요. 그림 의견은 [⋯ 더 보기]의 [원고 저장]에 부탁.md 로 함께 담기니, 그 파일을 Claude 에게 주세요') : null];
+            pics ? el('p.muted', '앱의 AI 는 교과서 그림을 고치지 못해요. 이 그림 의견은 [⋯ 더 보기]의 [원고 저장]에 부탁.md 로 함께 담기니, 그 파일을 Claude 에게 주세요') : null];
     }
 
     send = guarded(async () => {
         await this.win.edit.wait;   // 방금 고친 것까지 저장된 장을 보냄
         this.take(await api.post(this.url('/ask'), { page: this.page().id }));
     });
+
+    sendShape = guarded(() => this.win.busy(async () => {
+        await this.win.edit.wait;
+        this.take(await this.askShape(this.page()));
+    }));
+
+    askShape = async s => api.post(this.url('/shape'), { page: s.id, ...await this.win.dresser.now(s, this.data.shape.sees) });
 
     // ---------------------------------------------------------------- 내용 점검
     checkRow() {
@@ -196,13 +226,17 @@ export class Notes {
 
     // ---------------------------------------------------------------- 의견 적기
     form() {
-        const x = this.item, fig = this.page().cols.flat().find(n => n.id === x)?.t === 'fig';
+        const x = this.item, can = this.canShape(this.page()), fig = this.page().cols.flat().find(n => n.id === x)?.t === 'fig';
         const input = this.input = el('textarea', { rows: 3, value: this.draft, 'aria-label': '의견', 'data-autosave': '',
-            placeholder: x ? '이 항목을 어떻게 고칠까요? 물어보셔도 돼요' : '이 장을 어떻게 고칠까요? 물어보셔도 돼요. 큰 장에서 항목을 누르면 그 항목에 달려요',
-            oninput: () => { this.draft = input.value; add.disabled = !input.value.trim(); },
+            placeholder: this.shape() ? '그림·색·크기·자리를 어떻게 바꿀까요? 큰 장에서 고칠 곳을 누르고 적어도 돼요' : x ? '이 항목을 어떻게 고칠까요? 물어보셔도 돼요' : '이 장을 어떻게 고칠까요? 물어보셔도 돼요. 큰 장에서 항목을 누르면 그 항목에 달려요',
+            oninput: () => { this.draft = input.value; add.disabled = !input.value.trim(); paint(); },
             onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); this.add(); } } });
         const add = el('button.btn.small', { type: 'button', disabled: !this.draft.trim(), title: 'Enter', onclick: () => this.add() }, icon('plus'), '의견 달기');
-        return el('div.nt-form',
+        const kinds = [['text', '내용'], ['shape', '모양']].map(([k, name]) => el('button', { type: 'button', title: k === 'shape' ? '그림·색·크기·자리만 고쳐요. 글과 식은 그대로예요' : '글과 식을 고쳐요',
+            onclick: () => { this.kind = k; if (k === 'text' && this.item[0] === '@') this.item = ''; this.render(); this.input.focus(); } }, name));
+        const paint = () => kinds.forEach((b, i) => { b.classList.toggle('on', this.shape() === !!i); b.setAttribute('aria-pressed', String(this.shape() === !!i)); });
+        paint();
+        return el('div.nt-form', can ? el('div.seg.nt-kind', { role: 'group', 'aria-label': '고칠 것' }, kinds) : null,
             el('div.by-row', el('span.by-chip', { class: x ? 'by-chip on' : 'by-chip' }, el('span.nt-to', this.many ? `${this.many.on.size}장에` : this.say(x)), x || this.many ? el('button', { type: 'button', title: '장 전체에 달기', 'aria-label': '장 전체에 달기', onclick: () => { this.many = null; this.pick(''); } }, icon('x')) : null),
                 el('span.spacer'), this.many || fig ? null : el('button.btn.small', { type: 'button', title: '같은 의견을 여러 장에', onclick: () => { this.item = ''; this.many = { word: '', on: new Set([this.page().id]) }; this.render(); this.box.querySelector('.nt-find')?.focus(); } }, '여러 장에')),
             this.many ? this.manyRow() : null, input, el('div.by-row', el('span.spacer'), add));
@@ -230,13 +264,14 @@ export class Notes {
         this.adding = true;
         try {
             await this.win.edit.wait;
-            const got = await api.post(this.url(), { pages, item: this.item, text });
+            const shape = this.shape(), got = await api.post(this.url(), { pages, item: this.item, text, shape });
             this.draft = '';
+            this.kind = '';
             this.many = null;
             this.item = '';
             this.take(got);
             this.input?.focus();
-            if (pages.length > 1) toast(`${pages.length}장에 의견을 달았어요. 장마다 답이 따로 와요`, 'info', 8000, { action: { label: '모두 보내기', onClick: guarded(async () => { for (const page of pages) got.last = await api.post(this.url('/ask'), { page }); this.take(got.last); }) } });
+            if (pages.length > 1) toast(`${pages.length}장에 의견을 달았어요. 장마다 답이 따로 와요`, 'info', 8000, { action: { label: '모두 보내기', onClick: guarded(async () => { for (const page of pages) got.last = shape ? await this.askShape(this.win.data.doc.slides.find(s => s.id === page)) : await api.post(this.url('/ask'), { page }); this.take(got.last); }) } });
         } finally {
             this.adding = false;
         }
@@ -255,8 +290,8 @@ export class Notes {
         this.apply = el('button.btn.primary', { type: 'button', disabled: !pick.size, onclick: () => this.use(id, pick) }, '적용');
         return el('div.by-card.nt-answer', notes.map(n => this.noteRow(n, true)), a.reply ? el('p.nt-reply', rich(a.reply)) : null,
             a.old ? el('div.sl-warn', '의견을 보낸 뒤에 이 장이 바뀌어 고칠 수 없어요. 다시 보내 주세요') : null,
-            a.old || !a.changes.length ? null : [on.map(([c, i]) => row(c, i)), off.length ? el('p.muted', '함께 바꾸기: 의견을 단 곳이 아니라 꺼 두었어요') : null, off.map(([c, i]) => row(c, i)), this.both, this.over],
-            el('div.by-foot', el('span.spacer'), a.old ? [el('button.btn.small', { type: 'button', onclick: shut(false) }, '답 지우기'), el('button.btn.primary', { type: 'button', onclick: this.send }, '다시 보내기')]
+            a.old || !a.changes.length ? null : [notes.some(n => n.state === 'shape') ? null : on.map(([c, i]) => row(c, i)), off.length ? el('p.muted', '함께 바꾸기: 의견을 단 곳이 아니라 꺼 두었어요') : null, off.map(([c, i]) => row(c, i)), this.both, this.over],
+            el('div.by-foot', el('span.spacer'), a.old ? [el('button.btn.small', { type: 'button', onclick: shut(false) }, '답 지우기'), el('button.btn.primary', { type: 'button', onclick: notes.some(n => n.state === 'shape') ? this.sendShape : this.send }, '다시 보내기')]
                 : a.changes.length ? [el('button.btn', { type: 'button', title: '고치지 않고 의견을 끝냄', onclick: shut(true) }, '그대로 두기'), this.apply]
                     : el('button.btn.primary', { type: 'button', onclick: shut(true) }, '확인')));
     }

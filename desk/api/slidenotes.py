@@ -1,9 +1,10 @@
 """서버 API: 슬라이드에 의견 달아 고치기 (PR 4, desk/slidenotes.py). 개발 중 — 화면은 개발자 모드에서만.
 
 - GET    /api/slide-notes/<슬라이드>          : 의견·답·묻는 상태 {notes, answers, ai, asking, errors}
-- POST   /api/slide-notes/<슬라이드>          : {pages, item?, text} 의견 달기(여러 장이면 장마다 하나씩)
+- POST   /api/slide-notes/<슬라이드>          : {pages, item?, text, shape?} 의견 달기(여러 장이면 장마다 하나씩). shape 면 디자인만 고치는 모양 의견
 - DELETE /api/slide-notes/<슬라이드>/<의견>   : 의견 지우기
 - POST   /api/slide-notes/<슬라이드>/ask      : {page} 그 장의 의견을 AI 에게(뒤에서)
+- POST   /api/slide-notes/<슬라이드>/shape    : {page, sizes, say, pic?} 그 장의 모양 의견을 AI 에게(desk/slidewish.py). 고친 것은 화면이 재서 /api/slide-dress/seen 으로
 - POST   /api/slide-notes/<슬라이드>/look     : {page, pick} 고른 고침을 적용한 모습(저장 안 함)
 - POST   /api/slide-notes/<슬라이드>/use      : {page, pick, rev} 고른 고침을 새 판으로
 - POST   /api/slide-notes/<슬라이드>/<의견>/take : 점검이 찾은 것을 의견으로 하고 바로 물음
@@ -16,8 +17,9 @@
 import json
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 등)
-from .. import slidecheck, slidenotes, slidestore
+from .. import slidecheck, slidenotes, slidestore, slidewish
 from .lessonslides import _run, _show
+from .slidedress import picture, says, sizes_of
 
 
 def _page(body):
@@ -36,7 +38,7 @@ def notes_get(app, q, body, sid):
 
 @api("POST", r"/api/slide-notes/(\d+)")
 def notes_add(app, q, body, sid):
-    _run(slidenotes.add, app.db, sid, body.get("pages"), body.get("item"), body.get("text"))
+    _run(slidenotes.add, app.db, sid, body.get("pages"), body.get("item"), body.get("text"), body.get("shape") is True)
     return _view(app, sid)
 
 
@@ -49,6 +51,13 @@ def notes_drop(app, q, body, sid, note):
 @api("POST", r"/api/slide-notes/(\d+)/ask")
 def notes_ask(app, q, body, sid):
     _run(slidenotes.asker(app.db, app.config).put, int(sid), _page(body))
+    return _view(app, sid)
+
+
+@api("POST", r"/api/slide-notes/(\d+)/shape")
+def notes_shape(app, q, body, sid):
+    page = _page(body)
+    _run(slidewish.put, app.db, app.config, int(sid), page, sizes_of({page: body.get("sizes")})[page], says(body), picture(body))
     return _view(app, sid)
 
 

@@ -92,14 +92,23 @@ export class Dresser {
     }
 
     // 서버가 받은 조각을 그려서 재고 찍어 보냄. 못 찍으면(글꼴을 못 받음) 잰 것만
-    async measure({ page, round, html }) {
+    async measure({ page, round, html }, sees = this.last?.ai.sees) {
         const { data, pic } = this.win, i = data.doc.slides.findIndex(s => s.id === page);
         if (i < 0) return this.send('/seen', { page, round, say: [] });   // 지운 장: 서버가 보고 넣지 않음
         const slide = { ...data.doc.slides[i], design: { html, look: data.doc.look || LOOKS[0][0] } }, sheet = drawSlide(slide, { img: pic });
         await loadFonts([sheet]);
         const [say] = await gaugeSheets([slide], [sheet]);
-        const seen = round === 1 && this.last?.ai.sees ? await shot(sheet).catch(() => null) : null;
+        const seen = round === 1 && sees ? await shot(sheet).catch(() => null) : null;
         await this.send('/seen', { page, round, say, ...(seen ? { pic: seen } : {}) });
+    }
+
+    // 지금 디자인을 AI 에게 보일 것: 글 크기, 지금 있는 문제, 찍은 그림 (모양 의견, notes.js)
+    async now(s, sees) {
+        const slide = { ...s, design: { html: s.design.html, look: this.win.data.doc.look || LOOKS[0][0] } }, sheet = drawSlide(slide, { img: this.win.pic });
+        await loadFonts([sheet]);
+        const [[size], [say]] = [await sizes([s]), await gaugeSheets([slide], [sheet])];
+        const pic = sees ? await shot(sheet).catch(() => null) : null;
+        return { sizes: size, say, ...(pic ? { pic } : {}) };
     }
 
     paint(run) {
