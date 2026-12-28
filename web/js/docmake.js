@@ -41,8 +41,8 @@ export async function openMade(made) {
 const isDocx = name => /\.docx$/i.test(name || '');
 const isHwp = name => /\.hwpx?$/i.test(name || '');
 
-// file: 내 PC 파일(File) 또는 path+name: 업무 폴더 파일. request: '무엇을 쓸까요' 에 적은 글
-export async function fillForm({ file = null, path = '', name = '', request = '', src = null }) {
+// file: 내 PC 파일(File) 또는 path+name: 업무 폴더 파일. request: 적어 둔 부탁, files: 참고할 업무 폴더 파일 [{path, name}](없으면 저절로 고름)
+export async function fillForm({ file = null, path = '', name = '', request = '', src = null, files = null }) {
     const title = file?.name || name || path.split('/').pop();
     if (isDocx(title)) { await startFormChat({ file, path, prompt: request }); return true; }   // 워드는 편집기가 없어 예전 방식(칸 이름을 물어보고 파일로)
     if (!isHwp(title)) { toast('양식은 .hwp · .hwpx · .docx 파일만 채울 수 있어요', 'error'); return null; }
@@ -51,7 +51,7 @@ export async function fillForm({ file = null, path = '', name = '', request = ''
     const tab = await openHwpEditor({ ...(file ? { name: title, bytes: new Uint8Array(await file.arrayBuffer()) } : { path, name: title, copy: true }),
         ...(inDocs ? {} : { float: true, winMode: 'right' }) });
     if (tab?.id && src) setTabSource(tab.id, src);
-    return fillDocFrom({ tabId: tab?.id, request });
+    return fillDocFrom({ tabId: tab?.id, request, files });
 }
 
 // 열린 문서(탭)를 바로 채우기
@@ -97,7 +97,7 @@ export async function makeDocLikeFile(f) {
 export const makeDocFromFolder = guarded(async dir => {
     const name = dir ? dir.split('/').pop() : '업무 폴더';
     const look = await api.post('/api/docmake/folder', { dir });
-    const list = createRefList({ files: look.files, max: 6, title: '읽을 문서', sort: false, onChange: n => { if (n) list.say(''); } });
+    const list = createRefList({ files: look.files, max: 6, title: '읽을 문서', sort: false, folders: false, onChange: n => { if (n) list.say(''); } });
     const left = [look.student && `학생 정보가 있을 수 있는 파일 ${look.student}개는 뺐어요. 꼭 필요하면 직접 체크하세요.`,
         look.old && `2년 넘은 문서 ${look.old}개도 뺐어요.`].filter(Boolean).join(' ');
     const what = await askKind({ title: `'${name}' 폴더 자료로 문서 만들기`, example: '직접 쓰기 — 예: 2학기 과학실 운영 결과 보고서',

@@ -430,25 +430,36 @@ def plan_doc(db, text, config=None):
 
 def doc_card(db, task, config=None):
     """쓸 글 → 문서 만들기 카드(참고할 업무 폴더 파일을 골라 둠).
+    form: 채워서 낼 양식으로 보이는 차례(1 = 양식 자리에 먼저), old: 작년 것이면 그 학년도(짜임만 본뜸).
     화면이 앞 세 개를 미리 체크하므로 학생 정보가 든 파일은 목록에 넣지 않고(left: 그래서 뺀 수, 문서 만들기와 같은 studentdoc 거르기),
     학생이 한 명이라도 나오면 목록에는 두되 student 로 표시해 화면이 체크를 꺼 둠(이름은 가려도 그 학생 이야기는 AI 로 나가므로)."""
     files, left = [], 0
     if config is not None and not folder_on(config):   # F4 업무 폴더 쓰기 끔: 색인에서 찾지 않음
         return {"kind": "doc", "task": task[:300], "files": [], "left": 0, "warn": [folder_off_text(config) + "."]}
     try:
-        from . import folderdoc, studentdoc
+        from . import folderdoc, foldersearch, formguess, oldvalues, studentdoc
         folderdoc.ensure_schema(db)
         names, staff = studentdoc.known_names(db, config), studentdoc.staff_names(db, config)
+        want = foldersearch.target_year(task, folderdoc.school_year())
         for i, f in enumerate(folderdoc.search(db, task, limit=DOC_POOL, one_copy=True)):
-            row = db.one("SELECT text FROM folder_files WHERE path = ?", (f["path"],))
-            text = (row or {"text": ""})["text"]
+            row = db.one("SELECT path, text, mtime, summary FROM folder_files WHERE path = ?", (f["path"],))
+            if not row:
+                continue
+            text, year = row["text"] or "", oldvalues.year_of(row)
             if studentdoc.has_students(f["path"], text, names):
                 left += i < DOC_FILES   # 뒤쪽에 스친 것까지 세면 늘 알림이 뜸
                 continue
-            files.append({"path": f["path"], "name": f["path"].replace("\\", "/").rsplit("/", 1)[-1], "score": f.get("score", 0),
+            folder, _, name = f["path"].replace("\\", "/").rpartition("/")
+            files.append({"path": f["path"], "name": name, "dir": folder, "mtime": row["mtime"], "score": f.get("score", 0), "text": text,
+                          **({"old": year} if want and year and year < want else {}),
                           "student": studentdoc.mentions_student(f["path"], text, names, staff)})   # [이름, 확실한지]
             if len(files) >= DOC_FILES:
                 break
+        forms = formguess.best(files, task, str((config or {}).get("school_name") or ""))   # 맨 앞 하나를 양식 자리에 먼저 놓음
+        for x in files:
+            del x["text"]
+            if x["path"] in forms:
+                x["form"] = 1 + forms.index(x["path"])
     except Exception:   # 색인이 없어도 카드는 보여 줌
         files = []
     return {"kind": "doc", "task": task[:300], "files": files, "left": left,

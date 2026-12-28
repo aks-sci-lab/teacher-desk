@@ -373,7 +373,7 @@ def ai_chat_plan(app, q, body):
         item = app.db.one("SELECT id, source, title, body, status FROM items WHERE id = ?", (body["item_id"],))
     raw = body.get("ctx") if isinstance(body.get("ctx"), dict) else {}   # 문서 써 달라는 말에 씀 (desk/docask.py)
     ctx = {"talk": raw.get("talk") is True, "attached": raw.get("attached") is True, "doc": raw.get("doc") if raw.get("doc") in ("blank", "text") else "",
-           "doc_name": str(raw.get("doc_name") or "")[:200]}
+           "form": raw.get("form") is True, "doc_name": str(raw.get("doc_name") or "")[:200]}
     plan = chatact.plan(app.db, app.config, question, item=item, ctx=ctx)
     if plan or ctx["attached"]:
         return {"match": True, "plan": plan} if plan else {"match": False}

@@ -108,10 +108,15 @@ def pick(db, config, task, doc="", doc_text="", item_id=None, limit=LIMIT, left=
     return [*mine_too, *ranked[:max(0, limit - len(mine_too))]][:8]
 
 
-def _head(i, r, sent, total):
-    """자료마다 붙이는 머리: 언제 것인지·확정본인지·일부만 보이는지."""
+def _head(i, r, sent, total, want=None):
+    """자료마다 붙이는 머리: 언제 것인지·확정본인지·일부만 보이는지. want: 쓰는 문서의 학년도 — 그보다 앞의 자료는 짜임만 본뜨게."""
     from datetime import datetime
+
+    from . import oldvalues
     bits = [f"{datetime.fromtimestamp(r['mtime']):%Y-%m-%d} 고친 파일"] if r["mtime"] else []
+    year = oldvalues.year_of(r) if want else None
+    if year and year < want:
+        bits.append(f"{year}학년도 자료 — {want}학년도 것이 아니다. 항목·차례·말투만 본뜨고 날짜·숫자·이름·실적은 옮기지 않는다. {want}학년도 값을 다른 자료에서 못 찾으면 '(확인 필요)'")
     if docrelate.stage(r["path"]) == "안":
         bits.append("확정 전 '안' — 확정된 자료와 다르면 확정된 자료를 따른다")
     if sent < total:
@@ -119,20 +124,20 @@ def _head(i, r, sent, total):
     return f"[자료 {i}] {PurePosixPath(r['path']).stem[:60]}" + (f" ({' · '.join(bits)})" if bits else "")
 
 
-def text(db, config, paths, task, attachments=(), info=None):
+def text(db, config, paths, task, attachments=(), info=None, want=None):
     """고른 자료 → AI 에게 줄 글. 몫 안이면 통째로, 넘으면 관계있는 곳만(docfit). 이름은 가림.
     info(사전)를 주면 파일마다 {경로: (보낸 글자, 모두 글자)} 를 담음 — 화면이 잘렸다고 알릴 수 있게."""
     room = budget(config)
     names = [s["name"] for s in db.students()]
     att = chatattach.attach_context(attachments, task, room) if attachments else ""
-    rows = [r for r in (db.one("SELECT path, text, mtime FROM folder_files WHERE path = ?", (p,)) for p in paths) if r and (r["text"] or "").strip()]
+    rows = [r for r in (db.one("SELECT path, text, mtime, summary FROM folder_files WHERE path = ?", (p,)) for p in paths) if r and (r["text"] or "").strip()]
     shares = chatattach._shares([len(r["text"]) for r in rows], max(1200, room - len(att)))
     out = []
     for i, (r, share) in enumerate(zip(rows, shares), 1):
         body, sent, total = docfit.fit(r["text"], task, share)
         if info is not None:
             info[r["path"]] = (sent, total)
-        out.append(f"{_head(i, r, sent, total)}\n{body}")
+        out.append(f"{_head(i, r, sent, total, want)}\n{body}")
     return "\n\n".join(ai.mask_names(x, names) for x in (att, *out) if x)
 
 
