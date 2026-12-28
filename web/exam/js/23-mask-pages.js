@@ -38,8 +38,11 @@ Object.assign(PF,{
     빈 활동지와 손글씨가 가득한 답안은 닮은 정도가 0 에 가까워, 우연한 차이로 반 전체의 앞뒤가 바뀌고 이름이 가림 없는 뒤쪽 자리로 갔음 */
  nameTab(A,TH,P,isB){const tab=async u=>u&&(await PF.lineMask(u)).sure?1:0,H=[],has=async t=>H[t]??=isB(t)?0:await tab(A[t].rec.img);let nk;
   const slot=async()=>{if(nk==null){const T=[];for(let k=0;k<P;k++)T.push(await tab(TH[k]));nk=T.reduce((a,b)=>a+b,0)===1?T.indexOf(1):-1}return nk};
-  return{/* P쪽씩 자른 무리를 몇 칸 돌릴지: 앞 여덟 명에서 이름 칸이 몰린 무리를 그 자리로. 모르면 양식과 닮은 정도(V, 돌린 칸마다)의 차이가 뚜렷할 때만 */
-   async turn(V){const n=await slot(),br=V.reduce((m,v,i)=>v>V[m]?i:m,0);if(n>=0){const F=[];for(let k=0;k<P;k++){let s=0,c=0;for(let t=k;t<Math.min(A.length,P*8);t+=P)if(!isB(t)){s+=await has(t);c++}F.push(c?s/c:0)}const m=F.indexOf(Math.max(...F));if(F[m]>=.6&&F.every((x,k)=>k===m||x<=.2))return(m-n+P)%P}return V[br]-V[0]<.1*P?0:br},
+  return{/* v42: P쪽씩 자른 평균은 첫 학생의 장 순서가 바뀌었거나 중간에 빠진 쪽이 있으면 자리가 한 칸씩 돌아감 → 양식에 맞게 돌려 놓음(안 그러면 모든 학생이 한 쪽씩 밀려 묶임).
+      P쪽씩 자른 무리를 몇 칸 돌릴지: 앞 여덟 명에서 이름 칸이 몰린 무리를 그 자리로. 모르면 양식과 닮은 정도(V, 돌린 칸마다)의 차이가 뚜렷할 때만 */
+   async turn(R,S0){const fit=R=>R.map((_,r)=>S0.reduce((v,z,k)=>{const q=R[(k+r)%P];return q?v+corr(q,z):v},0)),RR=[...R].reverse(),VR=fit(RR);let V=fit(R);const rv=P>2&&Math.max(...VR)-Math.max(...V)>.1*P;if(rv){R=RR;V=VR}/* 끝 쪽부터 스캔된 반 */const rot=r=>R.map((_,k)=>R[(k+r)%P]),n=await slot(),br=V.reduce((m,v,i)=>v>V[m]?i:m,0);if(n>=0){const F=[];for(let k=0;k<P;k++){let s=0,c=0;for(let t=k;t<Math.min(A.length,P*8);t+=P)if(!isB(t)){s+=await has(t);c++}F.push(c?s/c:0)}const m=F.indexOf(Math.max(...F));if(F[m]>=.6&&F.every((x,k)=>k===m||x<=.2))return rot(((rv?P-1-m:m)-n+P)%P)}return rot(V[br]-V[0]<.1*P?0:br)},
+   /* 맞춘 결과에서 앞 여덟 명의 이름 칸이 다른 자리에 몰렸으면 그만큼 돌림(양식과 견준 것이 우연히 뒤집힌 반) */
+   async seat({path,R}){const n=await slot();if(n<0)return;const s=Array(P).fill(0),c=Array(P).fill(0);for(let t=0;t<Math.min(A.length,P*8);t++)if(path[t]>=0&&!isB(t)){s[path[t]]+=await has(t);c[path[t]]++}const F=s.map((x,k)=>c[k]?x/c[k]:0),m=F.indexOf(Math.max(...F));if(m!==n&&F[m]>=.6&&F.every((x,k)=>k===m||x<=.2))return R.map((_,k)=>R[(k+m-n+P)%P])},
    /* 한 학생 안에서: 쪽 차례가 바뀌었거나 빠진 쪽이 있는 학생(사람이 적으면 모두)만 봄 */
    async fix(G){const n=await slot();if(n<0)return;for(const g of G){const I=g.map(x=>x?A.indexOf(x):-1);if(A.length>=P*3&&I.every((t,k)=>t>=0&&(!k||t>I[k-1])))continue;const J=[];for(const[k,t]of I.entries())if(t>=0&&await has(t))J.push(k);if(J.length===1&&J[0]!==n)[g[n],g[J[0]]]=[g[J[0]],g[n]]}}}},
  /* ===== 확인 창 ===== */
