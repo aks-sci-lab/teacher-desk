@@ -166,6 +166,17 @@ def protect(text, config, db=None, students=None, ask=None):
     return text, masker
 
 
+def protect_pair(text, more, config, db=None):
+    """질문과 '이어서 쓸 앞 답'(aicont)을 같은 자리표로 함께 가림 → (가린 질문, 가린 앞 답, Masker)."""
+    from .aicont import SOFAR
+    if not more:
+        safe, masker = protect(text, config, db)
+        return safe, "", masker
+    safe, masker = protect(text + SOFAR + more, config, db)
+    head, mark, rest = safe.rpartition(SOFAR)
+    return (head, rest, masker) if mark else (safe, "", masker)
+
+
 def _get(config, key, default):
     try:
         return config[key]

@@ -10,7 +10,7 @@
 import json
 import re
 
-from . import ai
+from . import ai, docmeta
 
 ACTIONS = {"add", "delete", "credit", "move", "swap", "rename", "replace", "division", "pick", "group_credit", "other"}
 MAX_TEXT = 40000          # 첨부 글 상한(chatattach.ATTACH_MAX_EXTRACT)과 같음
@@ -145,6 +145,8 @@ def read(db, config, name, text, plans, offset=0):
     part, after = chunk_at(text, offset, CHUNK_LOCAL if local else CHUNK_EXTERNAL)
     prompt = build_prompt(_s(name, 80) or "협의록", part, plans[:PLANS_LOCAL if local else MAX_PLANS], bool(offset or after))
     answer = ai.ask(config["ai_base"], ai.pick_model(config), prompt, system=SYSTEM, max_tokens=4000, db=db)
+    if docmeta.strip_note(answer)[1]:   # 뒤쪽 항목이 말없이 빠지지 않게 (12-28)
+        raise MinutesError("바꿀 내용이 많아 AI 가 끝까지 쓰지 못했어요. 협의록을 나눠서 올려 주세요.")
     if not answered(answer):
         raise MinutesError("AI 가 정한 모양으로 답하지 않아 바꿀 내용을 읽지 못했어요. 다시 눌러 주세요.")
     return {"items": parse(answer, part), "next": after, "total": len(text)}

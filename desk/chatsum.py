@@ -15,7 +15,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 
-from . import ai, chatctx
+from . import ai, chatctx, docmeta
 
 FOLD_KEEP = 2             # 접은 뒤에도 그대로 보내는 최근 대화 수
 SUM_MAX = 1200            # 저장하는 요약 글자 (보낼 때는 limits 의 summary_chars 만큼)
@@ -134,7 +134,7 @@ def fold(db, config, conv, names=(), now=None, timeout=None):
     kw = {"timeout": timeout} if timeout else {}
     out = ai.ask(config["ai_base"], ai.pick_model(config), prompt, system=SUM_SYSTEM, max_tokens=500, db=db, **kw)
     text = clean(ai.unmask_names(out, names))
-    if not text:
+    if not text or docmeta.strip_note(out)[1]:   # 반만 쓴 요약으로 앞 대화를 덮지 않음 (12-28)
         return None
     last = part[-1]
     db.execute("INSERT INTO chat_sum(conv, menu, doc_key, upto_id, folded, text, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?) "

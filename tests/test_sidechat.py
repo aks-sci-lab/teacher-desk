@@ -70,6 +70,35 @@ class SideChatApiTests(unittest.TestCase):
         self.assertEqual(m.call_args[0][3:], ("화면 글", "브리핑", [{"q": "a", "a": "b"}]))
         self.assertEqual(self.req("POST", "/api/ai/chat", {"question": "x", "screen": "가" * 60000})[0], 400)
 
+    def test_cut_answer_goes_on_and_stop(self):
+        """12-28 끊긴 답: 안내 글 대신 cut 표시, more 는 앞 답부터 이어 쓰기, run 번호로 [그만], fix 는 저장한 답 바꾸기."""
+        from desk import ai, docmeta
+        self.env.config.values.update(ai_enabled=True, ai_chat_save=True)
+        seen = {}
+
+        def fake(base, model, prompt, **k):
+            seen.update(k)
+            return f"{k['more']}뒤\n\n{docmeta.CUT_NOTE}"
+        with patch("desk.ai.ask", side_effect=fake), patch("desk.ai.pick_model", return_value="m"):
+            st, r = self.req("POST", "/api/ai/chat", {"question": "요약", "screen": "화면", "more": "앞", "run": "run-1234"})
+        self.assertEqual((st, r["text"], r["cut"]), (200, "앞뒤", True))
+        self.assertFalse(seen["halt"].is_set())
+        self.assertEqual(self.req("POST", "/api/ai/chat/stop", {"run": "run-1234"}), (200, {"ok": False}))   # 이미 끝난 질문
+
+        def stopped(*a, **k):
+            self.assertEqual(self.req("POST", "/api/ai/chat/stop", {"run": "run-5678"}), (200, {"ok": True}))
+            self.assertTrue(k["halt"].is_set())
+            raise ai.AIError("그만하라고 하셔서 멈췄어요.", kind="halted")
+        with patch("desk.ai.ask", side_effect=stopped), patch("desk.ai.pick_model", return_value="m"):
+            st, r = self.req("POST", "/api/ai/chat", {"question": "요약", "screen": "화면", "run": "run-5678"})
+        self.assertEqual((st, r["kind"]), (400, "halted"))
+        turn = {"conv": "conv-cut", "q": "질문", "screen": True}
+        long = "가" * 15000
+        for extra in ({"a": "앞"}, {"a": long, "fix": True}):
+            self.assertEqual(self.req("POST", "/api/ai/chat/log", {**turn, **extra})[0], 200)
+        rows = self.req("GET", "/api/ai/chat/log?conv=conv-cut")[1]["turns"]
+        self.assertEqual([t["a"] for t in rows], [long])   # 긴 답도 뒤가 말없이 잘리지 않음
+
     def test_doc_scoped_log_and_tag_share_api(self):
         import tempfile
         from pathlib import Path
