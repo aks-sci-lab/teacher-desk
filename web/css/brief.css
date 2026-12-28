@@ -171,6 +171,11 @@ li.todo:hover > .todo-open, li.todo.open > .todo-open, .todo-open:focus-visible 
 .up-when { flex: none; min-width: 8.2em; font-size: var(--b-meta); color: var(--muted); font-variant-numeric: tabular-nums; }
 .up-when b { color: var(--ink); font-weight: 700; }
 .up-rel { margin-left: 6px; padding: 0 6px; border-radius: var(--r-sm); background: var(--surface-2); font-size: max(var(--t-min), .9em); font-weight: 700; }
+/* AI 가 찾은 일정의 날짜 글: 누르면 일정 창 (12-28 가4) */
+.day-btn { padding: 0; border: 0; border-radius: var(--r-sm); background: none; font-family: inherit; line-height: inherit; text-align: left; cursor: pointer; text-decoration: underline dotted; text-underline-offset: .2em; }
+.day-btn:hover { text-decoration-style: solid; }
+.day-btn:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.tl-row.allday + .tl-row.allday .day-btn { visibility: visible; }
 .up-row > a { min-width: 0; font-weight: 600; }
 .up-row > .to-todo, .up-row > .ai-x { margin-left: auto; }
 /* 0.6.177: 칸이 좁을 때(노트북 + AI 채팅창) 마우스를 올려야 보이는 단추가 자리를 먹어 글이 세로로 꺾이던 것 → 글 위에 떠서 나옴 */

@@ -13,7 +13,7 @@ import { openForm, openPass } from './passes.js';
 import { openCalendar } from './calendar.js';
 import { openTimetable } from './timetable.js';
 import { openClassroom } from '../lazyviews.js';   // 학사 화면은 처음 열 때 받음 (12-11)
-import { mergeAi, arrange, evDue, restWord, liveLessons } from './today-merge.js';
+import { mergeAi, arrange, evDue, restWord, liveLessons, whenToDate } from './today-merge.js';
 import { card, movable, dropZone, todoBox, finishEvent, hideAi, evPayload, evTitle, aiPayload, dueChip, patchTodo, holdFocus, rerender as redo } from './today-todo.js';
 import { dueButton } from './tododue.js';
 import { inboxCard } from './today-inbox.js';
@@ -22,6 +22,7 @@ import { defineWidget, widgetBoard, boardButton } from './today-widgets.js';
 import { lessonStrip, lessonSide, uncheckedLessons, uncheckedList, endedChip, whenSlots } from './today-lessons.js';
 import { dayOver, showLeft, leftIsWide, leftBoard, lessonsDone, peekButton } from './today-left.js';
 import { openPopover } from '../popover.js';
+import { openEventPop } from '../eventpop.js';
 import { msgDock } from '../msgdock.js';
 
 const WD = ['일', '월', '화', '수', '목', '금', '토'];
@@ -102,6 +103,21 @@ function mustBox(r) {
         el('ul.must-list', r.must.map(mustRow)), oldBox(r.oldOver));
 }
 
+// AI 가 찾은 일정 줄의 날짜 글: 누르면 날짜·이름이 채워진 일정 창 (12-28 업무 잇기 가4). 글을 누르면 지금처럼 그 자료.
+export function aiWhen(r, cls, ...face) {
+    const last = whenToDate(r.when, todayIso(), true).date;
+    return el(`button.day-btn.${cls}`, { type: 'button', title: '눌러서 날짜를 확인하고 넣기', onclick: e => {
+        e.preventDefault();
+        e.stopPropagation();
+        let hid = false;
+        const hide = on => api.post('/api/ai/hidden', { key: r.key, hide: on }).then(redo);
+        openEventPop(e.currentTarget, { item_id: r.itemIds[0], date: r.date, end_date: last > r.date ? last : '', time: r.time, text: r.text, hide_key: r.key,
+            // 날짜를 고쳐 넣거나 자료를 모르는 줄은 arrange() 가 같은 일인지 몰라, AI 줄을 숨겨 두 줄로 안 보이게
+            onDone: guarded(async d => { hid = d.kind !== 'todo' && (d.date !== r.date || !r.itemIds.length); if (hid) await hide(true); }),
+            onUndo: guarded(async () => { if (hid) await hide(false); }) });
+    } }, face);
+}
+
 function tlRow(x) {
     const cls = ['tl-row', x.type, x.past && 'past', x.cur && 'cur', x.next && 'next', x.allDay && 'allday'].filter(Boolean).join(' ');
     const at = el('span.tl-at', x.allDay ? '종일' : x.showAt || '');
@@ -121,7 +137,7 @@ function tlRow(x) {
     }
     if (x.type === 'ai') {
         const r = x.ai;
-        return movable(el('li', { className: cls, title: 'AI 요약이 찾은 일정 (달력에는 아직 없음)' }, at, el('span.tl-dot'),
+        return movable(el('li', { className: cls, title: 'AI 요약이 찾은 일정 (달력에는 아직 없음)' }, aiWhen(x.ai, 'tl-at', at.textContent), el('span.tl-dot'),
             el('span.tl-body', el('a', { href: '#', onclick: e => { e.preventDefault(); r.itemIds[0] ? openItem(r.itemIds[0]) : openCalendar(); } }, r.text),
                 el('span.tag.ai', 'AI'))), aiPayload(r));
     }
@@ -175,12 +191,13 @@ function todayCard(s, r, o = {}) {
 // 다가오는 일정 (오늘 칸 아래): 날짜를 굵게 + 내일·모레·D-n
 function laterCard(r, o = {}) {
     const rel = d => { const n = Math.round((parseIso(d) - parseIso(todayIso())) / 86400000); return n === 1 ? '내일' : n === 2 ? '모레' : `D-${n}`; };
-    const when = (d, t) => el('span.up-when', el('b', dayLabel(d, false)), t ? ` ${t}` : '', el('span.up-rel', rel(d)));
+    const face = (d, t) => [el('b', dayLabel(d, false)), t ? ` ${t}` : '', el('span.up-rel', rel(d))];
+    const when = (d, t) => el('span.up-when', face(d, t));
     const rows = r.later.filter(u => o.ai !== false || u.type === 'ev').map(u => u.type === 'ev'
         ? movable(el('li.up-row', when(u.ev.date, u.ev.time),
             el('a', { href: '#', title: u.ev.text, onclick: e => { e.preventDefault(); openEv(u.ev); } }, evTitle(u.ev)),
             u.ev.end_date && u.ev.end_date !== u.ev.date ? el('span.muted', `~${dayLabel(u.ev.end_date, false)}`) : '', catBadge(u.ev.category)), evPayload(u.ev))
-        : movable(el('li.up-row', { title: 'AI 요약이 찾은 일정 (달력에는 아직 없음)' }, u.ai.date ? when(u.ai.date, u.ai.time) : el('span.up-when', u.ai.when || ''),
+        : movable(el('li.up-row', { title: 'AI 요약이 찾은 일정 (달력에는 아직 없음)' }, aiWhen(u.ai, 'up-when', u.ai.date ? face(u.ai.date, u.ai.time) : u.ai.when || '날짜 넣기'),
             el('a', { href: '#', onclick: e => { e.preventDefault(); u.ai.itemIds[0] ? openItem(u.ai.itemIds[0]) : openCalendar(); } }, u.ai.text),
             el('span.tag.ai', 'AI'),
             el('button.ai-x', { title: '요약에서 숨기기', onclick: () => hideAi(u.ai.key) }, '✕')), aiPayload(u.ai)));
