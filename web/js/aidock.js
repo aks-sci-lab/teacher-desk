@@ -24,6 +24,7 @@ import { getDockTask, onDockTask, runTask } from './aidock-task.js';
 import { setAnswer, copyAnswer, mdPlain, plainOf } from './aidock-md.js';
 import { docPutButton, bodyPutButton, retireCards } from './aidock-docput.js';
 import { fillJob, writeDocJob, putTableJob, flashStatus } from './aidock-docjobs.js';
+import { docCtx, docExtra, goesNow, runDoc } from './aidock-docask.js';
 import { createSources } from './aidock-sources.js';
 import { createRefGate } from './refpick.js';
 import { screenText, frontMemo, SCREEN_LIMIT } from './aidock-screen.js';
@@ -92,7 +93,7 @@ function build() {
         el('p', '무엇이든 물어보세요.'),
         el('p.small.muted', '대화는 메뉴마다 따로 남아요. 다른 메뉴에서 나눈 대화는 질문과 관계있을 때만 AI 가 골라 참고해요.'),
         el('p.small.muted', "'지금 화면 같이 보내기' 를 켜 두면 보고 있는 화면(브리핑·받은 자료·시간표 등)을 함께 읽고 답합니다."),
-        el('p.small.muted', '일정·할 일 넣기, 쿨메신저 쪽지·답장, 결석계·조퇴증, 파일 정리, 문서 초안도 시킬 수 있어요. 날짜와 내용이 분명한 일정·할 일은 바로 넣고 [되돌리기]를 드려요. 쪽지는 쓰기 칸만 채우고, 보내기는 직접 누르세요.'),
+        el('p.small.muted', '일정·할 일 넣기, 쿨메신저 쪽지·답장, 결석계·조퇴증, 파일 정리도 시킬 수 있어요. 문서를 써 달라고 하면 문서 창에 바로 써서 열어요. 날짜와 내용이 분명한 일정·할 일은 바로 넣고 [되돌리기]를 드려요. 쪽지는 쓰기 칸만 채우고, 보내기는 직접 누르세요.'),
         el('div.dock-examples', EXAMPLES.map(({ text: t }) => el('button.btn.small', { type: 'button', 'data-hr': /결석계/.test(t) ? '' : null, onclick: () => { question.value = t; question.focus(); } }, t))));
     const withScreen = el('input', { type: 'checkbox' });
     const screenLabel = el('label.check.dock-opt', withScreen, el('span', '지금 화면 같이 보내기'));
@@ -192,14 +193,21 @@ function build() {
         done: (q, a, saved) => { turns.push({ q, a, screen: true }); saveTurn(q, saved, { kind: 'find' }); } });
 
     // 일 시키기·읽기 명령: AI 없이 규칙으로 (0.6.38). 알아들으면 카드·답을 보여 주고 true
-    const tryAction = async text => {
+    // 문서를 써 달라는 말이면 카드 대신 [바로 쓰기] 를 돌려줌 → busy 를 푼 뒤 실행. attached: 파일을 붙인 말(문서 부탁만 봄)
+    const docDeps = { helper: () => helper, turns: () => turns, bubble, question, files: chatFiles, screen: () => screenText(helper?.docText ? () => helper.docText() : null) };
+    const tryAction = async (text, attached = false) => {
         let r;
         const tab = activeTabInfo();
         try {
             r = await api.post('/api/ai/chat/plan', { question: text, item_id: frontMemo()?.id || (Number.isInteger(tab?.itemId) ? tab.itemId : undefined),
-                menu: menuScope.current().menu });
+                menu: menuScope.current().menu, ctx: docCtx(docDeps, attached) });
         } catch { return false; }
         if (!r.match) return false;
+        if (r.plan?.kind === 'doc') {
+            if (goesNow(r.plan, text)) return () => runDoc(r.plan, text, docDeps);
+            if (r.plan.go) return false;
+            r.plan.extra = docExtra(r.plan, docDeps);
+        }
         bubble('me', text);
         question.value = '';
         if (r.memory) {   // 0.6.147 "기억해 줘: …"·"… 잊어 줘"
@@ -341,10 +349,11 @@ function build() {
             await runTaskImpl({ me: text, note: `🧱 ${task.title} 함께 보냄`, run: history => task.ask(text, history) });
             return;
         }
-        if (!formMode && !wide && !redo && (!attachments.length || picked)) {   // 12-15 고-1: 문서가 열려 있어도 일정·쪽지 같은 '해 줘'는 카드 먼저
+        if (!formMode && !wide && (!redo || attachments.length)) {   // 12-15 고-1: 문서가 열려 있어도 일정·쪽지 같은 '해 줘'는 카드 먼저
             busy = true;
             let found = false;
-            try { found = (!attachments.length && (await tryAction(text) || (!sendDoc && await tryFind(text)))) || (!(sendDoc && /(?:^|\s)(?:이|지금|열린|열어 둔)\s+\S/.test(text)) && await askRefs(text)); } finally { busy = false; }
+            try { found = await tryAction(text, attachments.length > 0) || (!attachments.length && !sendDoc && await tryFind(text)) || (!redo && (!attachments.length || picked) && !(sendDoc && /(?:^|\s)(?:이|지금|열린|열어 둔)\s+\S/.test(text)) && await askRefs(text)); } finally { busy = false; }
+            if (typeof found === 'function') { gate.close(); await found(); }
             if (found) return;
         }
         gate.close();

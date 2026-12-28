@@ -15,13 +15,15 @@ const editor = () => import('./views/hwpedit.js');
 
 // task: 무엇을 쓸지, src: 쪽지·공문·파일·폴더 { kind, title, from, body, id }, files: 참고할 업무 폴더 파일 경로(없으면 저절로 고름)
 // blankTab: 손대지 않은 빈 새 문서 탭 — 그 자리에 열고 빈 탭은 닫음. label: 채팅에 남길 이름, quiet: 채팅 카드에서 눌러 이미 말이 있음
-export function writeDoc({ task, src = null, files, blankTab = null, label = '', quiet = false }) {
-    return writeDocFrom({ task, src, files, label, quiet, open: async made => {
+// 채팅에서 시켰으면(aidock-docask.js) request: 시킨 말 전체, talk: 앞서 나눈 대화(talkMust 면 그 내용으로), ask: 기록에 남길 질문
+export function writeDoc({ task, src = null, files, blankTab = null, label = '', quiet = false, request = '', talk = '', talkMust = false, ask = '', refNote = '' }) {
+    return writeDocFrom({ task, src, files, label, quiet, request, talk, talkMust, ask, refNote, open: async made => {
         const { openHwpEditor, closeIfBlank } = await editor();
         const here = blankTab && !blankTab.float;
-        const tab = await openHwpEditor({ output: made.file, name: made.file, ...(here ? {} : { float: true, winMode: 'right' }) });
+        // 창으로 띄울 때는 쓴 글이 한눈에 보이게 문서만 넓게(편집 칸은 창 머리 [✎ 고치기] 나 문서 두 번 누름). 채팅으로 고치는 것은 그대로 됨
+        const tab = await openHwpEditor({ output: made.file, name: made.file, ...(here ? {} : { float: true, winMode: 'right', view: true }) });
         if (blankTab) closeIfBlank(blankTab.id);
-        if (tab?.id && src) setTabSource(tab.id, src);
+        if (tab?.id && src && !src.once) setTabSource(tab.id, src);
         offerBack(tab, src);   // 쪽지·공문에서 만들었으면 창 위 [↩ 쪽지로]·[↩ 답장에 첨부]
         return tab;
     } });
@@ -44,7 +46,7 @@ export async function fillForm({ file = null, path = '', name = '', request = ''
 }
 
 // 열린 문서(탭)를 바로 채우기
-export const fillOpen = (tabId, request = '', files = null) => fillDocFrom({ tabId, request, files });
+export const fillOpen = (tabId, request = '', files = null, opts = {}) => fillDocFrom({ tabId, request, files, ...opts });
 
 // ---------- 쪽지·공문에서 ----------
 // src: memoctx.js 모양(id 있음), due: ' (기한: …)'. 종류가 분명하면 바로, 아니면 한 번 고름(짐작이 맨 앞)
