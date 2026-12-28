@@ -478,6 +478,7 @@ def _save_doc(app, body, name, ext, data):
         meta["rel"], meta["stem"] = newp.name, Path(name).stem
     hwpown.write_file(target, data)
     v = _add_version(d, meta, data, ext, body.get("auto"), text_field(body.get("note"), "메모", 40) or "")
+    hwpown.keep_item(app, doc, meta, body.get("item"))   # 어느 쪽지·공문의 문서인지 (번호만)
     _write_meta(d, meta)
     applog.event("hwpedit", "자동 저장" if body.get("auto") else "저장", **_loss_log(body), where=meta["where"], ext=ext, size=len(data))
     return {"ok": True, "where": meta["where"], "name": target.name, "path": meta["rel"], "doc": doc, "version": v["n"], "sha": _sha(data)}
@@ -494,6 +495,7 @@ def _start_doc(app, body, result, data, ext):
     meta = {"where": result["where"], "rel": result["path"], "created": datetime.now().isoformat(timespec="seconds"),
             "new": bool(body.get("new")), "stem": Path(body.get("name") or "").stem if body.get("new") else None, "versions": []}
     v = _add_version(d, meta, data, ext, body.get("auto"))
+    hwpown.keep_item(app, doc, meta, body.get("item"))
     _write_meta(d, meta)
     return {**result, "doc": doc, "version": v["n"], "sha": _sha(data)}
 
@@ -515,9 +517,9 @@ def _output_doc(app, body):
 def post_hwpedit_place_suggest(app, q, body):
     """{doc, item?: 이 문서를 만든 쪽지·공문 번호} → 이 문서를 넣을 만한 업무 폴더 {best, suggest:[{dir, why}], recent, dirs} (쪽지 첨부 [📁 저장] 과 같은 정하는 법)."""
     from .. import attachsuggest, tidysim
-    _, _, p = _output_doc(app, body)
+    _, meta, p = _output_doc(app, body)
     return attachsuggest.suggest(app.db, app.config, getattr(app, "fileorg", None), name=p.name, file_text=tidysim.file_head(p),
-                                 **attachsuggest.of_item(app.db, body.get("item")))
+                                 **attachsuggest.of_item(app.db, body.get("item") or meta.get("item")))
 
 
 @api("POST", "/api/hwpedit/place")
@@ -572,7 +574,7 @@ def get_hwpedit_versions(app, q, body):
         need(meta, "판 기록이 없습니다", 404)
         return _versions_reply(d.name, meta)
     doc, meta = _find_doc(app, "outputs", q["output"]) if q.get("output") else hwpown.folder_doc(app, q.get("path") or "")
-    return _versions_reply(doc, meta) if doc else {"doc": None, "versions": []}
+    return {**_versions_reply(doc, meta), "source": hwpown.source_of(app, meta)} if doc else {"doc": None, "versions": []}
 
 
 @api("GET", "/api/hwpedit/version")

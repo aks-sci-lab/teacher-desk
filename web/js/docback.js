@@ -7,6 +7,7 @@
 // 쪽지 첨부를 연 창(msgattach.js)도, 쪽지로 만든 새 문서(docmake.js)도 같은 줄을 씀.
 // src: memoctx.js 모양 { kind: '쪽지'|'공문', id, title, from, source, status }
 import { el, guarded } from './ui.js';
+import { itemSource, setTabSource, tabSource } from './memoctx.js';
 
 const short = t => { const s = String(t || '').trim(); return s.length > 24 ? `${s.slice(0, 23)}…` : s; };
 export const canReply = src => src?.kind === '쪽지' && src.source === 'cool' && !!src.from && !!src.id;
@@ -16,6 +17,14 @@ export function offerBack(tab, src, { note = '' } = {}) {
     if (!tab || !src?.id || !['쪽지', '공문'].includes(src.kind)) return;
     tab.winAction = () => backBar(tab, src, note);
     tab.win?.setAction(tab.winAction());
+}
+
+// 다시 연 문서: 판 기록에 적힌 원래 쪽지·공문을 붙임 (12-28 업무 잇기 가11, desk/hwpown.py source_of). 방금 만든 창이면 이미 붙어 있음
+export function restoreFrom(tab, it) {
+    if (!it || !tab?.id || tabSource(tab.id)) return;
+    const src = itemSource(it);
+    setTabSource(tab.id, src);
+    offerBack(tab, src);
 }
 
 export function backBar(tab, src, note = '') {

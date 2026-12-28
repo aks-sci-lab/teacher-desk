@@ -20,7 +20,7 @@ import * as RD from '../hwp/rowdel.js'; import * as G from '../hwp/grips.js'; im
 import { shrinkHwpx } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, writeSlot, slotLabel, charProps, paraProps, rulerMarks, rulerProps, pxToPt, applyChar, applyPara, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
 import { planHelper } from '../hwp/dockplan.js'; import { answerToDoc, writeBlocks, writeMany } from '../hwp/bodyput.js';
-import { tabSource } from '../memoctx.js'; import { patchSvg, sameLineYs } from '../hwp/svgpatch.js';
+import { tabSource } from '../memoctx.js'; import { restoreFrom } from '../docback.js'; import { patchSvg, sameLineYs } from '../hwp/svgpatch.js';
 import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, saveSession } from '../hwp/session.js';
 import { bindDropZone } from '../filedrag.js'; import { DROP_EXTS, openDropped } from './opendrop.js';
 import { mountShelf } from './hwpstart.js';
@@ -475,7 +475,7 @@ class Editor {
         // 편집기가 전에 만든 파일이면 그 판 기록에 이어서 저장 (0.6.57)
         if ((this.src.path && !this.src.copy) || this.src.output) {
             const q = this.src.output ? `output=${encodeURIComponent(this.src.output)}` : `path=${encodeURIComponent(this.src.path)}`;
-            try { this.docId = (await api.get(`/api/hwpedit/versions?${q}`)).doc || null; } catch { this.docId = null; }
+            try { const had = await api.get(`/api/hwpedit/versions?${q}`); this.docId = had.doc || null; restoreFrom(this.tab, had.source); } catch { this.docId = null; }
         }
         try {
             this.doc = openDoc(mod, bytes);
@@ -1310,7 +1310,8 @@ class Editor {
         let clash = null;
         let shrunk = null;
         const fields = { name: this.saveName(), title: first ? this.firstLine() : undefined, new: this.src.blank || undefined, doc: this.docId || undefined, base_sha: this.baseSha || undefined, output: this.src.output || undefined,
-            auto: auto || undefined, note: note || undefined, path: this.src.path && !this.src.copy ? this.src.path : undefined };
+            auto: auto || undefined, note: note || undefined, path: this.src.path && !this.src.copy ? this.src.path : undefined,
+            item: tabSource(this.src.id)?.id || undefined };   // 어느 쪽지·공문의 문서인지 (번호만 남음)
         // 0.6.60 파일 그대로 보냄 (예전 base64 JSON 은 15MB 까지만 됐음). '그림 줄여서 저장'을 켰으면 큰 그림만 줄여서
         this.saving = (async () => {
             let data = this.bytes();

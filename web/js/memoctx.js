@@ -13,6 +13,9 @@ export function memoSource(it) {
         id: it?.id || null, source: it?.source || '', status: it?.status || '' };
 }
 
+// 자료의 출처대로 kind 까지 맞춘 것 (공문은 [↩ 공문으로])
+export const itemSource = it => (['cool', 'cool_sent'].includes(it?.source) ? memoSource(it) : { ...memoSource(it), kind: '공문' });
+
 // AI 에게 같이 보낼 글
 export function sourceText(src) {
     if (!src) return '';

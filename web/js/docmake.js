@@ -31,6 +31,13 @@ export function writeDoc({ task, src = null, files, blankTab = null, label = '',
     } });
 }
 
+// 쪽지·공문으로 만들어 둔 문서를 다시 엶 (쪽지·공문 창 '만든 것' 줄). made: { name, path | output }
+export async function openMade(made) {
+    const { openHwpEditor } = await editor();
+    await openHwpEditor({ ...made, float: true, winMode: 'right', view: true });
+    docInFront();
+}
+
 const isDocx = name => /\.docx$/i.test(name || '');
 const isHwp = name => /\.hwpx?$/i.test(name || '');
 
