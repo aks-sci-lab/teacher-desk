@@ -5,7 +5,7 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·check_date·api 등)와 기능 모듈
 from . import school
-from .. import collect, itemdone, register, sidechat, slidestore, todowhen, undo
+from .. import classhome, collect, itemdone, register, sidechat, slidestore, todowhen, undo
 
 # ---- 대시보드(오늘)·주간 계획 ----
 @api("GET", "/api/today")
@@ -32,7 +32,20 @@ def get_today(app, q, body):
         short = shortmemo.is_short(it.get("source"), body, it.get("file_path"))
         it["ai_line"] = ai.summary_line(summary) if show_ai and summary and not short else ""
     s["classroom"] = classroom.brief(app.db, grade=app.config.get("grade"))   # 오늘 당번·이번 주 청소 (화면에만)
+    s["class_today"] = class_today(app)
     return s
+
+
+def class_today(app):
+    """브리핑 '우리 반' 칸에 줄 오늘 결석·지각·챙길 것 (12-28 업무 잇기 가8). 학급 첫 화면과 같은 셈(classhome.home).
+    화면에만 줌: 텔레그램은 queries.today_summary 를 따로 부르므로 안 감. 결석 종류·사유와 특징 메모는 뺌."""
+    h = classhome.home(app.db, grade=app.config.get("grade"))
+    names = {r["number"]: r["name"] for r in h["students"]}
+    if not names:
+        return None
+    word = {"absent": "결석", "late": "지각", "early": "조퇴", "result": "결과"}
+    return {"marks": [{"name": names[int(n)], "kind": x["mark"], "label": word.get(x["mark"], "")} for n, x in h["status"].items() if x.get("mark")],
+            "todo": [f"{names.get(t.get('number'), '')} {t['title']}".strip() for t in h["todo"]]}
 
 
 @api("GET", "/api/week")
