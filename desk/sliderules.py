@@ -81,6 +81,47 @@ def _leaks(s):
     return list(dict.fromkeys(out))
 
 
+# ---------------------------------------------------------------- 자료에 없는 숫자 (차시 없는 발표 원고, desk/slidetalk.py)
+P_ANY = re.compile(r"\d[\d,]*(?:\.\d+)?")
+CHECK = "(확인 필요)"
+
+
+def numbers(text):
+    """글 속 수들 [(견줄 모양, 적힌 모양)]. 쉼표와 앞의 0 은 무시('1,200'='1200', '09'='9')."""
+    out = []
+    for t in P_ANY.findall(text):
+        t = t.rstrip(",")
+        a, _, b = t.replace(",", "").partition(".")
+        out.append((f"{int(a)}.{b}" if b else str(int(a)), t))
+    return out
+
+
+def words(s):
+    """그 장에서 읽거나 말하는 글 모두."""
+    cells = [c for x in (x for col in s["cols"] for x in col) if x["t"] == "table" for r in [x.get("head") or [], *(x.get("rows") or [])] for c in r]
+    return "\n".join([s["title"], s.get("eye") or "", s.get("note") or "", *(t for col in s["cols"] for x in col for t in _shown(x)), *cells])
+
+
+def strange(doc, source):
+    """원고의 수 가운데 부탁과 자료에 없는 것들. 한 자리 수(항목 세기)와, '12.10' 처럼 나눠 보면 있는 날짜는 뺌."""
+    split = lambda n: [str(int(p)) for p in n.split(".")]
+    have = {k for n, _ in numbers(source) for k in (n, *split(n))}
+    found = dict.fromkeys(n for s in doc["slides"] for n, _ in numbers(words(s)))
+    return [n for n in found if len(n) > 1 and n not in have and not ("." in n and all(p in have for p in split(n)))]
+
+
+def unsure(doc, odd):
+    out, odd = [], set(odd)
+    for s in doc["slides"]:
+        text = words(s)
+        got = list(dict.fromkeys(t for n, t in numbers(text) if n in odd))
+        if got:
+            out.append({"slide": s["id"], "item": "", "text": f"고른 자료에 없는 숫자예요: {', '.join(got[:6])}. 맞는지 봐 주세요", "odd": True})
+        if n := text.count(CHECK):
+            out.append({"slide": s["id"], "item": "", "text": f"'{CHECK}' {n}곳을 채워 주세요"})
+    return out
+
+
 def look(doc):
     """[{slide, item, text, bad?}] — lessonslides.marks 와 같은 모양."""
     out, shapes = [], {}

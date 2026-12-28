@@ -36,17 +36,19 @@ def docmake_source(app, q, body):
         raise ApiError(400, str(e)) from e
 
 
+def source_field(raw):
+    """화면이 보낸 쪽지·공문·화면 글 {kind, title, from, body, id}. 없으면 None."""
+    return {"kind": text_field(raw.get("kind"), "자료 종류", 20), "title": text_field(raw.get("title"), "자료 제목", 500),
+            "from": text_field(raw.get("from"), "보낸 분", 100), "body": text_field(raw.get("body"), "자료 글", 20000),
+            "id": raw.get("id") if type(raw.get("id")) is int else None} if isinstance(raw, dict) else None
+
+
 @api("POST", "/api/docmake/write")
 def docmake_write(app, q, body):
     """누르면 바로 쓰기 (고1·고2): {task, src?, files?, attachments?} → 학교 문서 모양 한글 파일 {file, title, text, refs, model} (desk/docdraft.py)."""
     from .. import docdraft, hwpown
     from .aichat import attachment_list, path_list
-    raw = body.get("src")
-    src = None
-    if isinstance(raw, dict):
-        src = {"kind": text_field(raw.get("kind"), "자료 종류", 20), "title": text_field(raw.get("title"), "자료 제목", 500),
-               "from": text_field(raw.get("from"), "보낸 분", 100), "body": text_field(raw.get("body"), "자료 글", 20000),
-               "id": raw.get("id") if type(raw.get("id")) is int else None}
+    src = source_field(body.get("src"))
     try:
         made = docdraft.write(app.db, app.config, _out_dir(app), text_field(body.get("task"), "무엇을 쓸지", 1000, required=True),
                               src=src, files=path_list(body.get("files")), attachments=attachment_list(body.get("attachments")),

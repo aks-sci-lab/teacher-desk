@@ -112,4 +112,12 @@ CREATE TABLE IF NOT EXISTS lesson_slide_drafts (
     fit TEXT NOT NULL DEFAULT '{}',
     said TEXT NOT NULL DEFAULT '[]'
 );
+
+-- 차시 없이 [문서 작성]에서 만든 슬라이드(desk/slidetalk.py). plan: 부탁·쓰는 자리·고른 자료의 이름과 글, fit·said 는 위 표와 같음
+CREATE TABLE IF NOT EXISTS doc_slides (
+    slide_id INTEGER PRIMARY KEY REFERENCES lesson_slides(id) ON DELETE CASCADE,
+    plan TEXT NOT NULL DEFAULT '{}',
+    fit TEXT NOT NULL DEFAULT '{}',
+    said TEXT NOT NULL DEFAULT '[]'
+);
 """

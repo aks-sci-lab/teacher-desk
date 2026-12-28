@@ -33,13 +33,16 @@ class SlideConflict(SlideError):
     pass
 
 
+SELECT = "SELECT s.*, d.plan talk FROM lesson_slides s LEFT JOIN doc_slides d ON d.slide_id = s.id"   # talk: 차시 없이 [문서 작성]에서 만든 것(desk/slidetalk.py)
+
+
 def _dir(data_dir, sid):
     return data_dir / "lesson-slides" / str(int(sid))
 
 
 def _row(db, sid):
     lessons.ensure_schema(db)   # 진도표를 한 번도 안 연 PC 에는 lesson_steps 표가 없음
-    r = db.one("SELECT * FROM lesson_slides WHERE id = ?", (int(sid),))
+    r = db.one(f"{SELECT} WHERE s.id = ?", (int(sid),))
     if not r:
         raise SlideError("없는 슬라이드예요. 창을 닫았다가 다시 열어 주세요")
     return r
@@ -65,7 +68,7 @@ def title(db, sid):
 def view(row):
     doc = json.loads(row["doc"])
     return {"id": row["id"], "step": row["step_id"], "title": row["title"], "rev": row["rev"], "updated_at": row["updated_at"],
-            "doc": doc, "marks": [*lessonslides.marks(doc), *sliderules.look(doc)]}
+            "doc": doc, "marks": [*lessonslides.marks(doc), *sliderules.look(doc), *(sliderules.unsure(doc, json.loads(row["talk"])["odd"]) if row.get("talk") else ())]}
 
 
 def named(got, data_dir):
@@ -77,16 +80,17 @@ def named(got, data_dir):
 
 
 def for_step(db, step):
+    """step: 차시 번호. 차시 없이 [문서 작성]에서 만든 것은 -(슬라이드 번호). 아직 다 쓰지 않았으면(rev 0) None."""
     lessons.ensure_schema(db)
-    r = db.one("SELECT * FROM lesson_slides WHERE step_id = ?", (step,))
-    return view(r) if r else None
+    r = db.one(f"{SELECT} WHERE d.slide_id = ?", (-step,)) if step < 0 else db.one(f"{SELECT} WHERE s.step_id = ?", (step,))
+    return view(r) if r and r["rev"] else None
 
 
 def orphans(db):
     """차시가 지워져 주인이 없는 슬라이드."""
     lessons.ensure_schema(db)
     return db.query("SELECT id, title, updated_at, json_array_length(doc, '$.slides') n FROM lesson_slides "
-                    "WHERE step_id IS NULL ORDER BY updated_at DESC, id DESC")
+                    "WHERE step_id IS NULL AND id NOT IN (SELECT slide_id FROM doc_slides) ORDER BY updated_at DESC, id DESC")
 
 
 def revs(db, sid):
@@ -213,10 +217,10 @@ def put(db, data_dir, step, doc, why):
     """앱이 고친 원고를 차시의 새 판으로(AI 원고, 넘친 장 나누기). 없으면 새로 만듦. 부르는 쪽이 db.lock 을 잡고 지금 판을 읽어 고친 것이어야 함."""
     lessons.ensure_schema(db)
     with db.lock:
-        if not db.one("SELECT id FROM lesson_steps WHERE id = ?", (step,)):
+        if step > 0 and not db.one("SELECT id FROM lesson_steps WHERE id = ?", (step,)):
             raise SlideError("없는 차시예요. 진도표를 다시 열어 주세요")
         doc, _ = lessonslides.check(doc)
-        row = db.one("SELECT id, rev FROM lesson_slides WHERE step_id = ?", (step,))
+        row = _row(db, -step) if step < 0 else db.one("SELECT id, rev FROM lesson_slides WHERE step_id = ?", (step,))
         sid, n = (row["id"], row["rev"] + 1) if row else (
             db.execute("INSERT INTO lesson_slides(step_id, doc, made_at) VALUES(?, ?, ?)", (step, json.dumps(doc, ensure_ascii=False), now_str())), 1)
         _new_rev(db, sid, n, doc, why)
@@ -298,8 +302,10 @@ def attach(db, sid, step):
 def delete(db, data_dir, sid):
     with db.lock:
         row = _row(db, sid)
+        row.pop("talk", None)
+        talk = db.query("SELECT * FROM doc_slides WHERE slide_id = ?", (row["id"],))
         old = db.query("SELECT * FROM lesson_slide_revs WHERE slide_id = ? ORDER BY rev", (row["id"],))
-        token = undo.stash(db, UNDO_KIND, {"slides": row, "revs": old, "notes": db.query("SELECT * FROM lesson_slide_notes WHERE slide_id = ?", (row["id"],))})
+        token = undo.stash(db, UNDO_KIND, {"slides": row, "revs": old, "talk": talk, "notes": db.query("SELECT * FROM lesson_slide_notes WHERE slide_id = ?", (row["id"],))})
         db.execute("DELETE FROM lesson_slides WHERE id = ?", (row["id"],))
         # 되돌리기 기간이 지난 원고의 그림 폴더 치우기
         alive = {str(r["id"]) for r in db.query("SELECT id FROM lesson_slides")}
@@ -320,7 +326,7 @@ def undelete(db, data):
     if step is not None and (not db.one("SELECT id FROM lesson_steps WHERE id = ?", (step,))
                              or db.one("SELECT id FROM lesson_slides WHERE step_id = ?", (step,))):
         row["step_id"] = None   # 그사이 차시가 없어졌거나 새 원고가 붙음 → '차시 없는 슬라이드' 로
-    for table, rows in (("lesson_slides", [row]), ("lesson_slide_revs", data["revs"]), ("lesson_slide_notes", [{k: v for k, v in r.items() if k != "id"} for r in data.get("notes") or []])):
+    for table, rows in (("lesson_slides", [row]), ("doc_slides", data.get("talk") or []), ("lesson_slide_revs", data["revs"]), ("lesson_slide_notes", [{k: v for k, v in r.items() if k != "id"} for r in data.get("notes") or []])):
         for r in rows:
             db.execute(f"INSERT INTO {table}({', '.join(r)}) VALUES({', '.join('?' * len(r))})", list(r.values()))
 

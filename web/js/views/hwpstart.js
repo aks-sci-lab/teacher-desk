@@ -6,8 +6,9 @@ import { el, clear, guarded, toast, download, modal } from '../ui.js';
 import { icon } from '../icons.js';
 import { on } from '../shell.js';
 import { bindDropZone } from '../filedrag.js';
-import { writeDoc, fillForm, fillOpen } from '../docmake.js';
+import { writeDoc, fillForm, fillOpen, slidesCard } from '../docmake.js';
 import { openHwpEditor, openBlank } from './hwpedit.js';
+import { openTalk } from '../slides/talk.js';
 import { pickForm } from './hwpforms.js';
 import { shelfDocked } from '../hwp/shelfmode.js';
 
@@ -136,15 +137,20 @@ export function mountShelf(ed) {
         ask,
         el('div.hwp-shelf-row',
             el('button.btn.small.primary', { type: 'button', title: 'AI 가 바로 써서 한글 문서로 열어요 (Ctrl+Enter)', onclick: goAsk }, icon('spark'), '초안 쓰기'),
+            el('button.btn.small.dev-only', { type: 'button', title: '연수·회의·학부모 안내용 슬라이드. 참고할 자료를 고르는 카드가 채팅창에 떠요 (개발 중)', onclick: guarded(async () => {
+                if (!ask.value.trim()) { ask.focus(); return toast('어떤 발표인지 한 줄 적어 주세요. 예) 학부모 총회 안내'); }
+                done(); await withAsk(slidesCard);
+            }) }, icon('slides'), '슬라이드로'),
             el('button.btn.small', { type: 'button', title: '내 PC 의 양식 파일을 골라 AI 로 채우기', onclick: () => formInput.click() }, icon('pc'), '양식 올리기'),
             formInput),
         el('div', { style: 'position: relative' }, fillDrop));
 
     // ③ 문서 목록: [만든 문서 | 양식 | 최근 파일] 하나만 골라 보기 (휴대폰 앱의 위쪽 단추처럼)
-    const LISTS = [['out', '만든 문서'], ['form', '양식'], ['recent', '최근 파일']];
+    const dev = document.body.classList.contains('dev');   // 슬라이드는 개발 중 기능
+    const LISTS = [['out', '만든 문서'], ...(dev ? [['slides', '슬라이드']] : []), ['form', '양식'], ['recent', '최근 파일']];
     let which = LISTS.some(([k]) => k === get(LIST_KEY)) ? get(LIST_KEY) : 'out';
     let allOut = false;   // 만든 문서는 [N개 더 보기]로 그 자리에서 다 펼침 (목록 칸이 스크롤)
-    let data = { outputs: [], forms: [], recent: [], folder: false };
+    let data = { outputs: [], slides: [], forms: [], recent: [], folder: false };
     const seg = el('div.hwp-shelf-seg', { role: 'tablist' });
     const list = el('div.hwp-shelf-list');
     const row = (name, sub, open, ...btns) => el('div.hwp-shelf-item',
@@ -170,6 +176,9 @@ export function mountShelf(ed) {
             const sendEval = await evalSender();
             rows = (allOut ? data.outputs : data.outputs.slice(0, LIST_MAX)).map(o => outRow(o, sendEval));
             empty = 'AI 로 채운 양식이나 편집기에서 저장한 문서가 여기에 모여요.';
+        } else if (which === 'slides') {
+            rows = data.slides.map(s => row(s.title, s.busy ? 'AI 가 쓰는 중' : s.n ? `${s.at.slice(0, 16)} · ${s.n}장` : '아직 다 쓰지 못했어요', () => openTalk(s)));
+            empty = '위에 어떤 발표인지 적고 [슬라이드로]를 누르면 여기에 모여요.';
         } else if (which === 'form') {
             rows = data.forms.slice(0, LIST_MAX).map(f => row(f.name, f.year ? `${f.year}학년도` : '', () => openHwpEditor({ path: f.path, name: f.name, copy: true })));
             empty = data.folder ? "업무 폴더에 '양식'·'서식' 폴더나 이름에 '양식'이 든 한글 파일이 없어요. 편집기 [★ 양식으로]로 넣을 수 있어요." : '왼쪽 아래 📂 업무 폴더에서 업무 폴더를 먼저 정해 주세요.';
@@ -177,14 +186,14 @@ export function mountShelf(ed) {
             rows = data.recent.slice(0, LIST_MAX).map(f => row(f.name, f.dir || '', () => openHwpEditor({ path: f.path, name: f.name, copy: true })));
             empty = data.folder ? '업무 폴더에서 읽어 둔 한글 파일이 아직 없어요.' : '왼쪽 아래 📂 업무 폴더에서 업무 폴더를 먼저 정해 주세요.';
         }
-        const more = which === 'out' ? data.outputs.length : which === 'form' ? data.forms.length : data.recent.length;
+        const more = which === 'out' ? data.outputs.length : which === 'slides' ? 0 : which === 'form' ? data.forms.length : data.recent.length;
         clear(list, ...(rows.length ? rows : [el('p.hwp-shelf-empty', empty)]),
             more > LIST_MAX && which !== 'out' ? el('button.hwp-shelf-more', { type: 'button', onclick: e => pickForm(e.currentTarget) }, `${more - LIST_MAX}개 더 · 찾기 ›`) : null,
             more > LIST_MAX && which === 'out' ? el('button.hwp-shelf-more', { type: 'button', onclick: () => { allOut = !allOut; draw(); } }, allOut ? '접기' : `${more - LIST_MAX}개 더 보기`) : null);
     };
     const load = async () => {
-        const [forms, docs] = await Promise.all([api.get('/api/hwpedit/forms').catch(() => null), api.get('/api/folderdoc').catch(() => null)]);
-        data = { outputs: docs?.outputs || [], forms: forms?.forms || [], recent: forms?.recent || [], folder: !!forms?.folder };
+        const [forms, docs, talks] = await Promise.all([api.get('/api/hwpedit/forms').catch(() => null), api.get('/api/folderdoc').catch(() => null), dev ? api.get('/api/slide-talk').catch(() => null) : null]);
+        data = { outputs: docs?.outputs || [], slides: talks?.decks || [], forms: forms?.forms || [], recent: forms?.recent || [], folder: !!forms?.folder };
         await draw();
     };
     const listSec = el('section.hwp-shelf-sec.grow', el('h4', '문서 목록'), seg, list);

@@ -56,6 +56,7 @@ MODULES = (
     "slidedraft",
     "slidedress",
     "slidenotes",
+    "slidetalk",
     "startnote",
     "tidyhist",
     "tidywait",
