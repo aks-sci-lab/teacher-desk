@@ -23,7 +23,7 @@
 - 주의: 자동 정리는 있는 폴더로만, 새 폴더는 '새 폴더 만들까요?' 칩으로만(선생님 12-09).
 
 ## 평가
-- 지금: 평가 홈·과목별 학기 계획서, 채점 앱 `web/exam`, 자기 평가서·독립 웹앱 `pass/self/`, 과목 세특 `desk/seteuk.py`, 명렬은 학년도별 `desk/rosteryears.py`.
+- 지금: 평가 홈·과목별 학기 계획서, 새 평가 창 `evalnew.js`, 채점 앱 `web/exam`, 자기 평가서·독립 웹앱 `pass/self/`, 과목 세특 `desk/seteuk.py`, 명렬은 학년도별 `desk/rosteryears.py`.
 - 다음: 태블릿 답 → 채점 넘기기 단추는 개발자 모드로 만듦(`evalwb-take.js`), 태블릿 확인(G2) 뒤 보통 화면 → M3b·M5·M6. 전사: 🎯 시험 창으로 잰 뒤 방식 정함.
 - 주의: `pass/`·Firebase 규칙이 바뀌면 따로 머지 + 선생님 규칙 다시 게시, 평가가 열린 시간엔 머지 안 함. 스킬 `td-exam-app`.
 

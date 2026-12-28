@@ -244,7 +244,7 @@ export function openWin(o) {
 
     const drawBtns = () => {
         const isMax = w.mode === 'max';
-        clear(modeBtns, o.tool || null, evalBtn, sendBtn, more,
+        clear(modeBtns, o.tool || null, sendBtn, evalBtn, more,
             svgBtn(isMax ? 'normal' : 'max', isMax ? '원래 크기로' : '전체 화면', () => w.setMode(isMax ? 'normal' : 'max')),
             svgBtn('min', '접기 (위쪽 탭에 남음)', () => w.minimize()),
             svgBtn('close', '닫기', () => w.requestClose()));
