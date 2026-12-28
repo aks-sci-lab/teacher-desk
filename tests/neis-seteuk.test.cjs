@@ -188,7 +188,7 @@ test('다른 곳에서 온 메시지·모르는 일은 답하지 않음', () => 
 test('세특 파일: 단추 누르기·바깥 통신 없음, page-bridge 는 SETEUK_ 를 넘김, postMessage 는 * 아님', () => {
   for (const f of ['page-seteuk.js', 'seteuk-core.js', 'popup-seteuk.js']) {
     const s = read(f);
-    assert.doesNotMatch(s, /\.click\(|dispatchEvent|clickEkbButton|clickDomElement/, `${f} 단추 안 누름`);
+    assert.doesNotMatch(s, /\.click\(|dispatchEvent|NeisClick/, `${f} 단추 안 누름`);
     assert.doesNotMatch(s, /\bfetch\(|XMLHttpRequest|sendBeacon|WebSocket|chrome\.storage\.local/, `${f} 바깥 통신·오래 남는 저장 없음`);
   }
   assert.match(read('page-bridge.js'), /startsWith\('SETEUK_'\)\) return/);

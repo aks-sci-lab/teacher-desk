@@ -774,6 +774,8 @@ document.addEventListener('DOMContentLoaded', async () => {
       setLog(res?.error || '양식 다운로드 실패', 'err');
       return;
     }
+    const byHand = res.skipped?.length ? `[${[...new Set(res.skipped)].join('], [')}] 창은 확장이 열지 않아요. 직접 연 뒤 다시 누르면 그 안의 양식을 받아요.` : '';
+    if (res.count === 0 && byHand) return setLog(byHand, 'err');
     if (res.count === 0) {
       setLog('다운로드 가능한 업로드 양식 버튼을 찾지 못했습니다. (엑셀내려받기 포함 옵션을 켜거나 대상 화면을 확인해 주세요)', 'err');
       return;

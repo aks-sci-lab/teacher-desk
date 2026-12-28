@@ -13,6 +13,7 @@
   function injectPageBridge() {
     if (document.getElementById('neis-auto-generic')) return;
     const files = IS_NEIS ? [
+      ['neis-auto-click-allow', 'click-allow.js'],
       ['neis-auto-page-bridge', 'page-bridge.js'],
       ['neis-auto-seteuk-core', 'seteuk-core.js'],
       ['neis-auto-page-seteuk', 'page-seteuk.js'],
