@@ -48,3 +48,4 @@ description: 작업을 하나 마칠 때마다 쓰기. 이번 작업 방법이 �
 - `td-exam-app` — 평가 채점 앱(`web/exam`) 고치기: 파일 지도·함정·시험
 - `td-embed-app` — 다른 저장소 웹앱을 데스크 안에 새로 들여오기
 - `td-web-hosting` — 웹 화면(ssaem-easy.web.app)·PC 도우미 연결
+- `td-usage-count` — 계획 전에 학교 PC 실제 자료에서 기능별 쓰임새를 개수만 세기(읽기만, 세는 명령은 PC 안에서)
