@@ -399,6 +399,6 @@ class BriefMergeTests(unittest.TestCase):
             self.assertNotIn("지운 줄", text)
             # 다 지웠으면 빈 머리 대신 한 줄
             db.set_meta("ai_hidden", ["todo|11/06(금)|계획서제출", "todo|11/02(월)|연수신청", "note|상시|급식메뉴변경", "note|상시|지운줄"])
-            self.assertIn("(AI 요약은 모두 지웠습니다)", Bot(db, env.config).brief_text(date(2026, 10, 29)))
+            self.assertIn("(AI 요약 줄은 모두 지웠거나 끝낸 일입니다)", Bot(db, env.config).brief_text(date(2026, 10, 29)))
         finally:
             env.close()

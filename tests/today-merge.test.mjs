@@ -48,6 +48,15 @@ test('요약 글을 칸으로 나누고 참고 번호를 자료 번호로', () =
     assert.equal(mergeAi([{ text: '그냥 글', ids: [] }], TODAY), null);
 });
 
+test('끝낸 자료의 줄(서버가 알려 준 이름표)은 빠지고, 모두 끝나도 요약은 있는 것으로', () => {
+    const all = mergeAi([{ text: AI, ids: IDS }], TODAY);
+    const ai = mergeAi([{ text: AI, ids: IDS }], TODAY, [all.todo[0].key]);
+    assert.deepEqual(ai.todo.map(r => r.key), all.todo.slice(1).map(r => r.key));
+    assert.deepEqual(ai.event, all.event);
+    const none = mergeAi([{ text: AI, ids: IDS }], TODAY, [...all.todo, ...all.event, ...all.note].map(r => r.key));
+    assert.deepEqual(none, { todo: [], event: [], note: [] });
+});
+
 test('같은 일은 한 칸에만: 할 일로 옮긴 자료·일정이 있는 AI 줄과 마감은 빠짐', () => {
     const r = arrange(fake(), todos, mergeAi([{ text: AI, ids: IDS }], TODAY), [], '12:10', TODAY);
     // 할 일: 내 목록 2 + 7일 안 마감(기말 성적) + AI 가 찾은 새 할 일(연수 이수증)

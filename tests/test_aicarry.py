@@ -66,6 +66,32 @@ class CarryTests(unittest.TestCase):
     def whats(self, today=FRI):
         return [r["what"] for r in self.rows(today)]
 
+    def test_rows_of_finished_items_are_gone_in_app_and_telegram(self):
+        """12-28 업무 잇기 가5: 자료를 끝내면 그 자료의 AI 할 일이 브리핑·텔레그램에 다시 나오지 않고, 끝냄을 풀면 돌아옴."""
+        from desk.tg.remind import RemindMixin
+        self.evening()
+        one, two, three = self.old
+        tg = RemindMixin()
+        tg.db = self.db
+        remind = lambda: [r["text"] for r in tg.remind_ai_todos(date(2026, 12, 14))]   # noqa: E731
+        todos = lambda: [t["text"] for t in ai_todos(self.db, FRI)]                    # noqa: E731
+        self.assertEqual((aicarry.finished_keys(self.db, FRI), remind()), (set(), ["방과후 신청서 제출"]))
+        self.db.execute("UPDATE items SET status = 'done' WHERE id = ?", (three,))
+        self.assertEqual(aicarry.finished_keys(self.db, FRI), {"todo|12/14(월)|방과후신청서제출"})   # 행사는 남고, [1, 3] 은 1 이 안 끝나 남음
+        self.assertEqual(remind(), [])
+        self.assertNotIn("방과후 신청서 제출", todos())
+        self.assertIn("성적 처리 계획서 제출", todos())
+        self.db.execute("UPDATE items SET status = 'read' WHERE id = ?", (three,))
+        self.assertIn("방과후 신청서 제출", todos())
+
+    def test_same_row_from_an_open_item_stays(self):
+        self.evening()
+        week = self.db.get_meta("ai_weekly")
+        week["updates"] = [{"at": "2026-12-10 19:00", "text": "## 꼭 할 일\n- 12/14(월) · 방과후 신청서 제출 [1]", "ids": [self.old[0]]}]
+        self.db.set_meta("ai_weekly", week)
+        self.db.execute("UPDATE items SET status = 'done' WHERE id = ?", (self.old[2],))
+        self.assertEqual(aicarry.finished_keys(self.db, FRI), set())
+
     def test_next_morning_keeps_open_deadlines_and_undated(self):
         self.evening()
         r = self.morning()

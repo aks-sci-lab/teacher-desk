@@ -169,6 +169,21 @@ def _finished(db, r):
     return bool(got) and all(got)
 
 
+def finished_keys(db, today=None):
+    """지금 요약에서 끝낸(숨긴) 자료의 줄 이름표 — 브리핑·텔레그램이 같이 뺌. '끝냄 풀기' 를 하면 다음에 볼 때 다시 나옴.
+    같은 줄이 안 끝난 자료에서도 나왔으면 남김."""
+    week, over, still = db.get_meta("ai_weekly") or {}, set(), set()
+    for block in [*(week.get("updates") or []), week]:
+        for r in rows_of(block, today or date.today()):
+            (over if _finished(db, r) else still).add(r["key"])
+    return over - still
+
+
+def gone_keys(db, today=None):
+    """보이지 않을 요약 줄: 선생님이 지운 줄 + 끝낸 자료의 줄."""
+    return set(db.get_meta("ai_hidden", [])) | finished_keys(db, today)
+
+
 def _same(old, new):
     return old["kind"] == new["kind"] and alike(old["what"], new["what"]) and (
         old["date"] == new["date"] or old["date"] is None)

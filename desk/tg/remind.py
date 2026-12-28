@@ -16,6 +16,7 @@ import re
 from datetime import date, datetime, timedelta
 
 from .common import *  # noqa: F401,F403
+from .. import aicarry
 from .alert import RED, QUIET, school_off   # 알리기 한 곳 (텔레그램 개편 T1·T3a)
 
 REMIND_BEFORE = 30        # 시각이 있는 일: 몇 분 전에 알림
@@ -104,9 +105,9 @@ class RemindMixin:
         return plain, [f"am:{day.isoformat()}"] + [f"d:{it['key']}:{day}" for it in plain]
 
     def remind_ai_todos(self, day):
-        """브리핑 AI 요약의 '꼭 할 일' 중 그날 날짜인 줄 (지운 줄은 뺌). 같은 날·같은 글은 한 줄만 (새 요약이 같은 일을 다시 써도)."""
+        """브리핑 AI 요약의 '꼭 할 일' 중 그날 날짜인 줄 (지운 줄·끝낸 자료의 줄은 뺌). 같은 날·같은 글은 한 줄만 (새 요약이 같은 일을 다시 써도)."""
         res = self.db.get_meta("ai_weekly") or {}
-        hidden = set(self.db.get_meta("ai_hidden", []))
+        hidden = aicarry.gone_keys(self.db, day)
         blocks = [(u.get("text", ""), u.get("ids") or []) for u in (res.get("updates") or [])] + [(res.get("text") or "", res.get("ids") or [])]
         out, seen = [], set()
         for text, ids in blocks:

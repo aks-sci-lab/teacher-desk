@@ -5,12 +5,13 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 
 import contextlib
 
-from .. import docmeta
+from .. import aicarry, docmeta
 from ..server import *  # noqa: F401,F403  공통 도우미(need·check_date·api 등)와 기능 모듈
 
 @api("GET", "/api/ai/weekly")
 def ai_weekly_get(app, q, body):
-    return {**app.ai_job.state(), "auto_window": aiclass.window(app.db, app.config)}
+    # finished: 끝낸 자료에서 나온 줄 — 브리핑이 텔레그램과 똑같이 뺌 (2026-12-28 업무 잇기 가5)
+    return {**app.ai_job.state(), "auto_window": aiclass.window(app.db, app.config), "finished": sorted(aicarry.finished_keys(app.db))}
 
 
 @api("GET", "/api/ai/auto-window")
