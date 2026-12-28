@@ -8,7 +8,7 @@
 // - 저장은 이 PC(data/desk.db eval_draft)에 저절로. 올리기·열기는 evalwb-cloud.js.
 // - 0.6.167 학생 자기 평가서(mode 'self'): 새로 만들기 팝업의 세 번째 카드. 서버가 기본 틀(척도 + 글쓰기)로 만들고,
 //   ① 계획서·채점 기준표 없이 ① 문항(맨 위에 평가 정보) → ② 열기 → ③ 받은 답.
-// - 0.6.147(D3b) 치르는 방식(📱 태블릿 / 📄 종이) 고르기 팝업·이름 옆 칩, [문서 작성]·한글 편집기에서 보낸 문서로 새 평가(evalwb-mode.js).
+// - 0.6.147(D3b) 치르는 방식(📱 태블릿 / 📄 종이) 고르기 팝업·이름 옆 칩, [문서 작성]·한글 편집기에서 보낸 문서로 새 평가(evalnew.js).
 import { api } from '../api.js';
 import { el, clear, toast, guarded } from '../ui.js';
 import { openUploadPick } from '../uploadpick.js';
@@ -21,6 +21,7 @@ import { stepBar } from './evalwb-steps.js';
 import { selfView } from './evalwb-selfview.js';
 import { liveInfo, liveConfirm } from './evalwb-classes.js';
 import { blockCount, cloneSheet, isEmptySheet, totalPoints } from './evalwb-sheet.js';
+import { askNew } from './evalnew.js';
 import { MODES, TABLET_ONLY, askMode, modeOf, paperStep } from './evalwb-mode.js';
 import { josa } from '../josa.js';
 import { gradeStep, takeButton, takeOn } from './evalwb-take.js';
@@ -256,20 +257,28 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         else toast(`${MODES[next].ico} ${MODES[next].title} 치르게 바꿨어요. 진행 단계도 그 방식에 맞게 바뀌었어요.`);
     });
 
-    // [문서 작성]·한글 편집기에서 [📤 수행평가로 보내기] (D3b): 방식 고르기 → 새 평가(원본 붙여 둠) → AI 초안을 채팅창 카드로
-    // 새 평가는 어느 과목에도 안 붙은 채로 생기고, 평가 홈 '계획서에 안 붙은 평가' 에서 영역 줄에 붙임
-    const receiveDoc = guarded(async doc => {
-        const m = await askMode({ docName: doc.name });
-        if (!m) return false;
+    // 새 평가 만들기(evalnew.js 창 하나): 과목 카드 { area } · 문서 창에서 온 문서 { doc } · 준비 단계의 빈 평가를 문서로 { fill: true }
+    // 문서를 골랐으면 원본을 평가에 붙여 두고 AI 초안을 채팅창 카드로. 만들었으면 true
+    const makeNew = guarded(async ({ area = null, doc = null, fill = false } = {}) => {
+        const r = await askNew({ area, doc, fill: fill ? { mode: evalMode() } : null });
+        if (!r) return false;
         if (saveTimer) await saveNow();
-        const r = await api.postBytes('/api/evalwb/from-doc', { name: doc.name, mode: m }, doc.bytes);
+        let made = null;
+        const d = r.doc ? null : await api.post('/api/evalwb', { title: area ? area.title || area.label : '새 평가', mode: r.mode, ...r.place });
+        if (r.doc) made = await api.postBytes('/api/evalwb/from-doc', { name: r.doc.name, mode: r.mode, ...r.place, draft_id: fill ? wb.cur.id : null }, r.doc.bytes);
         wb.step = 'plan';
-        await load(r.draft.id);
-        const me = `📤 ${josa(doc.name, '을')} 수행평가로 바꿔 줘 (${MODES[m].title})`;
+        wb.taking = false;
+        await load(made ? made.draft.id : d.id);
+        onStep?.(wb.step);
+        if (!made) return true;
+        const { subject, area: line } = wb.cur.stages || {};
+        if (!fill) toast(subject ? `'${[subject, line].filter(Boolean).join(' · ')}'에 붙였어요. 원본 문서도 이 평가에 같이 있어요.` : '과목에 안 붙은 평가로 만들었어요. [평가]의 과목 화면 아래에서 계획서 줄에 붙일 수 있어요.', 'info', 6000);
+        const me = `📤 ${josa(r.doc.name, '을')} 수행평가로 바꿔 줘 (${MODES[r.mode].title})`;
         runDockTask({ me,
-            note: `📄 문서 ${Number(r.chars || 0).toLocaleString()}자${r.truncated ? '(앞부분)' : ''} 함께 보냄`,
+            note: `📄 문서 ${Number(made.chars || 0).toLocaleString()}자${made.truncated ? '(앞부분)' : ''} 함께 보냄`,
             wait: 'AI 가 문서의 문항을 블록과 채점 기준표로 바꾸는 중… (1~3분)',
-            run: h => aiCall('draft', { plan_name: doc.name, plan_text: r.text }, h, '', me) });
+            run: h => aiCall('draft', { plan_name: r.doc.name, plan_text: made.text }, h, '', me) });
+        return true;
     });
 
     // ---------------------------------------------------------------- 미리보기 (학생 태블릿)
@@ -371,6 +380,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
                     : el('div', el('div.wb-drop-big', '📥 평가계획서를 여기에 끌어 놓으세요'),
                         el('div.small.muted', '한글(.hwp·.hwpx)·PDF·워드 · 누르면 파일 고르기 · AI 가 블록과 채점 기준표 첫 초안을 만들어 오른쪽 AI 채팅창에 보여 줘요'))),
             empty ? el('div.row.wb-or', el('span.small.muted', '계획서 파일 없이 시작하려면'),
+                el('button.btn.small', { type: 'button', title: '앱에서 만든 문서나 업무 폴더 문서의 문항을 학생 답 칸과 채점 기준표로', onclick: () => makeNew({ fill: true }) }, '만든 문서로 채우기'),
                 d.area_id ? el('button.btn.small.primary', { type: 'button', onclick: rowDraft, title: '앱 안 계획서 표의 이 평가 줄(이름·비율·시기·방법)로 AI 초안' }, '📋 계획서 표의 이 줄로 AI 초안') : null,
                 evalMode() === 'tablet' ? el('button.btn.small', { type: 'button', onclick: guarded(async () => { if (await setSheet(await basicTemplate(wb.cur.title), '기본 틀')) show('build'); }) }, '기본 틀(AI 대화 → 정리 → 돌아보기)로 시작') : null,
                 el('button.btn.small', { type: 'button', onclick: () => { show('build'); addBlock(ctx); } }, '빈 평가에 블록 더하기')) : null,
@@ -466,7 +476,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
         show(step) { show(step); },
         setActive(v) { active = v; if (wb.loaded) syncTask(); else if (!v) setDockTask(null); },
         flush: () => saveTimer && saveNow(),
-        receiveDoc,
+        makeNew,
         destroy() { life.abort(); sizeWatch?.disconnect(); },
     };
 }
