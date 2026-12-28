@@ -9,7 +9,7 @@
 import json
 from datetime import date
 
-from . import lessons
+from . import lessons, schoolyear
 from .db import now_str
 
 today = date.today   # 시험에서 바꿔 끼움
@@ -17,8 +17,7 @@ METAS = ("lesson_hidden", "lesson_old_classes")
 
 
 def school_year(d=None):
-    d = d or today()
-    return d.year if d.month >= 3 else d.year - 1
+    return schoolyear.of(d or today())
 
 
 def _start(year):

@@ -298,7 +298,7 @@ def collect(db, sid, year, term, config=None):
                         "sub": "자기 평가서 웹앱" if kind == "selfweb" else "표 파일", "ok": bool(st),
                         "note": "" if st else "학생 줄이 없어요", "at": r["updated_at"],
                         "ctx": "학생이 스스로 쓴 글" if kind == "selfweb" else "선생님이 넣은 표", "students": {}, "cands": st})
-    refs = seteuk_who.refs(db, config, sources)
+    refs = seteuk_who.refs(db, config, sources, year)
     seteuk_who.settle(sources, refs, get_opts(db, sid, year, term)["who"])
     return {"subject": sub, "refs": refs, "plan": plan, "grade": grade0, "year": year, "term": term, "sources": sources}
 

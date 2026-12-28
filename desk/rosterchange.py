@@ -15,7 +15,7 @@
 import json
 from datetime import date, datetime, timedelta
 
-from . import absence, lessonyear, mydata
+from . import absence, lessonyear, mydata, rosteryears
 from .classroom import ClassError, is_school_day, need
 from .db import now_str
 from .queries import bump_attendance_rev
@@ -25,7 +25,7 @@ HOWS = ("new", "move", "name")
 MANY = 3                             # 이만큼 빠지면 저장 전에 한 번 물음 (한두 명은 전출로 봄)
 KEEP_DAYS = 30                       # 새 학년도가 아닌 보관(번호·이름 바꾸기, 되돌리기 전)을 두는 날수
 TABLES = ("students", "class_data", "class_history", "class_tasks", "class_task_marks", "class_call_drafts")
-METAS = ("roster_left", "roster_gone")
+METAS = ("roster_left", "roster_gone", rosteryears.CLASS_META)
 # 번호와 이름을 함께 적어 둔 올해 기록: (표, 날짜 칸, 번호 칸)
 RECORDS = (("passes", "date", "student_number"), ("absences", "start_date", "student_number"),
            ("attendance_marks", "date", "student_number"), ("class_counsel", "date", "number"))
@@ -201,7 +201,7 @@ def _names_changed(db, p):
         + ([f"[수업] 진도 ✓ {marks}개를 보관하고 비워요. 차시와 자료는 그대로예요."] if marks else [])
         + (["학부모 연락처는 새 명단에 적힌 것만 넣어요. 작년 연락처는 이어 받지 않아요."] if phones else [])
         + ["출결과 상담 기록은 작년 학생 이름으로 그대로 남아요."] + end
-        + (["채점·설문에 쓰는 '학교 전체 명렬'은 따로예요. 새 명렬이 나오면 ⚙ 설정에서 올려 주세요."] if _whole_roster(db) else []),
+        + (["채점·설문에 쓰는 '학교 전체 명렬'은 따로예요. 새 명렬이 나오면 ⚙ 설정에서 올려 주세요. 지난 평가는 지난 명렬로 그대로 보여요."] if _whole_roster(db) else []),
         "move": ([f"번호가 바뀐 학생 {walk}명은 메모·자리·역할·제출물이 새 번호로 따라가요."] if walk else [])
         + ([f"새로 온 학생은 빈칸으로 시작해요: {_nums(fresh, new)}."] if fresh else [])
         + ([f"명단에서 빠진 학생 것은 보관해요: {_nums(gone, old)}."] if gone else [])
@@ -357,7 +357,7 @@ def save(db, config, rows, how=None, same=None):
         left = {str(n): name for n, name in p["old"].items() if n not in p["new"]}
         need(not asked["back"] or how == "new", "명단에서 빠졌던 학생과 이름이 같은 학생이 있어요. 화면을 새로 고친 뒤 다시 저장해 주세요")
         if not asked["ask"] and not _walks(p) and not p["back"]:
-            return _save_quiet(db, rows, left, asked["out"], _records(db, p["moves"]))
+            return _save_quiet(db, config, rows, left, asked["out"], _records(db, p["moves"]))
         if not asked["ask"]:
             how = "move"
         need(how, "같은 번호의 이름이 달라졌어요. 화면을 새로 고친 뒤 다시 저장해 주세요")
@@ -390,6 +390,7 @@ def save(db, config, rows, how=None, same=None):
             c = db.conn
             data["records"] = _set_records(c, moving, "before", "after")
             aid = _archive(db, how, year - 1 if how == "new" else lessonyear.school_year(today()), data)
+            lessonyear.put_meta(c, rosteryears.CLASS_META, rosteryears.class_saved(db, config, year if how == "new" else None))
             if how == "new":
                 _empty(c, duty_start)
                 if lessons:
@@ -417,7 +418,7 @@ def save(db, config, rows, how=None, same=None):
     return aid
 
 
-def _save_quiet(db, rows, left, out, moving):
+def _save_quiet(db, config, rows, left, out, moving):
     """물을 것이 없는 저장. moving: 이름의 빈칸만 달라진 학생의 올해 기록(안 바꾸면 출석부에서 두 줄로 갈라짐). 빠지는 학생이 있으면(out) 연락처까지 든 바꾸기 전 것을 같은 묶음으로 보관."""
     data = _snapshot(db, False) if out else None
     rows = _with_phones(db, rows, "drop", {r["number"]: r["number"] for r in rows})
@@ -425,6 +426,7 @@ def _save_quiet(db, rows, left, out, moving):
     db.conn.execute("BEGIN IMMEDIATE")
     try:
         moved = _set_records(db.conn, moving, "before", "after")
+        lessonyear.put_meta(db.conn, rosteryears.CLASS_META, rosteryears.class_saved(db, config))
         if out:
             data["records"] = moved
             aid = _archive(db, "drop", lessonyear.school_year(today()), data)

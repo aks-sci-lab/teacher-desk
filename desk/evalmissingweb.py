@@ -10,7 +10,7 @@
 import re
 from datetime import datetime
 
-from . import evalmissing, evalrun, evalroster, seteuk_src
+from . import evalmissing, evalrun, evalroster, schoolyear, seteuk_src
 from .seteuk_who import name_key
 
 ITEMS = [f"a{i}{k}" for i in (1, 2) for k, _ in seteuk_src.SELF_ITEMS] + [seteuk_src.SELF_FEEL[0]]
@@ -51,6 +51,15 @@ def forms(cloud):
              "day": datetime.fromtimestamp(int(f["at"]) / 1000).strftime("%Y-%m-%d") if f["at"].isdigit() else ""} for f in seteuk_src.self_forms(cloud)]
 
 
+def _year(form):
+    """서식을 만든 날의 학년도(그 학년도 명렬로 견줌)."""
+    at = str(form.get("createdAt") or "")
+    try:
+        return schoolyear.of(int(at) / 1000 if at.isdigit() else at or None)
+    except ValueError:
+        return schoolyear.of()
+
+
 def report(db, config, cloud, fid):
     if not re.fullmatch(r"[A-Za-z0-9]{8,40}", str(fid or "")):
         raise seteuk_src.SrcError("자기 평가서 번호가 맞지 않아요.")
@@ -62,7 +71,7 @@ def report(db, config, cloud, fid):
     docs = [_doc(s) for s in cloud.list(f"selfs/{fid}/subs")]
     names = list(dict.fromkeys(evalroster.norm(c) for c in form.get("classes") or []))
     roster = {}
-    for r in evalroster.desk_rows(db, config):
+    for r in evalroster.desk_rows(db, config, _year(form)):
         roster.setdefault(f"{r['g']}-{r['ban']}", []).append(r)
     whole = {(c, r["no"]): r["name"] for c, rows in roster.items() for r in rows}
 

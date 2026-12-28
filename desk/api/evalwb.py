@@ -5,7 +5,7 @@ desk/api/__init__.py 의 MODULES 목록으로 불러 길(@api)을 등록합니�
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
-from .. import evalcloud, evalgone, evalplan, evalplan_src, evalroster, evalsched, evalselfseat, evalterm, evalwb, selfeval
+from .. import evalcloud, evalgone, evalplan, evalplan_src, evalroster, evalsched, evalselfseat, evalterm, evalwb, evalyear, selfeval
 from . import selfeval as apiself
 
 
@@ -87,7 +87,7 @@ def evalwb_get(app, q, body, did):
     # 설문은 QR·주소 하나(선생님 2026-12-16 "학반마다 큐알코드가 다 달라?"): 맨 처음 반 주소 — 학번으로 자기 반에 감(route)
     common_url = app.evalcloud.student_url(on_cloud[0]["eval_id"]) if on_cloud and evalselfseat.is_common(d) else ""
     return {**d, "cloud_eval": row, "class_roster": board, "rules_ok": rules, "common_url": common_url, "cloud": app.evalcloud.connected(), "stages": evalplan.draft_stages(app.db, d["id"]), "seats": _seats(app, d["eval_id"]) if row else [],
-            "classes": [{**c, "expected": len(evalroster.for_class(app.db, app.config, c["name"]))} for c in cls],   # 명렬 학생 수(설문 칩의 '/N')
+            "classes": [{**c, "expected": len(evalroster.for_eval(app.db, app.config, c["eval_id"], c["name"]))} for c in cls],   # 명렬 학생 수(설문 칩의 '/N')
             "src": evalwb.src_file(app.config.data_dir, d["id"]) is not None}
 
 
@@ -161,7 +161,7 @@ def evalwb_publish(app, q, body, did):
             evalwb.set_eval_id(app.db, d["id"], None)
             d = _wb(evalwb.get_draft, app.db, d["id"])
     name = evalroster.norm(text_field(body.get("class_name"), "반 이름", 40, False)) if body.get("class_name") else ""
-    rows = evalroster.for_class(app.db, app.config, name) if name and not d["eval_id"] and count else []
+    rows = evalroster.for_class(app.db, app.config, name, evalyear.of_draft(app.db, d["id"])) if name and not d["eval_id"] and count else []
     if rows:   # 데스크 명렬에 있는 반은 그 학생 수만큼(2026-12-16 선생님 "명렬이 있는데 왜 명렬은 참고 안해?")
         count = min(len(rows), evalcloud.MAX_SEATS)
     try:

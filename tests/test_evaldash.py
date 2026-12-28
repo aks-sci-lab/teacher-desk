@@ -83,7 +83,7 @@ class BoardTests(unittest.TestCase):
         put = lambda pages: examstore.apply(self.db, self.dir, "essay-grader-ws", "k",   # noqa: E731
                                             [{"op": "put", "key": "S:w1", "value": {"qs": [{"id": "q1"}], "pages": pages}}])
         roster = [{"no": 1, "name": "김가온"}, {"no": 2, "name": "이하늘"}, {"no": 3, "name": "박나래"}]
-        with mock.patch.object(evaldash.evalroster, "for_class", lambda db, c, cls: roster if cls == "1-1" else []):
+        with mock.patch.object(evaldash.evalroster, "for_class", lambda db, c, cls, year=None: roster if cls == "1-1" else []):
             put([page(1), page(3)])
             g = evaldash._grading(self.db, "w1", 1, {})
             self.assertEqual((list(g), g["1-1"]["done"], g["1-1"]["total"], g["1-1"]["absent"]), (["1-1"], 3, 3, [("r:1-1:2", 2, "이하늘")]))

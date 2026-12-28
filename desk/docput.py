@@ -18,7 +18,7 @@ import re
 import threading
 from datetime import date
 
-from . import ai, chatmem, cleantext, docmaterials, docmeta, evalplan, evalterm, studentdoc
+from . import ai, chatmem, cleantext, docmaterials, docmeta, evalplan, evalterm, schoolyear, studentdoc
 
 MAX_ITEMS = 200          # 예전 60: 81곳인 양식 뒤쪽이 말없이 빠졌음(12-24 점검 4번). 넘거나 답이 잘리면 more → 화면이 이어서 물음
 MAX_OPS = 40
@@ -194,7 +194,7 @@ def my_info(config, today=None, db=None, about=""):
     """문서 쓰는 AI 에 주는 내 정보 (12-10 점검 담임 어·정할 것 바: 내 반·이름·날짜를 몰라 '(확인 필요)' 투성이였음).
     db 를 주면 과목·부서와 이 일(about)에 관계있는 채팅 기억도 (2026-12-28 업무 잇기 가2). 새 문서·기안문·빈칸 채우기만 씀."""
     d = today or date.today()
-    year = d.year if d.month >= 3 else d.year - 1
+    year = schoolyear.of(d)
     rows = [f"오늘: {d.isoformat()}({ai.WEEKDAYS[d.weekday()]}) · {year}학년도"]
     for key, label in (("school_name", "학교"), ("teacher_name", "내 이름")):
         v = str(config.get(key) or "").strip()

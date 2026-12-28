@@ -66,7 +66,7 @@ def _common(db, config, name, evals, every, keys):
     """공통 QR 설문(학번·이름으로 들어옴): 전체 명렬 학생마다. evals = 이 반 평가 번호들, every = 이 설문 모든 반의 자리
     (다른 반 QR 로 잘못 들어가 낸 학생도 낸 것으로), keys = 이 설문의 반 이름들. → (학생 줄, odd, 명렬이 있는지)"""
     mine = [s for s in every if s["eval_id"] in evals and (s["sid"] or s["came"])]
-    rows = evalroster.for_class(db, config, name)
+    rows = evalroster.for_eval(db, config, evals[0], name)
     if not rows:
         return [{"who": [f"t:{s['eval_id']}:{s['code']}"], "no": None, "name": s["label"] or s["sid"] or s["code"], "state": s["state"], "why": s["why"]}
                 for s in mine], [], False
@@ -196,10 +196,10 @@ def report(db, config, draft_id=None, area_id=None, cloud=None):
     marks, grading, grade = {}, {}, None
     if area_id:
         marks = {r["who"]: r for r in db.query("SELECT * FROM eval_absent WHERE area_id = ?", (area_id,))}
-        g = db.one("SELECT s.grade FROM eval_area a JOIN eval_plan p ON p.id = a.plan_id JOIN eval_subject s ON s.id = p.subject_id WHERE a.id = ?", (area_id,))
+        g = db.one("SELECT s.grade, p.year FROM eval_area a JOIN eval_plan p ON p.id = a.plan_id JOIN eval_subject s ON s.id = p.subject_id WHERE a.id = ?", (area_id,))
         grade = evalrun.grade_of(g["grade"]) if g else None
         ws = evalexport.linked_ws(db, area_id, [d["id"] for d in drafts])
-        grading = evaldash._grading(db, ws, grade, config) if ws else {}
+        grading = evaldash._grading(db, ws, grade, config, g["year"] if g else None) if ws else {}
     away = {who for g in grading.values() for who, _, _ in g["absent"]}
     classes = _tablet(db, config, drafts, marks, away, grade, area_id)
     kind = "tablet" if classes else "none"

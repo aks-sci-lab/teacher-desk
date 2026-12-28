@@ -10,6 +10,7 @@ import mimetypes
 import os
 import re
 import secrets
+import sqlite3
 import threading
 import time
 from datetime import date, datetime, timedelta
@@ -119,6 +120,11 @@ class App:
         self.item_ai = ai.ItemJob(db, config, busy=lambda: self.ai_job.running,
                                   gate=lambda: aiclass.allowed(db, config))
         self.gcal = gcal.Sync(db, config)   # 선생님 구글 캘린더와 일정 공유 (desk.py 가 뒤에서 켬)
+        from . import rosteryears
+        try:   # 우리 반 명단이 몇 반 것인지 처음 한 번 적어 둠(새 학년도로 넘길 때 지난 명렬로 두려고)
+            rosteryears.mark_class(db, config)
+        except sqlite3.Error:
+            pass
         self.evalcloud = evalcloud.EvalCloud(db, config)   # 0.6.137 수행평가 클라우드(평가용 Firebase)
         from . import studentai
         self.studentai = studentai.Answerer(db, config, self.evalcloud)   # 0.6.155 학생 AI 질문에 데스크 AI 가 답함(desk.py 가 켬)

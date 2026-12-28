@@ -19,9 +19,9 @@ def name_key(name):
     return re.sub(r"[^가-힣a-z]", "", str(name or "").lower())
 
 
-def refs(db, config, sources):
-    """(반, 번호) → 이름. 명렬이 먼저, 없으면 채점 앱·데스크 자기 평가서의 이름."""
-    out = {(f"{r['g']}-{r['ban']}", int(r["no"])): r["name"] for r in evalroster.desk_rows(db, config or {}) if r["no"]}
+def refs(db, config, sources, year=None):
+    """(반, 번호) → 이름. year = 세특을 쓰는 학년도(그 학년도 명렬만). 명렬이 먼저, 없으면 채점 앱·데스크 자기 평가서의 이름."""
+    out = {(f"{r['g']}-{r['ban']}", int(r["no"])): r["name"] for r in evalroster.desk_rows(db, config or {}, year) if r["no"]}
     for s in sources:
         if "cands" in s:
             continue

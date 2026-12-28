@@ -59,4 +59,7 @@ const PCS=(()=>{const E=window.EVALAI_DESKTOP,on=!!(E&&E.store&&E.token&&typeof 
    booted=true;if(!d.found)cfgPush()}catch{booted=true}}
  function cfgPush(){if(!on||!booted)return;let v;try{v=JSON.parse(localStorage.cfg3||'null')}catch{}if(v){delete v.key;delete v.key2;delete v.cvKey}/* API 키는 PC 표에 두지 않음(백업과 같게) */if(v)tx('essay-grader','k','readwrite',s=>{s.put(v,'CFG3')}).catch(()=>{})}
  if(on){ready=migrate().catch(e=>{console.warn('채점 자료 옮기기',e);PCS.moveErr=String(e?.message||e)});ready.then(cfgBoot);ready.then(()=>setTimeout(()=>{if(typeof msg!=='function')return;if(PCS.moved)msg(`브라우저에 있던 채점 자료 ${PCS.moved}개를 이 PC 로 옮겼어요. 이제 채점 자료는 이 PC 에 저장돼요(브라우저 쪽은 그대로 남겨 둠).`);else if(PCS.moveErr)msg('⚠ 브라우저에 있던 채점 자료를 PC 로 옮기지 못했어요: '+PCS.moveErr+' — 다음에 열 때 다시 해요.')},1500))}
- return{on,tx,renew,cfgPush,moved:0,moveErr:'',get ready(){return ready}}})();
+ /* 업무 데스크 전체 명렬(12-28): body 없으면 그 학년도(year) 명렬 읽기, 있으면 올리기 {rows,year,ok}·지우기 {clear,year} */
+ async function roster(body,year){await wq;if(body)return call('/desk/roster',body);const r=await req('/desk/roster'+(year?'?year='+year:''),{});
+  if(!r.ok)throw new Error('명렬을 읽지 못했습니다('+r.status+')');return r.json()}
+ return{on,tx,roster,renew,cfgPush,moved:0,moveErr:'',get ready(){return ready}}})();

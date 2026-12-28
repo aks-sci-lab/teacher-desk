@@ -30,7 +30,7 @@ import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import examlock
+from . import examlock, schoolyear
 from .config import tidy_on
 
 MAX_MOVES = 2000
@@ -233,8 +233,7 @@ def _free_name(dst, taken):
 
 def school_year(ts):
     """학년도 (3월 시작): 2027년 2월에 고친 파일은 2026학년도."""
-    d = datetime.fromtimestamp(ts)
-    return d.year if d.month >= 3 else d.year - 1
+    return schoolyear.of(datetime.fromtimestamp(ts))
 
 
 def _norm(text):
