@@ -80,7 +80,7 @@ class Clean(unittest.TestCase):
         cells = "".join(f'<x-i id="t1" r="{r}" c="{c}"/>' for r in range(3) for c in range(3))
         html = f'<x-i id="title"/><x-i id="t2"/>{cells}'
         body, _ = slideclean.clean(html, s)
-        self.assertEqual(slideclean.look({**s, "design": {"html": body}}), ["표의 머리글이 화면에 다 나오지 않아요"])
+        self.assertEqual(slideclean.look({**s, "design": {"html": body}}), [("표의 머리글이 화면에 다 나오지 않아요", False)])
         body, _ = slideclean.clean(html + "".join(f'<x-i id="t1" r="head" c="{c}"/>' for c in range(3)), s)
         self.assertEqual(slideclean.look({**s, "design": {"html": body}}), [])
         with self.assertRaisesRegex(Reject, "t1/2/2"):
@@ -150,8 +150,10 @@ class Deck(unittest.TestCase):
         self.assertEqual(says(seen), [])
         self.assertEqual(says(done(seen, {"op": "set", "slide": "s04", "value": {"title": "글만 바꿈"}})), [])
         self.assertIn("숫자나 그림이 바뀌었어요", says(done(seen, {"op": "set", "slide": "s04", "value": {"title": "3배로 당긴다"}}))[0])
+        self.assertEqual([m for m in lessonslides.marks(done(seen, {"op": "copySlide", "slide": "s04"})) if m.get("seen")], [])   # 복제한 장은 다시 묻지 않음
         odd = check(deck(HTML.replace('v="1" max="2"', 'v="7" max="8"')))
         self.assertIn("7", says(odd)[1])
+        self.assertEqual([bool(m.get("seen")) for m in lessonslides.marks(odd) if m["slide"] == "s04"], [True, False])   # [그림 맞아요] 단추는 하나
         lessonslides.forget_checks(seen)                                          # 다른 데서 온 묶음은 다시 확인
         self.assertEqual(len(says(seen)), 1)
 

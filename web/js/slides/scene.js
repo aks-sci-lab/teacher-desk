@@ -22,16 +22,18 @@ async function toPng(src, w, h, scale, wait = 0) {
 }
 const svgUrl = text => `data:image/svg+xml;base64,${b64(text)}`;
 
-// fontCss: 그림 속 글자용 글꼴(@font-face 글, fonts.js embedFonts). SVG 를 그림으로 바꿀 때는 쪽에 받아 둔 글꼴이 안 먹음
-export async function scene(sheet, slide, { fontCss = '' } = {}) {
+// dry: 자리만 재고 그림·파워포인트용 식은 만들지 않음(gauge.js). fontCss: 그림 속 글자용 글꼴(@font-face 글, fonts.js embedFonts). SVG 를 그림으로 바꿀 때는 쪽에 받아 둔 글꼴이 안 먹음
+export async function scene(sheet, slide, { fontCss = '', dry = false } = {}) {
     const root = sheet.querySelector('.dz') || sheet, base = sheet.getBoundingClientRect();
     const items = [], seenText = [], seenEq = new Set(), lost = [];
     const byId = new Map(slide.cols.flat().map(x => [x.id, x]));
+    const mml = (tex, display) => (dry ? '' : window.MathJax.tex2mml(tex, { display }));
     const css = e => getComputedStyle(e);
     const rect = r => ({ x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height });
     const box = e => rect(e.getBoundingClientRect());
     const paper = nums(css(root).backgroundColor);
-    const step = e => +(e.closest('[data-step]')?.dataset.step || e.closest('.it')?.dataset.s || 0);
+    const steps = e => { const out = []; for (let n = e; n && n !== sheet; n = n.parentElement) if (n.dataset.s) out.push(+n.dataset.s); return out; };   // 묶음이 더 늦게 나오면 안의 것도 그때
+    const step = e => Math.max(0, ...steps(e));
     const shown = e => { const s = css(e); return s.display !== 'none' && s.visibility !== 'hidden'; };
     const alpha = e => { let a = 1; for (let n = e; n && n !== sheet; n = n.parentElement) a *= +css(n).opacity; return a; };
     // 색 → RRGGBB. 비치는 색·흐린 항목(.again)은 바탕과 섞은 색으로
@@ -79,7 +81,7 @@ export async function scene(sheet, slide, { fontCss = '' } = {}) {
                     if (!c.dataset.tex) continue;   // 못 옮긴 식은 끝에서 lost 로
                     wide(c.getBoundingClientRect());
                     seenEq.add(c);
-                    runs.push({ tex: c.dataset.tex, mml: window.MathJax.tex2mml(c.dataset.tex, { display: false }), c: color(css(c).color, c) });
+                    runs.push({ tex: c.dataset.tex, mml: mml(c.dataset.tex, false), c: color(css(c).color, c) });
                 } else if (c.classList.contains('tag')) { go(c); runs.push({ t: ' ', b: false }); } else if (c.tagName.toLowerCase() !== 'svg') go(c);
             }
         };
@@ -105,7 +107,7 @@ export async function scene(sheet, slide, { fontCss = '' } = {}) {
             .replace(/width="[^"]*"/, `width="${r.w}"`).replace(/height="[^"]*"/, `height="${r.h}"`);
         if (bold) one = one.replace(/stroke-width="0"/g, 'stroke-width="26"');
         drawn.forEach(q => seenEq.add(q.closest('.m') || q));
-        items.push({ k: 'eq', tex, mml: window.MathJax.tex2mml(tex, { display: block }), ...r, fs: px(s.fontSize), c, b: !!bold, step: step(node), png: await toPng(svgUrl(one), r.w, r.h, 3) });
+        items.push({ k: 'eq', tex, mml: mml(tex, block), ...r, fs: px(s.fontSize), c, b: !!bold, step: step(node), png: dry ? '' : await toPng(svgUrl(one), r.w, r.h, 3) });
     }
 
     // ---- 도형(디자인 장의 SVG) ----
@@ -116,7 +118,7 @@ export async function scene(sheet, slide, { fontCss = '' } = {}) {
             dash: s.strokeDasharray !== 'none', cap: s.strokeLinecap, step: step(n), rot: Math.atan2(m.b, m.a) * 180 / Math.PI };
         const even = Math.abs(m.a * m.c + m.b * m.d) < 1e-3 && Math.abs(Math.hypot(m.c, m.d) - k) < 1e-3 && m.a * m.d - m.b * m.c > 0;   // 돌리기·같은 비율로 키우기만 한 것
         const put = (cx, cy, w, h, more) => { const p = at(m, cx, cy); items.push({ ...it, ...more, x: p.x - w * k / 2 - base.left, y: p.y - h * k / 2 - base.top, w: w * k, h: h * k }); return true; };
-        const trail = d => { items.push({ ...it, g: 'path', d, m: [m.a, m.b, m.c, m.d, m.e - base.left, m.f - base.top] }); return true; };
+        const trail = d => { items.push({ ...it, g: 'path', d, ...(dry ? { b: box(n) } : {}), m: [m.a, m.b, m.c, m.d, m.e - base.left, m.f - base.top] }); return true; };
         if (t === 'rect' && even) return put(g('x') + g('width') / 2, g('y') + g('height') / 2, g('width'), g('height'), { g: 'rect', r: g('rx') * k });
         if (t === 'circle' && even) return put(g('cx'), g('cy'), 2 * g('r'), 2 * g('r'), { g: 'ellipse', rot: 0 });
         if (t === 'ellipse' && even) return put(g('cx'), g('cy'), 2 * g('rx'), 2 * g('ry'), { g: 'ellipse' });
@@ -126,6 +128,7 @@ export async function scene(sheet, slide, { fontCss = '' } = {}) {
     }
     async function picture(svg, only) {   // only: 이 도형만 남기고 그림으로 (자리는 그 도형이 차지한 네모)
         const r = box(only || svg), pad = only ? px(css(only).strokeWidth) + 2 : 0;
+        if (dry) { items.push({ k: 'pic', svg: !!only, ...r }); return true; }
         const c = svg.cloneNode(true);
         if (only) {
             const all = [...svg.querySelectorAll('*')], i = all.indexOf(only), copies = [...c.querySelectorAll('*')];
@@ -146,7 +149,7 @@ export async function scene(sheet, slide, { fontCss = '' } = {}) {
         await im.decode().catch(() => {});
         const b = box(im), k = Math.min(b.w / im.naturalWidth, b.h / im.naturalHeight), w = im.naturalWidth * k, h = im.naturalHeight * k;
         const name = byId.get(im.closest('[data-id]')?.dataset.id)?.src?.slice(4) || '';   // 저장해 둔 그림은 이름만 보내고 서버가 넣음. 파워포인트가 모르는 형식만 PNG 로 바꿔 보냄
-        items.push({ k: 'pic', ...(/\.(png|jpg)$/.test(name) ? { src: name } : { data: await toPng(im.src, im.naturalWidth, im.naturalHeight, Math.min(1, 1920 / im.naturalWidth)) }), x: b.x + (b.w - w) / 2, y: b.y + (b.h - h) / 2, w, h,
+        items.push({ k: 'pic', ...(dry || /\.(png|jpg)$/.test(name) ? { src: name } : { data: await toPng(im.src, im.naturalWidth, im.naturalHeight, Math.min(1, 1920 / im.naturalWidth)) }), x: b.x + (b.w - w) / 2, y: b.y + (b.h - h) / 2, w, h,
             alt: im.alt || '', step: step(im) });
     }
 
@@ -180,13 +183,13 @@ export async function scene(sheet, slide, { fontCss = '' } = {}) {
         }
         if (tag === 'img') return photo(e);
         if (tag === 'table') return table(e);
-        if (tag === 'x-m') return eq(e.dataset.tex, e, false, false);
+        if (tag === 'x-m') return e.firstElementChild ? eq(e.firstElementChild.dataset.tex, e, false, false) : text([para(e)], e);
         if (tag === 'ul') {
             const dot = getComputedStyle(e.firstElementChild, '::before').backgroundColor;
             return text([...e.children].map(para).map(p => p && { ...p, dot: color(dot, e) }), e, { name: '목록' });
         }
         if (e.classList.contains('ln')) {
-            const x = byId.get(e.closest('[data-id], [data-ref]')?.dataset.id || e.closest('[data-ref]')?.dataset.ref), bx = e.querySelector('.bx'), it = e.closest('.it');
+            const x = byId.get(e.closest('[data-id]')?.dataset.id), bx = e.querySelector('.bx'), it = e.closest('.it');
             const s = css(bx), hl = px(s.outlineWidth), sk = skin(bx);
             if (sk) {
                 const b = box(bx);
@@ -199,7 +202,7 @@ export async function scene(sheet, slide, { fontCss = '' } = {}) {
             return;
         }
         const sk = e !== root && skin(e), own = (sk || isText(e)) && plainBox(e);
-        if (own) return text(own.map(para), e, { ...(sk ? { box: { ...box(e), ...sk } } : {}), ...(e.matches('h2.tt, [data-ref="title"]') ? { title: 1 } : {}), name: sk ? '카드' : '글' });
+        if (own) return text(own.map(para), e, { ...(sk ? { box: { ...box(e), ...sk } } : {}), ...(e.matches('h2.tt, x-i.tt') ? { title: 1 } : {}), name: sk ? '카드' : '글' });
         if (sk) items.push({ k: 'shape', g: 'rect', ...box(e), ...sk, rot: 0, inset: 1, step: step(e) });
         for (const c of e.children) await walk(c);
     }

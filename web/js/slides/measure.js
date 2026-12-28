@@ -4,6 +4,7 @@ import { judge } from './split.js';
 export function measure(sheet, kind) {
     const base = sheet.getBoundingClientRect(), k = base.width / 1920;
     if (!k) return null;   // 안 보이는 칸
+    if (sheet.querySelector('.dz')) return { over: { down: 0, right: 0 }, wide: [], clash: [], fill: 1, bad: 0, sparse: false, say: [], sizes: {}, room: 0 };   // 디자인을 입힌 장은 gauge.js 가 잼
     const conv = r => ({ l: (r.left - base.left) / k, t: (r.top - base.top) / k, r: (r.right - base.left) / k, b: (r.bottom - base.top) / k });
     const join = list => list.reduce((a, b) => ({ l: Math.min(a.l, b.l), t: Math.min(a.t, b.t), r: Math.max(a.r, b.r), b: Math.max(a.b, b.b) }));
     const items = [], cols = [], sizes = {};

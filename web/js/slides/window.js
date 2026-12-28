@@ -11,6 +11,8 @@ import { josa } from '../josa.js';
 import { loadMath } from './math.js';
 import { loadFonts } from './fonts.js';
 import { drawSlide, rich } from './draw.js';
+import { dressed, withLook } from './dress.js';
+import { gaugeSheets } from './gauge.js';
 import { measure } from './measure.js';
 import { SHEET_CSS } from './theme.js';
 import { isolated, present } from './present.js';
@@ -95,15 +97,29 @@ class SlideWin {
         if (!this.shell) clear(this.pane, loadingState('슬라이드를 그리는 중…'));
         const [math] = await Promise.all([loadMath().then(() => '', e => e.message), this.loadPics()]);
         if (this.closed || turn !== this.turn) return;
+        withLook(data.doc.slides, data.doc.look);
         const kept = new Map(), sheets = data.doc.slides.map(s => {   // 안 바뀐 장은 그린 것·잰 것을 다시 씀
             const key = JSON.stringify([s, s.cols.flat().map(x => !!x.src && this.pics.has(x.src.slice(4)))]), old = this.kept.get(key) || { sheet: drawSlide(s, { img: this.pic }) };
             kept.set(key, old);
             return old.sheet;
         });
         const fonts = await loadFonts(sheets);
+        await this.weigh(data.doc.slides, [...kept.values()]);
         if (this.closed || turn !== this.turn) return;
         this.kept = kept;
-        this.render(sheets, math || (fonts ? '' : '슬라이드 글꼴을 받지 못해 컴퓨터 글꼴로 보여요. 인터넷에 연결한 뒤 다시 열면 바르게 보여요'));
+        this.render([...kept.values()].map(k => k.sheet), math || (fonts ? '' : '슬라이드 글꼴을 받지 못해 컴퓨터 글꼴로 보여요. 인터넷에 연결한 뒤 다시 열면 바르게 보여요'));
+    }
+
+    // 디자인을 입힌 장을 재어, 글이 넘치거나 겹치면 그 장은 기본 모양으로. design.over 는 화면에서만 씀 → 발표·저장·인쇄도 같은 모양
+    async weigh(slides, kept) {
+        const at = slides.map((s, i) => i).filter(i => dressed(slides[i]) && !kept[i].weighed);
+        const says = await gaugeSheets(at.map(i => slides[i]), at.map(i => kept[i].sheet));
+        at.forEach((i, n) => { kept[i].weighed = says[n]; });
+        slides.forEach((s, i) => {
+            if (!kept[i].weighed?.length) return;
+            s.design.over = true;
+            if (at.includes(i)) kept[i].sheet = drawSlide(s, { img: this.pic });
+        });
     }
 
     pic = name => this.pics.get(name) || null;
@@ -237,6 +253,7 @@ class SlideWin {
         const holes = this.holes([s]);
         const mine = this.data.marks.filter(m => m.slide === s.id);
         return { bad: [...(c?.say || []), ...mine.filter(m => m.bad).map(m => m.text)], see: [...mine.filter(m => !m.bad).map(m => m.text),
+            ...(s.design?.off ? ['내용이 바뀌어 디자인과 안 맞아요. 이 장은 기본 모양으로 보여요'] : s.design?.over ? ['글이 디자인 자리보다 길어요. 이 장은 기본 모양으로 보여요'] : []),
             ...(holes ? [`그림 자리 ${holes}곳이 비어 있어요. 누르면 교과서에서 잘라 넣고, 그림 파일을 끌어 놓아도 돼요`] : []),
             ...(c?.sparse && !c.say.length && !s.beyond ? [`내용 자리의 ${Math.round(c.fill * 100)}%만 찼어요. 앞뒤 장과 합칠지 봐 주세요`] : [])] };
     }
@@ -265,6 +282,7 @@ class SlideWin {
         this.notes.redraw();
         const l = this.looks(this.at), s = doc.slides[this.at], holes = this.holes(doc.slides);
         clear(this.look, holes && !this.crop.open ? el('button.btn.small', { type: 'button', onclick: () => this.fill() }, icon('pic'), `빈 그림 ${holes}곳 채우기`) : null,
+            this.data.marks.some(m => m.slide === s.id && m.seen) && dressed(s) ? el('button.btn.small', { type: 'button', title: '그림이 내용과 맞는 것을 봤어요. 숫자가 바뀌면 다시 알려 줘요', onclick: () => this.edit.save([{ op: 'design', slide: s.id, value: 'seen' }]) }, icon('check'), '그림 맞아요') : null,
             l.bad.map(t => el('span.bad', t)), l.see.map(t => el('span', t)));
         if (s.beyond) clear(this.note, this.far.note(s));
         else clear(this.note, el('b', '메모'), el('p', s.note ? rich(s.note) : '적어 둔 메모가 없어요'), el('span.spacer'),

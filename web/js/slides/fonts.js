@@ -19,6 +19,8 @@ function linkFonts() {
     return linked;
 }
 
+const BOLD = '.w7, .dz .title, .dz .huge, .dz .big';   // 디자인의 큰 글자는 늘 굵음(theme.js)
+
 // 그려 둔 장들이 쓰는 글자를 굵기별로 모음 (식은 SVG 라 글꼴이 필요 없음)
 export function usedChars(sheets) {
     const out = { 400: new Set(), 700: new Set() };
@@ -27,7 +29,7 @@ export function usedChars(sheets) {
         for (let n; (n = walk.nextNode());) {
             const p = n.parentElement;
             if (p.closest('style')) continue;
-            for (const c of n.data) if (c.trim()) (p.closest('.w7') ? out[700] : out[400]).add(c);
+            for (const c of n.data) if (c.trim()) (p.closest(BOLD) ? out[700] : out[400]).add(c);
         }
         if (s.querySelector('.pic svg text')) for (const c of s.querySelector('.pic svg').textContent) if (c.trim()) out[700].add(c);   // 그림 속 굵은 글자
     }

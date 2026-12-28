@@ -6,6 +6,7 @@ import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, toast, guarded, loadingState, errorState } from '../ui.js';
 import { rich } from './draw.js';
+import { withLook } from './dress.js';
 import { measure } from './measure.js';
 import { NAME } from './edit.js';
 import { pagesWith } from './editmath.js';
@@ -275,7 +276,7 @@ export class Notes {
         guarded(async () => {
             const { slides } = await api.post(this.url('/look'), { page: id, pick });
             if (turn !== this.turn || !this.open || this.closed || this.page().id !== id) return;
-            this.look = { page: id, slides, at: 0 };
+            this.look = { page: id, slides: withLook(slides, this.win.data.doc.look), at: 0 };
             this.paintLook();
         })();
     }

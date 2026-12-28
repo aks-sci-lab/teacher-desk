@@ -255,23 +255,24 @@ def keep(design, slide, symbols=(), renamed=None):
 
 def mark(slide):
     """'그림을 확인했음' 의 지문: 그림과 이 장의 수가 그대로인 동안만 맞음."""
-    return hashlib.sha1(json.dumps([slide["design"]["html"], numbers(slide)]).encode()).hexdigest()[:12]
+    html = re.sub(r'\b(id|data-with)="[^"]*"', "", slide["design"]["html"])   # 항목 번호는 복제하면 바뀌므로 뺌
+    return hashlib.sha1(json.dumps([html, numbers(slide)]).encode()).hexdigest()[:12]
 
 
 def look(slide):
-    """디자인을 입힌 장에서 선생님이 볼 곳(글). 지금 틀로 보이는 장은 볼 것이 없음."""
+    """디자인을 입힌 장에서 선생님이 볼 곳 [(글, 확인했다고 누를 수 있는지)]. 지금 틀로 보이는 장은 볼 것이 없음."""
     d = slide.get("design")
     if not d or d.get("off"):
         return []
     out, html = [], d["html"]
     if re.search(r"<(?:svg|x-bar)\b", html) and d.get("seen") != mark(slide):
-        out.append("그림을 확인한 뒤에 숫자나 그림이 바뀌었어요. 그림이 아직 맞는지 봐 주세요" if d.get("seen") else "AI 가 그린 그림이 있어요. 내용과 맞는지 봐 주세요")
+        out.append(("그림을 확인한 뒤에 숫자나 그림이 바뀌었어요. 그림이 아직 맞는지 봐 주세요" if d.get("seen") else "AI 가 그린 그림이 있어요. 내용과 맞는지 봐 주세요", True))
         known = {float(n) for n in numbers(slide)} | {0.0, 1.0}
         odd = [v for v in re.findall(r'<x-bar [^>]*?\bv="([\d.]+)"', html) if float(v) not in known]
         if odd:
-            out.append(f"그림의 크기로 쓴 값 {', '.join(dict.fromkeys(odd))} 이(가) 이 장의 글에 없어요")
+            out.append((f"그림의 크기로 쓴 값 {', '.join(dict.fromkeys(odd))} 이(가) 이 장의 글에 없어요", False))
     have = {_spot(dict(re.findall(r'(\w+)="([^"]*)"', t))) for t in re.findall(r"<x-i ([^>]*)>", html)}
     for x in _items(slide):
         if x["t"] == "table" and x["id"] not in have and [c for c, t in enumerate(x["head"]) if t and f"{x['id']}/head/{c}" not in have]:
-            out.append("표의 머리글이 화면에 다 나오지 않아요")
+            out.append(("표의 머리글이 화면에 다 나오지 않아요", False))
     return out
