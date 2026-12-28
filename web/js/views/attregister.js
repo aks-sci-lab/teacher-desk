@@ -11,6 +11,7 @@ import { openForm, openPass, openRoster, passesMonth } from './passes.js';
 import { openAbsenceForm, openAbsenceById } from './absence.js';
 import { autoCheck } from './attreport.js';
 import { handsFree } from './classredraw.js';
+import { dayLessons, dayLessonsNow, periodNumbers } from './slipform.js';
 
 const KIND_CHAR = { absent: '결', late: '지', early: '조', result: '과', out: '외' };
 const KIND_NAME = { absent: '결석', late: '지각', early: '조퇴', result: '결과', out: '외출' };
@@ -152,10 +153,28 @@ function checkForm(student, day, marks, base, hasPass) {
             send(null, { kind: m.kind, text_only: true, [field]: m[field] }, `${at} ${josa(label.split(' ')[0], '를')} 저장했어요`);
         },
     }));
+    // 결과 교시: 그날 우리 반 수업을 눌러 고름. 시간표가 없거나 다른 말이 적혀 있으면 전처럼 글로 (12-28 가9)
+    const periodRow = m => {
+        const box = el('div.att-periods');
+        const draw = lessons => {
+            const has = periodNumbers(m.periods);
+            if (!lessons?.length || !has || has.some(n => !lessons.some(l => l.p === n))) return void clear(box, text(m, 'periods', '교시 (예: 3,4)', 20));
+            clear(box, el('div.field', el('span', '빠진 교시 (그날 우리 반 수업)'), el('div.chips', { role: 'group', 'aria-label': '빠진 교시' }, lessons.map(l => {
+                const on = has.includes(l.p);
+                const next = (on ? has.filter(n => n !== l.p) : [...has, l.p]).sort((a, b) => a - b).join(',');
+                return el(`button.chip${on ? '.on' : ''}`, { type: 'button', 'aria-pressed': String(on), dataset: { f: `result-p${l.p}` },
+                    onclick: () => send(`result-p${l.p}`, { kind: 'result', text_only: true, periods: next }, `${at} 교시를 저장했어요`) }, `${l.p} ${l.subj}`);
+            }))));
+        };
+        const now = dayLessonsNow(day);
+        draw(now);
+        dayLessons(day).then(l => { if (l !== now) draw(l); });
+        return box;
+    };
     return [
         el('div.field', el('span', '출결 (누르면 바로 적용)'), el('div.seg', { role: 'group', 'aria-label': '출결' }, kinds)),
         ...marks.flatMap(m => [typeRow(m),
-            m.kind === 'result' && text(m, 'periods', '교시 (예: 3,4)', 20),
+            m.kind === 'result' && periodRow(m),
             m.kind !== 'absent' && text(m, 'note', '메모 (선택)', 200)]),
         marks.some(m => m.kind === 'absent') ? el('p.small.muted', '결석은 결석계와 이어져 있어요. 이어진 날은 한 장으로 묶여요.')
             : hasPass && !marks.some(m => m.kind === 'early') && el('p.small.muted', '조퇴증이 있어 이미 조퇴로 세요. 종류를 남기려면 [조퇴]를 누르세요.'),

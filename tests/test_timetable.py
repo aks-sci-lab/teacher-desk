@@ -244,6 +244,30 @@ class TelegramLessonTests(unittest.TestCase):
             env.close()
 
 
+class ClassDayApiTests(unittest.TestCase):
+    """그날 우리 반 수업 (증 쓰기 '빠지는 수업'·결과 교시 고르기, 12-28 가9)."""
+    setUpClass = classmethod(test_server.ServerTests.setUpClass.__func__)
+    tearDownClass = classmethod(test_server.ServerTests.tearDownClass.__func__)
+    req = test_server.ServerTests.req
+
+    def test_class_day(self):
+        db, get = self.env.db, lambda d: self.req("GET", f"/api/timetable/class-day?date={d}")
+        db.set_meta("timetable", None)
+        self.env.config.values.update(grade="2", class_no="1")
+        self.assertEqual(get("2026-11-02"), (200, {"cls": None, "lessons": []}))   # 시간표 없음 → 손으로
+        tt, _ = T.parse_file(sample_xlsx())
+        tt["teachers"][2]["lessons"]["0-1"] = {**tt["teachers"][0]["lessons"]["0-1"], "subj": "화학"}   # 같은 교시에 나뉘어 듣는 과목
+        db.set_meta("timetable", tt)
+        r = get("2026-11-02")[1]
+        self.assertEqual((r["cls"], r["lessons"][0]), ("2-1", {"p": 1, "subj": "국어·화학", "start": "08:50", "end": "09:40"}))
+        self.assertEqual(get("2026-11-07")[1]["lessons"], [])   # 토요일
+        db.execute("INSERT INTO events(date, kind, category, text) VALUES('2026-11-02', 'event', '학사', '재량휴업일')")
+        self.assertEqual(get("2026-11-02")[1]["lessons"], [])   # 수업 없는 날
+        self.assertEqual(get("11/2")[0], 400)
+        self.env.config.values.update(grade="", class_no="")
+        self.assertEqual(get("2026-11-03")[1], {"cls": None, "lessons": []})   # 담임 아님
+
+
 class ClassAndFreeTests(unittest.TestCase):
     def setUp(self):
         self.tt, _ = T.parse_file(sample_xlsx())
