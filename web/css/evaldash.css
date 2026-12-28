@@ -183,3 +183,19 @@
 .eb-others .chip small { color: var(--muted); font-size: max(var(--t-min), .85em); }
 .ed-trash-row { display: flex; align-items: center; gap: .6em; padding: .35em 0; }
 .ed-trash-l { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+
+/* 밖에서 쓴 세특 불러오기 (web/js/views/seteukimport.js) */
+.ski { display: flex; flex-direction: column; gap: var(--sp-3); min-height: 0; height: 100%; box-sizing: border-box; overflow: auto; padding: var(--sp-3) 20px; }
+.ski.drop .ski-drop { background: var(--accent-soft); border-color: var(--accent); }
+.ski-drop { display: flex; align-items: center; justify-content: center; gap: var(--sp-2); flex-wrap: wrap; border: 1px dashed var(--line-strong); border-radius: var(--r-sm); padding: var(--sp-4); }
+.ski-paste { width: 100%; flex: 1 1 auto; min-height: 10em; resize: none; line-height: 1.65; }
+.ski p { margin: 0; }
+.ski h3 { margin: 0; font-size: var(--t-md); }
+.ski-group { display: flex; flex-direction: column; }
+.ski-row { display: grid; grid-template-columns: 1.5em minmax(11em, 16em) minmax(0, var(--read-w)); gap: var(--sp-3); align-items: start; padding: var(--sp-2) 0; border-bottom: 1px solid var(--line); }
+.ski-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ski-why { color: var(--warn); }
+.ski-bad { color: var(--danger); }
+.ski-text { line-height: 1.6; overflow-wrap: anywhere; }
+.ski-row:not(.on) .ski-text > p { color: var(--muted); }
+@media (max-width: 900px) { .ski-row { grid-template-columns: 1.5em minmax(0, 1fr); } .ski-text { grid-column: 2; } }

@@ -5,7 +5,7 @@ AI 에는 이름·학번을 가린 근거만 갑니다. 사용 기록에는 몇 
 """
 
 from ..server import *  # noqa: F401,F403
-from .. import evalcloud, evalplan, seteuk, seteuk_src
+from .. import evalcloud, evalplan, seteuk, seteuk_import, seteuk_src
 
 
 def _int(v):
@@ -40,6 +40,16 @@ def _run(fn, *a, **k):
         raise ApiError(400, str(e)) from e
     except evalcloud.EvalCloudError as e:
         raise ApiError(502 if e.kind == "offline" else 400, str(e)) from e
+
+
+def _file(body):
+    import base64
+    try:
+        data = base64.b64decode(str(body.get("data") or ""), validate=True)
+    except ValueError:
+        raise ApiError(400, "파일 내용을 받지 못했어요.")
+    need(data, "빈 파일이에요")
+    return data
 
 
 @api("GET", "/api/seteuk")
@@ -101,12 +111,7 @@ def seteuk_src_add(app, q, body):
         app.db.log(f"세특 근거: 자기 평가서 웹앱 불러옴({n}명)")
         return {"id": sid_, "rows": n}
     need(kind == "file", "알 수 없는 자료예요")
-    import base64
-    try:
-        data = base64.b64decode(str(body.get("data") or ""), validate=True)
-    except ValueError:
-        raise ApiError(400, "파일 내용을 받지 못했어요.")
-    need(data, "빈 파일이에요")
+    data = _file(body)
     sid_, n = _run(seteuk_src.add_file, app.db, sid, year, term, text_field(body.get("name"), "파일 이름", 200, True), data)
     app.db.log(f"세특 근거: 표 파일 넣음({n}명)")
     return {"id": sid_, "rows": n}
@@ -126,3 +131,38 @@ def seteuk_src_delete(app, q, body, src_id):
     need(sid > 0, "과목을 골라 주세요")
     _run(seteuk_src.delete, app.db, sid, int(src_id))
     return {"ok": True}
+
+
+# ---- 밖에서 쓴 세특 불러오기(desk/seteuk_import.py): 읽어 보기 → 고른 학생만 넣기 → 되돌리기
+@api("POST", "/api/seteuk/import/read")
+def seteuk_import_read(app, q, body):
+    """{subject, year, term, name, data(base64)} 또는 {…, text} → 학생마다 맞춘 줄(저장 안 함)."""
+    sid, year, term = _where(body)
+    if body.get("data") is not None:
+        kw = {"name": text_field(body.get("name"), "파일 이름", 200, True), "data": _file(body)}
+    else:
+        need(isinstance(body.get("text"), str) and body["text"].strip(), "글을 붙여 넣어 주세요")
+        kw = {"text": body["text"]}
+    return _run(seteuk_import.preview, app.db, app.config, sid, year, term, **kw)
+
+
+def _rows(body):
+    rows = body.get("rows")
+    need(isinstance(rows, list) and rows and all(isinstance(r, dict) for r in rows), "넣을 학생을 골라 주세요")
+    return rows
+
+
+@api("POST", "/api/seteuk/import")
+def seteuk_import_save(app, q, body):
+    """{subject, year, term, rows: [{cls, no, text, old}]} → {saved, skipped, undo}."""
+    r = _run(seteuk_import.save, app.db, *_where(body), _rows(body))
+    app.db.log(f"세특 불러오기: {r['saved']}명 넣음")
+    return r
+
+
+@api("POST", "/api/seteuk/import/undo")
+def seteuk_import_undo(app, q, body):
+    """{subject, year, term, rows: 넣기가 돌려준 undo} → {restored, kept}."""
+    r = _run(seteuk_import.undo, app.db, *_where(body), _rows(body))
+    app.db.log(f"세특 불러오기 되돌림: {r['restored']}명")
+    return r
