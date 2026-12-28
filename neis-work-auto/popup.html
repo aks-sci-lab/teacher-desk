@@ -286,6 +286,15 @@
   <section id="tab-seteuk" class="tab-panel">
     <h2>세특 넣기</h2>
     <div id="stkScreen" class="stk-screen">나이스 [과목별 세부능력 및 특기사항]에서 과목을 고르고 [조회]를 눌러 주세요.</div>
+    <div class="stk-desk">
+      <button id="stkDesk" class="btn-primary full" type="button">데스크에서 가져오기</button>
+      <p id="stkDeskMsg" class="hint">업무 데스크 [세특 쓰기]에 있는 글을 이 과목 학생과 맞춰 봐요.</p>
+      <select id="stkDeskPick" aria-label="데스크 과목 고르기" hidden></select>
+      <label class="chk-inline" id="stkDraftBox" hidden>
+        <input type="checkbox" id="stkDraft" />
+        <span id="stkDraftText"></span>
+      </label>
+    </div>
     <label class="stk-drop" id="stkDrop">
       <textarea id="stkInput" rows="6" spellcheck="false"
         placeholder="엑셀에서 [반/번호 · 이름 · 세특] 칸을 골라 복사(Ctrl+C) → 여기 붙여 넣기(Ctrl+V)&#10;.txt·.csv 파일을 끌어 놓아도 돼요.&#10;예) 3/1	김가온	실험 보고서에서 …"></textarea>

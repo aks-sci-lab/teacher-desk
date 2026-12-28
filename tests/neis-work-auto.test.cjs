@@ -258,7 +258,7 @@ function loadBackground(link) {
         if (url === 'ext://desk-link.json') return link ? { ok: true, json: async () => link } : { ok: false };
         if (url.startsWith('ext://')) return { ok: true, text: async () => 'code' };
         posts.push({ url, opt });
-        return { ok: true, status: 200 };
+        return { ok: true, status: 200, json: async () => ({}) };
     };
     vm.runInContext(read('background.js'), vm.createContext({ chrome, fetch, URL, JSON, Math }));
     const send = (msg, sender = { tab: { id: 1 } }) => new Promise((res) => { L.msg(msg, sender, res); });
@@ -281,6 +281,28 @@ test('자동 기록: 화면 구조는 desk-link.json 의 이 PC 주소로만, �
     off.store.autoRecord = false;
     assert.equal((await off.send({ type: 'DESK_SEND_STRUCTURE', site: 'neis', screen: 'x', structure: {} })).ok, false);
     assert.equal(off.posts.length, 0, '꺼 두면 보내지 않음');
+});
+
+test('데스크 세특 가져오기: 팝업에서 온 부탁만, 이 PC 주소로 키를 붙여 읽음', async () => {
+    const b = loadBackground({ base: 'http://127.0.0.1:8770', key: 'K1' });
+    const ask = { type: 'DESK_SETEUK_GET', name: '물리학 실험(1)', grade: '2', year: '2026', term: '2' };
+    assert.equal((await b.send(ask, {})).ok, true);
+    const u = new URL(b.posts[0].url);
+    assert.equal(u.origin + u.pathname, 'http://127.0.0.1:8770/capture/seteuk');
+    assert.deepEqual(Object.fromEntries(u.searchParams), { name: '물리학 실험(1)', grade: '2', year: '2026', term: '2' });
+    assert.equal(b.posts[0].opt.headers['X-Desk-Capture-Key'], 'K1');
+    assert.equal(b.L.msg(ask, { tab: { id: 1, url: 'https://sen.neis.go.kr/x' } }, () => {}), false, '탭(웹 페이지)에서 온 부탁은 안 받음');
+    assert.equal(b.posts.length, 1);
+    const evil = loadBackground({ base: 'https://evil.example', key: 'K1' });
+    assert.equal((await evil.send(ask, {})).ok, false);
+    assert.equal(evil.posts.length, 0);
+});
+
+test('데스크 세특 가져오기는 확인 전까지 모의 나이스에서만', () => {
+    const V = require(path.join(__dirname, '..', 'neis-work-auto', 'verified.js'));
+    assert.equal(V.modeOf('seteukFromDesk', 'http://127.0.0.1:8770/neis-mock/'), 'full');
+    assert.equal(V.modeOf('seteukFromDesk', 'https://sen.neis.go.kr/x'), V.VERIFIED.seteukFromDesk.ok ? 'full' : 'off');
+    assert.ok(!V.VERIFIED.seteukFromDesk.ok || V.VERIFIED.seteukFill.ok, '채우기보다 먼저 켜지 않음');
 });
 
 test('스스로 다시 로드: 폴더 파일이 바뀌면 reload', async () => {

@@ -3,6 +3,8 @@ import http.client
 import json
 import unittest
 from datetime import datetime
+from unittest import mock
+from urllib.parse import urlencode
 
 from desk import capture
 from tests import test_server
@@ -192,6 +194,31 @@ class CaptureApiTests(unittest.TestCase):
         status, body, _ = self.raw("POST", "/capture", {"text": "  짧음 "}, h)
         self.assertEqual(status, 200)
         self.assertFalse(body["ok"])
+
+    def test_seteuk_for_neis_extension(self):
+        """확장이 연결 키로 읽는 [세특 쓰기] 글: 과목 이름 맞추기, AI 초안 가르기, 이름 모르는 학생 빼기."""
+        from desk import evalplan, seteuk, seteuk_send
+        self.assertEqual(len({seteuk_send.subject_key(x) for x in ("물리학Ⅰ", "물리학 I", "물리학1", "물리학Ⅰ(2)")}), 1)
+        self.assertNotEqual(seteuk_send.subject_key("물리학Ⅰ"), seteuk_send.subject_key("물리학Ⅱ"))
+        db = self.app.db
+        sid = evalplan.save_subject(db, None, {"name": "과학탐구실험2", "grade": "1학년", "classes": "1반"})["id"]
+        with mock.patch("desk.seteuk_who.evalroster.desk_rows", lambda *a: [{"g": 1, "ban": 1, "no": n, "name": nm} for n, nm in ((1, "김가온"), (2, "이하늘"))]):
+            seteuk._save(db, sid, 2026, 2, "1-1", 1, text="고친 글", edited=1)
+            seteuk._save(db, sid, 2026, 2, "1-1", 2, text="AI 초안", edited=0)
+            seteuk._save(db, sid, 2026, 2, "1-1", 9, text="명렬에 없는 학생", edited=1)
+            key = self.enable()
+            url = "/capture/seteuk?" + urlencode({"name": "과학탐구실험2(1)", "grade": 1, "year": 2026, "term": 2})
+            h = {"Origin": EXT, "X-Desk-Capture-Key": key}
+            self.assertEqual(self.raw("GET", url, headers={**h, "X-Desk-Capture-Key": "x"})[0], 401)
+            st, r, _ = self.raw("GET", url, headers=h)
+            self.assertEqual((st, r["subject"]["name"], r["left"]), (200, "과학탐구실험2", 1))
+            self.assertEqual(r["rows"], [{"classNo": "1/1", "name": "김가온", "text": "고친 글", "draft": False},
+                                         {"classNo": "1/2", "name": "이하늘", "text": "AI 초안", "draft": True}])
+            other = "/capture/seteuk?" + urlencode({"name": "없는 과목", "grade": 1, "year": 2026, "term": 2})
+            st, r, _ = self.raw("GET", other, headers=h)
+            self.assertEqual((r["subject"], [s["count"] for s in r["subjects"]]), (None, [3]))
+            self.assertEqual(len(self.raw("GET", f"{other}&subject={sid}", headers=h)[1]["rows"]), 2)
+            self.assertEqual(self.raw("GET", "/capture/seteuk?grade=9", headers=h)[0], 400)
 
     def test_preflight(self):
         status, _, hdrs = self.raw("OPTIONS", "/capture", headers={

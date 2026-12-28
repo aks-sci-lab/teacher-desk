@@ -5,7 +5,7 @@
 (() => {
   const C = window.NeisSeteukCore;
   const el = (id) => document.getElementById(id);
-  const S = { inputs: [], plan: null, fingerprint: '', overwrite: new Set() };
+  const S = { inputs: [], plan: null, fingerprint: '', overwrite: new Set(), desk: null };
   const store = chrome.storage?.session || null;
 
   const GROUPS = [
@@ -25,6 +25,8 @@
   const limit = () => Math.max(100, parseInt(el('stkLimit').value, 10) || 1500);
 
   function onInput() {
+    S.desk = null;
+    el('stkDraftBox').hidden = true;
     const { rows, problems } = C.parseSeteukTable(el('stkInput').value);
     S.inputs = rows;
     S.plan = null;
@@ -96,7 +98,52 @@
       box.checked = true; box.disabled = true;
       box.nextElementSibling.textContent = '실제 나이스는 학교 PC 확인(G1) 전이라 한 명씩만 넣어요';
     }
+    const desk = self.NeisVerified && tab?.url ? self.NeisVerified.modeOf('seteukFromDesk', tab.url) : 'off';
+    el('stkDesk').disabled = desk !== 'full';
+    if (desk !== 'full') el('stkDeskMsg').textContent = '넣은 글이 저장 뒤에도 남는 것을 확인하면 켜져요. 지금은 모의 나이스에서만 돼요.';
     updateFillButton();
+  }
+
+  // ── 데스크 [세특 쓰기] 글 가져오기: 나이스에 열린 과목·학년도·학기로 찾고, 바로 맞춰 봄(화면은 안 바뀜) ──
+  async function fromDesk(subject) {
+    const msg = el('stkDeskMsg');
+    el('stkDesk').disabled = true;
+    try {
+      const scr = await sendToActiveTab('SETEUK_PLAN', { inputs: [], byteLimit: limit() });
+      if (!scr?.ok) { msg.textContent = scr?.error || '나이스 화면을 읽지 못했어요.'; return; }
+      const s = scr.subject || {};
+      const r = await chrome.runtime.sendMessage({ type: 'DESK_SETEUK_GET', name: s.sbjtNm, grade: s.grd, year: s.ayr, term: s.sem, subject });
+      if (!r?.ok) { msg.textContent = r?.error || '업무 데스크에서 읽지 못했어요.'; return; }
+      if (!r.subject) { pickSubject(r.subjects || [], s); return; }
+      if (!subject) el('stkDeskPick').hidden = true;
+      S.desk = r;
+      el('stkDraft').checked = false;
+      await useDesk();
+    } finally {
+      el('stkDesk').disabled = false;
+    }
+  }
+  function pickSubject(list, s) {
+    const sel = el('stkDeskPick');
+    sel.hidden = !list.length;
+    sel.replaceChildren(new Option('데스크 과목 고르기', ''), ...list.map((x) => new Option(`${x.name}${x.grade ? ` · ${x.grade}` : ''} (${x.count}명)`, x.id)));
+    el('stkDeskMsg').textContent = list.length ? `데스크에 '${s.sbjtNm || '?'}' 과목이 없어요. 넣을 과목을 골라 주세요.`
+      : `데스크 [세특 쓰기]에 ${s.ayr || ''}학년도 ${s.sem || ''}학기 글이 없어요.`;
+  }
+  // 선생님이 고치거나 불러온 글만 넣고, 고치지 않은 AI 초안은 표시해야 넣음
+  async function useDesk() {
+    const d = S.desk;
+    if (!d) return;
+    const drafts = d.rows.filter((x) => x.draft).length;
+    const rows = d.rows.filter((x) => !x.draft || el('stkDraft').checked);
+    el('stkDraftBox').hidden = !drafts;
+    el('stkDraftText').textContent = `고치지 않은 AI 초안 ${drafts}명도 넣기`;
+    S.inputs = rows.map((x, i) => ({ line: i + 1, classNo: x.classNo, name: x.name, text: x.text }));
+    S.plan = null;
+    el('stkResult').hidden = true;
+    el('stkPlan').disabled = rows.length === 0;
+    el('stkDeskMsg').textContent = `데스크 '${d.subject.name}'에서 ${rows.length}명 가져왔어요.${d.left ? ` 반이나 이름을 몰라 뺀 학생 ${d.left}명.` : ''}`;
+    if (rows.length) await plan();
   }
 
   async function plan() {
@@ -183,6 +230,9 @@
     el('stkLimit').addEventListener('change', onInput);
     el('stkOnlyOne').addEventListener('change', updateFillButton);
     applyGate();
+    el('stkDesk').addEventListener('click', () => fromDesk());
+    el('stkDeskPick').addEventListener('change', (e) => { if (e.target.value) fromDesk(Number(e.target.value)); });
+    el('stkDraft').addEventListener('change', useDesk);
     el('stkPlan').addEventListener('click', plan);
     el('stkFill').addEventListener('click', fill);
     el('stkUndo').addEventListener('click', undo);
