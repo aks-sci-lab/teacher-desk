@@ -58,6 +58,10 @@ def counts(db):
             db.query("SELECT step_id, json_array_length(doc, '$.slides') n FROM lesson_slides WHERE step_id IS NOT NULL")}
 
 
+def title(db, sid):
+    return _row(db, sid)["title"] or "수업 슬라이드"
+
+
 def view(row):
     doc = json.loads(row["doc"])
     return {"id": row["id"], "step": row["step_id"], "title": row["title"], "rev": row["rev"], "updated_at": row["updated_at"],

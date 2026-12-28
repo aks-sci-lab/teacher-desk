@@ -93,3 +93,9 @@ export function judge({ kind = 'explain', items = [], cols = [], bad = 0 }) {
     const sparse = fill < FILL_LOW && !['cover', 'ask', 'check'].includes(kind);
     return { over: { down, right }, wide, clash, fill, bad, sparse, say };
 }
+
+// 못 옮긴 것 → 묻는 글(없으면 '')
+export function lostSay(lost) {
+    const rows = Object.entries(lost).map(([n, list]) => `${n}장: ${[...new Set(list)].slice(0, 3).join(', ')}${list.length > 3 ? ' …' : ''}`);
+    return rows.length ? `파워포인트로 옮기지 못한 것이 있어요. 저장한 뒤 그 장을 봐 주세요.\n${rows.slice(0, 8).join('\n')}${rows.length > 8 ? `\n그 밖에 ${rows.length - 8}장` : ''}` : '';
+}

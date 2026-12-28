@@ -1,5 +1,5 @@
 // 차시 슬라이드 창 (PR 1, 2026-12-24): 진도표 차시의 [슬라이드] 를 누르면 뜨는 큰 팝업 하나.
-// 왼쪽 장 목록 · 가운데 큰 장 · 아래 볼 곳과 발표자 메모 · 위 ↶ ↷ [발표] [교실용 파일] [메모 인쇄] / 원고 열기·저장·지난 판은 [⋯ 더 보기].
+// 왼쪽 장 목록 · 가운데 큰 장 · 아래 볼 곳과 발표자 메모 · 위 ↶ ↷ [발표] [저장](교실용 파일·파워포인트, save.js) [메모 인쇄] / 원고 열기·저장·지난 판은 [⋯ 더 보기].
 // 원고가 없으면 ① 교과서 쪽 고르기 ② AI 로 원고 쓰기 두 줄(12-25). 교과서 쪽 고르기는 book.js. AI 로 원고 쓰기는 make.js·draft.js, 교과서 밖 추천은 beyond.js, 교과서 그림 잘라 넣기는 crop.js, 눌러서·끌어서 고치기는 edit.js, 의견 달아 고치기는 notes.js. 원고 검사와 보관은 desk/lessonslides.py·slidestore.py.
 import { api } from '../api.js';
 import { icon } from '../icons.js';
@@ -21,10 +21,10 @@ import { Crop } from './crop.js';
 import { Edit, EDIT_CSS } from './edit.js';
 import { Notes } from './notes.js';
 import { isHole } from './cutmath.js';
+import { AI_WARN, fileName, savePop } from './save.js';
+import { cutsIn } from './export.js';
 
 const THUMB = 176;   // 목록 작은 그림 너비(px)
-const AI_WARN = 'AI 가 쓴 원고예요. 설명이 어긋난 곳이 있을 수 있으니, 수업에 쓰기 전에 식·답·설명을 교과서와 꼭 견줘 주세요';
-const fileName = (s, ext) => `${String(s || '수업 슬라이드').replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 80)}${ext}`;
 const bytesOf = async f => new Uint8Array(await f.arrayBuffer());
 
 // step: 진도표의 차시 { id, no, title }. onClose: 닫을 때(진도표의 장 수 새로 고치기)
@@ -204,7 +204,7 @@ class SlideWin {
         clear(this.pane, this.fileIn,
             el('div.sl-bar',
                 btn('.primary', 'play', '발표', '이 장부터 전체 화면으로 (Esc 로 끝)', job(() => this.present())),
-                btn('', 'download', '교실용 파일', '교실 PC·전자칠판에서 인터넷 없이 여는 파일 하나', job(() => this.export())),
+                btn('', 'download', '저장', '교실용 파일이나 파워포인트로 저장', a => savePop(this, a, job)),
                 btn('', 'printer', '메모 인쇄', '작은 그림과 발표자 메모', job(async () => (await import('./print.js')).printNotes(this.data.doc, this.pic))),
                 this.edit.undoBtn, this.edit.redoBtn,
                 el('span.spacer'),
@@ -382,25 +382,13 @@ class SlideWin {
         this.show = present(sheets, { at: this.at, onEnd: last => { this.show = null; if (this.closed) return; if (onEnd) return onEnd(); this.draft.look(); this.go(last, true); } });
     }
 
-    async export() {
-        if (this.data.doc.ai && !await askConfirm({ title: '확인이 필요한 원고예요', message: AI_WARN, ok: '확인했어요, 저장' })) return;
-        const holes = this.holes(this.data.doc.slides);
-        if (holes && !await askConfirm(`그림 자리 ${holes}곳이 비어 있어요. 빈 칸 그대로 저장할까요?`, { title: '교실용 파일', ok: '그대로 저장' })) return;
-        const { exportDeck } = await import('./export.js');
-        const r = await exportDeck(this.data.doc, this.pic);
-        download(r.blob, fileName(this.data.title || this.step.title, '.html'));
-        toast(`교실 PC 용입니다. 누르면 나오는 답이 들어 있으니 학생에게 주지 마세요.${this.cuts() ? ' 교과서 그림도 들어 있어 인터넷에 올리면 안 돼요.' : ''}${r.fonts ? '' : ' 글꼴을 받지 못해 글꼴 없이 저장했어요.'}`, 'info', 9000);
-    }
-
-    cuts = () => this.data.doc.slides.flatMap(s => s.cols.flat()).filter(x => x.cut && x.src).length;
-
     async saveBundle(anchor) {
         const save = guarded(plain => this.busy(async () => {
             closePopover();
             const res = await api.get(`/api/lesson-slides/${this.data.id}/bundle${plain ? '?plain=1' : ''}`);
             download(await res.blob(), fileName(this.data.title || this.step.title, ' 원고.zip'));
         }));
-        if (!this.cuts()) return save(false);
+        if (!cutsIn(this.data.doc)) return save(false);
         openPopover(anchor, { title: '교과서 그림도 넣을까요', width: 340, body: el('div.sl-pick',
             el('button.btn', { type: 'button', onclick: () => save(false) }, '그림 넣어서 (내 다른 PC)'),
             el('button.btn', { type: 'button', onclick: () => save(true) }, '교과서 그림 빼고 (다른 선생님)'),

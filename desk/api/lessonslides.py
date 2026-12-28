@@ -5,6 +5,7 @@
 - POST   /api/lesson-slides/image (파일 그대로): 그림 자리에 그림 넣기 {id, item, rev, cut?, page?, also?} (cut: 교과서에서 자른 자리)
 - POST   /api/lesson-slides/<id>/edit        : {ops, rev} 화면에서 고치기(ops 모양은 desk/slideedit.py)
 - GET    /api/lesson-slides/<id>/bundle      : 원고 묶음 ZIP (?plain=1 이면 교과서에서 자른 그림을 뺌)
+- POST   /api/lesson-slides/<id>/pptx        : {scenes, notes} 화면이 잰 조각(scene.js) → 파워포인트 파일(base64)과 못 옮긴 것 {장: [...]}
 - GET    /api/lesson-slides/<id>/img/<이름>  : 걸러 둔 그림
 - GET    /api/lesson-slides/<id>/revs        : 지난 판 목록
 - POST   /api/lesson-slides/<id>/revert      : {to, rev} 그 판으로 새 판
@@ -12,8 +13,10 @@
 - DELETE /api/lesson-slides/<id>             : 지우기(되돌리기 표 undo, 30일)
 """
 
+import base64
+
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 등)
-from .. import slideedit, slidenotes, slidestore
+from .. import pptxout, slideedit, slidenotes, slidestore
 
 
 def _run(fn, *a, **k):
@@ -67,6 +70,19 @@ def slides_edit(app, q, body, sid):
 @api("GET", r"/api/lesson-slides/(\d+)/bundle")
 def slides_bundle(app, q, body, sid):
     return (200, _run(slidestore.bundle, app.db, app.config.data_dir, sid, q.get("plain") == "1", "" if q.get("plain") == "1" else slidenotes.wish(app.db, sid)), "application/zip", {"Cache-Control": "no-store"})
+
+
+@api("POST", r"/api/lesson-slides/(\d+)/pptx")
+def slides_pptx(app, q, body, sid):
+    scenes = body.get("scenes")
+    need(isinstance(scenes, list) and scenes and all(isinstance(s, dict) for s in scenes), "슬라이드 조각을 보내 주세요")
+    title = _run(slidestore.title, app.db, sid)
+    try:
+        raw, lost = _run(pptxout.build, scenes, title, notes=body.get("notes") is not False, load=lambda name: slidestore.image(app.db, app.config.data_dir, sid, name))
+    except (KeyError, IndexError, TypeError, ValueError, AttributeError, SyntaxError) as e:   # SyntaxError: 식(XML)을 못 읽음
+        raise ApiError(400, f"파워포인트로 바꾸지 못했어요 ({type(e).__name__})")
+    app.db.log(f"차시 슬라이드 파워포인트로 저장 ({len(scenes)}장)")
+    return {"file": base64.b64encode(raw).decode("ascii"), "lost": lost}
 
 
 @api("GET", r"/api/lesson-slides/(\d+)/img/([0-9a-z.]+)")

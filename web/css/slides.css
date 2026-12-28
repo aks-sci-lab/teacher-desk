@@ -221,6 +221,9 @@
 .sl-pick { display: flex; flex-direction: column; gap: var(--sp-2); }
 .sl-pick .btn { justify-content: flex-start; }
 .sl-pick p { margin: 0; font-size: var(--t-sm); }
+.sl-ppt { display: flex; align-items: center; gap: var(--sp-3); }
+.sl-ppt .btn { flex: 1; }
+.sl-ppt label { display: flex; align-items: center; gap: var(--sp-1); }
 
 /* 직접 고치기 (edit.js): 큰 장에서 누르면 뜨는 작은 창 */
 .sl-foot { flex: none; display: flex; gap: var(--sp-1); }
