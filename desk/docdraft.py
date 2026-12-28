@@ -11,7 +11,7 @@ import threading
 from datetime import date
 from pathlib import Path
 
-from . import ai, docmaterials, docmeta, docput, docwrite, folderdoc, gongmun
+from . import ai, docmaterials, docmeta, docput, docwrite, extract, folderdoc, gongmun
 
 MAX_TOKENS = 8000        # 긴 계획서가 4,096 에서 끊겼음 (2026-12-24). 이 PC 의 작은 AI 는 절반
 SRC_LOCAL, SRC_CLI = 3000, 16000
@@ -58,14 +58,18 @@ def source_block(db, src, room):
         return ""
     if src.get("files"):   # 업무 폴더 파일·폴더: 글은 아래 자료로 따로 감
         return f"[{src.get('kind') or '자료'}] {src.get('title') or ''} — 아래 자료가 선생님이 고른 파일"
+    top = ""
     body, who = src.get("body") or "", src.get("from") or ""
     if src.get("id") and src.get("kind") in ("쪽지", "공문"):
-        it = db.one("SELECT body, ai_summary FROM items WHERE id = ?", (int(src["id"]),))
+        it = db.one("SELECT body, ai_summary, received_at, file_path FROM items WHERE id = ?", (int(src["id"]),))
         if it:
             body = "\n".join(x for x in (it["body"] or "", f"[AI 요약]\n{it['ai_summary']}" if it["ai_summary"] else "") if x)
+            own = extract.name_number(it["file_path"])   # 글 속 번호는 다른 공문의 것일 수 있어, 파일 이름에 적힌 이 공문 번호만
+            day = (it["received_at"] or "")[:10]
+            top = " · ".join(x for x in (f"문서번호: {own}" if own else "", f"받은 날: {day}" if day else "") if x)
     head = f"[{src.get('kind') or '자료'}{f' · 보낸 분 {who}' if who else ''}] {src.get('title') or ''}"
     cut = "\n…(뒤는 줄임)" if len(body) > room else ""
-    return f"{head}\n{body[:room]}{cut}"
+    return "\n".join(x for x in (head, top, f"{body[:room]}{cut}") if x)
 
 
 def clean(text):
@@ -136,10 +140,11 @@ def write(db, config, out_dir, task, src=None, files=None, attachments=(), today
         today_day = today or date.today()
         today = f"{today_day:%Y-%m-%d}"
         gian = gongmun.is_gian(re.sub(r"「[^」]*」", " ", task))
+        me = docput.my_info(config, today_day, db, f"{ask_for} {request[:600]}")
         if gian:
-            prompt = gongmun.GIAN_INSTRUCTION.format(today=today, task=task, materials=materials)
+            prompt = gongmun.GIAN_INSTRUCTION.format(today=today, task=task, materials=f"[내 정보]\n{me}\n\n{materials}")
         else:
-            prompt = "\n".join((f'[문서 쓰기] 오늘은 {today}이다. 교사가 할 일: "{task}"', SHAPE, shape_for(task), "", "[내 정보] (학교 이름·내 이름이 들어갈 자리에만 쓴다)", docput.my_info(config, today_day), "", "참고 자료:", materials))
+            prompt = "\n".join((f'[문서 쓰기] 오늘은 {today}이다. 교사가 할 일: "{task}"', SHAPE, shape_for(task), "", "[내 정보] (학교 이름·내 이름·과목·부서가 들어갈 자리에만 쓴다)", me, "", "참고 자료:", materials))
         model = ai.pick_model(config)
         text = ai.ask(config["ai_base"], model, ai.mask_names(prompt, names), timeout=300, system=folderdoc.DRAFT_SYSTEM,
                       max_tokens=MAX_TOKENS // 2 if local else MAX_TOKENS, db=db)

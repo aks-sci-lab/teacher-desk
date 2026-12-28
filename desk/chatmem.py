@@ -183,6 +183,27 @@ def pick(db, question, menu="", budget=BUDGET_LOCAL, now=None):
     return "\n".join(lines), rel_ids
 
 
+# 어느 문서에나 있는 말. 이것만 겹친 기억은 그 문서와 관계있다고 보지 않음
+_DOC_WORDS = re.compile(r"학년도|학년|학기|계획서?|보고서?|안내문?|문서|양식|작성|운영|내용|자료|관련|제출|기안문?|공문|초안|결과|요약|선생님|학교")
+
+
+def related(db, about, names=(), budget=BUDGET_LOCAL, now=None):
+    """문서 쓰기에 붙일 기억 줄들: 그 일과 낱말이 겹치는 것만. pick 과 달리 남는 자리를 최근 기억으로 채우지 않고(없으면 빈 목록),
+    학생 이름이 든 기억은 뺌. '썼음' 표시도 안 함(대화에 쓴 것이 아님)."""
+    ensure(db)
+    q, found = _DOC_WORDS.sub(" ", about or ""), []
+    for i, r in enumerate(db.query("SELECT * FROM chat_memo ORDER BY updated_at DESC, id DESC")):
+        s, hits = chatctx.overlap(q, _DOC_WORDS.sub(" ", r["text"]))
+        if (hits >= 2 or s >= 0.5) and not any(n and n in r["text"] for n in names):
+            found.append((-hits, i, f"- {r['text']} {_day(r['updated_at'], now)}"))
+    out = []
+    for _, _, line in sorted(found):
+        if len(line) + 1 <= budget:
+            out.append(line)
+            budget -= len(line) + 1
+    return out
+
+
 def split_answer(text):
     """AI 답 → (보여 줄 답, 기억할 줄들). [기억할 것] 칸은 답에서 뺀다."""
     raw = text or ""

@@ -267,15 +267,33 @@ def _terms_where(fields, terms, squash=False, span=None):
     return " AND ".join(parts), args
 
 
+P_MEMO_WORDS = re.compile(r"(선생님|쌤|샘)?(께|에게|한테)?$")
+
+
+def find_people(db, q, limit=4):
+    """찾는 말이 메신저 주소록 이름이면 그분들 [{name, depts}] — 찾기 맨 위 '○○○ 선생님께 쪽지' 줄 ('○○○ 쌤 쪽지' 처럼 쳐도 됨)."""
+    words = [P_MEMO_WORDS.sub("", w) for w in str(q or "").split() if w not in ("쪽지", "답장", "메시지")]
+    words = [w for w in words if w]
+    if len(words) != 1 or len(words[0]) < 2:
+        return []
+    found = {}
+    for row in db.query("SELECT name, dept FROM cool_people WHERE instr(name, ?) > 0 ORDER BY name != ?, pos", (words[0], words[0])):
+        depts = found.setdefault(row["name"], [])
+        if row["dept"] and row["dept"] not in depts:
+            depts.append(row["dept"])
+    return [{"name": name, "depts": depts} for name, depts in list(found.items())[:limit]]
+
+
 def search(db, q, limit=30):
     """모든 자료에서 찾기: 수신 항목(제목·본문·요약·문서번호·분류·파일), 일정, 조퇴·외출, 학생 명단, 내 할 일과 메모, 숨긴 자료.
     limit 건까지만 돌려주고, 더 있으면 totals 에 전체 수. 붙여 쓴 말로 하나도 없으면 빈칸을 빼고 한 번 더 찾음."""
     terms = _find_terms(q)
     if not terms:
-        return {"items": [], "events": [], "passes": [], "students": [], "todos": [], "hidden": [], "totals": {}}
+        return {"items": [], "events": [], "passes": [], "students": [], "todos": [], "hidden": [], "people": [], "totals": {}}
     r = _search(db, terms, limit)
     if not (r["items"] or r["events"] or r["todos"]) and any(len(t) >= 4 for t in terms):
         r = _search(db, terms, limit, squash=True)
+    r["people"] = find_people(db, q)
     return r
 
 

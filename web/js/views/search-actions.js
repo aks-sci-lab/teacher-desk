@@ -1,7 +1,7 @@
 // ⚡ 찾기(Ctrl+K)에 '할 수 있는 일'·'설정' (12-08 갤럭시·아이폰식 사용성 점검 ①, 선생님 '묶음 1 작게 바로'):
 // 폰 검색처럼 낱말을 치면 자료보다 먼저 '조퇴증 쓰기'·'시간표 열기'·'설정 › 텔레그램' 같은 줄이 나오고, 누르면 바로 그 일.
 // 고르는 법은 자료 찾기와 같음: 띄어 쓴 낱말이 모두 이름·낱말 목록에 들어 있어야 함(대소문자 무시). 화면에 없는 기능은 넣지 않음.
-import { el, toast, todayIso } from '../ui.js';
+import { el, guarded, toast, todayIso } from '../ui.js';
 import { icon } from '../icons.js';
 import { menuList, showView } from '../shell.js';
 import { msgDock } from '../msgdock.js';
@@ -60,6 +60,11 @@ export async function findActions(q) {
         .map(h => ({ ico: 'settings', label: `설정 › ${h.title}`, sub: h.where, run: () => openSettings(h.row, h.mark) }));
     return [...[...acts, ...menus].slice(0, MAX_ACTS), ...sets];
 }
+
+// 주소록에 있는 이름을 치면 그분께 쓰는 쪽지 칸을 바로 (12-28 업무 잇기 가6). 받는 분만 채우고 쓰기·[보내기]는 선생님이.
+// 같은 이름이 주소록에 여럿이면 쓰는 칸이 어느 부서 분인지 먼저 물음 (msgwho.js pickPeople)
+export const peopleActions = people => (people || []).map(p => ({ ico: 'messenger', label: `${p.name} 선생님께 쪽지`, sub: p.depts.join(' · '),
+    run: guarded(async () => (await import('./messenger.js')).fillMemo({ to: p.name, title: '', body: '' })) }));
 
 // 찾기를 막 열어 아직 아무것도 안 쳤을 때 보여 줄 일 몇 개 (12-25: 빈칸이라 무엇을 칠 수 있는지 몰랐던 것)
 const STARTERS = ['조퇴증 쓰기', '새 쪽지 쓰기', '일정 더하기', '할 일 쓰기', '시간표 열기', '업무 폴더 창 열기'];

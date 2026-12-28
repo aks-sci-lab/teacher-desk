@@ -18,7 +18,7 @@ import re
 import threading
 from datetime import date
 
-from . import ai, cleantext, docmaterials, docmeta, schoolyear
+from . import ai, chatmem, cleantext, docmaterials, docmeta, evalplan, evalterm, schoolyear, studentdoc
 
 MAX_ITEMS = 200          # 예전 60: 81곳인 양식 뒤쪽이 말없이 빠졌음(12-24 점검 4번). 넘거나 답이 잘리면 more → 화면이 이어서 물음
 MAX_OPS = 40
@@ -170,17 +170,44 @@ def build_prompt(doc, question, answer, cells, part=None, after=0):
                          part=part_line(part) + after_line(after), answer=(answer or "").strip()[:20000], cells=cells.strip()[:CELLS_MAX])
 
 
-def my_info(config, today=None):
-    """빈칸 채우기에 주는 내 정보 (12-10 점검 담임 어·정할 것 바: 내 반·이름·날짜를 몰라 '(확인 필요)' 투성이였음)."""
+def my_subjects(db, today):
+    """이번 학기에 [평가]에서 가르치는 과목 → '통합과학1(1학년), 물리학Ⅰ(2학년)'. 설정에는 과목 칸이 없음."""
+    rows = evalterm.subjects_in(db, *evalplan.current_term(today))
+    return ", ".join(s["name"] + (f"({s['grade']})" if s["grade"] else "") for s in rows)
+
+
+def my_dept(db, name):
+    """메신저 조직도에서 내 부서. 같은 이름이 둘이거나 여러 부서에 있으면 어느 쪽인지 몰라 비움."""
+    rows = db.query("SELECT DISTINCT dept FROM cool_people WHERE name = ?", (name,)) if name else []
+    return (rows[0]["dept"] or "").strip() if len(rows) == 1 else ""
+
+
+def _try(fn, empty):
+    """덤으로 주는 정보라 못 읽어도 문서 쓰기는 그대로."""
+    try:
+        return fn()
+    except Exception:   # noqa: BLE001
+        return empty
+
+
+def my_info(config, today=None, db=None, about=""):
+    """문서 쓰는 AI 에 주는 내 정보 (12-10 점검 담임 어·정할 것 바: 내 반·이름·날짜를 몰라 '(확인 필요)' 투성이였음).
+    db 를 주면 과목·부서와 이 일(about)에 관계있는 채팅 기억도 (2026-12-28 업무 잇기 가2). 새 문서·기안문·빈칸 채우기만 씀."""
     d = today or date.today()
     year = schoolyear.of(d)
     rows = [f"오늘: {d.isoformat()}({ai.WEEKDAYS[d.weekday()]}) · {year}학년도"]
-    for key, label in (("school_name", "학교"), ("teacher_name", "내 이름"), ("subject", "과목")):
+    for key, label in (("school_name", "학교"), ("teacher_name", "내 이름")):
         v = str(config.get(key) or "").strip()
         if v:
             rows.append(f"{label}: {v}")
     g, c = str(config.get("grade") or "").strip(), str(config.get("class_no") or "").strip()
     rows.append(f"담임: {g}학년 {c}반" if g and c else "담임 아님(학년·반 비움)")
+    if db is not None:
+        subjects, dept = _try(lambda: my_subjects(db, d), ""), _try(lambda: my_dept(db, str(config.get("teacher_name") or "").strip()), "")
+        rows += [f"{label}: {v}" for label, v in (("과목", subjects), ("부서", dept)) if v]
+        memos = _try(lambda: chatmem.related(db, about, studentdoc.known_names(db, config)), [])
+        if memos:
+            rows += ["전에 선생님이 알려 준 것(이 문서에 맞을 때만 쓴다):", *memos]
     return "\n".join(rows)
 
 
@@ -331,7 +358,7 @@ def plan(db, config, doc, question, answer, cells, ids, mode="answer", doc_text=
     try:
         if mode == "fill":
             refs, materials = _materials(db, config, doc, question, doc_text or cells, files, attachments, item_id, part, left, info)
-            prompt = build_fill_prompt(doc, question, doc_text, cells, my_info(config), materials, part, sofar, after)
+            prompt = build_fill_prompt(doc, question, doc_text, cells, my_info(config, db=db, about=f"{doc or ''} {(question or '')[:600]}"), materials, part, sofar, after)
         else:
             prompt = build_prompt(doc, question, answer, cells, part, after)
         local = ai.work_provider(config) == "local"
