@@ -5,6 +5,7 @@
 import { setTabSource } from './memoctx.js';
 import { offerBack } from './docback.js';
 import { writeDocFrom, fillDocFrom, startFormChat } from './aidock.js';
+import { docInFront } from './floatstack.js';
 import { KINDS, guessKind } from './dockind.js';
 import { createRefList } from './refpick.js';
 import { api } from './api.js';
@@ -22,6 +23,7 @@ export function writeDoc({ task, src = null, files, blankTab = null, label = '',
         const here = blankTab && !blankTab.float;
         // 창으로 띄울 때는 쓴 글이 한눈에 보이게 문서만 넓게(편집 칸은 창 머리 [✎ 고치기] 나 문서 두 번 누름). 채팅으로 고치는 것은 그대로 됨
         const tab = await openHwpEditor({ output: made.file, name: made.file, ...(here ? {} : { float: true, winMode: 'right', view: true }) });
+        docInFront();   // 보고 있던 쪽지·공문 창이 새 문서를 가리지 않게
         if (blankTab) closeIfBlank(blankTab.id);
         if (tab?.id && src && !src.once) setTabSource(tab.id, src);
         offerBack(tab, src);   // 쪽지·공문에서 만들었으면 창 위 [↩ 쪽지로]·[↩ 답장에 첨부]

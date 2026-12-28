@@ -22,8 +22,13 @@ export function joinStack(box, close) {
     return { front, behind: () => box.classList.add('behind'), closed: restack };
 }
 
+// 자료 창을 모두 문서 창 아래로 (문서 창을 누를 때, 쪽지·공문을 보며 새 문서를 써서 열 때)
+export function docInFront() {
+    for (const w of wins) if (!w.box.hidden) w.box.classList.add('behind');
+}
+
 document.addEventListener('pointerdown', e => {
-    if (e.target.closest?.('#dw-layer .dw')) for (const w of wins) if (!w.box.hidden) w.box.classList.add('behind');
+    if (e.target.closest?.('#dw-layer .dw')) docInFront();
 }, true);
 
 window.addEventListener('keydown', e => {

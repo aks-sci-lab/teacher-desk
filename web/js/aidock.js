@@ -27,7 +27,7 @@ import { fillJob, writeDocJob, putTableJob, flashStatus } from './aidock-docjobs
 import { docCtx, docExtra, goesNow, runDoc } from './aidock-docask.js';
 import { createSources } from './aidock-sources.js';
 import { createRefGate } from './refpick.js';
-import { screenText, frontMemo, SCREEN_LIMIT } from './aidock-screen.js';
+import { screenText, frontItemId, SCREEN_LIMIT } from './aidock-screen.js';
 export { screenText };
 
 const $ = id => document.getElementById(id);
@@ -199,7 +199,7 @@ function build() {
         let r;
         const tab = activeTabInfo();
         try {
-            r = await api.post('/api/ai/chat/plan', { question: text, item_id: frontMemo()?.id || (Number.isInteger(tab?.itemId) ? tab.itemId : undefined),
+            r = await api.post('/api/ai/chat/plan', { question: text, item_id: frontItemId() || (Number.isInteger(tab?.itemId) ? tab.itemId : undefined),
                 menu: menuScope.current().menu, ctx: docCtx(docDeps, attached) });
         } catch { return false; }
         if (!r.match) return false;

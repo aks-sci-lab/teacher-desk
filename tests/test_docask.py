@@ -53,6 +53,13 @@ class PhraseTests(unittest.TestCase):
         src = plan("이 쪽지 내용으로 회신 보고서 써 줘", item=MEMO)["src"]
         self.assertEqual((src["kind"], src["id"], src["body"]), ("쪽지", 5, MEMO["body"]))
 
+    def test_pointed_memo_not_open_asks_instead_of_empty_document(self):
+        p = plan("이 공문 보고 계획서 작성해 줘")
+        self.assertFalse(p["go"])
+        self.assertIn("그 창을 열어 둔 채", p["warn"][0])
+        src = plan("이 공문 보고 계획서 작성해 줘", item={**MEMO, "source": "edufine"})["src"]
+        self.assertEqual((src["kind"], src["id"]), ("공문", 5))
+
     def test_open_document_is_edited_only_when_said(self):
         """열린 문서를 말없이 덮어쓰지 않음: '이 문서 …고쳐 줘'만 열린 문서, 나머지는 새 문서."""
         here = {"doc": "text", "doc_name": "현장체험학습 안내.hwpx"}

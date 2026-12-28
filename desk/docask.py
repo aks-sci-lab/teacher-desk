@@ -105,7 +105,8 @@ def parse(text, talk=False, item=False, doc="", doc_name="", attached=False):
         if about and "\n" not in text and len(about) <= 100:   # '회의록 써 줘. 안건은 …' 의 짧은 설명은 할 일 앞에
             task = f"{about} {task}"
         core = _source(text, talk, item, doc, attached)[1]
-        return {"task": task[:300], "from": kind, "where": "new", "same": bool(same), "bare": bare and not kind, "core": core}
+        lost = not kind and not item and bool(P_ITEM.search(text))   # '이 공문으로' 라는데 앞에 뜬 쪽지·공문이 없음
+        return {"task": task[:300], "from": kind, "where": "new", "same": bool(same), "bare": bare and not kind, "core": core, "lost": lost}
     return None
 
 
@@ -138,6 +139,8 @@ def plan(db, config, text, ctx, item=None):
     base = {"kind": "doc", "task": got["task"], "request": text.strip(), "from": got["from"], "where": got["where"]}
     if got["from"] == "item":
         base["src"] = source_of(item)
+    if got.get("lost") and not ctx.get("attached"):
+        return {**base, "go": False, "files": [], "left": 0, "nofile": True, "warn": ["어느 쪽지·공문인지 못 찾았어요. 그 창을 열어 둔 채 다시 부탁해 주세요."]}, got["core"]
     if got["where"] == "open" or got["from"] or ctx.get("attached"):
         return {**base, "go": True, "files": [], "left": 0, "warn": []}, got["core"]
     if got["bare"] and not ctx.get("talk"):

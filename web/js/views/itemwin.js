@@ -72,6 +72,7 @@ export function openItemWin(spec) {
             if (cur === tab) body.scrollTop = at;
         },
     };
+    box.dataset.item = spec.itemId ?? '';   // AI 채팅이 '이 공문' 을 알아듣게 (aidock-screen.js frontItemId)
     if (box.hidden) first = { x: Math.round(besideX(area(), firstSize().w, clicked)) };
     cur = tab;
     clear(body, pane);
