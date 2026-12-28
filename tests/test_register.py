@@ -269,6 +269,21 @@ class RegisterTests(ApiBase):
         for kind in ("late", "absent", "clear"):                             # 체크한 적 없는 출결에는 글을 못 붙임
             self.assertEqual(self.set("2099-03-02", kind, note="가짜", text_only=True)[0], 400)
 
+    def test_late_and_early_periods(self):
+        """지각은 '그 교시까지', 조퇴는 '그 교시부터' — 출석부에서 고르고 통계 자세히에도 같은 말로."""
+        self.set("2099-03-02", "late", type="질병")
+        self.assertEqual(self.set("2099-03-02", "late", periods="2", text_only=True)[0], 200)
+        self.set("2099-03-03", "early", type="질병")
+        self.set("2099-03-03", "early", periods="5", text_only=True)
+        self.set("2099-03-04", "late")
+        self.set("2099-03-04", "late", periods="조회", text_only=True)
+        details = self.stats()["rows"][0]["details"]
+        self.assertEqual([d["time"] for d in details["late_count"]], ["2교시까지", "조회"])
+        self.assertEqual([d["time"] for d in details["early_count"]], ["5교시부터"])
+        for kind, text, want in (("result", "3,4", "3,4교시"), ("early", "3,4", "3,4교시"), ("late", "2교시", "2교시까지"),
+                                 ("late", "", None), ("early", None, None)):
+            self.assertEqual(register.period_text(kind, text), want)
+
     def test_undo_does_not_overwrite_a_later_change(self):
         first = self.set("2099-03-02", "late")
         self.set("2099-03-02", "late", type="질병", type_only=True)

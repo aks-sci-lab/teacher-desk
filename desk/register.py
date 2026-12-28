@@ -8,6 +8,7 @@
 학생 이름·사유는 이 PC 의 desk.db 에만 둔다 (텔레그램·인터넷으로 보내지 않음).
 """
 
+import re
 from datetime import date, timedelta
 
 from . import absence, undo
@@ -29,6 +30,16 @@ class NeedConfirm(Exception):
 
 def _same_student(number, name):
     return "student_number IS ? AND student_name = ?", (number, name)
+
+
+def period_text(kind, periods):
+    """체크에 적힌 교시를 읽는 글로 (화면 slipform.js 의 periodText 와 같은 규칙).
+    지각은 '그 교시까지', 조퇴는 '그 교시부터' 빠진 것. 옛 기록처럼 여럿이면 적힌 그대로."""
+    text = (periods or "").strip()
+    parts = [re.sub("교시$", "", x) for x in re.split(r"[\s,·]+", text) if x]
+    if not parts or not all(re.fullmatch(r"\d{1,2}", x) for x in parts):
+        return text or None
+    return text.replace("교시", "") + "교시" + ({"late": "까지", "early": "부터"}.get(kind, "") if len(parts) == 1 else "")
 
 
 def is_school_day(db, day, grade=""):
@@ -523,7 +534,7 @@ def month_report(db, month_start, month_end, grade=""):
         split["early_mark"] += mark["kind"] == "early"
         label = MARK_KINDS[mark["kind"]]
         student["details"][metric].append({
-            "date": mark["date"], "time": f"{mark['periods']}교시" if mark["periods"] else None,
+            "date": mark["date"], "time": period_text(mark["kind"], mark["periods"]),
             "kind": f"{mark['mark_type']} {label}" + (" (증 없음)" if mark["kind"] == "early" else ""),
             "reason": mark["note"] or "",
         })

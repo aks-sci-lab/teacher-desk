@@ -160,7 +160,7 @@ def _timetable_view_week(app, tt, q, grade=None):
 
 @api("GET", "/api/timetable/class-day")
 def timetable_class_day(app, q, body):
-    """그날 우리 반 수업 (교체 반영) — 증 쓰기의 '빠지는 수업', 출석부 결과 교시 고르기 (12-28 업무 잇기 가9).
+    """그날 우리 반 수업 (교체 반영) — 증 쓰기의 '빠지는 수업', 출석부 지각·조퇴·결과 교시 고르기 (12-28 업무 잇기 가9).
     시간표가 없거나 우리 반이 시간표에 없거나 수업 없는 날이면 lessons 가 빈 목록(화면은 전처럼 손으로)."""
     d = date.fromisoformat(check_date(q.get("date")))
     tt = app.db.get_meta("timetable")

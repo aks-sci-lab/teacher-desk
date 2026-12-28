@@ -11,12 +11,18 @@ import { openForm, openPass, openRoster, passesMonth } from './passes.js';
 import { openAbsenceForm, openAbsenceById } from './absence.js';
 import { autoCheck } from './attreport.js';
 import { handsFree } from './classredraw.js';
-import { dayLessons, dayLessonsNow, periodNumbers } from './slipform.js';
+import { dayLessons, dayLessonsNow, periodPicks, periodText } from './slipform.js';
 
 const KIND_CHAR = { absent: '결', late: '지', early: '조', result: '과', out: '외' };
 const KIND_NAME = { absent: '결석', late: '지각', early: '조퇴', result: '결과', out: '외출' };
 const TYPE_CHAR = { '질병': '질', '출석인정': '인', '기타': '기', '미인정': '미', '미정': '?' };
 const TYPE_NAME = { '질병': '질병', '출석인정': '인정', '기타': '기타', '미인정': '미인정', '미정': '미정' };
+// 교시 줄: [칩으로 고를 때, 시간표가 없어 글로 적을 때]
+const PERIOD_ASK = {
+    late: ['어느 교시까지 빠졌나요', '교시까지 빠짐 (예: 2)'],
+    early: ['어느 교시부터 빠졌나요', '교시부터 빠짐 (예: 5)'],
+    result: ['빠진 교시 (그날 우리 반 수업)', '교시 (예: 3,4)'],
+};
 const WEEK = '일월화수목금토';
 let registerRequest = 0;
 // 12-09 선생님 "1주일 단위로 표시하게 하고 펼치면 월단위로 표시, 조퇴나 외출 결석 통계를 표시"
@@ -56,7 +62,7 @@ export function closeDetail() {
 function entryText(e) {
     if (e.src === 'absence') return `결석(${TYPE_NAME[e.type]}) · 결석계 ${e.serial}${e.draft ? ' · 작성 필요' : (e.status === 'printed' ? ' · 인쇄함' : ' · 작성 완료')}`;
     if (e.src === 'pass') return `${KIND_NAME[e.kind]}증 ${e.serial}${e.time ? ' ' + e.time : ''}`;
-    return `${TYPE_NAME[e.type]} ${KIND_NAME[e.kind]}${e.periods ? ` (${e.periods}교시)` : ''}${e.no_pass ? ' · 증 없음' : ''}${e.note ? ' · ' + e.note : ''}`;
+    return `${TYPE_NAME[e.type]} ${KIND_NAME[e.kind]}${e.periods ? ` (${periodText(e.kind, e.periods)})` : ''}${e.no_pass ? ' · 증 없음' : ''}${e.note ? ' · ' + e.note : ''}`;
 }
 
 function cellNode(entries) {
@@ -145,26 +151,25 @@ function checkForm(student, day, marks, base, hasPass) {
     const typeRow = m => el('div.field', el('span', `${KIND_NAME[m.kind]} 종류`), el('div.seg', { role: 'group', 'aria-label': `${KIND_NAME[m.kind]} 종류` },
         Object.entries(TYPE_NAME).map(([type, label]) => btn(`${m.kind}-${type}`, label, m.type === type, '', () => m.type !== type
             && send(`${m.kind}-${type}`, { kind: m.kind, type, type_only: true }, `${at} ${KIND_NAME[m.kind]} 종류를 ${josa(label, '로')} 바꿨어요`)))));
-    const text = (m, field, label, maxLength) => el('label.field', el('span', label), el('input', {
+    const text = (m, field, label, maxLength, saved = '메모를') => el('label.field', el('span', label), el('input', {
         type: 'text', value: m[field] || '', maxLength, dataset: { f: `${m.kind}-${field}` },
         onkeydown: e => { if (e.key === 'Enter' && !e.isComposing) e.target.blur(); },     // 칸을 벗어나면 저장
         onchange: e => {
             m[field] = e.target.value.trim();
-            send(null, { kind: m.kind, text_only: true, [field]: m[field] }, `${at} ${josa(label.split(' ')[0], '를')} 저장했어요`);
+            send(null, { kind: m.kind, text_only: true, [field]: m[field] }, `${at} ${saved} 저장했어요`);
         },
     }));
-    // 결과 교시: 그날 우리 반 수업을 눌러 고름. 시간표가 없거나 다른 말이 적혀 있으면 전처럼 글로 (12-28 가9)
+    // 교시: 그날 우리 반 수업을 눌러 고름. 지각은 '까지', 조퇴는 '부터' 하나만, 결과는 여러 개.
+    // 시간표가 없거나 다른 말이 적혀 있으면 글로 (12-28 가9, 지각·조퇴는 나이스 출결 준비)
     const periodRow = m => {
         const box = el('div.att-periods');
         const draw = lessons => {
-            const has = periodNumbers(m.periods);
-            if (!lessons?.length || !has || has.some(n => !lessons.some(l => l.p === n))) return void clear(box, text(m, 'periods', '교시 (예: 3,4)', 20));
-            clear(box, el('div.field', el('span', '빠진 교시 (그날 우리 반 수업)'), el('div.chips', { role: 'group', 'aria-label': '빠진 교시' }, lessons.map(l => {
-                const on = has.includes(l.p);
-                const next = (on ? has.filter(n => n !== l.p) : [...has, l.p]).sort((a, b) => a - b).join(',');
-                return el(`button.chip${on ? '.on' : ''}`, { type: 'button', 'aria-pressed': String(on), dataset: { f: `result-p${l.p}` },
-                    onclick: () => send(`result-p${l.p}`, { kind: 'result', text_only: true, periods: next }, `${at} 교시를 저장했어요`) }, `${l.p} ${l.subj}`);
-            }))));
+            const picks = periodPicks(m.kind, m.periods, lessons);
+            const [ask, write] = PERIOD_ASK[m.kind];
+            if (!picks) return void clear(box, text(m, 'periods', write, 20, '교시를'));
+            clear(box, el('div.field', el('span', ask), el('div.chips', { role: 'group', 'aria-label': `${KIND_NAME[m.kind]} 교시` }, picks.map(c =>
+                el(`button.chip${c.on ? '.on' : ''}`, { type: 'button', 'aria-pressed': String(c.on), dataset: { f: `${m.kind}-${c.key}` },
+                    onclick: () => send(`${m.kind}-${c.key}`, { kind: m.kind, text_only: true, periods: c.next }, `${at} 교시를 저장했어요`) }, c.label)))));
         };
         const now = dayLessonsNow(day);
         draw(now);
@@ -174,7 +179,7 @@ function checkForm(student, day, marks, base, hasPass) {
     return [
         el('div.field', el('span', '출결 (누르면 바로 적용)'), el('div.seg', { role: 'group', 'aria-label': '출결' }, kinds)),
         ...marks.flatMap(m => [typeRow(m),
-            m.kind === 'result' && periodRow(m),
+            PERIOD_ASK[m.kind] && periodRow(m),
             m.kind !== 'absent' && text(m, 'note', '메모 (선택)', 200)]),
         marks.some(m => m.kind === 'absent') ? el('p.small.muted', '결석은 결석계와 이어져 있어요. 이어진 날은 한 장으로 묶여요.')
             : hasPass && !marks.some(m => m.kind === 'early') && el('p.small.muted', '조퇴증이 있어 이미 조퇴로 세요. 종류를 남기려면 [조퇴]를 누르세요.'),

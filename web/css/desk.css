@@ -448,7 +448,7 @@ ul.summary li { margin: 2px 0; }
 .student-row .manual input:not(.num) { flex: 1; }
 .pass-times { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 0 10px; }
 .pass-times.three { grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr); }
-.pass-form .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.pass-form .chips, .att-periods .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
 .pass-form .chips .chip { padding: 4px 12px; }
 .pass-checks { padding: 10px 12px 0; margin-bottom: 14px; border-radius: var(--radius); background: var(--surface-2); }
 .pass-checks label.check { margin-bottom: 10px; }
