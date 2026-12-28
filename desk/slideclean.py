@@ -253,6 +253,41 @@ def keep(design, slide, symbols=(), renamed=None):
     return {"html": body, **({"seen": seen} if isinstance(seen, str) and re.fullmatch(r"[0-9a-f]{12}", seen) else {}), **({"off": True} if c.miss else {})}
 
 
+def early(html, slide):
+    """누르기가 있는 장에서 차례를 달지 않아 처음부터 보이는 그림·이름표들(잘못일 수도 아닐 수도 있어 AI 에게 한 번 살피게만 함)."""
+    if slide["kind"] == "cover" or not any(x["step"] for x in _items(slide)):
+        return []
+    out = []
+
+    def go(n, tied):
+        tied = tied or "data-with" in n.attrib
+        if tied or n.tag == "x-i":
+            return
+        place = ", ".join(f"{k}:{v}" for k, v in re.findall(r"(left|top):([^;]+)", n.get("style", "")))
+        if n.tag == "svg":
+            shapes = [(q, any("data-with" in g.attrib for g in (q, *up))) for q, up in _shapes(n)]
+            loose = sum(not ok for _, ok in shapes)
+            if loose:
+                out.append(f"svg({place}) 의 도형 {len(shapes)}개 가운데 {loose}개")
+        elif n.tag in ("p", "x-m"):
+            out.append(f"이름표 '{n.text or ''}'")
+        elif n.tag == "x-bar":
+            out.append(f"x-bar({place}, v={n.get('v')})")
+        else:
+            for c in n:
+                go(c, tied)
+    go(_parse(html), False)
+    return out
+
+
+def _shapes(n, up=()):
+    for c in n:
+        if c.tag == "g":
+            yield from _shapes(c, (*up, c))
+        else:
+            yield c, up
+
+
 def mark(slide):
     """'그림을 확인했음' 의 지문: 그림과 이 장의 수가 그대로인 동안만 맞음."""
     html = re.sub(r'\b(id|data-with)="[^"]*"', "", slide["design"]["html"])   # 항목 번호는 복제하면 바뀌므로 뺌

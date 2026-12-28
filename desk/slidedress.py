@@ -8,6 +8,7 @@
 """
 import json
 import logging
+import re
 import threading
 import time
 
@@ -16,6 +17,7 @@ from .lessonslides import SlideError
 
 WHY = "디자인 입히기"
 MAX_TOKENS, TIMEOUT, SLOW = 32000, 600, 1500   # SLOW: Antigravity 는 한 번에 121~278초(12-28 학교 PC), 넉넉히
+P_HINT = re.compile(r" \([^)]*\)$")             # 재기의 말 끝 괄호는 AI 에게 하는 말
 MAX_PIC, MAX_SAY = 6 * 1024 * 1024, 40
 API_LINES = 3                                  # 키 연결은 세 장씩 함께. CLI 는 프로그램이 한 줄로만 돌아 하나씩
 
@@ -73,11 +75,12 @@ class Dresser:
             j = next((j for j in self.jobs if j["sid"] == sid and j["page"] == page and j["do"] == "see" and j["round"] == turn), None)
             if not j:
                 return
-            j["tries"].append((len(say), j["html"]))
+            j["tries"].append((say, j["html"]))
+            early = slideclean.early(j["html"], j["base"])
             ready = who(self.config)
             sees = ready["sees"] and pic and str(ai.work_provider(self.config)) not in self.blind and not named(self.db, self.config, j["base"])
-            if turn == 1 and (say or sees):
-                j.update(do="again", say=say[:MAX_SAY], pic=pic if sees else None)
+            if turn == 1 and (say or sees or early):
+                j.update(do="again", say=say[:MAX_SAY], early=early, pic=pic if sees else None)
                 self._go(ready["lines"])
                 return
         self._finish(j)
@@ -137,7 +140,7 @@ class Dresser:
         if j["do"] == "first":
             got = self._ask(slidedressask.first(slide, look, j["sizes"], signs))
         else:
-            got = self._ask(slidedressask.again(slide, look, j["sizes"], signs, j["html"], j["say"], bool(j["pic"])), j["pic"])
+            got = self._ask(slidedressask.again(slide, look, j["sizes"], signs, j["html"], j["say"], bool(j["pic"]), j["early"]), j["pic"])
         try:
             html, _ = slideclean.clean(got, slide, doc["symbols"])
         except slideclean.Reject as e:
@@ -170,8 +173,8 @@ class Dresser:
                 return
             self.jobs.remove(j)
             run = self.runs[j["sid"]]
-        wrong, html = min(reversed(j["tries"]), key=lambda t: t[0])   # 같으면 고친 것
-        said = "글이 자리에 다 들어가지 않아 기본 모양으로 두었어요" if wrong else self._keep(j, html, run)
+        wrong, html = min(reversed(j["tries"]), key=lambda t: len(t[0]))   # 같으면 고친 것
+        said = f"고칠 곳이 남아 기본 모양으로 두었어요: {P_HINT.sub('', wrong[0])}" if wrong else self._keep(j, html, run)
         with self.lock:
             run["done"] += 1
             run["kept"] += not said

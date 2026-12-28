@@ -179,6 +179,8 @@ class Slide:
         else:   # 가운데·오른쪽 맞춤: 맞추는 자리는 그대로 두고 양쪽(왼쪽)으로 넉넉히
             room = max(24, max(p["iw"] for p in paras) * .08)
             left, right = min(p["x"] for p in paras) - room, max(p["x"] + p["w"] for p in paras) + (room if paras[0]["al"] == "ctr" else 0)
+            if it.get("lim"):   # 빈 그림 칸의 점선에 걸치지 않게
+                left, right = max(left, it["lim"][0]), min(right, it["lim"][1])
             wide = right - left
         if box:
             geo, (x, y, w, h) = self.frame({**box, "inset": 1})

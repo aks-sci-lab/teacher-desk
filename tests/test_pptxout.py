@@ -122,6 +122,13 @@ class Pieces(unittest.TestCase):
         _, root, _ = self.slide(text({"t": "값 "}, {"mml": X}))
         self.assertEqual(list(root.iter(M + "jc")), [])
 
+    def test_words_stay_inside_an_empty_picture(self):
+        """빈 그림 칸의 가운데 글: 고쳐 쓸 자리를 주되 점선에 걸치지 않게."""
+        t = {**text({"t": "그림 설명"}, x=163, w=650, ix=165, iw=646, n=2, al="ctr"), "lim": [140, 836]}
+        x = opened(pptxout.build([page(t)], "가")[0])[1]["ppt/slides/slide1.xml"].find(f".//{P}sp/{P}spPr/{A}xfrm")
+        left, wide = int(x.find(f"{A}off").get("x")), int(x.find(f"{A}ext").get("cx"))
+        self.assertEqual((left, left + wide), (pptxout.emu(140), pptxout.emu(836)))
+
     def test_broken_letters_do_not_break_the_file(self):
         _, root, _ = self.slide(text({"t": "가\x0b<나>&\ud800"}))
         self.assertIn("가<나>&", "".join(t.text or "" for t in root.iter(A + "t")))

@@ -50,7 +50,7 @@ export async function scene(sheet, slide, { fontCss = '', dry = false } = {}) {
 
     // ---- 글 한 문단 ----
     function para(n) {
-        const s = css(n), fs = px(s.fontSize), lh = px(s.lineHeight) || fs * 1.45, runs = [], tops = [], pre = s.whiteSpace.startsWith('pre');
+        const s = css(n), fs = px(s.fontSize), lh = px(s.lineHeight) || fs * 1.45, runs = [], tops = [], math = [], pre = s.whiteSpace.startsWith('pre');
         let l = 1e9, r = 0;
         const wide = q => { l = Math.min(l, q.left - base.left); r = Math.max(r, q.right - base.left); };
         const say = (t, e) => {
@@ -80,6 +80,7 @@ export async function scene(sheet, slide, { fontCss = '', dry = false } = {}) {
                 else if (c.classList.contains('m')) {
                     if (!c.dataset.tex) continue;   // 못 옮긴 식은 끝에서 lost 로
                     wide(c.getBoundingClientRect());
+                    for (const q of c.querySelectorAll('svg')) if (q.parentElement.closest('svg') === null) math.push(box(q));
                     seenEq.add(c);
                     runs.push({ tex: c.dataset.tex, mml: mml(c.dataset.tex, false), c: color(css(c).color, c) });
                 } else if (c.classList.contains('tag')) { go(c); runs.push({ t: ' ', b: false }); } else if (c.tagName.toLowerCase() !== 'svg') go(c);
@@ -93,7 +94,8 @@ export async function scene(sheet, slide, { fontCss = '', dry = false } = {}) {
         const lines = tops.sort((a, z) => a - z).filter((t, i) => !i || t - tops[i - 1] > lh * .5);   // 같은 줄의 글자는 하나로
         const over = n.scrollWidth - n.clientWidth > 1 && s.overflow === 'hidden' ? n.clientWidth / n.scrollWidth : 1;   // 말줄임표로 잘린 줄은 글자를 줄여 다 담음
         return { runs, fs: fs * Math.max(.7, over), n: Math.max(1, lines.length), lh: lines.length > 1 ? (lines.at(-1) - lines[0]) / (lines.length - 1) : lh,
-            y: lines[0] ?? cy + (lh - fs * 1.448) / 2, x: cx, w: cw, ix: l, iw: r - l, al: { center: 'ctr', right: 'r' }[s.textAlign] || 'l', c: color(s.color, n) };
+            y: lines[0] ?? cy + (lh - fs * 1.448) / 2, x: cx, w: cw, ix: l, iw: r - l, al: { center: 'ctr', right: 'r' }[s.textAlign] || 'l', c: color(s.color, n),
+            ...(math.length ? { mt: Math.min(...math.map(q => q.y)), mb: Math.max(...math.map(q => q.y + q.h)) } : {}) };   // 글 속 식의 위·아래 끝: 분수는 줄보다 큼
     }
     const joined = (a, b) => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.max(a.x + a.w, b.x + b.w) - Math.min(a.x, b.x), h: Math.max(a.y + a.h, b.y + b.h) - Math.min(a.y, b.y) });
     const text = (paras, e, more = {}) => { paras = paras.filter(Boolean); if (paras.length) items.push({ k: 'text', paras, step: step(e), ...more }); };
@@ -202,7 +204,8 @@ export async function scene(sheet, slide, { fontCss = '', dry = false } = {}) {
             return;
         }
         const sk = e !== root && skin(e), own = (sk || isText(e)) && plainBox(e);
-        if (own) return text(own.map(para), e, { ...(sk ? { box: { ...box(e), ...sk } } : {}), ...(e.matches('h2.tt, x-i.tt') ? { title: 1 } : {}), name: sk ? '카드' : '글' });
+        const hole = e.parentElement?.closest('.hole'), lim = hole && box(hole);
+        if (own) return text(own.map(para), e, { ...(lim ? { lim: [lim.x + 12, lim.x + lim.w - 12] } : {}), ...(sk ? { box: { ...box(e), ...sk } } : {}), ...(e.matches('h2.tt, x-i.tt') ? { title: 1 } : {}), name: sk ? '카드' : '글' });
         if (sk) items.push({ k: 'shape', g: 'rect', ...box(e), ...sk, rot: 0, inset: 1, step: step(e) });
         for (const c of e.children) await walk(c);
     }

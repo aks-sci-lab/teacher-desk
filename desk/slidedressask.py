@@ -9,7 +9,7 @@ RULES = """너는 발표 슬라이드 디자이너다. 이미 완성된 원고 �
 3. 그림은 맞아야 한다. 같은 물체는 어디서나 같은 모양·같은 크기로, 길이·넓이·높이는 원고의 수와 같은 비율로 그린다. 크기를 견주는 막대·화살표·칸은 꼭 x-bar 로 넣는다(앱이 값으로 길이를 셈한다). 확실히 모르는 것은 그리지 않는다.
 4. 줄을 맞춘다. 왼쪽 끝은 128px, 오른쪽 끝은 1792px. 같은 종류는 같은 크기·같은 간격으로. 빈 곳은 고르게 남긴다.
 5. 색은 뜻으로 쓴다. main 은 바탕이 되는 색, point 는 꼭 봐야 할 하나에만. 한쪽에만 굵은 색 띠를 두른 카드는 쓰지 않는다.
-6. '누르기' 가 1 이상인 항목에 딸린 그림·이름표에는 같은 번호의 data-step 을 단다(x-i 에는 안 달아도 된다). 답이나 결과를 보여 주는 그림이 먼저 보이면 안 된다.
+6. '누르기' 가 1 이상인 항목에 딸린 그림·이름표에는 같은 번호의 data-step 을 단다(x-i 에는 안 달아도 된다). 줄과 줄 사이의 화살표는 뒤에 나오는 줄의 번호로. 답이나 결과를 보여 주는 그림이 먼저 보이면 안 된다.
 7. 자신 없는 과학 그림(광선 길, 회로, 자기력선·전기력선, 분자 구조, 실험 기구의 속)은 그리지 않는다. 그런 장은 글과 식의 자리·크기·간격만으로 또렷하게 짠다.
 
 [화면] 1920×1080. 모든 것은 왼쪽 96~1824, 위 56~1024 안에. 제목은 보통 위쪽 92px, eye 는 제목 바로 위.
@@ -25,7 +25,7 @@ class: 자리 abs(절대 위치, left·top·width 를 px 로) col(세로로 쌓�
 style: left top width height gap font-size border-radius margin-top padding(px), text-align, justify-content, align-items, flex, background, color. 색은 var(--bg) var(--panel) var(--ink) var(--soft) var(--line) var(--main) var(--main2) var(--main3) var(--point) var(--point2) 만(2·3 은 옅은 색). svg 의 fill·stroke 도 같음
 글이 든 x-i 에는 글자 크기 class 를 하나 단다. 너비를 정하면 그 안에서 줄이 바뀐다.
 
-[글 길이 셈하기] 자리표마다 '너비 …em'(한 줄로 썼을 때)이 적혀 있다. 글자 크기를 곱하면 px 이다. 예) 12em 을 body(34px)로 쓰면 408px. 칸보다 길면 줄이 바뀌고, 한 줄 높이는 글자 크기의 1.45배(제목 1.2배). 식은 높이도 적혀 있다. 식은 줄이 안 바뀌니 칸보다 넓으면 안 된다."""
+[글 길이 셈하기] 자리표마다 '너비 …em'(한 줄로 썼을 때)이 적혀 있다. 글자 크기를 곱하면 px 이다. 예) 12em 을 body(34px)로 쓰면 408px. 칸보다 길면 줄이 바뀌고, 한 줄 높이는 글자 크기의 1.45배(제목 1.2배). 식과, 분수가 든 글은 높이도 적혀 있다. 그만큼 자리를 비운다. 식은 줄이 안 바뀌니 칸보다 넓으면 안 된다."""
 
 EXAMPLE = '''<div class="abs tint" style="left:1120px;top:0px;width:800px;height:1080px"></div><svg class="abs" style="left:1120px;top:0px" width="800" height="1080" viewBox="0 0 800 1080"><rect x="250" y="190" width="400" height="540" rx="16" fill="var(--main2)" stroke="var(--main3)" stroke-width="3"/><rect x="200" y="260" width="400" height="540" rx="16" fill="var(--main2)" stroke="var(--main3)" stroke-width="3"/><rect x="150" y="330" width="400" height="540" rx="16" fill="var(--panel)" stroke="var(--main)" stroke-width="4"/><g fill="none" stroke="var(--main)" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"><path d="M200 440L218 460L252 420"/><path d="M200 560L218 580L252 540"/><path d="M200 680L218 700L252 660"/></g><path d="M290 440H490M290 560H440M290 680H470" stroke="var(--line)" stroke-width="16" stroke-linecap="round"/><path d="M200 790H380" stroke="var(--point)" stroke-width="16" stroke-linecap="round"/></svg><div class="abs col" style="left:128px;top:340px;width:800px;gap:28px"><x-i id="eye" class="body main w7"/><x-i id="title" class="huge"/><x-i id="e1" class="body soft"/></div>'''
 
@@ -67,10 +67,13 @@ def first(slide, look, sizes, symbols):
                         f"[발표할 때 하는 말 — 화면에는 쓰지 않는다]\n{slide.get('note') or '없음'}", "이 장의 디자인 조각을 써라."])
 
 
-def again(slide, look, sizes, symbols, html, problems, seen=False):
-    """problems: 거르기나 재기에서 나온 말. seen: 그린 그림을 함께 보내는지."""
+def again(slide, look, sizes, symbols, html, problems, seen=False, early=()):
+    """problems: 거르기나 재기에서 나온 말. seen: 그린 그림을 함께 보내는지. early: 차례 없이 처음부터 보이는 것들(slideclean.early)"""
     todo = "\n".join(f"- {p}" for p in problems[:30]) or "- 잰 것으로는 문제없음"
     look_at = ("함께 준 그림이 위 조각을 실제로 그린 모습이다. 잰 문제를 모두 고치고, 그림을 보며 다음도 살펴라: 그림이 원고의 수·뜻과 어긋나지 않는가, 빠지거나 겹친 막대는 없는가, "
                "말하려는 것이 가장 크게 보이는가, 줄이 맞는가, 한쪽이 비거나 몰리지 않았는가.") if seen else "잰 문제를 모두 고쳐라."
+    if early:
+        todo += ("\n\n[data-step 이 없어 누르기 전부터 보이는 것]\n" + "\n".join(f"- {t}" for t in early[:20])
+                 + "\n뒤에 나오는 항목에 딸린 것이면 그 항목의 번호로 data-step 을 단다. 처음부터 보여도 되는 것(빈 축, 바탕 그림)은 그대로 둔다.")
     return "\n\n".join([*_about(slide, look, sizes, symbols), f"[네가 쓴 조각]\n{html}", f"[앱이 본 결과]\n{todo}",
                         f"{look_at} 좋은 곳은 그대로 두고 고친 조각 전체를 다시 써라."])
