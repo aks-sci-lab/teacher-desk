@@ -49,6 +49,8 @@ def docmake_write(app, q, body):
                "id": raw.get("id") if type(raw.get("id")) is int else None}
     try:
         return docdraft.write(app.db, app.config, _out_dir(app), text_field(body.get("task"), "무엇을 쓸지", 1000, required=True),
-                              src=src, files=path_list(body.get("files")), attachments=attachment_list(body.get("attachments")))
+                              src=src, files=path_list(body.get("files")), attachments=attachment_list(body.get("attachments")),
+                              request=text_field(body.get("request"), "부탁", 2000) or "", talk=text_field(body.get("talk"), "나눈 대화", 20000) or "",
+                              talk_must=body.get("talk_must") is True)
     except docdraft.DraftError as e:
         raise ApiError(400, str(e)) from e

@@ -19,14 +19,16 @@ class DocPreviewTests(unittest.TestCase):
         self.assertIn("trackPreview(tab)", fv)   # 12-11 새 미리보기가 앞 미리보기를 닫음
         self.assertIn("this.viewing = !!src.view", read("js/views/xlsxedit.js"))   # 엑셀도 미리보기
         # 처음부터 고치려고 여는 곳(문서 작성 목록·양식 채우기)은 view 를 넘기지 않음
-        for rel in ("js/views/hwpstart.js", "js/docmake.js"):
-            self.assertNotIn("view: true", read(rel), rel)
+        self.assertNotIn("view: true", read("js/views/hwpstart.js"))
+        write, fill = read("js/docmake.js").split("export async function fillForm", 1)
+        self.assertNotIn("view: true", fill)
+        self.assertIn("winMode: 'right', view: true", write)   # 12-28 AI 가 다 쓴 새 문서는 쓴 글부터 한눈에
 
     def test_view_mode_wiring(self):
         ed = read("js/views/hwpedit.js")
         self.assertIn("this.viewing = !!src.view", ed)
         # 단축키는 hwpkeys.js (K0 에서 hwpedit.js 의 key() 를 옮김)
-        self.assertIn("if (ed.viewing && !typing && !viewKeyOk(e)) return viewHint(e);", read("js/views/hwpkeys.js"))
+        self.assertIn("if (ed.viewing && !typing && !viewKeyOk(e) && !(ed.dirty && ctrlS(e))) return viewHint(e);", read("js/views/hwpkeys.js"))
         self.assertIn("this.ime.readOnly = this.viewing", ed)
         self.assertIn("if (this.viewing) { e.preventDefault(); return; }", ed)   # 붙여 넣기 막음
         self.assertIn("if (!this.viewing) this.deleteSel();", ed)                 # 잘라 내기는 복사만

@@ -26,6 +26,9 @@ function typedText(root) {
     return typed.length ? '\n[입력한 글]\n' + typed.join('\n') : '';
 }
 
+// 앞에 뜬 쪽지·공문 창의 번호 — '이 쪽지·이 공문' 을 알아듣는 데 씀
+export const frontItemId = () => frontMemo()?.id || Number(document.querySelector('#ipop:not([hidden], .behind, .under)')?.dataset.item) || null;
+
 // 쪽지 글은 화면 글자 대신 그 쪽지 것(box.aiText, messenger.js): 화면에는 앞뒤 대화 말풍선이 섞이고 날짜는 단추라 빠짐
 // 앞에 떠 있는 쪽지 창(또는 크게 펼친 메신저의 쪽지 칸) → { box, id: 자료 번호(새 쪽지를 쓰는 중이면 null) }. 없으면 null
 // 12-24 검증 A17: 쪽지를 열어 두고 '이 쪽지에서 내가 할 일은?' 이라고 물어도 뒤의 화면만 AI 에게 갔음

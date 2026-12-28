@@ -153,6 +153,9 @@ function blockKey(ed) {
     if (n === 1) toast('블록 설정: 방향키로 넓혀요 (F3 한 번 더 = 낱말 · 문단 · 전체, Esc = 풀기)', 'info', 2500);
 }
 
+// 보기 상태로 둔 채 채팅으로 고친 문서도 Ctrl+S 로 저장
+const ctrlS = e => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === 'KeyS';
+
 // 편집기 칸(pane) 의 keydown 하나로 모든 단축키를 받음
 export function editorKey(ed, e) {
     const c = e.code, ctrl = e.ctrlKey || e.metaKey, alt = e.altKey, shift = e.shiftKey;
@@ -160,7 +163,7 @@ export function editorKey(ed, e) {
     const typing = !ime && e.target.closest('textarea, input, select');
     const go = (fn) => { e.preventDefault(); e.stopPropagation(); guarded(fn)(); };
     if (ed.viewing && !typing && ed.chord?.kind === 'KeyG' && !MOD.test(c || '')) return go(() => { endChord(ed); CHORDS.KeyG.run(ed, c); });   // 미리보기에서도 조판 부호
-    if (ed.viewing && !typing && !viewKeyOk(e)) return viewHint(e);   // 미리보기: 고르기·복사·찾기·쪽 넘기기만
+    if (ed.viewing && !typing && !viewKeyOk(e) && !(ed.dirty && ctrlS(e))) return viewHint(e);   // 미리보기: 고르기·복사·찾기·쪽 넘기기만
     if (ime && (e.isComposing || e.keyCode === 229)) {   // 한글 조합 중인 글쇠는 입력기에 맡김 — 단축키는 조합이 끝난 뒤 한 번
         if ((ctrl || alt) && !MOD.test(c || '')) ed.afterCompose = { at: Date.now(), ev: fakeKey(ed, e) };
         return;
@@ -269,7 +272,7 @@ export function saveKeyAnywhere(ed) {
     const onKey = e => {
         if (!ed.pane.isConnected) return document.removeEventListener('keydown', onKey);
         if (!(e.ctrlKey || e.metaKey) || e.altKey || e.code !== 'KeyS' || e.defaultPrevented) return;
-        if (!ed.pane.offsetParent || ed.viewing || !ed.doc || e.target.closest?.('.modal')) return;
+        if (!ed.pane.offsetParent || (ed.viewing && !ed.dirty) || !ed.doc || e.target.closest?.('.modal')) return;
         e.preventDefault();
         if (ed.dirty) guarded(() => ed.save())();
     };

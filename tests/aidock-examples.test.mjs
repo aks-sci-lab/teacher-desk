@@ -10,6 +10,7 @@ const PLANS = {
     event: { kind: 'event', date: '2026-12-23', time: '15:00', event_kind: 'event', category: '회의', text: '학년 협의회', warn: [] },
     cool: { kind: 'cool', to: '김가온', title: '회의', body: '회의 자료 보냈습니다', reply_to: null, warn: [] },
     absence: { kind: 'absence', student_number: 7, student_name: '이하늘', absence_type: '질병', reason: '질병(병결)', start_date: '2026-12-01', end_date: '2026-12-01', days: 1, warn: [] },
+    doc: { kind: 'doc', task: '현장체험학습 가정통신문', request: '현장체험학습 가정통신문 써 줘', from: '', where: 'new', go: true, files: [], left: 0, warn: [] },
     open: { kind: 'open', view: 'tidy', label: '🧹 정리' },
 };
 const FOUND = { match: true, form: true, year: null, indexed: 1, can_open: true,
@@ -19,12 +20,15 @@ let to = 'ai';          // 지금 보내는 문장을 서버가 어떻게 알아
 let found = FOUND;
 let reply = null;         // 일정을 넣을 때 서버가 다르게 답하게 (되풀이·이미 있음)
 const posts = [];       // 일정에 넣은·고친·지운 요청
+const writes = [];      // 문서 쓰기 요청
+let made = { file: '현장체험학습 안내.hwpx', title: '현장체험학습 안내', text: '초안 첫 줄\n초안 둘째 줄', refs: [], said: [], model: 'fake', left: 0 };
 const errors = [];      // 사용 기록으로 간 화면 오류
 const dom = installDom((method, path, body, search) => {
     if (path === '/api/ai/chat/plan') return PLANS[to] ? { match: true, plan: PLANS[to] } : { match: false };
     if (path === '/api/filetags/find') return to === 'find' ? found : { match: false };
     if (path === '/api/ai/chat' || path === '/api/ai/question') return { text: '가짜 AI 답', model: 'fake', sources: [] };
     if (path.startsWith('/api/events') && method !== 'GET') { posts.push({ method, path, body, search }); return { id: 31, ...body, ...(method === 'POST' ? reply : null) }; }
+    if (path === '/api/docmake/write') { writes.push(body); return made; }
     if (path === '/api/log/client') errors.push(...body.events.filter(e => e.kind === 'error'));
     return {};
 });
@@ -38,16 +42,16 @@ async function sendText(text) {
     const box = dock.querySelector('.dock-input').querySelector('textarea');
     box.value = text;
     const log = dock.querySelector('.dock-log');
-    const before = log.querySelectorAll('.dock-msg').length;
+    const before = new Set(log.querySelectorAll('.dock-msg'));   // 문서가 열리면 그 문서의 대화로 바뀌므로 수가 아니라 새 말풍선인지로 봄
     errors.length = 0;
     dock.querySelector('.dock-send').querySelectorAll('button').find(b => b.textContent === '보내기').click();
     let msgs = [];
     for (let i = 0; i < 150; i++) {   // 답(또는 카드)이 나올 때까지, 길어도 3초
         await wait(20);
         msgs = log.querySelectorAll('.dock-msg');
-        if (msgs.length > before && msgs.at(-1).classList.contains('ai') && !msgs.at(-1).classList.contains('wait')) break;
+        if (msgs.length && !before.has(msgs.at(-1)) && msgs.at(-1).classList.contains('ai') && !msgs.at(-1).classList.contains('wait')) break;
     }
-    return { added: msgs.length - before, last: msgs.at(-1), box };
+    return { added: msgs.filter(m => !before.has(m)).length, last: msgs.at(-1), box };
 }
 
 test('빈 채팅창에 예시 문장이 모두 단추로 보인다', () => {
@@ -64,7 +68,13 @@ for (const ex of EXAMPLES) {
         assert.ok(!last.classList.contains('err'), last.textContent);
         if (ex.to === 'ai') assert.match(last.textContent, /가짜 AI 답/);
         else if (ex.to === 'find') assert.equal(last.querySelectorAll('.dock-file').length, 1);
-        else if (ex.to === 'open') assert.match(last.textContent, /열었습니다/);
+        else if (ex.to === 'doc') {
+            assert.match(last.textContent, /현장체험학습 안내\.hwpx.*열었어요/);
+            assert.doesNotMatch(last.textContent, /초안 첫 줄/, '시안을 말풍선에 늘어놓음');
+            assert.equal(writes.at(-1).request, ex.text);
+            const { activeTabInfo } = await import('../web/js/shell.js');
+            assert.match(activeTabInfo()?.doc?.key || '', /현장체험학습 안내\.hwpx/, '문서가 안 열림');
+        } else if (ex.to === 'open') assert.match(last.textContent, /열었습니다/);
         else assert.ok(last.querySelector('.dock-card'), '카드가 없음');
     });
 }

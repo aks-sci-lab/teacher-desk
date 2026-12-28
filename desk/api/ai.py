@@ -369,10 +369,13 @@ def ai_chat_plan(app, q, body):
     item = None
     if body.get("item_id") is not None:
         need(isinstance(body["item_id"], int), "항목 번호가 잘못되었습니다")
-        item = app.db.one("SELECT id, source, title, body FROM items WHERE id = ?", (body["item_id"],))
-    plan = chatact.plan(app.db, app.config, question, item=item)
-    if plan:
-        return {"match": True, "plan": plan}
+        item = app.db.one("SELECT id, source, title, body, status FROM items WHERE id = ?", (body["item_id"],))
+    raw = body.get("ctx") if isinstance(body.get("ctx"), dict) else {}   # 문서 써 달라는 말에 씀 (desk/docask.py)
+    ctx = {"talk": raw.get("talk") is True, "attached": raw.get("attached") is True, "doc": raw.get("doc") if raw.get("doc") in ("blank", "text") else "",
+           "doc_name": str(raw.get("doc_name") or "")[:200]}
+    plan = chatact.plan(app.db, app.config, question, item=item, ctx=ctx)
+    if plan or ctx["attached"]:
+        return {"match": True, "plan": plan} if plan else {"match": False}
     try:
         answer = chatact.quick_answer(app.db, app.config, question, _chat_bot(app))
     except Exception as e:   # 읽기 명령 글을 못 만들어도 채팅은 AI 로

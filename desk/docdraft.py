@@ -91,7 +91,19 @@ def file_name(out_dir, title):
     return p
 
 
-def write(db, config, out_dir, task, src=None, files=None, attachments=(), today=None):
+def asked_block(request, talk, must, local):
+    """채팅에서 시킨 말 전체와 앞서 나눈 대화 (2026-12-28, 화면은 aidock-docask.js)."""
+    out = []
+    if (request or "").strip():
+        out.append(f"[선생님 부탁 전체] 여기 적힌 내용·조건을 빠뜨리지 않는다.\n{request.strip()[:2000]}")
+    if (talk or "").strip():
+        room = 2500 if local else 12000
+        how = "선생님이 이 내용으로 문서를 쓰라고 했다. 사실을 빠뜨리거나 바꾸지 말고 문서 모양으로 옮긴다." if must else "이 문서와 관계있는 사실만 참고하고, 관계없으면 쓰지 않는다."
+        out.append(f"[앞서 채팅에서 나눈 대화] {how}\n{talk.strip()[-room:]}")
+    return "\n\n".join(out)
+
+
+def write(db, config, out_dir, task, src=None, files=None, attachments=(), today=None, request="", talk="", talk_must=False):
     """→ {file, title, text, refs:[{path,name}], model}. files=None 이면 참고 자료를 저절로 고름, [] 이면 안 씀."""
     task = (task or "").strip()
     if not task:
@@ -118,7 +130,9 @@ def write(db, config, out_dir, task, src=None, files=None, attachments=(), today
         source = source_block(db, src, SRC_LOCAL if local else SRC_CLI)
         info = {}
         extra = docmaterials.text(db, config, paths, ask_for, attachments, info)
-        materials = "\n\n".join(x for x in (source, extra) if x) or "(없음 — 아는 사실이 없으니 칸을 만들고 '(확인 필요)' 로 남긴다)"
+        asked = asked_block(request, talk, talk_must, local)
+        known = "\n\n".join(x for x in (source, extra) if x) or ("" if talk_must else "(없음 — 아는 사실이 없으니 칸을 만들고 '(확인 필요)' 로 남긴다)")
+        materials = "\n\n".join(x for x in (asked, known) if x)
         today_day = today or date.today()
         today = f"{today_day:%Y-%m-%d}"
         gian = gongmun.is_gian(re.sub(r"「[^」]*」", " ", task))
