@@ -31,6 +31,9 @@ export function writeDoc({ task, src = null, files, blankTab = null, label = '',
     } });
 }
 
+// 발표 슬라이드: 참고할 자료를 고르는 문서 만들기 카드를 [슬라이드] 로 고른 채 채팅창에 띄움 (desk/docask.py _slides)
+export const slidesCard = task => startFormChat({ prompt: `${task} 슬라이드 만들어 줘`, now: true });
+
 // 쪽지·공문으로 만들어 둔 문서를 다시 엶 (쪽지·공문 창 '만든 것' 줄). made: { name, path | output }
 export async function openMade(made) {
     const { openHwpEditor } = await editor();

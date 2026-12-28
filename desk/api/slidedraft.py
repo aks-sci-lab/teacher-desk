@@ -25,8 +25,13 @@ def _run(fn, *a, **k):
 
 def _step(v):
     v = int(v) if isinstance(v, str) and v.isdigit() else v
-    need(isinstance(v, int) and not isinstance(v, bool), "차시가 잘못되었습니다")
+    need(isinstance(v, int) and not isinstance(v, bool) and v > 0, "차시가 잘못되었습니다")
     return v
+
+
+def _any(v):
+    """차시 번호, 또는 차시 없는 발표 원고의 -(슬라이드 번호)."""
+    return -_step(v[1:]) if isinstance(v, str) and v.startswith("-") else -_step(-v) if type(v) is int and v < 0 else _step(v)
 
 
 def _status(app, step):
@@ -44,7 +49,7 @@ def draft_get(app, q, body):
 
 @api("GET", "/api/slide-draft/status")
 def draft_status(app, q, body):
-    return _status(app, _step(q.get("step")))
+    return _status(app, _any(q.get("step")))
 
 
 @api("PUT", "/api/slide-draft")
@@ -71,20 +76,20 @@ def draft_start(app, q, body):
 
 @api("POST", "/api/slide-draft/stop")
 def draft_stop(app, q, body):
-    step = _step(body.get("step"))
+    step = _any(body.get("step"))
     slidedraft.writer(app.db, app.config).stop(step)
     return _status(app, step)
 
 
 @api("POST", "/api/slide-draft/fit")
 def draft_fit(app, q, body):
-    step = _step(body.get("step"))
+    step = _any(body.get("step"))
     _run(slidedraft.fitted, app.db, app.config, step, body.get("rev"), body.get("ok"), body.get("swap"), body.get("asks"))
     return _status(app, step)
 
 
 @api("POST", "/api/slide-draft/seen")
 def draft_seen(app, q, body):
-    step = _step(body.get("step"))
+    step = _any(body.get("step"))
     _run(slidedraft.seen, app.db, app.config, step)
     return _status(app, step)

@@ -15,7 +15,7 @@ import re
 import threading
 import time
 
-from . import ai, bookread, lessonslides, slidecheck, slidedraft, slideedit, slideprompt, slidestore
+from . import ai, bookread, lessonslides, slidecheck, slidedraft, slideedit, slideprompt, slidestore, slidetalk, slidetalkask
 from .lessonslides import SlideError
 
 MAX_TEXT, MAX_NOTES, MAX_BOOK = 1000, 200, 20000
@@ -253,10 +253,15 @@ def view(db, config, sid):
             asked = {item[n] for n in a["notes"] if n in item}
             answers[r["page"]] = {"reply": a["reply"], "old": lessonslides.plain(pages[r["page"]]) != lessonslides.plain(a["base"]), "notes": a["notes"],
                                   "changes": [{"say": _say(op, a["base"]), "why": op["why"], "on": _is_on(op, asked)} for op in a["ops"]]}
-    return {"notes": notes, "answers": answers, "ai": slidedraft.who(config), "left": len(slidecheck.changed(db, sid, doc)), **asker(db, config).status(sid)}
+    return {"notes": notes, "answers": answers, "ai": slidedraft.who(config, _pics(db, sid)), "left": len(slidecheck.changed(db, sid, doc)), **asker(db, config).status(sid)}
 
 
 # ---------------------------------------------------------------- 묻기 (뒤에서 하나씩)
+def _pics(db, sid):
+    """교과서 쪽 그림을 함께 볼 원고인지(차시 없는 발표 원고는 글 자료만)."""
+    return not slidestore._row(db, sid).get("talk")
+
+
 def _book(db, config, step, s):
     """이 장이 쓴 교과서 쪽의 글 [(찍힌 번호, 글)]. 문제를 가린 쪽은 보내지 않음. 교과서가 없으면 원고만으로 물음."""
     v = slidecheck.book_of(db, config, step)
@@ -280,7 +285,7 @@ class Asker:
         self.wait, self.now, self.thread, self.errors, self.checks = [], None, None, {}, {}
 
     def put(self, sid, page):
-        why = slidedraft.who(self.config)["why"]
+        why = slidedraft.who(self.config, _pics(self.db, sid))["why"]
         if why:
             raise SlideError(why)
         slideedit._index(_doc(self.db, sid), page)
@@ -299,7 +304,7 @@ class Asker:
 
     def check(self, sid, texts):
         """내용 점검 시작. 쪽 그림은 화면이 먼저 보내 둠(원고 쓰기와 같은 자리)."""
-        why = slidedraft.who(self.config)["why"]
+        why = slidedraft.who(self.config, _pics(self.db, sid))["why"]
         if why:
             raise SlideError(why)
         row = slidestore._row(self.db, sid)
@@ -355,7 +360,7 @@ class Asker:
         row = slidestore._row(self.db, sid)
         doc = json.loads(row["doc"])
         groups, book = slidecheck.plan(self.db, self.config, sid, doc, row["step_id"])   # 앞 묶음을 묻는 동안 고쳤을 수 있음 → 지금 글로
-        found = sum(slidecheck.run(self.db, self.config, sid, {**g, "look": mine}, doc, row["step_id"], book, c["texts"], c["pics"])
+        found = sum(slidecheck.run(self.db, self.config, sid, {**g, "look": mine}, doc, row["step_id"], book, c["texts"], c["pics"], slidetalk.material_of(self.db, row))
                     for g in groups if (mine := [p for p in g["look"] if p in look]))
         with self.lock:
             c["found"] += found
@@ -378,7 +383,11 @@ class Asker:
             course=step.get("course"), lesson=step.get("title") or doc["title"], before=near(i - 1), after=near(i + 1), slide_json=json.dumps(slidecheck.lean(s), ensure_ascii=False),
             said=[(n["item"], n["text"]) for n in notes], symbols=doc["symbols"][-80:], rules=doc["rules"],
             skip=[f"{x['page'] or '?'}쪽 {x['no']}번" for x in doc["skip"] if x["no"]], pages=_book(db, self.config, row["step_id"], s))
-        got = slidedraft.loads(slidedraft.ask(db, self.config, prompt, slideprompt.rules(step.get("course"))), "ops")
+        system = slideprompt.rules(step.get("course"))
+        if talk := slidetalk.material_of(db, row):
+            system, prompt = slidetalkask.RULES, slidetalkask.notes(title=doc["title"], before=near(i - 1), after=near(i + 1), slide_json=json.dumps(slidecheck.lean(s), ensure_ascii=False),
+                                                                    said=[(n["item"], n["text"]) for n in notes], material=f"[부탁] {talk['task']}\n{talk['material']}")
+        got = slidedraft.loads(slidedraft.ask(db, self.config, prompt, system), "ops")
         ops, reply = read_ops(got["ops"], s), str(got.get("reply") or "")[:1500]
         if got["ops"] and not ops:
             raise SlideError("AI 의 답을 이 장에 쓸 수 없어요. 의견을 조금 더 자세히 적어 다시 보내 주세요")

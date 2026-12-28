@@ -5,6 +5,7 @@ import { icon } from '../icons.js';
 import { el, clear, guarded, oneAtATime } from '../ui.js';
 import { openMake, cutUnit } from './make.js';
 import { sortOut } from './fit.js';
+import { againPop } from './talk.js';
 
 const EVERY = 3000;
 const clock = s => (s < 60 ? `${s}초` : `${Math.floor(s / 60)}분 ${s % 60}초`);
@@ -17,7 +18,7 @@ export class Draft {
 
     close() { this.closed = true; clearTimeout(this.timer); }
 
-    open = () => openMake(this.step, { onStart: () => this.look(), onClose: () => { if (!this.closed) this.look(); } });
+    open = at => (this.win.talk ? againPop(this.step, at || this.line, this.look) : openMake(this.step, { onStart: () => this.look(), onClose: () => { if (!this.closed) this.look(); } }));
 
     // 상태를 묻고, 도는 동안은 몇 초마다 다시
     look = async () => {
@@ -45,10 +46,10 @@ export class Draft {
         this.line.classList.toggle('bad', !!error && !left);
         clear(this.line, left ? [el('span.spin'), el('b', now ? (now.kind === 'fit' ? '넘친 장을 고치는 중' : `AI 가 '${now.title || '고른 쪽'}' 쓰는 중`) : '차례를 기다리는 중'),
             el('span.muted', [now ? clock(now.secs) : '', wait.length ? `남은 것 ${wait.length}` : '', '창을 닫아도 계속 써요'].filter(Boolean).join(' · ')), el('span.spacer'), see,
-            el('button.btn.small', { type: 'button', title: '지금 쓰는 것까지만 쓰고 멈춤', onclick: guarded(async () => this.show(await api.post('/api/slide-draft/stop', { step: this.step.id }))) }, '멈추기')]
+            this.win.talk ? null : el('button.btn.small', { type: 'button', title: '지금 쓰는 것까지만 쓰고 멈춤', onclick: guarded(async () => this.show(await api.post('/api/slide-draft/stop', { step: this.step.id }))) }, '멈추기')]
             : error ? [el('b', `'${error.title || '고른 쪽'}' 을 쓰지 못했어요`), el('span', error.text), el('span.spacer'), see,
                 error.cut ? el('button.btn.small', { type: 'button', onclick: guarded(async () => { await cutUnit(this.step, error.key); this.open(); }) }, '둘로 나눠 다시 쓰기')
-                    : el('button.btn.small', { type: 'button', onclick: this.open }, '이어서 쓰기'), shut]
+                    : el('button.btn.small', { type: 'button', onclick: e => this.open(e.currentTarget) }, this.win.talk ? '다시 쓰기' : '이어서 쓰기'), shut]
                 : [see, el('span.spacer'), shut]);
     }
 

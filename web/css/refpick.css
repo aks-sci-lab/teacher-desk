@@ -50,3 +50,7 @@
 .dfc-slot b { flex: 1; min-width: 0; font-size: var(--t-sm); overflow-wrap: anywhere; }
 .dfc-slot .dock-copy { flex: none; display: inline-flex; align-items: center; gap: var(--sp-1); }
 .dfc-go { position: sticky; bottom: -10px; padding: var(--sp-2) 0; background: var(--surface-2); }   /* 목록이 길어도 단추가 늘 보임 (-10px: .dock-log 안쪽 여백) */
+.dfc-kind { align-self: flex-start; }
+.dfc-kind button, .dfc-pick .seg button { padding: 4px 12px; font-size: var(--t-sm); }
+.dfc-pick { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-2); }
+.dfc-part[hidden] { display: none; }

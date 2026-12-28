@@ -10,7 +10,7 @@ import html
 import json
 import re
 
-from . import bookread, lessonslides, slidedraft, slideprompt, sliderules
+from . import bookread, lessonslides, slidedraft, slideprompt, sliderules, slidetalkask
 from .lessonslides import SlideError
 
 MAX_GROUP, MAX_PAGES, MAX_FIND = 16, 6, 12
@@ -106,20 +106,20 @@ def _words(s):
     return _flat("".join(str(t) for t in (s["title"], s.get("eye"), s.get("note"), *shown(s).get("pic_words", ()), *(json.dumps(list(x.values()), ensure_ascii=False).replace("\\\\", "\\") for x in _items(s)))))
 
 
-def finds(raw, slides, look):
+def finds(raw, slides, look, kinds=KINDS):
     """AI 의 목록 → [(장, 항목, 글)]. 없는 장·짚은 글이 그 장에 없는 것·같은 것은 버림."""
     have, out = {s["id"]: s for s in slides if s["id"] in look}, []
     for f in raw[:60]:
         f = slidedraft._clean(f) if isinstance(f, dict) else {}
         s, kind, say = have.get(f.get("slide")), f.get("kind"), str(f.get("say") or "").strip()[:300]
-        if not s or kind not in KINDS or not say:
+        if not s or kind not in kinds or not say:
             continue
         quote = _flat(f.get("quote"))
-        if (kind in MUST_QUOTE or quote) and (len(quote) < 2 or quote not in _words(s)):
+        if (kind in (*MUST_QUOTE, "made") or quote) and (len(quote) < 2 or quote not in _words(s)):
             continue
         item = f.get("item") if any(x["id"] == f.get("item") for x in _items(s)) else ""
         fix = str(f.get("fix") or "").strip()[:400]
-        row = (s["id"], item, f"[{KINDS[kind]}] {slidedraft._wrap(say)[0]}" + (f" → {slidedraft._wrap(fix)[0]}" if fix else ""))
+        row = (s["id"], item, f"[{kinds[kind]}] {slidedraft._wrap(say)[0]}" + (f" → {slidedraft._wrap(fix)[0]}" if fix else ""))
         if row not in out:
             out.append(row)
     return out[:MAX_FIND]
@@ -165,8 +165,8 @@ def differs(got, asked):
 
 
 # ---------------------------------------------------------------- 한 묶음 점검
-def run(db, config, sid, group, doc, step, book, texts, pics):
-    """한 묶음을 묻고 찾은 것을 의견 표에 둠 → 찾은 수. texts·pics: 화면이 보낸 {쪽: 가린 쪽의 글}·{쪽: 그림}."""
+def run(db, config, sid, group, doc, step, book, texts, pics, talk=None):
+    """한 묶음을 묻고 찾은 것을 의견 표에 둠 → 찾은 수. texts·pics: 화면이 보낸 {쪽: 가린 쪽의 글}·{쪽: 그림}. talk: 차시 없는 발표 원고의 부탁과 자료(desk/slidetalk.py)."""
     look, slides = set(group["look"]), group["slides"]
     pages = []
     if book:
@@ -176,6 +176,10 @@ def run(db, config, sid, group, doc, step, book, texts, pics):
     images = [x for _, _, x in pages if x]
     info = db.one("SELECT s.title, COALESCE(NULLIF(c.title, ''), c.subj) course FROM lesson_steps s JOIN lesson_courses c ON c.id = s.course_id WHERE s.id = ?", (step,)) or {}
     passed = [r["text"] for r in db.query("SELECT page, text FROM lesson_slide_notes WHERE slide_id = ? AND state = 'skip'", (sid,)) if r["page"] in look]
+    if talk:
+        prompt = slidetalkask.review(title=doc["title"], task=talk["task"], slides=[shown(s) for s in slides], look=group["look"], titles=[s["title"] for s in doc["slides"]], passed=passed, material=talk["material"])
+        found = finds(slidedraft.loads(slidedraft.ask(db, config, prompt, slidetalkask.REVIEW), "finds")["finds"], slides, look, slidetalkask.KINDS)
+        return _keep(db, sid, slides, look, found, passed)
     prompt = slideprompt.review(course=info.get("course"), lesson=info.get("title") or doc["title"], slides=[shown(s) for s in slides], look=group["look"],
                                 titles=[s["title"] for s in lessonslides.core(doc)["slides"]], symbols=doc["symbols"][-80:], passed=passed, before=before(doc, slides),
                                 pages=[(no, t) for no, t, _ in pages], pics=[no for no, _, x in pages if x])
@@ -183,6 +187,10 @@ def run(db, config, sid, group, doc, step, book, texts, pics):
     if asked := problems(slides, look):
         got = slidedraft.loads(slidedraft.ask(db, config, slideprompt.solve(info.get("course"), [(g["title"], g["ask"], len(g["answers"])) for g in asked]), slideprompt.SOLVE), "solved")["solved"]
         found += [f for f in differs(got, asked) if f[0] in look]
+    return _keep(db, sid, slides, look, found, passed)
+
+
+def _keep(db, sid, slides, look, found, passed):
     with db.lock:
         row = db.one("SELECT doc FROM lesson_slides WHERE id = ?", (sid,))
         now = {s["id"]: s for s in json.loads(row["doc"])["slides"]} if row else {}

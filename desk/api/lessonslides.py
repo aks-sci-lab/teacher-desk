@@ -1,6 +1,6 @@
 """서버 API: 차시 슬라이드 (PR 1, desk/slidestore.py·desk/lessonslides.py). 개발 중 — 화면은 개발자 모드에서만 단추가 보임.
 
-- GET    /api/lesson-slides?step=            : 그 차시 원고(없으면 null)와 '차시 없는 슬라이드' 목록
+- GET    /api/lesson-slides?step=            : 그 차시 원고(없으면 null. 차시 없는 발표 원고는 -(번호), desk/slidetalk.py)와 '차시 없는 슬라이드' 목록
 - POST   /api/lesson-slides/open  (파일 그대로): 원고 묶음(ZIP)·원고.json 열기 {step, rev?} → 원고 + 고친 것·버린 것(said)
 - POST   /api/lesson-slides/image (파일 그대로): 그림 자리에 그림 넣기 {id, item, rev, cut?, page?, also?} (cut: 교과서에서 자른 자리)
 - POST   /api/lesson-slides/<id>/edit        : {ops, rev} 화면에서 고치기(ops 모양은 desk/slideedit.py)
@@ -39,7 +39,7 @@ def _int(v, name):
 
 @api("GET", "/api/lesson-slides")
 def slides_get(app, q, body):
-    need(q.get("step", "").isdigit(), "차시가 잘못되었습니다")
+    need(q.get("step", "").removeprefix("-").isdigit(), "차시가 잘못되었습니다")
     return {**_show(app, slidestore.for_step(app.db, int(q["step"]))), "orphans": slidestore.orphans(app.db)}
 
 

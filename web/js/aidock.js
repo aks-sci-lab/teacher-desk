@@ -240,7 +240,7 @@ function build() {
         empty.hidden = true;
         let saved = false;
         const node = actionCard(plan, {
-            openDoc: () => helper,   // 문서가 열려 있으면 '문서 만들기' 카드가 그 문서에 쓸지도 고르게
+            attachments: () => chatFiles.payload(), openDoc: () => helper,   // 문서가 열려 있으면 '문서 만들기' 카드가 그 문서에 쓸지도 고르게
             scroll: () => { log.scrollTop = log.scrollHeight; },
             done: msg => { saveTurn(saved ? '' : text, msg, { kind: 'act' }); saved = true; },
         });
@@ -552,7 +552,8 @@ function build() {
             el('div.dock-input', helperBox, chatForm.bar, chatFiles.bar, el('div.dock-opts', docLabel, screenLabel, folderLabel), where, question, chatFiles.input,
                 el('div.dock-send', chatFiles.pickBtn, status, send))));
 
-    startFormChatImpl = async ({ file, path, prompt } = {}) => {   // 워드(.docx) 양식만 (한글은 docmake.js fillForm)
+    startFormChatImpl = async ({ file, path, prompt, now } = {}) => {   // now: 적은 글을 바로 보냄   // 워드(.docx) 양식만 (한글은 docmake.js fillForm)
+        if (now) { question.value = prompt; return ask(); }
         if (folderOn()) { withFolder.checked = true; remember(true, FOLDER_KEY); }
         refresh();
         if (file) await chatForm.setFromOsFile(file);

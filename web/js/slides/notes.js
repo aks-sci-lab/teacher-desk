@@ -134,7 +134,7 @@ export class Notes {
 
     sendRow(left) {
         const ask = left.filter(n => n.state === 'open'), pics = left.length - ask.length, { label, why } = this.data.ai;
-        return [ask.length ? el('button.btn.primary', { type: 'button', disabled: !!why, title: why || (label ? `${label} 에게 이 장의 원고와 교과서 해당 쪽을 함께 보내요` : ''), onclick: this.send }, icon('send'), `AI 에게 보내기${ask.length > 1 ? ` (${ask.length}개 한 번에)` : ''}`) : null,
+        return [ask.length ? el('button.btn.primary', { type: 'button', disabled: !!why, title: why || (label ? `${label} 에게 이 장의 원고와 ${this.win.talk ? '고른 자료를' : '교과서 해당 쪽을'} 함께 보내요` : ''), onclick: this.send }, icon('send'), `AI 에게 보내기${ask.length > 1 ? ` (${ask.length}개 한 번에)` : ''}`) : null,
             ask.length && why ? el('div.sl-warn', why) : null,
             pics ? el('p.muted', '앱의 AI 는 그림을 그리지 못해요. 그림 의견은 [⋯ 더 보기]의 [원고 저장]에 부탁.md 로 함께 담기니, 그 파일을 Claude 에게 주세요') : null];
     }
@@ -150,7 +150,7 @@ export class Notes {
         if (check) return el('div.by-run', { role: 'status' }, el('span.spin'), el('b', `내용 점검 ${check.done + 1}/${check.total}`), el('span.muted', `${check.secs}초`), el('span.spacer'),
             el('button.btn.small', { type: 'button', onclick: guarded(async () => { this.stopped = true; this.take(await api.del(this.url('/check'))); }) }, '멈추기'));
         const go = this.go = el('button.btn.small', { type: 'button', disabled: !left || !!ai.why, onclick: () => this.check(),
-            title: ai.why || (left ? `${ai.label} 에게 원고를 교과서와 견줘 다시 읽게 해요. 틀린 말, 빠진 조건·까닭, 먼저 보이는 답을 찾아요` : '점검한 뒤로 바뀐 장이 없어요') }, icon('check'), '내용 점검');
+            title: ai.why || (left ? `${ai.label} 에게 원고를 ${this.win.talk ? '고른 자료와 견줘 다시 읽게 해요. 자료에 없는 말, 다르게 옮긴 것, 빠진 내용을' : '교과서와 견줘 다시 읽게 해요. 틀린 말, 빠진 조건·까닭, 먼저 보이는 답을'} 찾아요` : '점검한 뒤로 바뀐 장이 없어요') }, icon('check'), '내용 점검');
         const n = this.win.data.doc.slides.length;
         return [el('div.by-row', go, el('span.muted', !left ? '점검한 뒤로 바뀐 장이 없어요' : left < n - 2 ? `바뀐 ${left}장만 봐요` : `${left}장, 몇 분 걸려요`)), errors[''] ? el('div.sl-warn', `점검이 멈췄어요. ${errors['']}`) : null];
     }

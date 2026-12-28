@@ -14,7 +14,7 @@ import threading
 import time
 import unicodedata
 
-from . import ai, bookread, docmeta, lessons, lessonslides, slideplan, slideprompt, slidestore
+from . import ai, bookread, docmeta, lessons, lessonslides, slideplan, slideprompt, slidestore, slidetalkask
 from .lessonslides import SUB, SlideError
 from .slidehome import MAX_UNIT, homes, key_for, one_opening, units_of
 
@@ -206,20 +206,20 @@ def merge(doc, slides, symbols, pages, home=None):
     return said
 
 
-# ---------------------------------------------------------------- 저장해 두는 것 (표 lesson_slide_drafts)
+# ---------------------------------------------------------------- 저장해 두는 것 (표 lesson_slide_drafts. 차시 자리가 음수면 [문서 작성]의 슬라이드라 doc_slides — slidestore.for_step)
 def _state(db, step):
     lessons.ensure_schema(db)
-    r = db.one("SELECT plan, fit, said FROM lesson_slide_drafts WHERE step_id = ?", (step,))
+    r = db.one("SELECT plan, fit, said FROM doc_slides WHERE slide_id = ?" if step < 0 else "SELECT plan, fit, said FROM lesson_slide_drafts WHERE step_id = ?", (abs(step),))
     return {k: json.loads(r[k]) for k in ("plan", "fit", "said")} if r else {"plan": {}, "fit": {}, "said": []}
 
 
 def _save(db, step, **k):
     with db.lock:
         s = {**_state(db, step), **k}
-        if not db.one("SELECT id FROM lesson_steps WHERE id = ?", (step,)):
-            raise DraftError("없는 차시예요. 진도표를 다시 열어 주세요")
-        db.execute("INSERT OR REPLACE INTO lesson_slide_drafts(step_id, plan, fit, said) VALUES(?, ?, ?, ?)",
-                   (step, *(json.dumps(s[x], ensure_ascii=False) for x in ("plan", "fit", "said"))))
+        if not db.one(f"SELECT id FROM {'lesson_slides' if step < 0 else 'lesson_steps'} WHERE id = ?", (abs(step),)):
+            raise DraftError("지운 슬라이드예요. 창을 닫아 주세요" if step < 0 else "없는 차시예요. 진도표를 다시 열어 주세요")
+        db.execute(f"INSERT OR REPLACE INTO {'doc_slides(slide_id' if step < 0 else 'lesson_slide_drafts(step_id'}, plan, fit, said) VALUES(?, ?, ?, ?)",
+                   (abs(step), *(json.dumps(s[x], ensure_ascii=False) for x in ("plan", "fit", "said"))))
 
 
 def set_plan(db, step, levels, covers, cuts, link=None):
@@ -261,14 +261,14 @@ def ask(db, config, prompt, system, images=()):
         raise
 
 
-def who(config):
-    """{label, why}: 원고를 쓸 AI 이름, 쓸 수 없으면 까닭."""
+def who(config, pics=True):
+    """{label, why}: 원고를 쓸 AI 이름, 쓸 수 없으면 까닭. pics: 교과서 쪽 그림을 보내야 하는지."""
     provider = ai.work_provider(config)
     if not config["ai_enabled"]:
         return {"label": "", "why": ai.OFF_MSG}
     if provider == "local":
         return {"label": "LM Studio", "why": "이 PC 의 LM Studio 로는 원고를 쓸 수 없어요. 설정 → AI 에서 업무자료 AI 를 Claude 같은 외부 AI 로 고르면 돼요"}
-    if provider == "agy_cli":
+    if provider == "agy_cli" and pics:
         return {"label": "Antigravity CLI", "why": "Antigravity CLI 는 교과서 쪽 그림을 받지 못해요. 설정 → AI 에서 다른 AI 를 골라 주세요"}
     try:
         return {"label": ai.model_label(ai.pick_model(config)), "why": ""}
@@ -324,6 +324,14 @@ class Writer:
                                        "pages": u["pages"], "pics": [pics[p] for p in u["pages"]], "texts": {p: texts[p][:MAX_TEXT] for p in u["pages"] if p in texts}})
             self._go()
 
+    def put(self, task):
+        """다른 곳이 만든 일(desk/slidetalk.py)을 차례에. task["run"](self, task) 이 씀."""
+        with self.lock:
+            if not any(t["step"] == task["step"] and t["kind"] == task["kind"] for t in (*self.tasks, *([self.now] if self.now else []))):
+                self.errors.pop(task["step"], None)
+                self.tasks.append(task)
+            self._go()
+
     def refit(self, step, asks):
         """넘친 장 다시 묻기. asks: [{slide, say, sizes, room}]"""
         with self.lock:
@@ -359,7 +367,7 @@ class Writer:
                 self.now = task = self.tasks.pop(0)
                 task["at"] = time.monotonic()
             try:
-                (self._unit if task["kind"] == "unit" else self._fit)(task)
+                task["run"](self, task) if "run" in task else (self._unit if task["kind"] == "unit" else self._fit)(task)
             except Exception as e:   # noqa: BLE001 — 한 소단원이 안 돼도 앱은 계속, 까닭은 화면에
                 known = isinstance(e, (ai.AIError, SlideError, bookread.BookError))
                 if not known:
@@ -428,7 +436,7 @@ class Writer:
             return _drop_fit(db, step, [sid])
         ids = {sid, *(x["id"] for c in slide["cols"] for x in c)}
         prompt = slideprompt.fix(json.dumps(lessonslides.plain(slide), ensure_ascii=False), task["say"], json.dumps(task["sizes"]), task["room"])
-        got, _, _ = tidy(loads(self._ask(prompt, slideprompt.rules(""))), f"{sid}n", ids)
+        got, _, _ = tidy(loads(self._ask(prompt, slidetalkask.RULES if step < 0 else slideprompt.rules(""))), f"{sid}n", ids)
         check_fix(slide, got)
         with db.lock:
             deck = slidestore.for_step(db, step)
@@ -505,7 +513,7 @@ def fitted(db, config, step, rev, ok, swap, asks):
         swap = {k: v for k, v in swap.items() if k not in beyond}
         if swap:
             replace(db, config.data_dir, step, deck["doc"], swap, "넘친 장 나누기")
-    if asks and not who(config)["why"]:
+    if asks and not who(config, pics=step > 0)["why"]:
         writer(db, config).refit(step, [{"slide": a["slide"], "say": [str(t)[:200] for t in a["say"][:8]], "sizes": {str(k)[:60]: int(v) for k, v in list(a["sizes"].items())[:80]
                                          if isinstance(v, (int, float))}, "room": a["room"]} for a in asks])
     elif asks:
@@ -515,8 +523,8 @@ def fitted(db, config, step, rev, ok, swap, asks):
 def brief(db, step):
     """화면이 몇 초마다 묻는 것: 지금 판, 아직 재 보지 않은 장, 알릴 말."""
     s = _state(db, step)
-    row = db.one("SELECT rev FROM lesson_slides WHERE step_id = ?", (step,))
-    return {"rev": row["rev"] if row else None, "fit": s["fit"], "said": s["said"]}
+    row = db.one("SELECT rev FROM lesson_slides WHERE id = ?" if step < 0 else "SELECT rev FROM lesson_slides WHERE step_id = ?", (abs(step),))
+    return {"rev": (row["rev"] or None) if row else None, "fit": s["fit"], "said": s["said"]}
 
 
 def seen(db, config, step):
