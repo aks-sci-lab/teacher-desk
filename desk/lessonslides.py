@@ -469,8 +469,8 @@ def marks(doc):
         add = lambda item, text: out.append({"slide": s["id"], "item": item, "text": text})
         if s.get("beyond") and (t := _source_mark(s["beyond"])):
             add("", t)
-        for t in slideclean.look(s):
-            add("", t)
+        for t, askable in slideclean.look(s):
+            out.append({"slide": s["id"], "item": "", "text": t, **({"seen": True} if askable else {})})   # seen: [그림 맞아요] 를 누를 수 있는 것
         items = [x for col in s["cols"] for x in col]
         words = "\n".join([s.get("eye") or "", s["title"], s.get("note") or "", *(t for x in items for t in _texts(x))])
         for t in (s.get("eye") or "", s["title"], *(t for x in items for t in _texts(x))) if doc.get("ai") else ():

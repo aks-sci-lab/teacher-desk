@@ -1,6 +1,7 @@
 // 차시 슬라이드 한 장 그리기 (1920×1080). 목록 작은 그림·보기·발표·교실용 파일·메모 인쇄가 모두 이 함수 하나로 그림 → 어디서나 같은 모양.
 // 원고(desk/lessonslides.py '원고 모양 v1')의 글은 글자로만 넣음(HTML 로 읽지 않음). 모양은 theme.js.
 import { drawTex } from './math.js';
+import { dress, dressed } from './dress.js';
 import { richParts, blanks, halves, eqGroups } from './split.js';
 
 const SVG_MARK = /tdsvg-/g;   // desk/slidesvg.py PRE
@@ -135,6 +136,7 @@ export function drawSlide(slide, { img = () => null, ids = true } = {}) {
         h('div.hd', eye && h('p.eye.w7', ...rich(eye)), slide.title && h('h2.tt.w7', ...rich(slide.title))),
         cols.length ? h(`div.cols${shape}`, ...cols) : null),
     slide.beyond && h('p.src', `출처: ${slide.beyond.sources.map(s => [s.org, s.title, s.date].filter(Boolean).join(', ')).join(' / ')}${slide.beyond.edited ? ' · 선생님이 고침' : ''}`));   // 글자까지만. 주소·근거 문장은 창에서
+    if (dressed(slide)) dress(slide, sheet, { rich, tag, ids });   // AI 가 입힌 디자인(원고와 맞을 때만)
     if (!ids) sheet.querySelectorAll('.m, .r').forEach(n => n.removeAttribute('data-tex'));
     return sheet;
 }

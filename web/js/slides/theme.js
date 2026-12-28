@@ -90,6 +90,22 @@ export const SHEET_CSS = `
 .beyond .list li::before { background: var(--warm); }
 .src { position: absolute; left: 128px; right: 128px; bottom: 56px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 24px; line-height: 1.4; color: var(--soft); }
 .src.low { bottom: 18px; }
+/* 디자인을 입힌 장(dress.js). 색과 글자 단계는 앱이 주고 AI 는 이 이름만 씀(desk/slideclean.py CLASSES·COLOR) */
+.dz { position: absolute; inset: 0; background: var(--bg); color: var(--ink); --blue: var(--main); --card: var(--panel); }
+.t-lesson { --bg: #EEF1F5; --panel: #FBFCFE; --ink: #14213D; --soft: #4A5568; --line: #D3DAE4; --main: #2B6CB0; --main2: #DCE8F6; --main3: #A9C6E6; --point: #B5651D; --point2: #F6E3CC; }
+.t-paper { --bg: #FFFFFF; --panel: #FFFFFF; --ink: #1D2733; --soft: #55606C; --line: #CFD8D6; --main: #1F6F5C; --main2: #E4F1EC; --main3: #A8D0C2; --point: #C2571A; --point2: #FBE7DA; }
+.t-warm { --bg: #FBF6EE; --panel: #FFFDF9; --ink: #2B2118; --soft: #655848; --line: #E2D6C4; --main: #9A3F2B; --main2: #F6E4DC; --main3: #E2B5A4; --point: #1F6E73; --point2: #D9ECEB; }
+.dz .abs { position: absolute; } .dz .col { display: flex; flex: 0 1 auto; flex-direction: column; } .dz .row { display: flex; }
+.dz .title { font-size: 64px; line-height: 1.2; font-weight: 700; } .dz .huge { font-size: 104px; line-height: 1.18; font-weight: 700; } .dz .big { font-size: 84px; line-height: 1.1; font-weight: 700; }
+.dz .head, .dz .key { font-size: 44px; line-height: 1.3; } .dz .body { font-size: 34px; line-height: 1.45; } .dz .small { font-size: 30px; line-height: 1.4; }
+.dz .eq { font-size: 48px; } .dz .eqbig { font-size: 60px; }
+.dz .soft { color: var(--soft); } .dz .main { color: var(--main); } .dz .point { color: var(--point); } .dz .white { color: #FFF; }
+.dz .panel { background: var(--panel); border: 2px solid var(--line); border-radius: 24px; } .dz .panel2 { background: var(--main2); border-radius: 24px; } .dz .tint { background: var(--main2); }
+.dz x-i, .dz x-m, .dz x-bar { display: block; } .dz x-i { flex: 0 1 auto; min-width: auto; white-space: pre-line; }
+.dz x-bar svg { display: block; overflow: visible; } .dz svg.abs { overflow: visible; } .dz .off { visibility: hidden; }
+.dz x-i > .it, .dz x-i > .it .ln { font-size: inherit; color: inherit; line-height: inherit; } .dz .hl .bx { background: none; outline: 0; }
+.dz .key svg g { stroke-width: 0; } .dz x-i > .it.key svg g { stroke-width: 26; }
+.dz x-i > .fig { height: 100%; max-height: none; min-height: 0; } .dz .fig .say, .dz .fig .org { font-size: 28px; }
 `;
 
 // 넘겨 보는 화면(발표·교실용 파일): 한 장만 보이고 화면에 맞춰 통째로 커짐

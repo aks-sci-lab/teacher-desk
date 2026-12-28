@@ -124,7 +124,7 @@ export class Edit {
             const x = this.find(n.dataset.id), hole = !x || isHole(x, this.win.pic);
             n.classList.toggle('empty', hole);
             n.title = hole ? '눌러서 교과서 그림 잘라 넣기' : '끌어서 옮기기, 눌러서 고치기';
-            if (!hole) n.append(el('span.ed-size', { title: '끌어서 크기 바꾸기' }));
+            if (!hole && !this.free()) n.append(el('span.ed-size', { title: '끌어서 크기 바꾸기' }));
         }
         if (this.sel) (sheet.querySelector(`.it[data-id="${this.sel}"]`) || sheet.querySelector(`.${this.sel}`))?.classList.add('sel');
     }
@@ -156,6 +156,8 @@ export class Edit {
 
     esc = e => { if (e.key === 'Escape' && this.drag?.on) { e.preventDefault(); e.stopPropagation(); this.letGo(); } };
 
+    free = () => !!this.win.bigSheet?.querySelector('.dz');   // 디자인을 입힌 장: 자리는 디자인이 정하므로 끌어 옮기지 않음(눌러서 고치기는 됨)
+
     scale = () => this.win.bigSheet.getBoundingClientRect().width / 1920;
     box(n) {   // 1920×1080 값으로
         const s = this.win.bigSheet.getBoundingClientRect(), k = this.scale(), r = n.getBoundingClientRect();
@@ -177,7 +179,7 @@ export class Edit {
         if (!d || !d.id) return;
         const dx = e.clientX - d.x, dy = e.clientY - d.y;
         if (!d.on) {
-            if (Math.hypot(dx, dy) < 6 || this.win.crop.open || this.win.notes.look) return;
+            if (Math.hypot(dx, dy) < 6 || this.win.crop.open || this.win.notes.look || this.free()) return;
             const x = this.find(d.id), n = this.node(d.id);
             if (!x || !n) return;
             closePopover();
@@ -298,8 +300,8 @@ export class Edit {
                 x.cut ? tool('book', '교과서 이름', () => { closePopover(); this.wait.then(() => this.bookName(id)); }, '출처 줄에 나오는 교과서 이름 고치기') : null,
                 x.at ? tool('undo', '제자리로', () => { delete now.at; closePopover(); }, '손으로 옮긴 자리와 크기를 풀기') : null,
                 x.bubble?.at ? tool('undo', '말풍선 제자리로', () => { if (now.bubble) delete now.bubble.at; closePopover(); }) : null,
-                at > 0 ? tool('chev-left', '왼쪽 단', () => act([...ops(), { op: 'move', slide: slide.id, id, col: at - 1 }])) : null,
-                at < slide.cols.length - 1 || (slide.cols.length < MAX_COLS && slide.cols[at].length > 1) ? tool('chev-right', at < slide.cols.length - 1 ? '오른쪽 단' : '새 단으로', () => act([...ops(), { op: 'move', slide: slide.id, id, col: at + 1 }])) : null,
+                at > 0 && !this.free() ? tool('chev-left', '왼쪽 단', () => act([...ops(), { op: 'move', slide: slide.id, id, col: at - 1 }])) : null,
+                !this.free() && (at < slide.cols.length - 1 || (slide.cols.length < MAX_COLS && slide.cols[at].length > 1)) ? tool('chev-right', at < slide.cols.length - 1 ? '오른쪽 단' : '새 단으로', () => act([...ops(), { op: 'move', slide: slide.id, id, col: at + 1 }])) : null,
                 tool('plus', '아래에 넣기', () => { closePopover(); this.wait.then(() => { const c = this.slide().cols[at] || [], i = c.findIndex(n => n.id === id); this.kindMenu(this.node(id), { col: at, before: c[i + 1]?.id || null }); }); }),
                 !far && pair() ? tool('split', '여기부터 새 장', () => act([{ op: 'split', slide: slide.id, pair: pair() }]), '이 항목과 그 뒤에 나오는 것을 다음 장으로') : null,
                 far ? null : tool('ai', 'AI 에게 의견', () => { const list = ops(); act(list.length ? list : null); this.wait.then(() => this.win.notes.show(id)); }, '이 항목에 의견을 달아 AI 가 고치게'),
@@ -378,6 +380,7 @@ export class Edit {
     }
 
     addMenu(e) {   // 빈 곳을 누른 자리의 단과 차례
+        if (this.free()) return this.kindMenu(this.win.big, { col: Math.max(0, this.slide().cols.length - 1), before: null });
         const d = { id: '' };
         this.aim(d, e);
         const spot = d.to, line = this.win.bigSheet.querySelector('.ed-line').getBoundingClientRect(), here = el('span');
@@ -425,6 +428,7 @@ export class Edit {
             row('ai', '이 장에 의견', !s.beyond, () => { this.win.go(i); this.win.notes.show(); }),
             row('plus', '뒤에 빈 장 넣기', true, () => this.save([{ op: 'addSlide', after: id }], i + 1)),
             row('copy', '복제', true, () => this.save([{ op: 'copySlide', slide: id }], i + 1)),
+            s.design ? row('slides', '디자인 빼고 기본 모양으로', true, () => { this.save([{ op: 'design', slide: id, value: null }]); this.gone('디자인을 뺐어요'); }) : null,
             row('trash', '이 장 지우기', slides.length > 1, () => { this.save([{ op: 'delSlide', slide: id }], Math.max(0, this.win.at - (i < this.win.at ? 1 : 0))); this.gone(`${i + 1}장을 지웠어요`); })) });
     }
 
