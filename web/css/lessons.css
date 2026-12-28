@@ -165,6 +165,8 @@ button.lp-now-t:hover { color: var(--accent); text-decoration: underline; }
 .lp-evpop td { padding: 2px var(--sp-1); }
 .lp-evpop tr.on { background: var(--accent-soft); }
 .lp-evpop input { width: 100%; }
+.lp-evpop .lp-evhead th { padding-top: var(--sp-2); color: var(--muted); }
+.ed-days { max-height: 60vh; overflow: auto; padding: 0 3px 3px; }   /* 초점 테두리가 안 잘리게 */
 .lp-evok { color: var(--ok); font-weight: 700; white-space: nowrap; }
 
 /* 끌어 놓기 */

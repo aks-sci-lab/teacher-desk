@@ -329,7 +329,8 @@ def board(db, year=None, term=None, today=None, config=None):
         "week": sum(1 for c in cards for r in c["rows"] if (r["planned"] and today.isoformat() <= r["planned"] <= week_end.isoformat())
                     or (r.get("week") and r["week"][0] <= today.isoformat() <= r["week"][1])),
         "absent": sum(1 for c in cards for r in c["rows"] for a in r["absent"] if not a["status"]),
-        "empty": sum(1 for c in cards if c["kind"] == "perf" for r in c["rows"] if r["state"] == "none"),
+        # 계획서 '시기'만 있고 반 날짜를 안 정한 반도 빈 반 (전에는 0 이라 '모든 반 날짜가 있어요'로 보였음, 12-28)
+        "empty": sum(1 for c in cards if c["kind"] == "perf" for r in c["rows"] if r["state"] == "none" or r.get("from_plan")),
     }
     # 이 학기 계획서에 내 수행평가 줄이 아직 없는 과목 → 브리핑에 '평가계획서 쓰기' 줄로(12-22 "과목 생성하고 평가 계획서 작성부터 순서대로")
     has = {c["subject_id"] for c in cards if c.get("subject_id")}
