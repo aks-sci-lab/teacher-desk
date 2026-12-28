@@ -122,6 +122,7 @@ def tidy(got, key, taken=()):
         if not isinstance(s, dict):
             continue
         fix(s, "title", "eye", "note")
+        s.pop("design", None)
         s.pop("beyond", None)   # 교과서 밖 장은 출처를 확인한 카드로만 들어옴(slidebeyond.py)
         rename(s)
         for x in (x for col in (s.get("cols") if isinstance(s.get("cols"), list) else []) for x in (col if isinstance(col, list) else [col])):
@@ -426,7 +427,7 @@ class Writer:
         if not slide or slide["kind"] == "beyond":   # 출처와 맞춰 둔 글은 AI 가 고치지 않음
             return _drop_fit(db, step, [sid])
         ids = {sid, *(x["id"] for c in slide["cols"] for x in c)}
-        prompt = slideprompt.fix(json.dumps(slide, ensure_ascii=False), task["say"], json.dumps(task["sizes"]), task["room"])
+        prompt = slideprompt.fix(json.dumps(lessonslides.plain(slide), ensure_ascii=False), task["say"], json.dumps(task["sizes"]), task["room"])
         got, _, _ = tidy(loads(self._ask(prompt, slideprompt.rules(""))), f"{sid}n", ids)
         check_fix(slide, got)
         with db.lock:
@@ -476,6 +477,7 @@ def replace(db, data_dir, step, doc, swap, why, tries=None):
         for i, new in enumerate(lessonslides.yield_ids(swap[s["id"]], [x for x in doc["slides"] if x["id"] not in swap])):
             sid = s["id"]
             if i:
+                new.pop("design", None)   # 앞 장의 디자인이라 뒤 장에는 안 맞음
                 sid = next(x for x in (f"{s['id']}{c}" for c in (*"bcdefghijklmnopqrstuvwxyz", *(f"x{k}" for k in range(1000)))) if x not in used)
                 used.add(sid)
             fit[sid] = n

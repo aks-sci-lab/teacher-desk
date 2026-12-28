@@ -199,7 +199,7 @@ def _answer(db, sid, page):
 
 def _picked(db, doc, sid, page, pick):
     a = _answer(db, sid, page)
-    if doc["slides"][slideedit._index(doc, page)] != a["base"]:
+    if lessonslides.plain(doc["slides"][slideedit._index(doc, page)]) != lessonslides.plain(a["base"]):
         raise SlideError(OLD)
     if not (isinstance(pick, list) and all(type(i) is int and 0 <= i < len(a["ops"]) for i in pick)):
         raise SlideError("고친 것 고르기가 잘못되었어요")
@@ -251,7 +251,7 @@ def view(db, config, sid):
         if r["page"] in pages:
             a = _answer(db, sid, r["page"])
             asked = {item[n] for n in a["notes"] if n in item}
-            answers[r["page"]] = {"reply": a["reply"], "old": pages[r["page"]] != a["base"], "notes": a["notes"],
+            answers[r["page"]] = {"reply": a["reply"], "old": lessonslides.plain(pages[r["page"]]) != lessonslides.plain(a["base"]), "notes": a["notes"],
                                   "changes": [{"say": _say(op, a["base"]), "why": op["why"], "on": _is_on(op, asked)} for op in a["ops"]]}
     return {"notes": notes, "answers": answers, "ai": slidedraft.who(config), "left": len(slidecheck.changed(db, sid, doc)), **asker(db, config).status(sid)}
 
