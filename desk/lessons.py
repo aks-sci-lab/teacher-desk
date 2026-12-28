@@ -6,7 +6,7 @@
 
 - 학생 이름·번호 같은 개인정보는 한 칸도 없다. 뒤 단계(R3 전자칠판)는 이 표 그대로를 선생님 클라우드에 올리므로
   여기에 학생 정보를 더하지 않는다(DESIGN.md '수업 진도표').
-- 과목·반은 내 시간표에서 저절로 만든다(교사 설정 최소). 시간표가 없으면 과목·반을 직접 적는다.
+- 과목·반은 내 시간표와 이번 학기 평가계획서(desk/lessonsubj.py)에서 저절로 만든다(교사 설정 최소). 둘 다 없으면 직접 적는다.
 - 자료 링크는 http(s) 주소만. 서버가 그 주소에 접속하지 않는다(제목은 주소로 짐작하거나 선생님이 고침).
 """
 
@@ -126,11 +126,17 @@ def sync_from_timetable(db):
     """시간표에 있는데 진도표에 없는 과목을 저절로 만든다(반도 시간표대로). 이미 있는 과목에 새 반이 생기면 더함.
     선생님이 지운 반·과목은 다시 살리지 않으려고 meta 'lesson_hidden' 을 본다."""
     ensure_schema(db)
-    from . import lessonyear   # 저쪽이 이 파일을 씀
-    lessonyear.auto(db)
-    subs = my_subjects(db)
-    if not subs:
-        return 0
+    from . import lessonsubj, lessonyear   # 저쪽이 이 파일을 씀
+    with db.lock:   # 브리핑과 [수업] 이 동시에 읽어도 같은 과목이 두 번 생기지 않게
+        lessonyear.auto(db)
+        subs = my_subjects(db)
+        made = _from_timetable(db, subs) if subs else 0
+        lessonsubj.sync(db, subs)
+    return made
+
+
+def _from_timetable(db, subs):
+    from . import lessonyear
     hidden = db.get_meta("lesson_hidden") or {}
     made = 0
     have = {r["subj"]: r for r in db.query("SELECT id, subj, classes FROM lesson_courses")}
@@ -236,9 +242,11 @@ def course(db, cid):
     for i, s in enumerate(steps):
         s["no"] = i + 1
         s["links"] = links.get(s["id"], [])
+    from . import lessonsubj
+    sub = lessonsubj.of(db, cid)
     nxt = {c: next_step(steps, done.get(c) or {}) for c in classes}
     skip = {c: skipped_steps(steps, done.get(c) or {}) for c in classes}
-    return {"id": r["id"], "subj": r["subj"], "title": r["title"] or r["subj"], "classes": classes,
+    return {"id": r["id"], "subj": r["subj"], "title": lessonsubj.title(db, r, sub), "own_title": r["title"], "subject": sub, "classes": classes,
             "steps": steps, "done": done, "next": nxt, "skipped": skip}
 
 
@@ -287,8 +295,12 @@ def add_course(db, subj, classes, title=""):
     _need(subj, "과목 이름을 적어 주세요")
     _need(db.one("SELECT COUNT(*) n FROM lesson_courses")["n"] < MAX_COURSES, f"과목은 {MAX_COURSES}개까지입니다")
     _need(not db.one("SELECT id FROM lesson_courses WHERE subj = ?", (subj,)), "이미 있는 과목입니다")
+    from . import lessonsubj
+    shown = [course(db, r["id"]) for r in db.query("SELECT id FROM lesson_courses")]
+    _need(all(lessonsubj.key(subj) != lessonsubj.key(c["title"]) for c in shown), "이미 있는 과목입니다")
     classes = clean_classes(classes)
     _unhide(db, subj, ["*"] + classes)
+    lessonsubj.unhide_name(db, subj)
     n = db.one("SELECT COALESCE(MAX(ord), -1) + 1 n FROM lesson_courses")["n"]
     return db.execute("INSERT INTO lesson_courses(subj, title, classes, ord, created) VALUES(?, ?, ?, ?, ?)",
                       (subj, (title or "").strip()[:60], json.dumps(classes, ensure_ascii=False), n, date.today().isoformat()))
@@ -312,7 +324,9 @@ def update_course(db, cid, title=None, classes=None):
         if gone:
             _hide(db, r["subj"], gone)        # 시간표에서 다시 저절로 들어오지 않게. 진도 체크(lesson_done)는 지우지 않음
         _unhide(db, r["subj"], new)
-        from . import lessonyear
+        from . import lessonsubj, lessonyear
+        if new != old:
+            lessonsubj.keep_own(db, cid)
         lessonyear.keep_classes(db, cid)      # 반을 직접 고쳤으면 작년 반 저절로 빼기를 멈춤
         db.execute("UPDATE lesson_courses SET classes = ? WHERE id = ?", (json.dumps(new, ensure_ascii=False), cid))
     return out
@@ -320,7 +334,12 @@ def update_course(db, cid, title=None, classes=None):
 
 def delete_course(db, cid):
     r = _course_row(db, cid)
-    _hide(db, r["subj"], ["*"])
+    from . import lessonsubj
+    sub = lessonsubj.of(db, cid)
+    if not sub or not sub["made"]:
+        _hide(db, r["subj"], ["*"])
+    if sub:
+        _hide(db, f"평가:{sub['id']}", ["*"])   # 평가계획서를 보고 다시 생기지 않게
     db.execute("DELETE FROM lesson_courses WHERE id = ?", (cid,))
 
 

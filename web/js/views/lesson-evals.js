@@ -93,6 +93,8 @@ function evalPop(anchor, c, e, load, focus = '') {
 
 // ---------------------------------------------------------------- 머리 줄 [평가계획서]
 export function planButton(c, plans, load) {
+    if (!c.plan && c.subject?.made && !plans.some(p => p.subject_id === c.subject.id)) return el('button.btn.small', { type: 'button', title: `${c.subject.name} 평가계획서에 지필·수행평가를 적으면 진도표에 저절로 들어와요`,
+        onclick: () => showView('exam') }, icon('exam'), '평가계획서 쓰기');   // 과목만 있고 평가 줄이 아직 없음
     return el('button.btn.small', { type: 'button', title: c.plan ? `${c.plan.name} ${term(c.plan)} 평가계획서와 이어져 있어요` : '평가계획서의 지필·수행평가를 진도표에 한 줄씩 넣기',
         onclick: e => planPop(e.currentTarget, c, plans, load) }, icon('exam'), c.plan ? `평가 ${c.evals.length}` : '평가계획서 잇기');
 }
@@ -115,6 +117,6 @@ function planPop(anchor, c, plans, load) {
                 await setHidden(c, e, false);
                 load();
             }) }, icon('plus'), e.name))) : null,
-            el('div.row', c.plan ? el('button.btn.small', { type: 'button', onclick: pick(null) }, '잇지 않기') : null, el('span.spacer'), goExam));
+            el('div.row', c.plan || (c.subject && !c.subject.made) ? el('button.btn.small', { type: 'button', title: c.subject && !c.subject.made ? `'${c.subject.name}' 과 다른 과목이면 눌러 주세요` : '평가 줄을 진도표에서 빼기', onclick: pick(null) }, '잇지 않기') : null, el('span.spacer'), goExam));
     openPopover(anchor, { title: `${c.title} 평가계획서`, body, width: 420 });
 }
