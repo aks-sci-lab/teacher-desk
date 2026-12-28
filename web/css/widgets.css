@@ -81,48 +81,87 @@ body.wg-moving, body.wg-moving * { cursor: grabbing !important; user-select: non
 .wg-class b { color: var(--muted); font-size: var(--t-sm); margin-right: 2px; }
 .wg-board .card.wg > ul, .wg-board .card.wg > .tl, .wg-board .card.wg > div:not(.wg-num):not(.wg-now) { align-content: start; }
 
-/* ---- 오늘 수업 (12-09 학사: '지금' 을 넓히면 교시 카드 한 줄, today-lessons.js) ---- */
-.tl-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(104px, 1fr); gap: var(--sp-2); overflow-x: auto; align-items: stretch; padding-bottom: 2px; }
-.tl-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: var(--sp-1) var(--sp-2); border: 1px solid transparent; border-radius: var(--r-md);
-    background: var(--surface-2); font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background var(--dur-press) var(--ease-out), border-color var(--dur-press) var(--ease-out); }
-/* 끝났는데 진도 체크를 안 한 수업: 카드 아래에 [✓ N차시 했어요]. 카드 단추와 겹쳐 놓은 형제 단추 (12-25) */
-.tl-cell { display: grid; min-width: 0; }
+/* 내용이 몇 줄뿐인 위젯: 칸을 키우면 글자도 같이 커짐(본문의 1~1.5배). 작은 칸에서는 그대로 (12-28 선생님 "글자가 너무 작아") */
+.wg-board > .card.wg:is(.now-card, .num-card, .left-card, .class-card) { container: wg / size; }
+.wg-now, .wg-num, .wg-class, .wg-left { font-size: clamp(1em, min(8.5cqh, 5.5cqw), 1.5em); }
+.wg-now { justify-content: safe center; }
+.wg-left { justify-content: space-evenly; }
+.wg-clock small { font-size: max(var(--t-min), .55em); }
+@container wg (min-height: 180px) {
+    .wg-class p { white-space: normal; }
+    .wg-class p + p { margin-top: .4em; }
+    .lb :is(.lb-row, .lb-none, .left-pop-t) { font-size: var(--t-md); }
+}
+
+/* ---- 오늘 수업 (12-09 학사: '지금' 을 넓히면 교시 카드 한 줄, today-lessons.js) ----
+   글자는 창이 아니라 카드 크기(cqw·cqh)에 맞춤: 반·과목이 가장 크고 교시·시각이 그다음 (12-28 선생님 "글자가 너무 작아").
+   --one·--two = 가장 긴 수업 이름을 한 줄·두 줄로 쓸 때의 폭(글자 크기의 몇 배, today-merge.js nameWidths) → 잘리지 않는 가장 큰 크기.
+   아래 @container 의 em 은 브리핑 글자 크기라 설정 '글자 크기' 를 키워도 같이 맞음 */
+.tl-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(94px, 1fr); gap: var(--sp-2); overflow-x: auto; align-items: stretch; padding-bottom: 2px; }
+.tl-cell { display: grid; min-width: 0; container: tl / size; }
 .tl-cell > * { grid-area: 1 / 1; }
-.tl-done { align-self: end; justify-self: start; max-width: calc(100% - 2 * var(--sp-2)); min-height: var(--hit-min); margin: 0 var(--sp-2) var(--sp-1); padding: 2px var(--sp-3);
-    border: 0; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent); font: inherit; font-size: var(--t-sm); font-weight: 700; cursor: pointer;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background var(--dur-press) var(--ease-out); }
-.tl-done:hover { background: var(--accent); color: var(--accent-ink); }
+.tl-card { --px: var(--sp-3); --room: calc(100cqw - 2 * var(--px) - 2px);
+    display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr auto auto; gap: 2px var(--sp-2); align-items: center; min-width: 0; min-height: 0; overflow: hidden;
+    padding: var(--sp-2) var(--px); border: 1px solid transparent; border-radius: var(--r-md);
+    background: var(--surface-2); font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background var(--dur-press) var(--ease-out), border-color var(--dur-press) var(--ease-out); }
+.tl-card-p { grid-area: 1 / 1 / auto / -1; display: flex; gap: .4em; align-items: baseline; white-space: nowrap; font-size: clamp(var(--t-sm), min(10cqh, var(--room) / 8.2), var(--t-lg)); line-height: 1.3; font-weight: 700; color: var(--muted); }
+.tl-card-p small { font-size: max(var(--t-min), .92em); font-weight: 600; font-variant-numeric: tabular-nums; }
+.tl-card-c { grid-area: 2 / 1 / auto / -1; align-self: start; margin-top: max(6px, 30cqh - 34px); min-width: 0; max-height: 2.44em; overflow: hidden; line-height: 1.22; font-weight: 600; letter-spacing: -.01em;
+    font-size: clamp(var(--t-sm), min(19cqh, max(var(--room) / var(--one), min(var(--room) / var(--two), 14cqh))), 2.1em); }
+.tl-card-c b { font-weight: 800; white-space: nowrap; }
+.tl-card-t { grid-area: 3 / 1 / auto / -1; color: var(--muted); font-size: clamp(var(--t-sm), 7.5cqh, var(--t-md)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-card-n { grid-area: 4 / 1; padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent); font-size: clamp(var(--t-sm), 7.5cqh, var(--t-md)); font-weight: 700; white-space: nowrap; }
+.tl-card-note { grid-area: 4 / 1 / auto / -1; font-size: clamp(var(--t-sm), 7.5cqh, var(--t-md)); color: var(--warn); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-card-n + .tl-card-note { grid-column: 2; }
+.tl-card-note.off { color: var(--danger); }
 .tl-card:hover { background: var(--fill); }
-.tl-card.cur:hover { background: var(--accent); opacity: .92; }
 .tl-card:active { scale: .98; }
+.tl-card.next { background: var(--accent-soft); }   /* 다음 수업: 옅은 파랑 + '다음' 글자 */
+.tl-card.next .tl-card-p { color: var(--accent); }
+.tl-card.next .tl-card-n { background: var(--surface); }
+.tl-card.next:hover { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); }
 .tl-card.cur { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }   /* P4 B안: 지금 수업은 파랗게 채움 */
-.tl-card.cur .tl-card-p, .tl-card.cur .tl-card-t { color: var(--accent-ink); }
+.tl-card.cur:hover { background: var(--accent); opacity: .92; }
+.tl-card.cur :is(.tl-card-p, .tl-card-t, .tl-card-note) { color: var(--accent-ink); }
+.tl-card.cur .tl-card-n { background: var(--surface); color: var(--accent); }
 .tl-card.past { color: var(--muted); }
 .tl-card.past .tl-card-n { opacity: .6; }
-.tl-card-p { display: flex; gap: var(--sp-1); align-items: baseline; font-size: var(--t-sm); font-weight: 700; color: var(--muted); }
-.tl-card-p small { font-weight: 600; font-variant-numeric: tabular-nums; }
-
-.tl-card-c { font-size: var(--t-sm); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tl-card-c b { font-size: var(--t-md); }
-.tl-card-n { margin-top: auto; padding: 0 var(--sp-2); border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent); font-size: var(--t-sm); font-weight: 700; }
-.tl-card.cur .tl-card-n { background: var(--surface); color: var(--accent); }
-.tl-card-note { font-size: var(--t-sm); color: var(--warn); }
-.tl-card-note.off { color: var(--danger); }
+/* 끝났는데 진도 체크를 안 한 수업: 차시 칩 자리에 [✓ N차시 했어요]. 카드 단추와 겹쳐 놓은 형제 단추 (12-25) */
+.tl-done { align-self: end; justify-self: start; max-width: calc(100% - 2 * var(--sp-2)); min-height: var(--hit-min); margin: 0 var(--sp-2) var(--sp-2); padding: 2px var(--sp-3);
+    border: 0; border-radius: var(--r-pill); background: var(--accent-soft); color: var(--accent); font: inherit; font-size: clamp(var(--t-sm), 7.5cqh, var(--t-md)); font-weight: 700; cursor: pointer;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background var(--dur-press) var(--ease-out); }
+.tl-done:hover { background: var(--accent); color: var(--accent-ink); }
 .wg-board > .card.wg.now-wide > div.tl-strip { overflow-x: auto; overflow-y: hidden; align-content: stretch; }   /* 위젯 칸 높이만큼 카드를 늘림 */
-.tl-card-t { display: none; max-width: 100%; color: var(--muted); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (min-height: 800px) { .tl-card-t { display: block; } }
-/* 낮은 창(노트북 150%): 두 줄로 — 차시 칩을 교시 옆으로 올려 아래가 잘리지 않게. 카드가 좁으면 시각과 '다음' 글자를 뺌 (12-23) */
-@media (max-height: 720px) {
-    .tl-card { container-type: inline-size; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 0 var(--sp-1); }
-    .tl-card-p { grid-area: 1 / 1; white-space: nowrap; }
-    .tl-card-c { grid-area: 2 / 1; }
-    .tl-card-n { grid-area: 1 / 2; margin: 0; white-space: nowrap; }
-    .tl-card-note { grid-area: 2 / 2; white-space: nowrap; }
-    .tl-done { align-self: start; justify-self: end; max-width: 62%; margin: 10px var(--sp-1) 0 0; padding: 2px var(--sp-2); }   /* 낮은 창에서는 차시 칩 자리(오른쪽 위)에 '✓ 4차시' 만 */
-    .tl-done-w { display: none; }
+@container tl (min-height: 7.3em) { .tl-card.todo { padding-bottom: calc(var(--sp-3) + 1.9em); } }   /* 아래 [✓ 했어요] 자리 비움 */
+@container tl (max-height: 8.2em) { .tl-card-t { display: none; } }
+@container tl (max-height: 12.3em) { .tl-card.todo:has(.tl-card-note) .tl-card-t { display: none; } }
+@container tl (max-width: 12.5em) { .tl-note-x { display: none; } }
+@container tl (max-width: 10.6em) { .tl-card { --px: var(--sp-2); } .tl-card-nx, .tl-done-w { display: none; } }
+@container tl (max-width: 8.4em) { .tl-card-nw { display: none; } }
+@container tl (max-width: 6.2em) { .tl-card-p small { display: none; } }
+/* 낮은 카드(노트북): 두 줄로 — 차시 칩·[✓ N차시] 를 교시 옆으로 올려 아래가 잘리지 않게 (12-23) */
+@container tl (max-height: 7.29em) {
+    .tl-card { --px: var(--sp-2); grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; align-content: center; gap: 0 var(--sp-1); padding-block: 2px; }
+    .has-note .tl-card { --room: calc(100cqw - 2 * var(--px) - 2px - 2.2em); }
+    .tl-card-p { grid-area: 1 / 1; }
+    .tl-card-c { grid-area: 2 / 1; margin-top: 0; font-size: clamp(var(--t-sm), min(27cqh, max(var(--room) / var(--one), min(var(--room) / var(--two), 20cqh))), 2.1em); }
+    .tl-card-c:not(:has(~ .tl-card-note)) { grid-column: 1 / -1; }
+    .tl-card-n { grid-area: 1 / 2; }
+    .tl-card-note, .tl-card-n + .tl-card-note { grid-area: 2 / 2; justify-self: end; }
+    .tl-note-x, .tl-done-w, .tl-card-nx { display: none; }
+    .tl-done { align-self: start; justify-self: end; max-width: 62%; margin: 6px var(--sp-1) 0 0; padding: 2px var(--sp-2); }
 }
-@container (max-width: 170px) { .tl-card-p small, .tl-card-nx { display: none; } .tl-card .tl-card-n { padding: 0 var(--sp-1); }
-    .tl-card:has(.tl-card-note) .tl-card-s { display: none; } }
+@container tl (max-height: 7.29em) and (max-width: 10.6em) {
+    .tl-card-p small { display: none; }
+    .tl-card .tl-card-n { padding: 0 var(--sp-1); }
+}
+@container tl (max-height: 7.29em) and (max-width: 8.4em) { .tl-card.todo .tl-card-u { display: none; } }
+@container tl (max-height: 7.29em) and (max-width: 6.2em) {
+    .tl-card { --px: 6px; }
+    .tl-card-c { font-size: max(var(--t-min), min(var(--room) / var(--two), 20cqh)); }
+    .tl-done { max-width: 76%; padding-inline: 6px; }
+    .tl-card .tl-card-n { display: none; }   /* 차시 칩은 교시와 같이 놓을 자리가 없어 뺌(누르면 나옴) */
+}
 .tl-pop-kv { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-1) var(--sp-3); margin: 0 0 var(--sp-3); font-size: var(--t-sm); }
 .tl-pop-kv dt { color: var(--muted); }
 .tl-pop-kv dd { margin: 0; display: flex; flex-wrap: wrap; gap: var(--sp-1); align-items: center; }

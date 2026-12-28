@@ -1,7 +1,7 @@
 // 브리핑 정리 규칙: 한 가지 일은 한 칸에만 (0.6.113, 가짜 자료)
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseAi, mergeAi, arrange, restWord, whenToDate, ddayOf, rowKey, alike } from '../web/js/views/today-merge.js';
+import { parseAi, mergeAi, arrange, restWord, whenToDate, ddayOf, rowKey, alike, nameWidths } from '../web/js/views/today-merge.js';
 
 const TODAY = '2026-12-04';
 const AI = `### 꼭 할 일
@@ -182,4 +182,12 @@ test('기간으로 적힌 할 일은 끝나는 날이 마감, 일정은 시작�
     assert.equal(whenToDate('12/7(월)~12/16(수)', TODAY, true).date.slice(5), '12-16');
     assert.equal(whenToDate('12/7(월)~12/16(수)', TODAY).date.slice(5), '12-07');
     assert.equal(whenToDate('12/7(월) 16:30', TODAY, true).time, '16:30');
+});
+
+test('오늘 수업 카드 글자: 가장 긴 이름이 폭을 정하고, 두 줄로 나누면 더 좁음 (12-28)', () => {
+    const [one, two] = nameWidths(['1-5 통과', '2-4 융합과학 탐구']);
+    assert.ok(one > nameWidths(['1-5 통과'])[0], '긴 이름이 있으면 한 줄 폭이 커짐');
+    assert.ok(two < one, '띄어쓴 곳에서 두 줄로 나눔');
+    assert.deepEqual(nameWidths([' 과학탐구실험']), [5.4, 5.4], '한 낱말은 나누지 않음, 반이 없어 앞이 비어도 됨');
+    assert.deepEqual(nameWidths([]), [3, 3], '수업이 없는 날');
 });

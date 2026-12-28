@@ -110,7 +110,7 @@ function tlRow(x) {
         return el('li', { className: cls, onclick: openTimetable, title: '시간표 열기' }, at, el('span.tl-dot'),
             el('span.tl-body', el('b', `${l.p}교시`), ` ${l.cls || ''} `, el('span.muted', l.subj || ''),
                 x.cur && el('span.tag.acc', '지금'), x.next && el('span.tag.acc', '다음'), l.moved && el('span.tag', '교체'),
-                l.note && el('span', { className: `tag lesson-note ${l.note.level}`, title: l.note.text }, l.note.level === 'off' ? `수업 없음 · ${l.note.text.slice(0, 14)}` : `확인 · ${l.note.text.slice(0, 14)}`)));
+                l.note && el('span', { className: `tag lesson-note ${l.note.level}`, title: l.note.text }, l.note.level === 'off' ? `수업 없음 · ${l.note.text.slice(0, 14)}` : `시간 확인 · ${l.note.text.slice(0, 14)}`)));
     }
     if (x.type === 'pass') {
         const p = x.pass;
