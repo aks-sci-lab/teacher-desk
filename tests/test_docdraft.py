@@ -10,7 +10,7 @@ from datetime import date
 from pathlib import Path
 from unittest.mock import patch
 
-from desk import docdraft, docmaterials, folderdoc
+from desk import chatmem, docdraft, docmaterials, docput, evalplan, folderdoc
 from tests.test_classroom_api import ApiBase
 from tests.test_collect import Env
 from tests.test_docsource import DAY, NOW, index
@@ -119,6 +119,39 @@ class DraftTests(Base):
         with ps[0], ps[1], ps[2], ps[3]:
             r = docdraft.write(self.db, self.env.config, self.out, "과학실 안전 점검 기안문", files=[])
         self.assertEqual(r["title"], "과학실 안전 점검 결과 제출")
+
+    def test_my_subject_dept_and_related_memory(self):
+        """업무 잇기 가2: 과목([평가])·부서(조직도)·관계있는 기억이 새 문서와 기안문에 같이 감. 관계없는 기억·학생 이름 든 기억은 안 감."""
+        self.env.config.values.update(teacher_name="정나래", school_name="가온고등학교")
+        self.db.replace_students([{"number": 1, "name": "김가온"}])
+        y, t = evalplan.current_term(date(2026, 12, 22))
+        for name, grade, term in (("통합과학2", "1학년", t), ("지난학기과목", "2학년", 3 - t)):
+            self.db.execute("INSERT INTO eval_subject(name, grade, created_at) VALUES(?, ?, '2026-12-01')", (name, grade))
+            self.db.execute("INSERT INTO eval_term_subject(subject_id, year, term, created_at) VALUES((SELECT max(id) FROM eval_subject), ?, ?, '2026-12-01')", (y, term))
+        self.db.execute("INSERT INTO cool_people(pos, label, dept, name) VALUES(0, '정나래', '과학부', '정나래')")
+        for m in ("과학실 안전 점검은 매달 첫 주에 함", "과학실 안전 담당 학생은 김가온임", "교무회의는 월요일 8시 30분", "운영 계획서 작성은 금요일까지"):
+            chatmem.add(self.db, m)
+        write = lambda task: docdraft.write(self.db, self.env.config, self.out, task, files=[], today=date(2026, 12, 22))
+        for task in ("과학실 안전 점검 운영 계획서", "과학실 안전 점검 기안문"):
+            _, p = self.run_ai(ANSWER, lambda: write(task))   # noqa: B023
+            for s in ("[내 정보]", "과목: 통합과학2(1학년)", "부서: 과학부", "내 이름: 정나래", "매달 첫 주에 함"):
+                self.assertIn(s, p, task)
+            for s in ("지난학기과목", "담당 학생은", "월요일 8시", "금요일까지"):
+                self.assertNotIn(s, p, task)
+        _, p = self.run_ai(ANSWER, lambda: write("체육대회 계획서"))   # 관계있는 것이 없으면 한 줄도 안 넣음
+        self.assertNotIn("전에 선생님이 알려 준 것", p)
+        self.db.execute("INSERT INTO cool_people(pos, label, dept, name) VALUES(1, '정나래', '교육과정부', '정나래')")
+        self.assertNotIn("부서:", docput.my_info(self.env.config, date(2026, 12, 22), self.db))   # 두 부서에 있으면 비움
+
+    def test_source_tells_official_number_and_day(self):
+        """공문으로 기안할 때 '관련:' 줄에 쓸 번호와 받은 날. 번호는 파일 이름에 적힌 것만."""
+        def item(path, body):
+            self.db.execute("INSERT INTO items(source, title, body, received_at, created_at, status, file_path) VALUES('folder', '안전 점검', ?, '2026-12-21 09:00', '2026-12-21 09:00', 'new', ?)", (body, path))
+            return docdraft.source_block(self.db, {"kind": "공문", "title": "안전 점검", "id": self.db.one("SELECT max(id) AS i FROM items")["i"]}, 8000)
+        self.assertIn("문서번호: 교육과정과-1234 · 받은 날: 2026-12-21", item("a/(교육과정과-1234 (본문) 가온고) 안전 점검.hwpx", "본문"))
+        t = item("a/안전 점검.hwpx", "관련: 다른과-99 (2026. 1. 2.)")
+        self.assertIn("받은 날: 2026-12-21", t)
+        self.assertNotIn("문서번호", t)
 
     def test_friendly_errors(self):
         with self.assertRaises(docdraft.DraftError):
