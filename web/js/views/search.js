@@ -6,8 +6,9 @@ import { el, clear, guarded, debounce, dayLabel, catBadge, srcBadge, eventLine, 
 import { icon } from '../icons.js';
 import { registerView, openTab } from '../shell.js';
 import { store } from '../store.js';
+import { anchorAt } from '../popover.js';
 import { openItem } from './inbox.js';
-import { openPass, openRoster } from './passes.js';
+import { openPass } from './passes.js';
 import { openCalendarAt } from './calendar.js';
 import { openDocuments } from './documents.js';
 import { openFolderWin, openSettings } from '../lazyviews.js';   // 업무 폴더 창은 처음 열 때 받음 (12-11)
@@ -15,7 +16,7 @@ import { openDocument } from './fileview.js';
 import { showTodo } from './today-todofind.js';
 import { openDock } from '../aidock.js';
 import { fileRow } from '../filerow.js';   // 업무 폴더 파일 한 줄 (이름 우선, 단추는 올릴 때 — 모든 파일 목록이 같은 부품, 12-09)
-import { findActions, actionList, starterActions } from './search-actions.js';   // 맨 위 '할 수 있는 일'·설정 (12-08 사용성 점검 ①)
+import { findActions, actionList, starterActions, peopleActions } from './search-actions.js';   // 맨 위 '할 수 있는 일'·설정 (12-08 사용성 점검 ①)
 import { moveSel, openSel } from './search-keys.js';
 
 let query = '';
@@ -98,6 +99,12 @@ async function runAi(box, card) {
         clear(box, el('p.err', e.message));
     }
 }
+
+// 학생 줄: 학사 첫 화면의 자리를 눌렀을 때와 같은 학생 작은 창을 그 줄 자리에 (12-28 업무 잇기 가6. 전에는 명단 전체가 열렸음)
+const openStudentHere = (st, row, nav) => {
+    const at = anchorAt(row);   // 찾기 결과가 닫히기 전에 자리를 재 둠
+    nav(guarded(async () => (await import('./classhome.js')).openStudentCard(st.number, st.name, at)))();
+};
 
 // 검색 필터 칩 · AI 로 찾기 카드 · 결과 그리드를 공용으로 구성 (전체 화면·팝업 공통)
 function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
@@ -194,7 +201,7 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
         counts.all = counts.items + counts.events + counts.todos + counts.passes + counts.students + counts.files;
         setChipCounts(counts);
 
-        const acts = kind === 'all' ? await findActions(q) : [];
+        const acts = kind === 'all' ? [...peopleActions(r.people), ...await findActions(q)] : [];
         if (query.trim() !== q) return;   // 설정 목록을 받는 사이 더 쳤으면 버림
         const thisYear = todayIso().slice(0, 4);
         const groups = [
@@ -229,7 +236,7 @@ function buildSearchPanel({ onNavigate = null, popup = false } = {}) {
             want('passes') && r.passes.length > 0 && group('조퇴·외출', n('passes'), [el('ul.list.sr-list', r.passes.map(p => el('li.sr-row', { onclick: nav(() => openPass(p)) },
                 el('div.sr-row-top', el('span.ttl', hl(`${p.student_name} ${p.kind === 'out' ? '외출' : '조퇴'}`, words)), el('span.sr-date', dayLabel(p.date))),
                 p.reason && el('div.sr-row-sum', hl(p.reason, words))))), more('passes')]),
-            want('students') && r.students.length > 0 && group('학생', r.students.length, el('ul.list.sr-list', r.students.map(st => el('li.sr-row', { onclick: nav(openRoster) },
+            want('students') && r.students.length > 0 && group('학생', r.students.length, el('ul.list.sr-list', r.students.map(st => el('li.sr-row', { title: '오늘 출결·증·상담 기록을 여는 작은 창', onclick: e => openStudentHere(st, e.currentTarget, nav) },
                 el('div.sr-row-top', el('span.ttl', hl(`${st.number}번 ${st.name}`, words))))))),
         ].filter(Boolean);
 
