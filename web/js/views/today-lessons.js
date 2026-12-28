@@ -9,7 +9,7 @@ import { icon } from '../icons.js';
 import { showView, on } from '../shell.js';
 import { openPopover, closePopover } from '../popover.js';
 import { openLessons, classKey, linkChip } from './lessons.js';
-import { isOff } from './today-merge.js';
+import { isOff, nameWidths } from './today-merge.js';
 import { evalName, markSeen } from './lesson-evals.js';
 
 let slots = null;          // /api/lessons/slots 결과 (브리핑을 다시 그릴 때마다 새로 읽음)
@@ -23,6 +23,9 @@ async function loadSlots(force = false) {
     return slots;
 }
 const slotOf = l => slots?.[`${l.subj}|${classKey(l.cls)}`] || null;
+
+// 학사일정 판정(timetable.day_note)을 풀어 쓴 말. maybe = 학년이 안 적힌 행사라 수업 시간이 바뀔 수도 있음
+const noteWord = n => (n.level === 'off' ? `${n.text} — 수업 없음` : `${n.text} — 수업 시간이 바뀔 수 있어요`);
 
 function chipText(slot) {
     if (!slot || !slot.total) return '';
@@ -62,7 +65,7 @@ function lessonPop(anchor, l, x, redraw) {
     const body = el('div.tl-pop',
         el('dl.tl-pop-kv',
             time && [el('dt', '시각'), el('dd', time, x.cur ? el('span.tag.acc', '지금') : null, l.moved ? el('span.tag', '교체') : null)],
-            l.note && [el('dt', '확인'), el('dd', l.note.text)],
+            l.note && [el('dt', '확인'), el('dd', noteWord(l.note))],
             el('dt', '진도'), el('dd', !slot || !slot.total ? el('span.muted', '진도표가 아직 없어요')
                 : slot.eval ? [el('b', '평가'), ` ${evalName(slot.eval)}`] : slot.no == null ? '진도 끝' : [el('b', `${slot.no}차시`), ` ${slot.title || ''}`]),
             slot?.links?.length && !slot.eval ? [el('dt', '자료'), el('dd', slot.links.map(k => linkChip({ ...k, title: k.title || k.url })))] : null,
@@ -81,6 +84,11 @@ function lessonPop(anchor, l, x, redraw) {
 export function lessonStrip(r, s, redraw) {
     const items = r.timeline.filter(x => x.type === 'lesson');
     const strip = el('div.tl-strip', { role: 'list', 'aria-label': '오늘 수업' });
+    // 글자 크기는 CSS 가 카드 크기에 맞춰 정함(widgets.css '오늘 수업'). 가장 긴 이름이 들어가는 크기로 카드 모두 같게
+    const [one, two] = nameWidths(items.map(x => `${x.lesson.cls || ''} ${x.lesson.subj || ''}`));
+    strip.style.setProperty('--one', one);
+    strip.style.setProperty('--two', two);
+    strip.classList.toggle('has-note', items.some(x => x.lesson.note));
     const draw = () => {
         const todo = new Map(uncheckedLessons(r).map(u => [u.l, u.slot]));
         strip.replaceChildren(...(items.length ? items.map(x => {
@@ -90,14 +98,15 @@ export function lessonStrip(r, s, redraw) {
             const left = todo.get(l);
             const card = el('button.tl-card', {
                 type: 'button',
-                className: ['tl-card', x.past && 'past', x.cur && 'cur', x.next && 'next', l.moved && 'moved'].filter(Boolean).join(' '),
+                className: ['tl-card', left && 'todo', x.past && 'past', x.cur && 'cur', x.next && 'next', l.moved && 'moved'].filter(Boolean).join(' '),
                 title: `${l.p}교시 ${l.cls || ''} ${l.subj || ''} — 눌러서 진도·자료`,
                 onclick: e => { e.stopPropagation(); lessonPop(card, l, x, redraw); } },
-                el('span.tl-card-p', `${l.p}교시`, el('small', x.cur ? '지금' : l.start || '')),
+                el('span.tl-card-p', el('span', l.p, el('span.tl-card-u', '교시')), el('small', x.cur ? '지금' : l.start || '', x.next ? el('span.tl-card-nw', ' 다음') : null)),
                 el('span.tl-card-c', el('b', l.cls || ''), el('span.tl-card-s', ` ${l.subj || ''}`)),
                 slot?.eval || (slot?.no != null && slot.title) ? el('span.tl-card-t', slot.eval ? slot.eval.title : slot.title) : null,   // 다음 차시 이름 (화면이 높을 때만, CSS)
                 chip && !left ? el('span.tl-card-n', chip.startsWith('다음 ') ? [el('span.tl-card-nx', '다음 '), chip.slice(3)] : chip) : null,
-                l.note ? el('span', { className: `tl-card-note ${l.note.level}`, title: l.note.text }, l.note.level === 'off' ? '수업 없음' : '확인') : null);
+                l.note ? el('span', { className: `tl-card-note ${l.note.level}`, title: noteWord(l.note) },   // 카드가 넓으면 무슨 행사 때문인지까지
+                    l.note.level === 'off' ? '수업 없음' : [el('span.tl-note-x', '시간 '), '확인'], el('span.tl-note-x', ` · ${l.note.text}`)) : null);
             return el('div.tl-cell', { role: 'listitem' }, card, left ? el('button.tl-done', { type: 'button', title: `${doneWord(left)} — 진도 체크 (되돌리기 있음)`,
                 onclick: markSlot(left, classKey(l.cls), redraw) }, '✓ ', doneParts(left)[0], el('span.tl-done-w', doneParts(left)[1])) : null);
         }) : [el('p.wg-now-l.muted', '오늘 수업 없음')]));
