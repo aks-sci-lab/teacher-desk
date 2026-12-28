@@ -78,9 +78,11 @@ class LessonEvals(ApiBase):
         self.assertIsNone(self.get()["plan"])
         self.db.execute("UPDATE eval_plan SET year = year + 1 WHERE id = ?", (self.plan,))
         twin = evalplan.save_subject(self.db, None, {"name": "통합과학", "grade": "2학년"})
+        self.db.execute("UPDATE eval_subject SET grade = '', classes = ''")   # 가릴 것이 없으면 짐작하지 않음
         p2 = evalplan.get_plan(self.db, twin["id"], *evalplan.current_term())["id"]
         evalplan.add_area(self.db, p2, {"kind": "perf"})
         self.assertIsNone(self.get()["plan"])
+        self.assertEqual(len(self.req("GET", "/api/lessons")[1]["courses"]), 1)   # 같은 이름을 또 만들지도 않음
 
     def test_place_and_move(self):
         s = self.steps

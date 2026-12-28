@@ -49,10 +49,10 @@ export function classText(nums) {
     return out.map(([a, b]) => `${a === b ? a : `${a}~${b}`}반`).join(', ');
 }
 export function subjectPicks(courses) {   // 학년마다 하나씩: ['2-1','2-2','3-1'] → 2학년 1~2반, 3학년 1반
-    return courses.flatMap(c => {
+    return courses.filter(c => !c.subject?.made).flatMap(c => {   // 평가계획서를 보고 만든 진도표는 시간표 과목이 아님
         const by = new Map();
         for (const m of c.classes.map(k => /^(\d+)-(\d+)$/.exec(k)).filter(Boolean)) by.set(+m[1], [...(by.get(+m[1]) || []), +m[2]]);
-        return [...by].map(([g, nums]) => ({ name: c.subj, grade: `${g}학년`, classes: classText(nums) }));
+        return [...by].map(([g, nums]) => ({ name: c.subject?.name || c.subj, grade: `${g}학년`, classes: classText(nums) }));
     });
 }
 const same = (a, b) => a.name.replace(/\s/g, '') === String(b.name || '').replace(/\s/g, '') && parseInt(a.grade, 10) === parseInt(b.grade, 10);

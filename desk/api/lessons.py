@@ -1,8 +1,8 @@
 """서버 API: 수업 진도표 (R1, desk/lessons.py).
 
-- GET  /api/lessons                      : 과목마다 반·차시·자료·반별 진도 (내 시간표 과목은 저절로 생김)
+- GET  /api/lessons                      : 과목마다 반·차시·자료·반별 진도 (내 시간표·이번 학기 평가계획서 과목은 저절로 생김, off = 지운 과목)
 - GET  /api/lessons/slots                : 시간표 칸에 띄울 '다음 차시' {'과목|반': …}
-- POST /api/lessons/courses              : 과목 더하기 {subj, classes, title}
+- POST /api/lessons/courses              : 과목 더하기 {subj, classes, title} 또는 지운 계획서 과목 되살리기 {subject: 평가 과목 번호}
 - PUT  /api/lessons/courses/<id>         : 이름·반 바꾸기 {title?, classes?} → {gone, back} 뺀 반·돌아온 반의 진도 체크 수
 - DELETE /api/lessons/courses/<id>
 - POST /api/lessons/paste                : 붙여 넣은 글을 어떻게 읽었나(넣지 않음) {text, cols?} (desk/lessonpaste.py)
@@ -28,7 +28,7 @@
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 등)
-from .. import lessons, lessonboard, lessonpaste, lessondrive, lessoncard, lessonevals, lessonyear, evalcloud, slidestore
+from .. import lessons, lessonboard, lessonpaste, lessondrive, lessoncard, lessonevals, lessonsubj, lessonyear, evalcloud, slidestore
 
 
 def _int(v, name):
@@ -69,7 +69,7 @@ def lessons_all(app, q, body):
             s["slides"] = slides.get(s["id"], 0)   # 차시 슬라이드 장 수
     plans = lessonevals.attach(app.db, courses)
     need_tt = "file" if not app.db.get_meta("timetable") else "me" if app.db.get_meta("timetable_me") is None else ""
-    return {"courses": courses, "rolled": lessonyear.take_notice(app.db) if q.get("screen") else None, "need": need_tt, "plans": plans, "week": _week(app), "drive": lessondrive.ready(app.config)}
+    return {"courses": courses, "rolled": lessonyear.take_notice(app.db) if q.get("screen") else None, "need": need_tt, "plans": plans, "off": lessonsubj.off(app.db), "week": _week(app), "drive": lessondrive.ready(app.config)}
 
 
 @api("GET", "/api/lessons/slots")
@@ -85,6 +85,8 @@ def lessons_slots(app, q, body):
 @api("POST", "/api/lessons/courses")
 def lessons_course_add(app, q, body):
     lessons.ensure_schema(app.db)
+    if body.get("subject") is not None:
+        return {"id": _run(lessonsubj.back, app.db, _int(body["subject"], "과목"))}
     cid = _run(lessons.add_course, app.db, body.get("subj") if isinstance(body.get("subj"), str) else "",
                body.get("classes") or [], body.get("title") if isinstance(body.get("title"), str) else "")
     app.db.log("진도표 과목 하나 더함")

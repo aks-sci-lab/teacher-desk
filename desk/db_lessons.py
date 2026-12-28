@@ -20,6 +20,13 @@ CREATE TABLE IF NOT EXISTS lesson_plans (
     course_id INTEGER PRIMARY KEY REFERENCES lesson_courses(id) ON DELETE CASCADE,
     plan_id INTEGER
 );
+-- 진도표 과목이 평가 메뉴의 어느 과목인지(desk/lessonsubj.py). made 1 = 계획서를 보고 저절로 만든 진도표, own 1 = 반을 [수업] 에서 직접 고침
+CREATE TABLE IF NOT EXISTS lesson_subjects (
+    course_id INTEGER PRIMARY KEY REFERENCES lesson_courses(id) ON DELETE CASCADE,
+    subject_id INTEGER NOT NULL,
+    made INTEGER NOT NULL DEFAULT 0,
+    own INTEGER NOT NULL DEFAULT 0
+);
 -- 진도표에 놓은 평가 줄의 자리만(이름·비율은 eval_area, 반별 날짜는 eval_run). area_id: eval_area.id, before_step 이 비면 맨 끝. 학생 정보 없음
 CREATE TABLE IF NOT EXISTS lesson_evals (
     course_id INTEGER NOT NULL REFERENCES lesson_courses(id) ON DELETE CASCADE,

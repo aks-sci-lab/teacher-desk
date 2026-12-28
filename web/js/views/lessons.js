@@ -7,6 +7,7 @@
 // - 차시 줄 끝 ⋯(또는 오른쪽 클릭) = 이 칸만 체크·복사(바로 아래에)·자료·지우기 (12-16, ⋯ 는 12-25)
 // - 평가계획서를 이으면 지필·수행평가가 차시 사이에 한 줄씩(lesson-evals.js, 차시 번호는 안 먹음)
 // - 지우기·체크는 묻지 않고 하고 알림의 [되돌리기] (UI 규칙 13). 학생 정보는 없음
+// - 과목은 내 시간표와 이번 학기 평가계획서에서 저절로(desk/lessonsubj.py). 이름·반 바꾸기·지우기·되살리기 창은 lesson-course.js
 import { api } from '../api.js';
 import { icon } from '../icons.js';
 import { el, clear, toast, guarded, askConfirm, closeModals, emptyState, errorState, loadingState } from '../ui.js';
@@ -21,6 +22,7 @@ import { evalRow, evalName, planButton, markSeen } from './lesson-evals.js';
 import { lessonMap, followTable, showRow } from './lessonmap.js';
 import { lessonCard } from './lesson-card.js';
 import { pasteBox } from './lesson-paste.js';
+import { courseForm as coursePop } from './lesson-course.js';
 import { linkForm as linkPop } from './lesson-links.js';
 import { lessonRolled } from './rosterask.js';
 import { settingsBtn } from '../gosettings.js';
@@ -83,6 +85,7 @@ const load = guarded(async () => {
     if (r.rolled) lessonRolled(r.rolled, load);
     state.need = r.need;
     state.plans = r.plans;
+    state.off = r.off;
     state.drive = r.drive;
     state.week = r.week;
     if (state.want) {
@@ -95,6 +98,7 @@ const load = guarded(async () => {
     render();
 });
 
+const courseForm = (anchor, c = null) => coursePop(anchor, c, { off: state.off, load, pick: id => { if (state) Object.assign(state, { cid: id, cls: '' }); } });
 const cur = () => state?.courses.find(c => c.id === state.cid) || null;
 
 function render() {
@@ -193,58 +197,13 @@ function head(c) {
 
 function noCourse() {
     const make = e => courseForm(e.currentTarget);
-    if (!state.need) return emptyState('진도표를 만들 과목이 없어요. 과목과 반을 적으면 시작돼요', { label: '+ 과목 만들기', onClick: make });
+    if (!state.need) return emptyState('진도표를 만들 과목이 없어요. 평가 메뉴에 이번 학기 과목이 있으면 저절로 나와요', { label: '+ 과목 만들기', onClick: make });
     const file = state.need === 'file';
     const box = emptyState(file ? '학교 시간표 엑셀을 불러오면 내 과목과 반으로 진도표가 저절로 생겨요' : '시간표에서 내 이름을 고르면 내 과목과 반으로 진도표가 저절로 생겨요',
         { label: file ? '시간표 불러오기' : '내 이름 고르기', onClick: () => showView('timetable') });
     box.querySelector('.btn').classList.add('primary');
     box.append(el('button.btn.ghost', { type: 'button', onclick: make }, '시간표 없이 과목 만들기'));
     return box;
-}
-
-function courseForm(anchor, c = null) {
-    const subj = el('input', { value: c?.subj || '', placeholder: '과목 (예: 통합과학)', disabled: !!c, maxLength: 40 });
-    const title = el('input', { value: c && c.title !== c.subj ? c.title : '', placeholder: '보이는 이름 (비우면 과목 이름)', maxLength: 60 });
-    const classes = el('input', { value: (c?.classes || []).join(', '), placeholder: '반 (예: 2-1, 2-3)' });
-    const save = guarded(async () => {
-        const list = classes.value.split(/[,\s]+/).map(s => s.trim()).filter(Boolean);
-        if (c) {
-            const r = await api.put(`/api/lessons/courses/${c.id}`, { title: title.value, classes: list });
-            classToast(c, r);
-        }
-        else {
-            const r = await api.post('/api/lessons/courses', { subj: subj.value, title: title.value, classes: list });
-            if (state) state.cid = r.id;
-        }
-        closePopover();
-        load();
-    });
-    const del = c && el('button.btn.small.danger', { type: 'button', onclick: guarded(async () => {
-        closePopover();
-        if (!(await askConfirm(`'${c.title}' 진도표를 지울까요?\n차시 ${c.steps.length}개와 반별 진도·자료 주소가 모두 지워져요.`,
-            { title: '과목 지우기', ok: '지우기', danger: true }))) return;
-        await api.del(`/api/lessons/courses/${c.id}`);
-        if (state) state.cid = null;
-        load();
-    }) }, '과목 지우기');
-    const form = el('form.lp-form', { onsubmit: e => { e.preventDefault(); save(); } },
-        el('label.field', el('span', '과목'), subj), el('label.field', el('span', '이름'), title),
-        el('label.field', el('span', '반'), classes),
-        el('div.row', del, el('span.spacer'), el('button.btn.small.primary', { type: 'submit' }, c ? '저장' : '만들기')));
-    openPopover(anchor, { title: c ? '과목 바꾸기' : '과목 더하기', body: form, width: 340 });
-    (c ? title : subj).focus();
-}
-
-// 반을 빼도 진도 체크는 서버에 남음(2026-12-24, desk/lessons.py update_course) — 뺀 것과 돌아온 것을 알려 줌
-function classToast(c, { gone, back }) {
-    const names = Object.keys(gone), left = names.filter(k => gone[k]), again = Object.keys(back);
-    const say = [names.length && `${names.join(', ')} 반을 뺐어요.${left.length ? ' 진도 체크는 남겨 두어서 반을 다시 적으면 돌아와요.' : ''}`,
-        again.length && `${again.join(', ')} 반의 진도 체크가 돌아왔어요.`].filter(Boolean).join(' ');
-    if (!say) return;
-    toast(say, 'info', 7000, names.length ? { action: { label: '되돌리기', onClick: guarded(async () => {
-        await api.put(`/api/lessons/courses/${c.id}`, { classes: c.classes });
-        load();
-    }) } } : {});
 }
 
 // ---------------------------------------------------------------- 고른 반: 다음 차시 한 줄
