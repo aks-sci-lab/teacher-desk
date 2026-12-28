@@ -84,6 +84,7 @@ def _leaks(s):
 # ---------------------------------------------------------------- 자료에 없는 숫자 (차시 없는 발표 원고, desk/slidetalk.py)
 P_ANY = re.compile(r"\d[\d,]*(?:\.\d+)?")
 CHECK = "(확인 필요)"
+P_CHECK = re.compile(r"\(\s*확인 필요\s*[^)\n]*\)|확인 필요\s*[:：][^\n]*")   # AI 는 메모에 괄호 없이 '확인 필요: 까닭' 으로도 적음
 
 
 def numbers(text):
@@ -117,8 +118,8 @@ def unsure(doc, odd):
         got = list(dict.fromkeys(t for n, t in numbers(text) if n in odd))
         if got:
             out.append({"slide": s["id"], "item": "", "text": f"고른 자료에 없는 숫자예요: {', '.join(got[:6])}. 맞는지 봐 주세요", "odd": True})
-        if n := text.count(CHECK):
-            out.append({"slide": s["id"], "item": "", "text": f"'{CHECK}' {n}곳을 채워 주세요"})
+        if n := len(P_CHECK.findall(text)):
+            out.append({"slide": s["id"], "item": "", "text": f"'{CHECK}' {n}곳을 채워 주세요" + (". 발표자 메모에도 있어요" if P_CHECK.search(s.get("note") or "") else "")})
     return out
 
 

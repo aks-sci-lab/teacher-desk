@@ -41,7 +41,7 @@ TAGS = {
     "div": STEP, "p": STEP, "x-m": STEP,
     "x-i": {**STEP, "id": P_ID, "part": "head|text", "n": r"\d{1,2}", "r": r"\d{1,2}|head", "c": r"\d{1,2}"},   # 차례는 원고 것을 쓰므로 적힌 data-step 은 버림
     "x-bar": {**STEP, "kind": "bar|arrow|cells", "v": VALUE, "from": VALUE, "max": VALUE, "dir": "up|right", "cell": r"\d{2,3}", "color": "main|main3|point|point2|soft|ink"},
-    "svg": {**_nums("width height"), "viewBox": r"[-\d. ]{5,40}"}, **SHAPES,
+    "svg": {**STEP, **_nums("width height"), "viewBox": r"[-\d. ]{5,40}"}, **SHAPES,
 }
 HOLDS = {"r": set(TAGS) - set(SHAPES), "div": set(TAGS) - set(SHAPES), "svg": set(SHAPES), "g": set(SHAPES)}   # 안에 무엇이 들어갈 수 있는지. 나머지는 빈 태그
 WORDS = ("text", "tspan", "table", "ul", "ol", "li", "span", "img", "image", "h1", "h2", "h3")   # AI 가 글·그림을 직접 넣으려 한 것 → 지우지 않고 돌려보냄

@@ -280,6 +280,10 @@ def view(db, config, sid):
     doc = _doc(db, sid)
     pages = {s["id"]: s for s in doc["slides"]}
     notes = [r for r in db.query("SELECT id, page, item, text, state FROM lesson_slide_notes WHERE slide_id = ? AND state != 'skip' ORDER BY id", (sid,)) if r["page"] in pages]
+    old = slidecheck.stale(db, sid, doc) if any(r["state"] == "found" for r in notes) else ()
+    for r in notes:
+        if r["state"] == "found" and r["page"] in old:
+            r["old"] = True
     item = {r["id"]: r["item"] for r in notes}
     answers = {}
     for r in db.query("SELECT page FROM lesson_slide_answers WHERE slide_id = ?", (sid,)):

@@ -12,7 +12,8 @@ import { loadMath } from './math.js';
 import { loadFonts } from './fonts.js';
 import { drawSlide, rich } from './draw.js';
 import { dressed, withLook } from './dress.js';
-import { gaugeSheets } from './gauge.js';
+import { gaugeSheets, offstage } from './gauge.js';
+import { followers } from './follow.js';
 import { measure } from './measure.js';
 import { SHEET_CSS } from './theme.js';
 import { isolated, present } from './present.js';
@@ -94,7 +95,7 @@ class SlideWin {
 
     // ---------------------------------------------------------------- 원고 → 화면
     async use(data) {
-        const turn = ++this.turn;
+        const turn = ++this.turn, was = this.data;
         this.edit.saw(this.data, data);
         this.data = data;
         if (!data) return this.renderEmpty();
@@ -113,6 +114,7 @@ class SlideWin {
         if (this.closed || turn !== this.turn) return;
         this.kept = kept;
         this.render([...kept.values()].map(k => k.sheet), math || (fonts ? '' : '슬라이드 글꼴을 받지 못해 컴퓨터 글꼴로 보여요. 인터넷에 연결한 뒤 다시 열면 바르게 보여요'));
+        if (was && was.rev !== data.rev && this.notes.data?.notes.some(n => n.state === 'found')) this.notes.load();   // 점검에서 찾은 것이 바뀐 장에도 맞는지
     }
 
     // 디자인을 입힌 장을 재어, 글이 넘치거나 겹치면 그 장은 기본 모양으로. design.over 는 화면에서만 씀 → 발표·저장·인쇄도 같은 모양
@@ -120,7 +122,11 @@ class SlideWin {
         const at = slides.map((s, i) => i).filter(i => dressed(slides[i]) && !kept[i].weighed);
         const says = await gaugeSheets(at.map(i => slides[i]), at.map(i => kept[i].sheet));
         at.forEach((i, n) => { kept[i].weighed = says[n]; });
+        const ties = await offstage(at.map(i => kept[i].sheet), followers);   // 차례가 빠진 그림. design.tie 도 화면에서만 씀
+        at.forEach((i, n) => { kept[i].tie = ties[n]; });
         slides.forEach((s, i) => {
+            if (kept[i].tie && s.design) s.design.tie = kept[i].tie;
+            if (at.includes(i) && !kept[i].weighed.length && Object.keys(kept[i].tie).length) kept[i].sheet = drawSlide(s, { img: this.pic });
             if (!kept[i].weighed?.length) return;
             s.design.over = true;
             if (at.includes(i)) kept[i].sheet = drawSlide(s, { img: this.pic });

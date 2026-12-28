@@ -153,15 +153,25 @@ class Slide:
             nat = p["fs"] * SIZE * NATURAL
             pct = min(2, max(.7, p["lh"] / nat)) if p["n"] > 1 else 1
             y = p["y"] + p["fs"] * (1.16 - ASCENT * SIZE) - (pct - 1) * nat   # 1.16: Noto Sans KR 의 글자 위쪽
+            up, down = self.tall(p)
+            y -= up
             gap = 0 if low is None else max(0, y - low)
             top = y if top is None else top
-            low = (y if low is None else low + gap) + nat * pct * p["n"]
+            low = (y if low is None else low + gap) + nat * pct * p["n"] + up + down
             dot = (f'<a:buClr><a:srgbClr val="{p["dot"]}"/></a:buClr><a:buFont typeface="Arial"/><a:buChar char="•"/>' if p.get("dot") else "<a:buNone/>")
             indent = f' marL="{emu(36)}" indent="{-emu(28)}"' if p.get("dot") else ""
             # 낱말 가운데서 줄이 갈리지 않게: 한국어 파워포인트의 '한글 단어 잘림 허용' 은 latinLnBrk, 다른 언어판은 eaLnBrk 를 봄 → 둘 다 끔
             out += (f'<a:p><a:pPr{indent} algn="{p["al"]}" eaLnBrk="0" latinLnBrk="0" hangingPunct="0"><a:lnSpc><a:spcPct val="{int(pct * 100000)}"/></a:lnSpc>'
                     f'<a:spcBef><a:spcPts val="{int(round(gap * 50))}"/></a:spcBef>{dot}</a:pPr>{self.runs(p, rich)}</a:p>')
         return out, top, low
+
+    @staticmethod
+    def tall(p):
+        """줄 안 분수가 든 한 줄: 파워포인트는 분수 높이만큼 줄을 키워 글까지 아래로 밀림 → 더 커지는 (위, 아래). 분수의 높이는 화면의 1.08배(12-28 학교 PC: 52px 가 55px)."""
+        if p["n"] != 1 or p.get("mt") is None:
+            return 0, 0
+        fs, base = p["fs"], p["y"] + p["fs"] * 1.16   # 글자 밑선
+        return max(0, (base - p["mt"]) * 1.08 - ASCENT * SIZE * fs), max(0, (p["mb"] - base) * 1.08 - (NATURAL - ASCENT) * SIZE * fs)
 
     @staticmethod
     def width(p):
