@@ -102,6 +102,19 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     })().then(sendResponse, (e) => sendResponse({ ok: false, error: String(e?.message || e) }));
     return true;
   }
+  // 세특 가져오기: 확장 팝업에서만(웹 페이지·탭에서 온 부탁은 받지 않음). 읽기만 하고 어디에도 저장하지 않음
+  if (msg?.type === 'DESK_SETEUK_GET' && !sender.tab) {
+    (async () => {
+      const link = await readDeskLink();
+      if (!link) return { ok: false, error: '업무 데스크 연결 파일이 없어요(데스크를 켜 주세요)' };
+      const u = new URL(`${link.base}/capture/seteuk`);
+      for (const k of ['name', 'grade', 'year', 'term', 'subject']) if (msg[k]) u.searchParams.set(k, String(msg[k]));
+      const r = await fetch(u.href, { headers: { 'X-Desk-Capture-Key': link.key }, cache: 'no-store' });
+      const j = await r.json().catch(() => ({}));
+      return r.ok ? { ok: true, ...j } : { ok: false, error: j.error || `업무 데스크가 답하지 않았어요(${r.status})` };
+    })().then(sendResponse, () => sendResponse({ ok: false, error: '업무 데스크에 닿지 않았어요. 데스크가 켜져 있는지 봐 주세요.' }));
+    return true;
+  }
   if (msg?.type !== 'DESK_SEND_STRUCTURE' || !sender.tab) return false;
   (async () => {
     const { autoRecord } = await chrome.storage.local.get('autoRecord');

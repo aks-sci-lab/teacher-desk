@@ -367,6 +367,8 @@ textarea {
 body.wide { width: 560px; }
 .stk-screen { font-size: 13px; color: #374151; background: #eef4ff; border-radius: 6px; padding: 6px 8px; margin-bottom: 8px; }
 .stk-drop { display: block; border-radius: 8px; transition: box-shadow .16s cubic-bezier(.2,.8,.2,1); }
+.stk-desk { margin-bottom: 8px; }
+.stk-desk select { width: 100%; margin-top: 4px; }
 .stk-drop.over { box-shadow: 0 0 0 2px #1767db; }
 .stk-drop textarea { width: 100%; resize: vertical; font: 13px/1.45 'Pretendard', 'Malgun Gothic', sans-serif; border: 1px solid #d1d5db; border-radius: 8px; padding: 8px; background: #fff; }
 .stk-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 4px; font-size: 13px; }

@@ -33,6 +33,21 @@ def capture_pumui(app, q, body):
     return pumui_mod.capture_view(app.db)
 
 
+@capture_api("GET", "/capture/seteuk")
+def capture_seteuk(app, q, body):
+    """?name=과목&grade=&year=&term= (또는 &subject=과목 번호) → 앱 [세특 쓰기]의 글(desk/seteuk_send.py). 읽기만."""
+    from .. import seteuk_send
+    try:
+        grade, year, term, sid = (int(q.get(k) or 0) for k in ("grade", "year", "term", "subject"))
+    except ValueError:
+        raise ApiError(400, "과목·학년도·학기가 맞지 않아요")
+    need(grade in (1, 2, 3) and 2000 <= year <= 2100 and term in (1, 2), "과목·학년도·학기가 맞지 않아요")
+    r = seteuk_send.view(app.db, app.config, q.get("name"), grade, year, term, sid)
+    if r["subject"]:
+        app.db.log(f"나이스 확장이 세특을 읽어 감: {len(r['rows'])}명")
+    return r
+
+
 @capture_api("POST", "/capture/pumui/done")
 def capture_pumui_done(app, q, body):
     """넣기를 마친 기록(지문)"""

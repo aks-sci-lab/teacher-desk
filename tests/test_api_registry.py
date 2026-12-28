@@ -20,7 +20,7 @@ RAW = {"/api/ai/chat/extract", "/api/ai/chat/read-page", "/api/curriculum/backup
        "/api/evalwb/from-doc", "/api/hwpedit/save", "/api/hwpedit/saveas",
        "/api/lesson-books/add", "/api/lesson-slides/open", "/api/lesson-slides/image", "/api/slide-draft/page", "/api/messenger/upload", "/api/mydata/restore", "/api/xlsxedit/open"}
 QUIET = {"/api/agent/run", "/api/log/client", "/api/logs", "/api/messenger/drafts", "/api/ui/bye"}
-CAPTURE = {("GET", "/capture/ping"), ("POST", "/capture"), ("POST", "/capture/structure"), ("GET", "/capture/pumui"),
+CAPTURE = {("GET", "/capture/ping"), ("POST", "/capture"), ("POST", "/capture/structure"), ("GET", "/capture/pumui"), ("GET", "/capture/seteuk"),
            ("POST", "/capture/pumui/done"), ("POST", "/capture/item"), ("POST", "/capture/form"), ("GET", "/capture/fill"), ("POST", "/capture/fill/result")}
 
 
