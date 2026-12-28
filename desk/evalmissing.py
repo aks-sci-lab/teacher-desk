@@ -7,6 +7,7 @@
 - 'paper'  답안지 없음 = 종이로 본 평가: 제출 기록이 없으므로 채점 앱의 결시 표시·답안지 없는 학생(evaldash 와 같은 셈)
 낸 뒤 고치는 중인 학생(submitted_at 이 남아 있음)은 낸 것(자리표 '제출(고치는 중)'과 같음, 점검 19).
 
+- 따로 만든 자기 평가서 웹페이지(pass/self)로 받은 답은 desk/evalmissingweb.py 가 같은 모양으로.
 - 결시 표시(인정·미인정·재응시)가 있어도 명단에서 빼지 않고 note 로 보임.
 - 누구인지 모르는 답(명렬에 없음·이름 다름)은 odd 로 따로 — 낸 학생을 안 냈다고 하지 않게, 같은 학번이면 그 학생 note 에도.
 - 이름은 이 PC 안에서만(화면·인쇄·엑셀). 기록에는 수만 남김.
@@ -56,8 +57,9 @@ def _seats(db, eval_id):
     return out
 
 
-def _best(seats):
-    return max(seats, key=lambda s: RANK[s["state"]])
+def best(seats):
+    """한 학생의 답이 여럿이면 가장 많이 나아간 것(같으면 까닭이 있는 것)."""
+    return max(seats, key=lambda s: (RANK[s["state"]], bool(s["why"])))
 
 
 def _common(db, config, name, evals, every, keys):
@@ -77,12 +79,12 @@ def _common(db, config, name, evals, every, keys):
         # 공통 QR 전에 인증코드로 쓴 답(자리에 붙은 이름으로)
         hit += [s for s in mine if not s["sid"] and s["label"] == evalseats.label_of(r)]
         used |= {(s["eval_id"], s["code"]) for s in hit}
-        best = _best(hit) if hit else {"state": "blank", "why": ""}
-        why = best["why"]
-        if best["state"] != "sent" and any(s["state"] != "blank" for s in same if s not in hit):
+        top = best(hit) if hit else {"state": "blank", "why": ""}
+        why = top["why"]
+        if top["state"] != "sent" and any(s["state"] != "blank" for s in same if s not in hit):
             why = "같은 학번에 이름이 다른 답이 있어요"
         out.append({"who": [f"q:{e}:{evalselfseat.name_hash(e, sid, r['name'])}" for e in evals],
-                    "no": r["no"], "name": r["name"], "state": best["state"], "why": why})
+                    "no": r["no"], "name": r["name"], "state": top["state"], "why": why})
     odd = [s["label"] or s["sid"] or s["code"] for s in mine
            if (s["eval_id"], s["code"]) not in used and s["state"] != "blank"
            and not (s["sid"] and evalselfseat.class_key(s["sid"]) in keys - {evalroster.norm(name)})]   # 다른 반 학생은 그 반 명단에서 봄
@@ -102,8 +104,8 @@ def _coded(evals, every):
     out = []
     for label, seats in by.items():
         no, name = evaltake._label(label)
-        best = _best(seats)
-        out.append({"who": [f"t:{s['eval_id']}:{s['code']}" for s in seats], "no": no, "name": name, "state": best["state"], "why": best["why"], "came": any(s["came"] for s in seats)})
+        top = best(seats)
+        out.append({"who": [f"t:{s['eval_id']}:{s['code']}" for s in seats], "no": no, "name": name, "state": top["state"], "why": top["why"], "came": any(s["came"] for s in seats)})
     return out, odd, bool(by)
 
 

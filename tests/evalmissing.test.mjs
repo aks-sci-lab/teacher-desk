@@ -9,8 +9,16 @@ const data = { title: '탐구 보고서', kind: 'tablet', classes: [
     { cls: '1-2', state: 'open', total: 1, sent: 1, roster: true, odd: [], failed: false, students: [] },
     { cls: '1-3', state: 'draft', total: 4, sent: 0, roster: true, odd: [], failed: false, students: [] }] };
 const calls = [];
-const srv = { fresh: true };
-const dom = installDom((method, path) => { calls.push(path); return { ...structuredClone(data), fresh: srv.fresh }; });
+const srv = { fresh: true, forms: [], webErr: '' };
+const dom = installDom((method, path) => {
+    calls.push(path);
+    if (path === '/api/evalmissing/web') {
+        if (srv.webErr) throw new Error(srv.webErr);
+        // 가짜 화면은 ? 뒤를 떼므로 목록과 명단을 한 답에 담음
+        return { ...structuredClone(data), kind: 'web', fresh: true, odd: ['20901 딴반이(다 냄, 명렬에 없는 학번)'], forms: srv.forms };
+    }
+    return { ...structuredClone(data), fresh: srv.fresh };
+});
 globalThis.Option ??= class {};
 const { openMissing, copyText, tableRows, pickRows, classLine } = await import('../web/js/views/evalmissing.js');
 const settle = () => new Promise(r => setTimeout(r, 20));
@@ -27,7 +35,7 @@ test('복사 글과 표: 반마다 제출 안 함·작성 안 함을 나누고 �
 test('창: 받아 둔 기록 → 새로 받은 답 차례로 부르고, 반·상태 칩으로 좁힘', async () => {
     openMissing({ evals: [{ label: '탐구 보고서', draft: 4 }], cls: '1-1' });
     await settle();
-    assert.deepEqual(calls, ['/api/evalmissing', '/api/evalmissing']);   // 가짜 화면은 ? 뒤를 떼고 알려 줌
+    assert.deepEqual(calls.filter(c => !c.endsWith('/web')), ['/api/evalmissing', '/api/evalmissing']);   // 가짜 화면은 ? 뒤를 떼고 알려 줌
     const body = () => dom.doc.body.querySelectorAll('.em-body')[0].textContent;
     assert.match(body(), /1-15명 중 2명 냄제출 안 함 12이하늘작성 안 함 23박나래재응시 1\/55정라온누구인지 확인할 답 1개/);
     assert.doesNotMatch(body(), /1-2/);
@@ -47,4 +55,30 @@ test('클라우드에 연결되지 않으면 받아 둔 기록이라고 알림',
     openMissing({ evals: [{ label: '탐구 보고서', draft: 4 }] });
     await settle();
     assert.match(dom.doc.body.textContent, /마지막으로 받아 둔 기록으로 보여요/);
+});
+
+test('데스크 평가가 없어도 웹페이지로 받은 자기 평가서를 바로 보임', async () => {
+    dom.doc.body.replaceChildren();
+    srv.fresh = true;
+    srv.forms = [{ id: 'f1', title: '2학기 자기 평가서', day: '2026-12-09', status: 'open' }, { id: 'f2', title: '1학기', day: '', status: 'closed' }];
+    openMissing({ evals: [] });
+    await settle();
+    const text = dom.doc.body.textContent;
+    assert.match(text, /웹페이지로 받은 자기 평가서|2학기 자기 평가서/);
+    assert.match(text, /1학기 \(마감\)/);
+    assert.match(text, /이하늘/);
+    assert.match(text, /대상이 아닌 반의 답 1개: 20901 딴반이/);
+    assert.match(text, /지금 다시 받아 오기/);
+    const n = calls.length;
+    button('지금 다시').click();
+    await settle();
+    assert.equal(calls.length, n + 1);
+});
+
+test('웹페이지 목록을 못 불러와도 데스크 평가 명단은 보임', async () => {
+    dom.doc.body.replaceChildren();
+    srv.webErr = '인터넷 없음';
+    openMissing({ evals: [{ label: '탐구 보고서', draft: 4 }] });
+    await settle();
+    assert.match(dom.doc.body.textContent, /목록은 불러오지 못했어요.*이하늘/);
 });

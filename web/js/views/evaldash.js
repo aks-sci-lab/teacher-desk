@@ -392,10 +392,10 @@ export function createDash({ openEval, openWs, openPlan }) {
     }
 
     // ---------------------------------------------------------------- 위 한 줄
-    // [미제출 명단]: 이 학기에 만든 평가를 골라 안 낸 학생을 반별로(12-28). 처음엔 받는 중이거나 덜 낸 평가부터
+    // [미제출 명단]: 이 학기에 만든 평가를 골라 안 낸 학생을 반별로(12-28). 처음엔 받는 중이거나 덜 낸 평가부터.
+    // 데스크 평가가 없어도 웹페이지로 받은 자기 평가서가 있을 수 있어 늘 보임
     function missingBtn() {
         const list = st.data.cards.filter(c => c.draft_id || c.ws);
-        if (!list.length) return null;
         const left = c => c.rows.some(r => r.state !== 'plan' && r.total && r.count < r.total);
         const open = list.findIndex(c => c.rows.some(r => r.state === 'open'));
         const pick = Math.max(0, open >= 0 ? open : list.findIndex(left));

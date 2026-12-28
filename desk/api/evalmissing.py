@@ -1,6 +1,6 @@
 """서버 API: 미제출 명단(2026-12-28, desk/evalmissing.py). 화면은 web/js/views/evalmissing.js."""
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api 등)
-from .. import evalmissing, evalplan, evalwb
+from .. import evalcloud, evalmissing, evalmissingweb, evalplan, evalwb, seteuk_src
 
 
 @api("GET", "/api/evalmissing")
@@ -15,3 +15,18 @@ def evalmissing_get(app, q, body):
         raise ApiError(400, str(e)) from e
     r["fresh"] = cloud is not None
     return r
+
+
+def _web(fn, *a):
+    try:
+        return fn(*a)
+    except (seteuk_src.SrcError, evalcloud.EvalCloudError) as e:
+        raise ApiError(400, str(e)) from e
+
+
+@api("GET", "/api/evalmissing/web")
+def evalmissing_web(app, q, body):
+    """따로 만든 자기 평가서 웹페이지의 서식 목록. ?form=서식 번호 면 그 명단(볼 때마다 클라우드에서 읽음, 읽기만)."""
+    if not q.get("form"):
+        return {"forms": _web(evalmissingweb.forms, app.evalcloud)}
+    return {**_web(evalmissingweb.report, app.db, app.config, app.evalcloud, q["form"]), "fresh": True}

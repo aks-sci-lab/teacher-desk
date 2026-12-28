@@ -1,6 +1,7 @@
 // 미제출 명단 창 (선생님 2026-12-28 "자기평가서와 수행평가 미제출자 명단을 반별로 뽑을 수 있도록, 제출 안함과 아예 작성 안함 내용도 표시되도록").
 // 평가 브리핑 위 한 줄 [미제출 명단](이 학기 평가를 골라 봄)과 평가 화면 ② 진행의 [미제출 명단](그 평가, 보던 반) 이 같은 창을 씀.
 // 반 칩·상태 칩으로 고른 것만 보이고, 보이는 그대로 [복사][엑셀로 저장][인쇄]. 자료는 GET /api/evalmissing (desk/evalmissing.py).
+// 따로 만든 자기 평가서 웹페이지(공통 QR, 학번·이름)로 받은 답도 평가 고르기 아래쪽 묶음에서 고름(GET /api/evalmissing/web, desk/evalmissingweb.py).
 // 학생 이름은 이 PC 화면·인쇄·파일에만.
 import { api } from '../api.js';
 import { el, clear, toast, guarded, modal, download, errorState, loadingState, dayLabel, todayIso, nowHm } from '../ui.js';
@@ -49,9 +50,13 @@ function printSheet(title, classes, at, notes) {
     window.print();
 }
 
-// evals: [{ label, draft } 또는 { label, area }], pick: 처음 볼 차례, cls: 처음 볼 반, onDone: 답을 새로 받았으면 닫을 때 부름
-export function openMissing({ evals, pick = 0, cls = '', onDone = null }) {
-    const st = { i: pick, cls, state: '', notes: true, data: null, at: '', busy: false, got: false, warn: '', seq: 0 };
+// 자기 평가서 웹페이지 서식 → 고를 줄
+export const webEval = f => ({ web: f.id, label: `${f.title}${f.day ? ` · ${dayLabel(f.day, false)}` : ''}${f.status === 'open' ? '' : ' (마감)'}` });
+
+// evals: [{ label, draft } 또는 { label, area }] — 웹페이지로 받은 자기 평가서는 창이 스스로 더함. pick: 처음 볼 차례, cls: 처음 볼 반, onDone: 답을 새로 받았으면 닫을 때 부름
+export function openMissing({ evals: given = [], pick = 0, cls = '', onDone = null }) {
+    const evals = [...given];
+    const st = { i: pick, cls, state: '', notes: true, data: null, at: '', busy: false, got: false, warn: '', webErr: '', webBusy: true, seq: 0 };
     const bar = el('div.em-bar');
     const body = el('div.em-body');
     const foot = el('span.foot-left');
@@ -70,7 +75,7 @@ export function openMissing({ evals, pick = 0, cls = '', onDone = null }) {
 
     async function load() {
         const seq = ++st.seq, ev = evals[st.i];
-        const url = `/api/evalmissing?${ev.draft ? `draft=${ev.draft}` : `area=${ev.area}`}`;
+        const url = ev.web ? `/api/evalmissing/web?form=${ev.web}` : `/api/evalmissing?${ev.draft ? `draft=${ev.draft}` : `area=${ev.area}`}`;
         const set = data => {
             st.data = data;
             st.at = `${dayLabel(todayIso(), false)} ${nowHm()}`;   // 종이·쪽지로 나가므로 '오늘' 대신 날짜로
@@ -104,23 +109,47 @@ export function openMissing({ evals, pick = 0, cls = '', onDone = null }) {
         paint();
     }
 
+    // 웹페이지로 받은 자기 평가서 목록: 창을 먼저 띄우고 뒤에 붙임(데스크 평가가 없으면 그 첫 줄을 바로 봄)
+    async function loadWeb() {
+        try { evals.push(...(await api.get('/api/evalmissing/web')).forms.map(webEval)); } catch (e) { st.webErr = `웹페이지로 받은 자기 평가서 목록은 불러오지 못했어요: ${e.message || e}`; }
+        st.webBusy = false;
+        if (!given.length && evals.length) load();
+        else paint(st.error);
+    }
+    function picker() {
+        const opt = (x, i) => el('option', { value: String(i), selected: i === st.i }, x.label);
+        const n = given.length;
+        return el('select', { ariaLabel: '평가 고르기', onchange: e => { st.i = Number(e.target.value); st.cls = ''; load(); } },
+            evals.slice(0, n).map(opt), evals.length > n ? el('optgroup', { label: '웹페이지로 받은 자기 평가서' }, evals.slice(n).map((x, i) => opt(x, n + i))) : null);
+    }
+
     const chip = (label, on, onclick, title = '') => el(`button.chip${on ? '.on' : ''}`, { type: 'button', ariaPressed: String(on), title, onclick }, label);
     function paint(error = '') {
+        st.error = error;
         const d = st.data;
+        const web = st.webErr ? el('p.small.wb-warn-line', st.webErr) : null;
+        if (!evals.length) {
+            clear(bar);
+            clear(body, st.webBusy ? loadingState('평가 찾는 중…') : web || el('p.muted', '아직 학생에게 받은 평가나 자기 평가서가 없어요.'));
+            return;
+        }
         const all = d ? pickRows(d, { cls: st.cls }).flatMap(c => c.students) : [];
         clear(bar,
-            evals.length > 1 ? el('select', { ariaLabel: '평가 고르기', onchange: e => { st.i = Number(e.target.value); st.cls = ''; load(); } },
-                evals.map((x, i) => el('option', { value: String(i), selected: i === st.i }, x.label))) : el('b', evals[st.i].label),
+            evals.length > 1 ? picker() : el('b', evals[st.i].label),
             el('span.small.muted', !d ? '' : st.busy ? '새 답을 받는 중…' : `${st.at} 기준`),
+            d && d.kind !== 'paper' ? el('button.btn.small', { type: 'button', disabled: st.busy, title: '학생 답을 클라우드에서 새로 받아 명단을 다시 만들어요', onclick: load }, '지금 다시 받아 오기') : null,
             d && d.classes.length > 1 ? el('div.em-chips', chip(`모든 반 ${d.classes.reduce((n, c) => n + c.students.length, 0)}`, !st.cls, () => { st.cls = ''; paint(); }),
                 d.classes.map(c => chip(`${c.cls} ${c.state === 'draft' ? '–' : c.students.length}`, st.cls === c.cls, () => { st.cls = c.cls; paint(); }))) : null,
-            d && d.kind === 'tablet' ? el('div.em-chips', chip(`모두 ${all.length}`, !st.state, () => { st.state = ''; paint(); }),
+            d && d.kind !== 'paper' && d.classes.length ? el('div.em-chips', chip(`모두 ${all.length}`, !st.state, () => { st.state = ''; paint(); }),
                 ['unsent', 'blank'].map(k => chip(`${STATE[k].label} ${all.filter(s => s.state === k).length}`, st.state === k, () => { st.state = k; paint(); }, STATE[k].hint))) : null);
         acts.forEach(b => { b.disabled = !any() || st.busy; });
-        if (error) { clear(body, errorState(error, load)); return; }
+        if (error) { clear(body, web, errorState(error, load)); return; }
         if (!d) { clear(body, loadingState('명단 불러오는 중…')); return; }
-        if (!d.classes.length) { clear(body, el('p.muted', '아직 학생에게 올리거나 채점한 반이 없어요.')); return; }
-        clear(body, st.warn ? el('p.small.wb-warn-line', st.warn) : null, shown().map(section));
+        if (!d.classes.length) { clear(body, web, el('p.muted', '아직 학생에게 올리거나 채점한 반이 없어요.')); return; }
+        clear(body, web, st.warn ? el('p.small.wb-warn-line', st.warn) : null,
+            d.kind === 'web' ? el('p.small.muted', '학생이 [저장하고 다음]을 누른 글까지 보여요. 끝까지 저장한 학생만 낸 것으로 세요.') : null,
+            shown().map(section),
+            d.odd?.length && !st.cls ? el('p.small.wb-warn-line', `이 자기 평가서 대상이 아닌 반의 답 ${d.odd.length}개: ${d.odd.join(', ')}`) : null);
     }
     function section(c) {
         const none = c.state !== 'draft' && !c.students.length;
@@ -133,7 +162,8 @@ export function openMissing({ evals, pick = 0, cls = '', onDone = null }) {
                 el('div.em-names', l.map(s => el('span.em-name', el('small', s.no ? String(s.no) : ''), s.name, s.note ? el('small.em-note', s.note) : null))))),
             c.odd.length ? el('p.small.wb-warn-line', `누구인지 확인할 답 ${c.odd.length}개: ${c.odd.join(', ')}`) : null);
     }
-    load();
+    if (evals.length) load(); else paint();
+    loadWeb();
 }
 
 // 평가 화면 ② 진행의 단추: 지금 평가, 지금 보는 반부터

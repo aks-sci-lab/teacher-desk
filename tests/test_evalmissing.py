@@ -107,3 +107,50 @@ class MissingTests(test_server.ServerTests):
         self.assertEqual(self.req("GET", "/api/evalmissing")[0], 400)
         self.assertEqual(self.req("GET", "/api/evalmissing?draft=999")[0], 400)
         self.assertEqual(self.req("GET", "/api/evalmissing?area=999")[0], 400)
+
+    def web(self, *subs, **form):
+        """자기 평가서 웹페이지(pass/self)가 클라우드에 만드는 모양 그대로."""
+        self.fake.docs["selfs/formAAAA1111bbbb2222"] = {k: ec.enc(v) for k, v in {"title": "2학기 자기 평가서", "classes": ["1-1", "1-2"], "status": "open", "common": True, **form}.items()}
+        self.fake.docs["selfs/formAAAA1111bbbb2222"]["createdAt"] = WHEN
+        for i, (cls, no, name, st, a) in enumerate(subs):
+            self.fake.docs[f"selfs/formAAAA1111bbbb2222/subs/doc{i:021d}"] = {"at": WHEN, **{k: ec.enc(v) for k, v in {
+                "cls": cls, "no": no, **({"name": name} if name else {}), "ar1": "물리" if st else "", "ar2": "", "a": a, "tm": {}, "st": st, "pc": 0, "fin": st >= 11}.items()}}
+        return "/api/evalmissing/web?form=formAAAA1111bbbb2222"
+
+    def test_web_self_eval(self):
+        full, half = {"a12": "새로 안 것", "a0": "소감"}, {"a12": "쓰다 맒"}
+        url = self.web(("1-1", 1, "김 가온", 11, full), ("1-1", 1, "김가온", 3, half),    # 비밀 낱말을 잊고 두 번 — 다 낸 것 하나로
+                       ("1-1", 2, "이하늘", 3, half), ("1-1", 3, "박나래", 0, {}),
+                       ("1-1", 4, "정라온", 11, full),                                     # 5번 정라온이 학번을 4번으로
+                       ("1-2", 1, "한마루", 11, {}), ("1-2", 30, "나그네", 2, half), ("2-9", 1, "딴반이", 11, full))
+        forms = self.ok("GET", "/api/evalmissing/web")["forms"]
+        self.assertEqual([(f["title"], f["day"], f["status"]) for f in forms], [("2학기 자기 평가서", "2026-12-20", "open")])
+        before = json.dumps(self.fake.docs, sort_keys=True, ensure_ascii=False)
+        r = self.ok("GET", url)
+        c1, c2 = r["classes"]
+        self.assertEqual((r["kind"], c1["cls"], c1["state"], c1["total"], c1["sent"]), ("web", "1-1", "open", 5, 1))
+        self.assertEqual(self.people(c1), {
+            "이하늘": ("unsent", ""), "박나래": ("blank", "들어왔지만 저장한 글 없음"), "최다솜": ("blank", "같은 학번에 이름이 다른 답이 있어요"),
+            "정라온": ("blank", "학번 10104에 같은 이름으로 쓴 답이 있어요")})
+        self.assertEqual(c1["odd"], ["10104 정라온(다 냄, 명렬에는 최다솜)"])
+        self.assertEqual(self.people(c2), {"한마루": ("blank", "빈 채로 제출함")})
+        self.assertEqual((c2["odd"], r["odd"]), (["10230 나그네(쓰는 중, 명렬에 없는 학번)"], ["20901 딴반이(다 냄, 명렬에 없는 학번)"]))
+        self.assertNotIn("새로 안 것", json.dumps(r, ensure_ascii=False))   # 학생 글은 화면으로 안 보냄
+        self.assertEqual(json.dumps(self.fake.docs, sort_keys=True, ensure_ascii=False), before)   # 클라우드는 읽기만
+        logs = json.dumps([dict(x) for x in self.app.db.query("SELECT * FROM logs")], ensure_ascii=False)
+        self.assertNotIn("이하늘", logs)
+
+    def test_web_personal_seats_and_no_roster(self):
+        """개인 QR 자리는 이름 없이 반·번호로 맞춤. 명렬이 없는 반은 들어온 학생만."""
+        r = self.ok("GET", self.web(("1-1", 1, "", 11, {"a0": "소감"}), ("1-1", 2, "", 0, {}), ("1-3", 7, "새친구", 2, {"a12": "글"}), classes=["1-1", "1-3"], status="closed"))
+        c1, c3 = r["classes"]
+        self.assertEqual((c1["state"], c1["sent"], self.people(c1)["이하늘"]), ("closed", 1, ("blank", "")))
+        self.assertEqual((c3["roster"], c3["total"], self.people(c3), c3["odd"]), (False, 1, {"새친구": ("unsent", "")}, []))
+
+    def test_web_needs_cloud(self):
+        url = self.web()
+        self.assertEqual(self.req("GET", "/api/evalmissing/web?form=../evals")[0], 400)
+        self.assertEqual(self.req("GET", "/api/evalmissing/web?form=noSuchForm123")[0], 400)
+        self.ok("POST", "/api/evalcloud", {"action": "disconnect"})
+        self.assertEqual(self.ok("GET", "/api/evalmissing/web"), {"forms": []})
+        self.assertEqual(self.req("GET", url)[0], 400)
