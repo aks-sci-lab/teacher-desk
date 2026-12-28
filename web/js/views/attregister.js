@@ -29,6 +29,7 @@ const mondayOf = iso => { const d = new Date(`${iso}T00:00:00`); d.setDate(d.get
 let detail = null;      // 열린 옆 칸: { key, day } — 표를 다시 그려도 같은 칸을 새 내용으로 다시 엶
 let lastData = null;    // 마지막으로 받은 달(.month) — 체크할 때마다 표가 깜박이지 않게 먼저 이것으로 그림
 let refocus = '';       // 다시 그려도 초점이 남을 단추·글 칸 (data-f)
+let picked = null;      // 그 글 칸에서 골라 둔 범위 {value, at: [처음, 끝]}: Tab 으로 가면 전체가 골라지는데, 풀리면 앞 글 뒤에 이어 써짐
 
 const keyOf = s => `${s.student_number ?? ''}|${s.student_name}`;
 const whoOf = s => `${s.student_number != null ? s.student_number + '번 ' : ''}${s.student_name}`;
@@ -39,6 +40,7 @@ const sideBox = () => document.querySelector('.att-detail');
 export async function readyToRedraw() {
     await handsFree(sideBox);
     const cur = document.activeElement;
+    picked = sideBox()?.contains(cur) && cur.type === 'text' ? { value: cur.value, at: [cur.selectionStart, cur.selectionEnd] } : null;
     if (sideBox()?.contains(cur)) refocus = cur.dataset.f || '';
     else if (cur && cur !== document.body) refocus = '';     // 다른 곳을 누르고 있으면 초점을 뺏지 않음
 }
@@ -212,7 +214,11 @@ function drawDetail(box, student, day, entries, row) {
         el('dl.att-detail-month',
             el('dt', '이번 달'), el('dd', `결석 ${n.absent} · 지각 ${n.late} · 조퇴 ${n.early} · 결과 ${n.result} · 외출 ${n.out}`),
             phone && el('dt', '보호자'), phone && el('dd', phone)));
-    if (refocus) box.querySelector(`[data-f="${refocus}"]`)?.focus({ preventScroll: true });
+    const back = refocus && box.querySelector(`[data-f="${refocus}"]`);
+    if (back) {
+        back.focus({ preventScroll: true });
+        if (picked && back.type === 'text' && back.value === picked.value) back.setSelectionRange(...picked.at);
+    }
 }
 
 function openDetail(student, day) {

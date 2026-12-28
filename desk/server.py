@@ -44,6 +44,7 @@ from . import (  # 첫 글자별 한 줄, abc 차례(뼈대 S2a: 새 모듈을 �
     webhost, weekplan, window as window_mod,
 )
 from .josa import josa
+from .rosterpaste import P_PHONE, P_ROSTER_PHONE, clean_phone, parse_roster  # noqa: F401  (이름을 남김: 다른 파일·시험이 server 에서 가져다 씀)
 from .collect import SOURCES, add_text_item, cool_me, diagnose, item_file
 from .config import APP_DIR, folder_on, folder_off_text, tidy_on
 from .db import now_str
@@ -98,62 +99,6 @@ def month_range(v):
     return start.isoformat(), (nxt - timedelta(days=1)).isoformat()
 
 
-P_PHONE = re.compile(r"0\d{1,2}[-. ]?\d{3,4}[-. ]?\d{4}")
-# 명단 붙여넣기에서 찾는 전화번호: 010-…, 01012345678, +82 10-… (앞뒤가 숫자면 아님)
-P_ROSTER_PHONE = re.compile(r"(?<![\d+])(?:\+\s?82[-. ]?\(?0?\)?|0)\d{1,2}[-. ]?\d{3,4}[-. ]?\d{4}(?!\d)")
-
-P_ROSTER_NO = re.compile(r"(\d{1,3})[번.)]?")                       # '5'·'5번'·'5.'
-P_ROSTER_TOTAL = re.compile(r"(?:합|소|총|누)?계|총원|인원|학생\s*수|평균")   # 엑셀 맨 아래 합계 줄은 학생이 아님
-
-
-def clean_phone(value):
-    """전화번호 한 개를 010-1234-5678 꼴로 ('+82 10-…' 은 010 으로). 아니면 None."""
-    text = str(value or "").strip()
-    if not P_ROSTER_PHONE.fullmatch(text):
-        return None
-    digits = re.sub(r"\D", "", text)
-    if text.startswith("+"):
-        digits = "0" + digits[2:].lstrip("0")
-    if not P_PHONE.fullmatch(digits):
-        return None
-    return f"{digits[:3]}-{digits[3:-4]}-{digits[-4:]}" if len(digits) >= 10 else None
-
-
-def parse_roster(text):
-    """엑셀에서 복사한 '번호  이름  학부모 연락처(  연락처 2)' 줄들
-    → [{number, name, parent_phone, parent_phone2, warning?}]. 번호가 없으면 순서대로.
-    한 칸에 번호가 둘이면('010-… / 010-…', 쉼표·슬래시·공백) 1·2칸에 나눔.
-    번호처럼 보이는데 못 읽은 것이 있거나 셋 이상이면 조용히 버리지 않고 warning 에 적음."""
-    rows, auto = [], 0
-    for line in text.splitlines():
-        phones = [clean_phone(m.group()) for m in P_ROSTER_PHONE.finditer(line)]
-        phones = [p for p in phones if p]
-        rest = P_ROSTER_PHONE.sub("\t", line)          # 연락처를 빼고 번호·이름을 찾음
-        cells = [c.strip() for c in re.split(r"[\t,/;]+|\s{2,}", rest.strip()) if c.strip()]
-        if len(cells) == 1 and " " in cells[0]:
-            cells = cells[0].split()
-        if not cells:
-            continue
-        found = next((m for m in (P_ROSTER_NO.fullmatch(c) for c in cells) if m), None)
-        number = int(found[1]) if found else None
-        name = next((c for c in cells if re.search(r"[가-힣A-Za-z]", c) and not P_ROSTER_NO.fullmatch(c)
-                     and c not in ("번호", "이름", "성명") and not re.search(r"연락처|전화|학부모|보호자", c)), None)
-        if not name or P_ROSTER_TOTAL.fullmatch(name):
-            continue
-        auto += 1
-        warnings = []
-        leftover = [c for c in cells if c != name and (len(re.sub(r"\D", "", c)) >= 6 or "+82" in c)]
-        if leftover:
-            warnings.append(f"연락처로 읽지 못한 칸: {' '.join(leftover)[:40]}")
-        if len(phones) > 2:
-            warnings.append(f"연락처가 {len(phones)}개라 앞의 둘만 넣었습니다")
-        row = {"number": number if number is not None else auto, "name": name[:20],
-               "parent_phone": phones[0] if phones else None,
-               "parent_phone2": phones[1] if len(phones) > 1 else None}
-        if warnings:
-            row["warning"] = " · ".join(warnings)
-        rows.append(row)
-    return rows
 
 
 class App:
@@ -427,7 +372,7 @@ def get_students(app, q, body):
 
 @api("POST", "/api/students/parse")
 def parse_students(app, q, body):
-    return parse_roster(text_field(body.get("text"), "명단", 20000))
+    return parse_roster(text_field(body.get("text"), "명단", 20000), app.db.students())
 
 
 def roster_rows(body):
@@ -454,7 +399,7 @@ def put_students(app, q, body):
     """명단 저장. 같은 번호의 이름이 달라졌으면 how(new·move·name)가 있어야 함 (desk/rosterchange.py)."""
     clean = roster_rows(body)
     try:
-        rosterchange.save(app.db, app.config, clean, body.get("how"))
+        rosterchange.save(app.db, app.config, clean, body.get("how"), body.get("same"))
     except classroom.ClassError as e:
         raise ApiError(409, str(e))
     app.db.log(f"학생 명단 {len(clean)}명 저장")
@@ -524,7 +469,8 @@ def list_items(app, q, body):
     elif status != "all":
         sql += " AND i.status = ?"
         args.append(status)
-    sql += " ORDER BY i.received_at DESC, i.id DESC LIMIT 300"
+    sql += " ORDER BY i.received_at DESC, i.id DESC LIMIT ?"
+    args.append(max(1, min(5000, int(q["limit"]))) if str(q.get("limit") or "").isdigit() else 300)   # 메신저 [더 보기] (12-28 점검 MN1)
     rows = app.db.query(sql, args)
     show_ai = bool(app.config["ai_enabled"])
     for r in rows:   # 목록에는 AI 가 만든 '한 줄 요약'만 (전체 요약은 항목을 열면), 없으면 원문 첫머리
@@ -583,6 +529,9 @@ def get_item(app, q, body, item_id):
     it["file"] = {"name": p.name, "ext": p.suffix.lower(), "pdf": p.suffix.lower() == ".pdf",
                   "preview": p.suffix.lower() == ".pdf" or (os.name == "nt" and p.suffix.lower() in preview.EXTENSIONS),
                   "can_open": hasattr(os, "startfile")} if p else None
+    it["file_lost"] = bool(it.get("file_path")) and "#" not in it["file_path"] and not p   # 옮겼거나 지운 원본 (12-28 점검 G11)
+    own = extract.name_number(it.get("file_path"))
+    it["doc_own"] = own or ""   # 이 공문의 번호(파일 이름). 글 속 '관련:' 번호와 나눠 보임 (12-28 점검 G6)
     # 0.6.36 받은 첨부가 업무 폴더 어디로 갔는지
     from . import attachfile, tidyplace
     root = app.config["folderdoc_folder"]
@@ -869,7 +818,7 @@ def _class_route(fn):
         try:
             if getattr(fn, "with_config", False):   # AI 요약처럼 설정이 필요한 것
                 return fn(app.db, app.config, q, body, *groups)
-            return fn(app.db, q, body, *groups)
+            return fn(app.db, {**q, "grade": app.config.get("grade")}, body, *groups)   # 우리 반 학년: 다른 학년만 쉬는 날을 가리는 데 씀
         except classroom.ClassError as e:
             raise ApiError(400, str(e))
     return handler

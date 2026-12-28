@@ -150,10 +150,10 @@ registerView({
     open: openAttendance,
 });
 
-// 증·결석계·출석부가 바뀌면 칩과 표를 다시 그림 (옆 칸은 같은 칸을 새 내용으로).
+// 증·결석계·출석부·학생 명단이 바뀌면 칩과 표를 다시 그림 (옆 칸은 같은 칸을 새 내용으로).
 // 옆 칸에 글을 쓰는 중이면 다 쓴 뒤에 (교시를 저장하는 사이 쓰기 시작한 메모가 사라지지 않게, 12-28)
 let waiting = false;
-for (const name of ['passes-changed', 'absences-changed']) {
+for (const name of ['passes-changed', 'absences-changed', 'students']) {
     on(name, () => {
         resetReport();
         if (waiting || !findTab('attendance')) return;

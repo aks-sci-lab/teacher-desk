@@ -11,6 +11,7 @@
 import { api } from './api.js';
 import { el, guarded, toast } from './ui.js';
 import { emit, showView } from './shell.js';
+import { eventUrl, todoUrl } from './rowref.js';
 import { openPopover, closePopover } from './popover.js';
 
 const KINDS = [['event', '일정'], ['deadline', '마감'], ['todo', '할 일']];
@@ -111,7 +112,7 @@ async function putEvent(o, f) {
         undo: () => dropEvent(ev) };
 }
 
-const dropEvent = ev => api.del(`/api/events/${ev.id}?date=${ev.date}&text=${encodeURIComponent(ev.text)}`);
+const dropEvent = ev => api.del(eventUrl(ev));
 
 // 할 일: 날짜(있으면)가 붙은 할 일 하나. 받은 자료에서 만들면 그 자료에 이어 둠 (자료 칩)
 async function putTodo(o, text, date, time) {
@@ -121,7 +122,7 @@ async function putTodo(o, text, date, time) {
     if (o.item_id != null) body.item_id = o.item_id;
     const t = await api.post('/api/todos', body);
     return { result: { kind: 'todo', id: t.id, date: t.date, time: t.time, text: t.text },
-        existed: !!t.existed, undo: () => api.del(`/api/todos/${t.id}`) };
+        existed: !!t.existed, undo: () => api.del(todoUrl(t)) };
 }
 
 function openAdded(anchor, o) {

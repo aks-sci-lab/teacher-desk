@@ -68,9 +68,9 @@ def restore(db, data):
         if data.get("status") in ("new", "read", "done", "archived"):
             db.execute("UPDATE items SET status = ? WHERE id = ?", (data["status"], data["item_id"]))
         for t in data.get("todos") or []:
-            db.execute("UPDATE todos SET done = ?, done_at = ? WHERE id = ?", (int(t["done"] or 0), t["done_at"], t["id"]))
+            db.execute("UPDATE todos SET done = ?, done_at = ? WHERE id = ? AND item_id = ?", (int(t["done"] or 0), t["done_at"], t["id"], data["item_id"]))
         for eid in data.get("deadlines") or []:
-            db.execute("UPDATE events SET done = 0 WHERE id = ? AND kind = 'deadline'", (eid,))
+            db.execute("UPDATE events SET done = 0 WHERE id = ? AND kind = 'deadline' AND item_id = ?", (eid, data["item_id"]))
 
 
 def todo_changed(db, before, done):

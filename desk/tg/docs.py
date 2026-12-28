@@ -224,7 +224,7 @@ class DocsMixin:
         text = (text or "").strip()
         if not text:
             return self.reply(cid, f"'{cut(self.mask_always(name), 30)}' 에서 글을 찾지 못했습니다. "
-                                   "스캔한 PDF·그림 파일이면 사진으로 보내 주세요 (이 PC 의 AI 가 글을 읽습니다).")
+                                   "스캔한 PDF·그림 파일이면 사진으로 보내 주세요 (AI 가 글을 읽습니다).")
         refs = dialog.setdefault("refs", [])
         if len(refs) >= DOC_REFS:
             return self.reply(cid, f"참고자료는 {DOC_REFS}개까지 받습니다. [🗑 참고자료 비우기] 뒤 다시 보내 주세요.")

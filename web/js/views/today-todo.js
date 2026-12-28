@@ -10,6 +10,7 @@ import { ddayOf, evDue } from './today-merge.js';
 import { undoToast, movedToast } from '../undo.js';
 import { rowMenu, copyItem } from '../ctxmenu.js';
 import { dueButton, openDue } from './tododue.js';
+import { eventFrom, todoUrl } from '../rowref.js';
 
 export const DRAG_TYPE = 'application/x-desk-todo';
 const REORDER = 'application/x-desk-reorder';
@@ -26,7 +27,7 @@ export function card(title, count, side, body, cls = '') {
 }
 
 export const patchTodo = guarded(async (t, change) => {
-    const r = await api.patch(`/api/todos/${t.id}`, change);
+    const r = await api.patch(todoUrl(t), change);
     rerender();
     // 12-09 규칙 4: 쪽지·공문에서 만든 마지막 할 일을 체크하면 그 자료도 끝냄 → 알림 한 줄, [되돌리기] 하나로 둘 다 돌아옴
     const d = r?.item_done;
@@ -42,8 +43,8 @@ export const addTodo = guarded(async payload => {
 // 12-08 사용성 점검 ②: 폰처럼 묻지 않고 바로 한 뒤 알림의 [되돌리기] 로 그 자리에서 되살림
 const undoable = (msg, undo) => toast(msg, 'info', 8000, { action: { label: '되돌리기', onClick: guarded(async () => { await undo(); rerender(); }) } });
 export const finishEvent = guarded(async e => {
-    await api.patch(`/api/events/${e.id}`, { done: true });
-    undoable('끝냄으로 표시했습니다', () => api.patch(`/api/events/${e.id}`, { done: false }));
+    await api.patch(`/api/events/${e.id}`, { done: true, from: eventFrom(e) });
+    undoable('끝냄으로 표시했습니다', () => api.patch(`/api/events/${e.id}`, { done: false, from: eventFrom(e) }));
     rerender();
 });
 export const hideAi = guarded(async (key, hide = true) => {
@@ -166,7 +167,7 @@ function notesBox(t, full) {   // 할 일 메모 (이 PC 에만 저장). full: �
 
 // 할 일 칸 본문. r: arrange() 결과 (mine 내 목록 · soon 7일 안 마감 · checks 날짜 없는 AI 할 일과 묶음 · todos 끝낸 것까지)
 export function todoBox(r) {
-    const del = guarded(async t => { undoDelete('할 일을 지웠습니다', await api.del(`/api/todos/${t.id}`)); rerender(); });
+    const del = guarded(async t => { undoDelete('할 일을 지웠습니다', await api.del(todoUrl(t))); rerender(); });
     const input = el('input', { type: 'text', placeholder: '+ 할 일 쓰기 (Enter)', title: '할 일을 쓰고 Enter · 다른 칸의 줄을 여기로 끌어 놓아도 돼요', onkeydown: e => {
         if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) submitOnce(input, text => api.post('/api/todos', { text, origin: 'manual' }), 'todo-add');
     } });
@@ -182,7 +183,7 @@ export function todoBox(r) {
             ids.splice(at + 1, 0, made.id);
             await api.put('/api/todos/order', { ids });
         }
-        toast('할 일을 바로 아래에 복사했어요', 'info', 8000, { action: { label: '되돌리기', onClick: guarded(async () => { await api.del(`/api/todos/${made.id}`); rerender(); }) } });
+        toast('할 일을 바로 아래에 복사했어요', 'info', 8000, { action: { label: '되돌리기', onClick: guarded(async () => { await api.del(todoUrl(made)); rerender(); }) } });
         rerender();
     });
     const step = (t, d) => {   // ▲▼ (끌기 어려운 화면): 보이는 바로 옆 줄과 자리 바꿈

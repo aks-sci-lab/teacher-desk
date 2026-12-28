@@ -1,13 +1,13 @@
 // 🎫 조퇴증·외출증: 명단 → 작성 → 미리보기 → 인쇄 → 기록 → 학생 공유(QR)
 import { api } from '../api.js';
 import { IS_WEB } from '../desk-link.js';
-import { el, clear, toast, guarded, markSaved, askConfirm, oneAtATime, todayIso, addDays, dayLabel, longDate, nowHm, pad, monthKey, dayHead, download } from '../ui.js';
+import { el, clear, toast, guarded, markSaved, askConfirm, oneAtATime, todayIso, addDays, dayLabel, longDate, nowHm, pad, monthKey, dayHead, download, plainName } from '../ui.js';
 import { refreshSide, emit, on, openPopup } from '../shell.js';
 import { openSettings } from '../lazyviews.js';   // 설정 화면은 처음 열 때 받음 (12-11)
 import { store, loadStudents } from '../store.js';
 import { openAbsenceForm } from './absence.js';
 import { slipKindSeg, guardianRow } from './slipform.js';
-import { askRoster, savedToast, archiveBox } from './rosterask.js';
+import { askSave, savedToast, archiveBox } from './rosterask.js';
 
 const KIND = { early: '조퇴', out: '외출' };
 const REASONS = {
@@ -43,7 +43,7 @@ export async function qrDataUrl(text) {
 export function shareUrl(p) {
     const base = store.settings.pass_page_url || '';
     // pass 폴더가 teacher-desk 옆에 없으면 공유 링크를 만들 수 없음 (README 1-2 참고)
-    return base && window.PassCodec ? window.PassCodec.shareUrl(base, p, store.settings) : '';
+    return base && window.PassCodec ? window.PassCodec.shareUrl(base, { ...p, student_name: plainName(p.student_name) }, store.settings) : '';
 }
 
 // ---------------------------------------------------------------- 증 양식
@@ -58,7 +58,7 @@ export function slipNode(p, copyLabel, qr) {
     const cls = [s.grade && `${s.grade}학년`, s.class_no && `${s.class_no}반`].filter(Boolean).join(' ');
     const rows = [
         ['학 반', `${cls || '　학년　반'}  ${p.student_number != null ? p.student_number + '번' : ''}`],
-        ['성 명', p.student_name || ''],
+        ['성 명', plainName(p.student_name)],
         p.kind === 'out'
             ? ['외출 시간', `${longDate(p.date)}  ${hm(p.time_out)} ~ ${p.time_return ? hm(p.time_return) : '　　'}`]
             : ['조퇴 시간', `${longDate(p.date)}  ${hm(p.time_out)}`],
@@ -214,6 +214,7 @@ export function openForm(init = {}) {
             let studentField;
             if (store.students.length) {
                 const sel = el('select', { onchange: e => {
+                    p.guardian_ok = false;      // [확인함]은 앞에 고른 학생의 학부모와 연락했다는 뜻이라 풂 (12-28)
                     const s = store.students.find(x => String(x.id) === e.target.value);
                     if (s) { p.student_name = s.name; p.student_number = s.number; nameInput.value = s.name; numInput.value = s.number; }
                     manual.hidden = e.target.value !== 'manual';
@@ -376,18 +377,19 @@ export function openRoster() {
             let parsed = null;
             const area = el('textarea', { rows: 10, placeholder: '엑셀에서 번호·이름·학부모 연락처(·연락처 2)를 복사해 붙여넣으세요 (연락처는 없어도 됩니다)\n예)\n1\t김가온\t010-1234-5678\t010-9876-5432\n2\t나하늘\t+82 10-2345-6789\n3\t도윤서\t010-1111-2222 / 010-3333-4444' });
             const previewBox = el('div');
-            const saveRows = async rows => {
-                const how = await askRoster(rows);   // 같은 번호의 이름이 달라졌으면 한 번 물음 (12-25 점검 54)
-                if (how === null) return;
-                await api.put('/api/students', { rows, how });
+            const saveRows = async (given, pasted) => {
+                const ask = await askSave(given, store.students, pasted);   // 여럿이 빠지거나 같은 번호의 이름이 달라졌으면 한 번 물음 (12-25 점검 54)
+                if (!ask) return;
+                const { rows, how, same, kept, votes } = ask;
+                await api.put('/api/students', { rows, how, same });
                 await loadStudents();
                 emit('data-changed');
                 editing = false;
                 markSaved(pane);
                 tab.rerender();
                 refreshSide();
-                const said = `명단 ${rows.length}명 저장`;
-                if (how) await savedToast(`${said}. 바꾸기 전 것은 보관했어요`, () => tab.rerender());
+                const said = `명단 ${rows.length}명 저장${votes ? `. 받는 중이던 투표 ${votes}개는 끝냈어요` : ''}`;
+                if (kept) await savedToast(`${said}. 바꾸기 전 것은 보관했어요`, () => tab.rerender());
                 else toast(said);
             };
             const showPreview = guarded(async () => {
@@ -401,7 +403,7 @@ export function openRoster() {
                             el('td', phoneCell(r.parent_phone)), el('td', phoneCell(r.parent_phone2)),
                             el('td.roster-warn', r.warning ? `⚠ ${r.warning}` : ''))))),
                     el('div.row', { style: 'margin-top: 8px' }, el('button.btn.primary', { disabled: !parsed.length,
-                        onclick: guarded(() => saveRows(parsed.map(({ warning, ...r }) => r))) }, '명단 저장')));
+                        onclick: guarded(() => saveRows(parsed.map(({ warning, ...r }) => r), true)) }, '명단 저장')));
             });
 
             // 직접 고치기: 표에서 번호·이름·연락처 1·2 를 고치고, 줄을 더하거나 뺌 (연락처를 비우면 지움)

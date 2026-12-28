@@ -523,12 +523,20 @@ def is_school_day(d, closed=()):
     return d.weekday() < 5 and not holidays.holiday_name(d) and d not in closed
 
 
-def _school_days_between(db, start, end):
+def _school_days_between(db, start, end, grade=""):
     """start 이상 end 미만의 수업일 수 (주말·법정공휴일·학사일정의 휴업일 뺌)."""
     if end < start:
-        return -_school_days_between(db, end, start)
-    closed = absence.closed_days(db, start, end)
+        return -_school_days_between(db, end, start, grade)
+    closed = absence.closed_days(db, start, end, grade)
     return sum(1 for n in range((end - start).days) if is_school_day(start + timedelta(days=n), closed))
+
+
+def _school_weeks_between(db, start, end, grade=""):
+    """start 주부터 end 앞 주까지(둘 다 월요일) 수업일이 하루라도 있는 주의 수. 방학 주에는 주번 순서도 멈춤."""
+    if end < start:
+        return -_school_weeks_between(db, end, start, grade)
+    closed = absence.closed_days(db, start, end, grade)
+    return sum(any(is_school_day(start + timedelta(days=w + n), closed) for n in range(5)) for w in range(0, (end - start).days, 7))
 
 
 def _duty_order(db, cfg):
@@ -536,25 +544,28 @@ def _duty_order(db, cfg):
     return [n for n in numbers_of(db) if n not in ex]
 
 
-def duty_on(db, cfg, mode, d):
-    """그 날(일일)·그 주(주번)의 당번 번호들. 쉬는 날이면 []."""
+def duty_on(db, cfg, mode, d, grade=""):
+    """그 날(일일)·그 주(주번)의 당번 번호들. 쉬는 날·쉬는 주면 []. grade: 다른 학년만 쉬는 날은 세지 않음."""
     c = cfg[mode]
     order = _duty_order(db, cfg)
     if not c["on"] or not order:
         return []
     start = date.fromisoformat(c["start"])
     if mode == "day":
-        if not is_school_day(d, absence.closed_days(db, d, d)):
+        if not is_school_day(d, absence.closed_days(db, d, d, grade)):
             return []
-        steps = _school_days_between(db, start, d)
+        steps = _school_days_between(db, start, d, grade)
     else:
-        steps = ((d - timedelta(days=d.weekday())) - (start - timedelta(days=start.weekday()))).days // 7
+        mon = d - timedelta(days=d.weekday())
+        if not _school_weeks_between(db, mon, mon + timedelta(days=7), grade):
+            return []
+        steps = _school_weeks_between(db, start - timedelta(days=start.weekday()), mon, grade)
     first = order.index(c["first"]) if c["first"] in order else 0
     per = min(c["per"], len(order))
     return [order[(first + steps * per + k) % len(order)] for k in range(per)]
 
 
-def duty_state(db, today=None):
+def duty_state(db, today=None, grade=""):
     today = today or date.today()
     cfg = get(db, "duty")
     if cfg is None and numbers_of(db):   # 처음 본 날을 시작 날짜로 저장 (안 그러면 매일 1번부터 다시 시작)
@@ -563,14 +574,14 @@ def duty_state(db, today=None):
     mon = today - timedelta(days=today.weekday())
     days = [mon + timedelta(days=n) for n in range(12) if (mon + timedelta(days=n)).weekday() < 5]   # 이번 주·다음 주
     return {"config": cfg, "today": today.isoformat(),
-            "day_today": duty_on(db, cfg, "day", today),
+            "day_today": duty_on(db, cfg, "day", today, grade),
             "days": [{"date": d.isoformat(), "label": f"{d.month}/{d.day}({WD[d.weekday()]})",
-                      "nums": duty_on(db, cfg, "day", d),
-                      "off": holidays.holiday_name(d) or ("" if is_school_day(d, absence.closed_days(db, d, d)) else "휴업일")}
+                      "nums": duty_on(db, cfg, "day", d, grade),
+                      "off": holidays.holiday_name(d) or ("" if is_school_day(d, absence.closed_days(db, d, d, grade)) else "휴업일")}
                      for d in days],
             "weeks": [{"start": (mon + timedelta(days=7 * n)).isoformat(),
                        "label": period_label("week", (mon + timedelta(days=7 * n)).isoformat()),
-                       "nums": duty_on(db, cfg, "week", mon + timedelta(days=7 * n))} for n in range(4)]}
+                       "nums": duty_on(db, cfg, "week", mon + timedelta(days=7 * n), grade)} for n in range(4)]}
 
 
 # ---------------------------------------------------------------- 모둠 나누기
@@ -670,7 +681,7 @@ def _past_groups(db, n=3):
 
 
 # ---------------------------------------------------------------- 브리핑 한 줄
-def brief(db, today=None):
+def brief(db, today=None, grade=""):
     """브리핑 카드용: 오늘 당번·이번 주 주번·이번 기간 청소. 설정한 것만 (화면에서만 씀)."""
     today = today or date.today()
     names = {r["number"]: r["name"] for r in roster(db)}
@@ -682,9 +693,9 @@ def brief(db, today=None):
     if duty:
         duty = clean_duty(duty, set(names))
         if duty["day"]["on"]:
-            out["day"] = who(duty_on(db, duty, "day", today))
+            out["day"] = who(duty_on(db, duty, "day", today, grade))
         if duty["week"]["on"]:
-            out["week"] = who(duty_on(db, duty, "week", today))
+            out["week"] = who(duty_on(db, duty, "week", today, grade))
     if get(db, "cfg_clean") or get(db, "rot_clean"):
         st = rot_state(db, "clean", today)
         if st["current"]:
@@ -769,7 +780,7 @@ def _api_rot_assign(db, q, body, kind):
 
 
 def _api_duty_get(db, q, body):
-    return {**duty_state(db), "students": roster(db)}
+    return {**duty_state(db, grade=q.get("grade")), "students": roster(db)}
 
 
 def _api_duty_put(db, q, body):

@@ -15,7 +15,7 @@ MEMO_MAX = 60
 
 
 def _today_status(db, today, now=None):
-    """번호 → 오늘 출결 한 가지 (결석 > 조퇴 > 외출 > 지각·결과). now 'HH:MM' 보다 늦은 외출은 '외출 예정'."""
+    """번호 → 오늘 출결 한 가지 (결석 > 조퇴 > 외출 > 지각·결과, 아직 안 된 조퇴는 외출 중 뒤). now 'HH:MM' 보다 늦은 외출은 '외출 예정'."""
     d = today.isoformat()
     forms = db.query("SELECT student_number, student_name, absence_type FROM absences WHERE start_date <= ? AND end_date >= ?", (d, d))
     passes = db.query("SELECT student_number, student_name, kind, time_out, status FROM passes WHERE date = ? AND status != 'cancelled'", (d,))
@@ -33,7 +33,12 @@ def _today_status(db, today, now=None):
         if n is not None:
             out[n] = {"kind": "absent", "label": f"결석 {r['absence_type']}".strip(),
                       "mark": "absent", "type": r["absence_type"], "undecided": r["absence_type"] == "미정"}
-    for r in sorted(passes, key=lambda r: r["kind"] != "early"):   # 외출했다 돌아와 조퇴한 날은 조퇴 (12-28 점검 30)
+
+    def order(r):   # 외출했다 돌아와 조퇴한 날은 조퇴 (12-28 점검 30). 미리 쓴 조퇴증은 그 시각 전까지 지금 나가 있는 외출보다 뒤
+        later = bool(now) and (r["time_out"] or "") > now
+        return (1 if later else 0) if r["kind"] == "early" else 2 if later or r["status"] == "returned" else 0.5
+
+    for r in sorted(passes, key=order):
         n = number(r)
         if n is None or n in out:
             continue
@@ -55,11 +60,11 @@ def _today_status(db, today, now=None):
     return out
 
 
-def _roles(db, today):
+def _roles(db, today, grade=""):
     """번호 → 오늘 역할 이름들 (일일 당번·주번·청소 구역·1인 1역). 설정한 것만."""
     roles = {}
     add = lambda n, label: roles.setdefault(n, []).append(label)
-    b = brief(db, today) or {}
+    b = brief(db, today, grade) or {}
     for s in b.get("day", []):
         add(s["number"], "당번")
     for s in b.get("week", []):
@@ -93,13 +98,13 @@ def put_memo(db, body):
     return {"number": n, "text": text}
 
 
-def home(db, today=None, now=None):
+def home(db, today=None, now=None, grade=""):
     if now is None and (today is None or today == date.today()):
         now = datetime.now().strftime("%H:%M")
     today = today or date.today()
     students = roster(db)
     status = _today_status(db, today, now)
-    roles, duty = _roles(db, today)
+    roles, duty = _roles(db, today, grade)
     tasks = tasks_state(db)["tasks"]
     soon = (today + timedelta(days=7)).isoformat()
     missing = {}
@@ -137,6 +142,6 @@ def home(db, today=None, now=None):
 
 
 ROUTES = [
-    ("GET", "/api/class/home", lambda db, q, b: home(db)),
+    ("GET", "/api/class/home", lambda db, q, b: home(db, grade=q.get("grade"))),
     ("PUT", "/api/class/memo", lambda db, q, b: put_memo(db, b)),
 ]

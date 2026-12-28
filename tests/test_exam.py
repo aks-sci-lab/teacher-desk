@@ -28,8 +28,10 @@ class ShippedCopyTests(unittest.TestCase):
         self.assertNotIn("api.anthropic.com", body.split("</head>")[0])
         # 활동지 양식 저장 전 '가린 모습' 확인(예전 exam_manage #38)
         self.assertIn("가린 모습 보기", body)
-        self.assertIn("if(E.masks.length&&!E.ok){E.pv=1;E.ask=1;", body)
+        self.assertIn("if(E.masks.length&&!E.ok&&!up){E.pv=1;E.ask=1;", body)
         self.assertIn("✓ 이름이 안 보여요 · 저장", body)
+        # 학생이 있으면 모두의 가린 모습을 보고 확인(23-mask-pages.js)
+        self.assertIn("🙈 이름이 다 가려졌나요?", body)
 
     def test_split_files_load_in_order_like_one_script(self):
         """M1: 원래 스크립트 자리에 평범한 <script src>(defer·async·module 없이)를 차례로 → 한 스크립트일 때와 같은 차례로 돎."""
@@ -65,6 +67,12 @@ class ShippedCopyTests(unittest.TestCase):
         view = (root / "web" / "js" / "views" / "exam.js").read_text(encoding="utf-8")
         self.assertIn("e.origin !== examOrigin()", view)   # 채점 주소에서 온 알림만
         self.assertIn("openSettings('ai')", view)
+        # 채점이 도는 동안 다른 메뉴로 가도 화면을 지우지 않게 알림(12-28)
+        self.assertIn("{type:'td-exam-busy',busy:on,ask}", src)
+        self.assertIn("RUN.begin=function(...a){tell();", src)   # 누르고 곧장 다른 메뉴로 가도 끊기지 않게
+        self.assertIn("setBusy(!!e.data.busy, !!e.data.ask)", view)
+        self.assertIn("'td-exam-busy'", view)
+        self.assertIn("keep: () =>", view)
 
 
 class GateTests(unittest.TestCase):

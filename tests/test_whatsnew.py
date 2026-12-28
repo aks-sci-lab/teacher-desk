@@ -38,6 +38,12 @@ class WhatsNewTest(unittest.TestCase):
         whatsnew.mark_seen(self.db, "0.6.11")
         self.assertEqual(whatsnew.pending(self.db, "0.6.11", self.md)["items"], [])
 
+    def test_developer_lines_only_in_developer_mode(self):
+        self.md.write_text("- 0.6.10: 하나\n- 0.6.10: (개발자 모드) 둘\n- 0.6.10: 셋\n", encoding="utf-8")
+        self.db.set_meta("whatsnew_seen", "0.6.9")
+        self.assertEqual([i["text"] for i in whatsnew.pending(self.db, "0.6.10", self.md)["items"]], ["하나", "셋"])
+        self.assertEqual(len(whatsnew.pending(self.db, "0.6.10", self.md, dev=True)["items"]), 3)
+
     def test_real_file_has_current_version(self):
         from desk import VERSION
         self.assertIn(VERSION, [v for v, _ in whatsnew.entries()])

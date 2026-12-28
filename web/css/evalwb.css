@@ -1,6 +1,7 @@
 /* 수행평가 작업대 = 평가 하나 화면 (0.6.144, D3; V1 부터 4단계 막대·평가 홈은 evalhome.css) — 밝은 카드형, 15.6인치(FHD 125~150%)·24인치에서 가로 스크롤 없이 */
 .exam-evalai { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 .exam-evalai[hidden], .wb[hidden] { display: none; }
+.wb-solo > :not(.exam-evalai) { display: none; }   /* 채점 앱만 꽉 차게 */
 
 .wb { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; background: var(--bg); }
 .wb-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; flex: none; flex-wrap: wrap; }

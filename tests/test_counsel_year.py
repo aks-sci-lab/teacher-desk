@@ -1,6 +1,7 @@
 """상담 기록 학년도 나누기 (0.5.90, 선생님 결정 2026-11-10: 학년도가 바뀌면 보관만, 이관 없음).
 학년도는 3월 1일 시작. 새 학년도 상담 화면은 빈 상태, 지난 학년도는 보관함에서 읽기·인쇄만(고치기·지우기·후속 알림 없음)."""
 from datetime import date
+from urllib.parse import quote
 
 from desk import classrecords
 from tests.test_classroom_api import ApiBase
@@ -37,7 +38,7 @@ class SchoolYearTests(ApiBase):
         self.assertTrue(old["readonly"])
         self.assertEqual(len(old["records"]), 1)
         self.assertEqual(old["pending"], [])                           # 지난 학년도 후속 조치는 알리지 않음
-        self.assertEqual(old["students"], [{"number": 3, "name": "가짜3"}])   # 그때 적힌 이름 (새 명단과 잇지 않음)
+        self.assertEqual(old["students"], [{"number": 3, "name": "가짜3", "count": 1, "last": "2027-02-28"}])   # 그때 적힌 이름 (새 명단과 잇지 않음)
         # 읽기 전용: 고치기·지우기·지난 학년도 날짜로 새로 쓰기 막힘
         self.assertEqual(self.req("PATCH", f"/api/class/counsel/{a['id']}", {"topic": "고침"})[0], 400)
         self.assertEqual(self.req("DELETE", f"/api/class/counsel/{a['id']}")[0], 400)
@@ -62,6 +63,35 @@ class SchoolYearTests(ApiBase):
         st, old = self.req("GET", "/api/class/counsel?year=2026")
         self.assertEqual(old["records"][0]["student_name"], "가짜3")
         self.assertEqual(old["students"][0]["name"], "가짜3")
+
+    def test_two_students_with_one_number_in_a_past_year(self):
+        """한 해에 같은 번호를 둘이 썼으면(전학 간 뒤 전입) 보관함에서도 두 사람. 이름의 빈칸 차이는 같은 사람."""
+        self.at(date(2026, 5, 1))
+        self.req("POST", "/api/class/counsel", body(date="2026-04-01", topic="앞 학생"))
+        self.req("POST", "/api/class/counsel", body(date="2026-04-02", topic="앞 학생 둘째"))
+        self.env.db.execute("UPDATE class_counsel SET student_name = '가 짜3' WHERE topic = '앞 학생'")
+        self.env.db.replace_students([{"number": 3, "name": "이하늘"}])
+        self.req("POST", "/api/class/counsel", body(date="2026-05-01", topic="뒤 학생"))
+        self.at(date(2027, 3, 2))
+        old = self.req("GET", "/api/class/counsel?year=2026")[1]
+        self.assertEqual([(s["number"], s["name"], s["count"]) for s in old["students"]], [(3, "가짜3", 2), (3, "이하늘", 1)])
+        for name, topics in (("가짜3", ["앞 학생 둘째", "앞 학생"]), ("이하늘", ["뒤 학생"])):
+            one = self.req("GET", f"/api/class/student/3?year=2026&name={quote(name)}")[1]
+            self.assertEqual((one["name"], [r["topic"] for r in one["records"]]), (name, topics))
+        one = self.req("GET", "/api/class/student/3?year=2026")[1]     # 이름 없이 물어도 섞지 않음
+        self.assertEqual((one["name"], len(one["records"])), ("이하늘", 1))
+
+    def test_archive_print_gets_every_record(self):
+        """화면은 최근 100개, 보관함 인쇄(all=1)는 모두. 모두 몇 건인지는 학생별 수를 더해 앎."""
+        self.at(date(2026, 5, 1))
+        self.req("POST", "/api/class/counsel", body(date="2026-04-01"))
+        cols = "number, student_name, date, method, with_whom, topic, created_at, updated_at"
+        for _ in range(104):
+            self.env.db.execute(f"INSERT INTO class_counsel({cols}) SELECT {cols} FROM class_counsel ORDER BY id LIMIT 1")
+        self.at(date(2027, 3, 2))
+        old = self.req("GET", "/api/class/counsel?year=2026")[1]
+        self.assertEqual((len(old["records"]), sum(s["count"] for s in old["students"])), (100, 105))
+        self.assertEqual(len(self.req("GET", "/api/class/counsel?year=2026&all=1")[1]["records"]), 105)
 
     def test_archive_not_in_search_or_today(self):
         self.at(date(2027, 2, 1))

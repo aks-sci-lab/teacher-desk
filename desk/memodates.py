@@ -15,6 +15,7 @@ import re
 from datetime import date
 
 from . import extract
+from .datecancel import _shared, _words
 
 GREET = re.compile(r"^(?:[가-힣]{2,4}\s*)?(?:선생님|쌤|부장님|샘)\s*[,.!~]*\s*")
 TAIL = re.compile(r"\s*(?:이|가|은|는|에|에는|까지는?|부터)?\s*(?:있습니다|있어요|입니다|이에요|예요|합니다|해요|할게요|있을\s*예정입니다|예정입니다|예정이에요|부탁드립니다|바랍니다)[.!~ ]*$")
@@ -45,16 +46,19 @@ def memo_dates(db, item):
         by_date.setdefault(e["date"], e)
     title = _norm(item["title"])[:80] or extract.make_title(text)
     out, seen = [], set()
-    lines = [(line, True) for line in text.splitlines()]
+    rows = text.splitlines()
+    lines = [(line, True) for line in rows]
     limit = MAX_DATES
     if item.get("source") not in (None, "cool", "cool_sent"):
         # 공문 창에는 AI 요약·규칙 요약이 먼저 보이므로 거기 적힌 날짜 글자('12. 15.'·'12/15')도 같이 (일정 내용은 원문에서)
         lines += [(line, False) for line in
                   (item.get("ai_summary") or "").splitlines() + json.loads(item.get("summary") or "[]")]
         limit = MAX_DATES_DOC
-    for line, own in lines:
+    for k, (line, own) in enumerate(lines):
         line = line.strip()
-        for i, (start, end, d, end_d) in enumerate(extract.find_dates(line, ref)):
+        dates = extract.find_dates(line, ref)
+        cell_time, cell = table_cells(rows, k, dates, ref) if own and dates else (None, "")
+        for i, (start, end, d, end_d) in enumerate(dates):
             match = line[start:end].strip()
             iso = d.isoformat()
             if not match or (not own and (match, iso) in seen):
@@ -62,9 +66,11 @@ def memo_dates(db, item):
             seen.add((match, iso))
             e = placed.get((line, i)) if own else None
             e = e or by_date.get(iso) or {}
-            t = e.get("time") or extract.find_time(line[end:end + 25])
+            t = cell_time if cell else e.get("time") or extract.find_time(line[end:end + 25])
             first = (by_date.get(iso) or {}).get("text") or ""
-            txt = clean_title(e.get("text") or line, ref)
+            txt = cell or clean_title(e.get("text") or line, ref)
+            if not cell and sum(x[2] == d for x in dates) > 1:   # 한 줄에 같은 날 일이 둘이면 이름도 따로 (12-28): 다음 날짜 앞까지
+                txt = clean_title(line[start:dates[i + 1][0] if i + 1 < len(dates) else len(line)], ref) or txt
             if len(txt) > MAX_TITLE:   # 한 줄로 길게 쓴 쪽지: 그 날짜가 든 문장만 (12-28 점검 M20)
                 txt = short_title(line, start, end, ref) or txt
             txt = txt or clean_title(first, ref) or title   # 날짜를 빼고 남은 글이 이름이 못 되면 쪽지 제목
@@ -73,6 +79,31 @@ def memo_dates(db, item):
                   "text": txt[:120]}
             out.append(ev)
     return _mark(db, item["id"], out[:limit], ref)
+
+
+P_SIGNED = re.compile(r"(?:교장|원장|교육장|교육감|학교)\s*(?:\(?직인.*)?$")   # 공문 끝 '날짜 / 한결고등학교장'
+
+
+def table_cells(rows, k, dates, ref):
+    """칸마다 줄이 나뉜 표(한글에서 붙인 표): 날짜만 있는 k 번째 줄 아래 칸들에서 (시각, 이름). 표가 아니면 (None, "").
+    빈 줄(표의 줄 끝)·다음 날짜·'장소: …' 같은 이름표에서 멈춤."""
+    rest = rows[k]
+    for start, end, *_ in reversed(dates):
+        rest = rest[:start] + rest[end:]
+    if re.search(r"[0-9A-Za-z가-힣]", rest):
+        return None, ""
+    t = None
+    for row in rows[k + 1:k + 4]:
+        row = row.strip()
+        if not row or extract.P_KV.match(row) or P_SIGNED.search(row) or extract.find_dates(row, ref):
+            break
+        at = extract.find_time(row)
+        if at and not t and not re.sub(r"[\d:시분반오전후~\-– ]", "", row):
+            t = at
+            continue
+        name = clean_title(row, ref) if len(row) <= MAX_TITLE * 2 else ""
+        return (t, name) if name else (None, "")
+    return None, ""
 
 
 def _same(a, b):
@@ -92,7 +123,8 @@ def _mark(db, item_id, out, ref):
         shown = _pair(mine, _shown(db, item_id, day), ref)
         for job in mine:
             if job["same"] not in shown:
-                row = db.one(f"SELECT e.id {_SHOWN} e.date = ? AND e.text = ?", (day, job["text"]))
+                row = db.one(f"SELECT e.id {_SHOWN} e.date = ? AND e.text = ? "
+                             "AND (? IS NULL OR e.time IS NULL OR e.time = ?)", (day, job["text"], job["time"], job["time"]))
                 if row:
                     shown[job["same"]] = row
         left = [job for job in mine if job["same"] not in shown]
@@ -115,7 +147,15 @@ def _pair(jobs, rows, ref, only=True):
     def when(job, row):
         return bool(job["time"]) and (job["time"], job["kind"]) == (row["time"], row["kind"])
 
-    for fits in (text, when, lambda job, row: only and len(jobs) == 1):
+    def near(job, row):
+        """제목을 고쳐 넣었어도 낱말이 서로 가장 많이 겹치는 짝 (같은 날 시각 없는 일이 둘일 때, 12-28)."""
+        def score(j, r):
+            return 0 if j["time"] and r["time"] and j["time"] != r["time"] else _shared(_words(j["text"]), _words(r["text"]))
+        best = score(job, row)
+        return only and best > 0 and all(score(j, row) < best for j in jobs if j is not job) and all(
+            score(job, r) < best for r in rows if r is not row)
+
+    for fits in (text, when, near, lambda job, row: only and len(jobs) == 1):
         for job in list(jobs):
             row = next((r for r in rows if fits(job, r)), None)
             if row:

@@ -60,13 +60,15 @@ def timetable_get(app, q, body):
     tt = app.db.get_meta("timetable")
     if not tt:
         return {"loaded": False}
+    swaps = app.db.get_meta("timetable_swaps") or []
+    idle = timetable.idle_swaps(tt, swaps)
     return {
         "loaded": True, "file": tt.get("file"), "sheet": tt.get("sheet"), "sheets": tt.get("sheets") or [], "at": tt.get("at"),
         "days": tt["days"], "slots": tt["slots"], "lock_words": tt.get("lock_words") or [],
         "teachers": [teacher_brief(t) for t in tt["teachers"]],
         "classes": timetable.class_list(tt), "default_class": _default_class(app, tt),
         "me": app.db.get_meta("timetable_me"),
-        "swaps": app.db.get_meta("timetable_swaps") or [],
+        "swaps": [{**sw, "idle": True} if sw.get("id") in idle else sw for sw in swaps],
         "periods": app.db.get_meta("timetable_periods"), "default_periods": bell.DEFAULT_PERIODS,
         "bell": app.db.get_meta("timetable_bell") or {"enabled": False, "lead": 5},
         "lessons": sum(len(t["lessons"]) for t in tt["teachers"]),
@@ -78,7 +80,7 @@ def timetable_get(app, q, body):
 def timetable_delete(app, q, body):
     for sw in app.db.get_meta("timetable_swaps") or []:
         for eid in sw.get("event_ids") or []:
-            app.db.execute("DELETE FROM events WHERE id = ?", (eid,))
+            app.db.execute("DELETE FROM events WHERE id = ? AND text LIKE '시간표 교체:%'", (eid,))   # 지운 번호를 이어받은 다른 일정은 그대로
     for k in ("timetable", "timetable_swaps", "timetable_me"):
         app.db.set_meta(k, None)
     return {"ok": True}
@@ -274,6 +276,6 @@ def timetable_swap_delete(app, q, body, sid):
     sw = next((x for x in swaps if x["id"] == sid), None)
     need(sw, "없는 교체 기록입니다", 404)
     for eid in sw.get("event_ids") or []:
-        app.db.execute("DELETE FROM events WHERE id = ?", (eid,))
+        app.db.execute("DELETE FROM events WHERE id = ? AND text LIKE '시간표 교체:%'", (eid,))   # 지운 번호를 이어받은 다른 일정은 그대로
     app.db.set_meta("timetable_swaps", [x for x in swaps if x["id"] != sid])
     return {"ok": True}

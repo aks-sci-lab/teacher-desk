@@ -11,7 +11,7 @@
 import re
 from datetime import date, datetime, timedelta
 
-from . import absence, assist, callname, coolto, eventsay, extract, holidays, passtext, todowhen
+from . import absence, assist, callname, coolto, eventsay, extract, holidays, passtext, saytone, todowhen
 from .bell import DEFAULT_PERIODS
 from .config import folder_on, folder_off_text, tidy_on
 
@@ -104,6 +104,8 @@ def is_command(text):
     return bool(P_DO.search(head) or P_DO_MID.search(head))
 
 
+P_PERIOD = re.compile(r"(?<![\d/.])([1-9](?:\s*(?:교시)?\s*(?:[~∼～\-–,·、/]|와|과|및|부터)\s*[1-9])*)\s*교시"
+                      r"(\s*(?:수업\s*)?(?:이|을|가)?\s*(?:끝|마치|마친|이후|(?:직후|후|뒤|다음)(?=[\s에,.]|$)))?")
 P_DAY_ONLY = re.compile(r"(?<![\d가-힣./])(\d{1,2})\s*일(?=\s*(?:에(?!\s*한)|까지|부터|날|오전|오후|아침|저녁|\d{1,2}\s*(?:시(?!간)|교시|:)))")
 
 
@@ -209,9 +211,10 @@ def plan_event(text, today, db=None):
     text, until = eventsay.clock_range(text)   # '2시부터 4시까지' 는 마감이 아니라 일정
     text, rep, unsure = eventsay.repeat(text, today)
     start, end, time, rest = _cut_dates_times(text, today)
-    period = None if time or not db else re.search(r"(?<!\d)([1-9])\s*교시", text)
-    if period:   # '3교시 공개수업' → 그 교시 시작 시각 (내용에는 '3교시' 를 남김)
-        time = ((db.get_meta("timetable_periods") or DEFAULT_PERIODS).get(period[1]) or {}).get("start")
+    period = None if time or not db else P_PERIOD.search(rest)   # rest: 날짜를 뺀 글이라 '12/3, 4교시' 의 3 을 교시로 안 봄
+    if period:   # '3교시'·'3~4교시' → 첫 교시 시작, '2교시 끝나고' → 마지막 교시가 끝나는 시각 (내용에는 교시를 남김)
+        n, at = (re.findall(r"\d", period[1])[-1], "end") if period[2] else (period[1][0], "start")
+        time = ((db.get_meta("timetable_periods") or DEFAULT_PERIODS).get(n) or {}).get(at)
     if rep and rep["days"] == 1 and not start:   # '매일 8시 …' 는 오늘부터
         start = today
     rest = _strip_tail(P_EVENT_WORDS.sub(" ", _strip_tail(rest)))
@@ -299,7 +302,7 @@ def plan_cool(text, item=None, me=""):
     if not body:
         body = _strip_tail(P_COOL_WORDS.sub(" ", _strip_tail(rest)))
         body = re.sub(r"(?:^|\s)(?:이|그|이번|방금)\s*(?:쪽지|메시지|메세지)?\s*(?:에|에다|에다가)?(?=\s|$)", " ", body) if reply else body
-        body = re.sub(r"(다|라)고$", r"\1.", _squash(body))
+        body = saytone.polite(_squash(body)) or _squash(body)
     plan = {"kind": "cool", "to": to, "title": "", "body": body[:4000], "reply_to": None, "warn": []}
     if reply and item and item.get("source") == "cool":
         sender, title = reply_sender(item)

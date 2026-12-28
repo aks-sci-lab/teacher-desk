@@ -388,6 +388,7 @@ function renderItem(pane, tab, it) {
     const sumSec = el('section.item-sec.content-sec',
         el('div.sec-head', el('h2', '내용'), el('span.spacer'),
             el('button.btn.small', { onclick: () => openItemFile(it, openOriginal, toWin).catch(() => openOriginal(it)) }, icon('doc'), '원문 보기')),
+        it.file_lost && el('p.small.muted', '원본 파일을 받은 자리에서 찾지 못해 글자만 보여 드려요. 파일을 옮겼다면 [지금 수집] 뒤에 다시 열어 보세요.'),
         aiBox,
         bodyText || it.file ? bodyBox : el('p.muted', '글자가 없습니다. 원문 보기로 확인하세요.'),
         a.short && bodyText ? null : aiFirst || bodyText ? el('details.rule-sum', el('summary.small.muted', '기본 요약 (날짜·마감을 규칙으로 뽑은 줄) 보기'), rules) : rules);
@@ -406,7 +407,8 @@ function renderItem(pane, tab, it) {
                 f && f.preview && el('button.btn', { onclick: () => openOriginal(it) }, icon('doc'), '원본 서식 보기'),
                 f && f.can_open && el('button.btn', { onclick: () => openFile(it) }, icon('open'), '원본 프로그램으로 열기')),
             f && el('div.kv', el('span', '파일'), el('span.path', { title: it.file_path }, f.name)),
-            it.doc_numbers.length > 0 && el('div.kv', el('span', '문서번호'), el('span', it.doc_numbers.map(n => el('span.tag', n))))),
+            it.doc_own && el('div.kv', el('span', '문서번호'), el('span', el('span.tag', it.doc_own))),
+            it.doc_numbers.some(n => n !== it.doc_own) && el('div.kv', el('span', it.doc_own ? '관련 번호' : '글 속 번호'), el('span', it.doc_numbers.filter(n => n !== it.doc_own).map(n => el('span.tag', n))))),
         it.related.length > 0 && el('section.card.info',
             el('h3', '관련 항목 (같은 문서번호)'),
             el('ul.list.compact', it.related.map(r => el('li', { onclick: () => openItem(r.id) },
@@ -459,7 +461,7 @@ function aiSummaryBox(it, redraw) {
         again();
         // 0.5.99 긴 자료는 조각으로 나눠 읽은 뒤 합침: 몇 번째 조각인지 보임
         const part = Array.isArray(a.part) && a.part[1] ? ` 긴 자료라 나눠 읽는 중 (${Math.min(a.part[0] + 1, a.part[1])}/${a.part[1]}단계)…` : '';
-        return el('div.ai-item-sum', el('span.spin'), ' AI 가 이 항목을 요약하는 중…' + part + ' (이 PC 에서 돌아 20~30초, 길면 몇 분 걸립니다. 다른 화면을 써도 됩니다)');
+        return el('div.ai-item-sum', el('span.spin'), ' AI 가 이 항목을 요약하는 중…' + part + ' (보통 20~30초, 길면 몇 분 걸립니다. 다른 화면을 써도 됩니다)');
     }
     if (a.queued) {
         again();
@@ -533,7 +535,9 @@ function eventCard(e, it, tab) {
                 el('input', { type: 'checkbox', checked: !!e.done, onchange: ev => save({ done: ev.target.checked }) }), '이 날짜만 끝냄'),
             el('button.icon-btn', { title: '고치기', onclick: edit }, icon('edit')),
             el('button.icon-btn', { title: '이 일정 지우기', onclick: guarded(async () => {
-                await api.del(`/api/events/${e.id}?date=${e.date}&text=${encodeURIComponent(e.text || '')}`);   // 그 사이 번호가 바뀌었으면 지우지 않음
+                // 날짜·글을 함께 보냄: 그 사이 번호가 바뀌었으면 지우지 않음
+                const gone = await api.del(`/api/events/${e.id}?date=${e.date}&text=${encodeURIComponent(e.text || '')}`);
+                undoToast('일정을 지웠어요', gone.undo, () => tab.rerender());
                 emit('data-changed');
                 tab.rerender();
             }) }, icon('trash'))));

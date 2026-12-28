@@ -4,17 +4,18 @@ import { api } from '../api.js';
 import { el, guarded, toast, dayLabel, todayIso } from '../ui.js';
 import { openPopover, closePopover } from '../popover.js';
 import { quickDays } from './today-merge.js';
+import { eventFrom, todoUrl } from '../rowref.js';
 
 // 달력의 마감(ev: true)은 그 일정을, 내 할 일은 할 일만 고침
-const url = t => (t.ev ? `/api/events/${t.id}` : `/api/todos/${t.id}`);
+const put = (t, date, body) => (t.ev ? api.patch(`/api/events/${t.id}`, { ...body, from: eventFrom({ ...t, date }) }) : api.patch(todoUrl(t), body));
 const same = (a, b) => (a || null) === (b || null);
 const save = guarded(async (t, date, time, after) => {
     closePopover();
     const old = { date: t.date || null, time: t.time || null };
     if (same(old.date, date) && same(old.time, time)) return;
-    await api.patch(url(t), { date: date || null, time: time || null });
+    await put(t, t.date, { date: date || null, time: time || null });
     toast(date ? `${dayLabel(date, false)}${time ? ` ${time}` : ''} 까지로 바꿨어요` : '날짜를 없앴어요', 'info', 6000,
-        { action: { label: '되돌리기', onClick: guarded(async () => { await api.patch(url(t), old); after(); }) } });
+        { action: { label: '되돌리기', onClick: guarded(async () => { await put(t, date, old); after(); }) } });
     after();
 });
 

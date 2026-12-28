@@ -99,7 +99,7 @@ function pgOpen(i){PGI=i??null;PGW=false;pgRender();if(!$('#pgd').open)$('#pgd')
 function pgRender(){const I=S.pages.map((p,i)=>i).filter(i=>{const p=S.pages[i];return(PGI==null?inCls(p):i===PGI)&&(PGW=='bk'?p.skip&&p.blank:!PGW||p.skip||pgIssues(i).length)});
  const nb=pgBad(),c=S.cur;
  $('#pgh').innerHTML=`${c?`<b>${esc(c)}</b>`:'<b>전체 학급</b>'} · 학생 ${S.pages.filter(p=>!p.skip&&inCls(p)).length}명 · 학생 한 명 ${S.pps>1?`<b>${S.pps}쪽</b>(3단계에서 정함)`:'쪽수: 학급에서 가장 많은 쪽수 기준'} · <span style="color:${nb?'#b45309':'#15803d'}">${nb?`⚠ 확인할 학생 ${nb}명`:'✔ 문제 없음'}</span>${NM.has()&&(NM.miss||[]).length?` · <span title="${esc(NM.missTxt())}" style="color:#b45309">👤 답안지 없는 명렬 학생 ${NM.miss.length}명(결시·자퇴?)</span>`:''}${NM.has()&&NM.lowN()?` · <span style="color:#b45309">👤 학생 미확인 ${NM.lowN()}명</span>`:''}${(()=>{const b=S.pages.filter(p=>p.skip&&p.blank&&inCls(p)).length;return b?` · 🧻 빈 쪽으로 제거 ${b}쪽 <label><input type="checkbox" ${PGW=='bk'?'checked':''} onchange="PGW=this.checked?'bk':false;pgRender()"> 빈 쪽만 보기</label>`:''})()}
-  <span style="flex:1"></span>${PGI!=null?'<button class="btn ghost sm" onclick="pgOpen()">학급 전체 보기</button>':`<label><input type="checkbox" ${PGW===true?'checked':''} onchange="PGW=this.checked;pgRender()"> ⚠ 확인할 학생·제외 쪽만</label>`} ${PGI==null&&S.pps>=1&&rgNeed()?`<button class="btn sm" onclick="appConfirm('올린 답안지를 학생 한 명 '+S.pps+'쪽씩 다시 묶을까요? 손으로 고친 묶음도 다시 묶이고, 묶음이 바뀐 학생은 채점 결과를 비웁니다.').then(o=>o&&go(async()=>{await regroup(S.pps)}))" title="3단계에서 정한 쪽수(${S.pps}쪽)로 올린 순서대로 다시 묶습니다">↻ ${S.pps}쪽씩 다시 묶기</button> `:''}<button class="btn ghost sm" onclick="go(async()=>{SIG.clear();await pgCheck();pgRender()})" title="같은 쪽 번호끼리 모양을 비교해 순서가 바뀐 쪽을 찾습니다(AI 호출 없음)">🔍 쪽 순서 다시 점검</button>`;
+  <span style="flex:1"></span>${PGI!=null?'<button class="btn ghost sm" onclick="pgOpen()">학급 전체 보기</button>':`<label><input type="checkbox" ${PGW===true?'checked':''} onchange="PGW=this.checked;pgRender()"> ⚠ 확인할 학생·제외 쪽만</label>`} ${PGI==null&&(rgOk()||rgNeed())?`<button class="btn ${rgNeed()?'':'ghost '}sm" onclick="appConfirm('올린 답안지를 학생 한 명 '+S.pps+'쪽씩 다시 묶을까요? 손으로 고친 묶음도 다시 묶이고, 묶음이 바뀐 학생은 채점 결과(직접 고친 점수 포함)를 비웁니다. 묶음이 그대로인 학생은 그대로 둡니다.').then(o=>o&&go(async()=>{await regroup(S.pps)}))" title="3단계에서 정한 쪽수(${S.pps}쪽)로 올린 순서대로 다시 묶습니다">↻ ${S.pps}쪽씩 다시 묶기</button> `:''}<button class="btn ghost sm" onclick="go(async()=>{SIG.clear();await pgCheck();pgRender()})" title="같은 쪽 번호끼리 모양을 비교해 순서가 바뀐 쪽을 찾습니다(AI 호출 없음)">🔍 쪽 순서 다시 점검</button>`;
  $('#pgb').innerHTML=I.map(i=>{const p=S.pages[i],G=pgsOf(p),W=pgIssues(i),o=ORD.get(p),bk=new Set((o?.bad||[]).map(x=>x[0]));
   if(p.skip&&p.blank)return`<div class="pgs sk bk"><div class="h"><img src="${p.img}" draggable="true" ondragstart="pgDs(event,${i},-1)" ondragend="pgDe()" style="height:120px;cursor:grab;border:1px solid var(--line2)" onclick="zoomPage(${i})" title="크게 보기 — 흐린 필기가 있는지 확인 · 빈 쪽이 아니면 학생 쪽 자리로 끌어다 놓기"><div style="display:grid;gap:2px"><b>🧻 빈 쪽으로 제거됨</b><small>${esc(clsOf(p))} · ${esc(p.file)} ${p.idx}쪽 · ${esc(BKWHY[p.blank.why]||'빈 쪽')} · 잉크 ${bkPct(p.blank.ink)}</small>${prevStu(i)>=0?`<small>앞 학생: ${esc(lab(prevStu(i)))}</small>`:''}</div><span style="flex:1"></span>${prevStu(i)>=0?`<button class="btn sm" onclick="pgAttach(${i})" title="빈 쪽이 아니면: 바로 앞 학생의 마지막 쪽으로 되돌립니다">↩ 복원 (앞 학생 끝에)</button>`:''}<button class="btn ghost sm" onclick="tg(${i});pgRender()" title="따로 한 학생으로 포함">포함(새 학생으로)</button></div></div>`;
   if(p.skip)return`<div class="pgs sk"><div class="h"><b>${esc(clsOf(p))} 제외 쪽</b><small>${esc(p.file)} ${p.idx}쪽</small><img src="${p.img}" draggable="true" ondragstart="pgDs(event,${i},-1)" ondragend="pgDe()" style="height:60px;cursor:grab" onclick="zoomPage(${i})" title="학생 쪽 자리로 끌어다 놓을 수 있음"><span style="flex:1"></span><button class="btn ghost sm" onclick="pgAttach(${i})" title="이 쪽을 바로 앞 학생의 마지막 쪽으로 붙입니다">⤴ 앞 학생 끝에 붙이기</button><button class="btn ghost sm" onclick="tg(${i});pgRender()">포함(새 학생으로)</button></div></div>`;
@@ -119,7 +119,7 @@ function sheetResize(P){const sh=S.sheet;if(!sh||!(P>=1))return null;const n=Mat
  sh.use=U.filter(k=>nw(k)>0).map(nw);if(!sh.use.length)sh.use=[1];
  sh.masks=(sh.masks||[]).filter(m=>nw(m.pg)>0).map(m=>({...m,pg:nw(m.pg)}));
  if(sh.th)sh.th=keep.map(k=>sh.th[k]).filter(Boolean);sh.n=Math.min(sh.n||P,P);sh.pps=P;sh.at=Date.now();PF.autoTpl();return keep}
-const rgNeed=()=>(S.grp||'seq')=='seq'&&(S.pps??1)>=1&&S.pages.some(p=>!p.skip&&pgN(p)!==(S.pps||1));
+const rgOk=()=>(S.grp||'seq')=='seq'&&S.pps>1,rgNeed=()=>(S.grp||'seq')=='seq'&&(S.pps??1)>=1&&S.pages.some(p=>!p.skip&&pgN(p)!==(S.pps||1));
 async function regroup(N){if(!(N>=1))return;const MCH=pfOn()&&S.sheet?.auto&&N>=2?await PF.reTpl(N):false;const keep=pfOn()?sheetResize(N):null,same=!keep||keep.every((k,j)=>k===j);
  const U=pfOn()?S.sheet.use:[...Array(N).keys()].map(k=>k+1);
  const st=new Map(),first=new Map(),out=[];let nOld=0;
@@ -142,6 +142,7 @@ async function regroup(N){if(!(N>=1))return;const MCH=pfOn()&&S.sheet?.auto&&N>=
    if(A.length%N){const bt=PF.blankT(A.map(a=>a.ink)),B=A.filter(a=>(a.ink??1)<bt);if(B.length&&(A.length-B.length)%N===0){for(const it of B){A.splice(A.indexOf(it),1);BK++;out.push({o:it.o,p:{...it.rec,cls:it.cls,skip:true,layout:null,res:{},grp:1,blank:{ink:it.ink,why:'back'}}})}}}}
   for(let k=0;k<A.length;k+=N){const g=A.slice(k,k+N);add(g.map(x=>x.rec),g[0].cls,g[0].o)}}
  out.sort((a,b)=>a.o-b.o);S.pages=out.map(x=>x.p);ORD=new WeakMap();SIG.clear();if(PFN)PF.reMark();
+ if(pfOn())await PF.askMasks();
  const P=S.pages.filter(p=>!p.skip);let n=0;for(const p of P){if(!p.res||Object.keys(p.res).length)continue;if(layout(p)){msg(`다시 묶은 학생 답안 캡처 중… ${++n}명`);await crop(p)}}
  /* v42.1: 다시 묶은 뒤 학번·이름 다시 읽고 명렬과 대조(1쪽 가림 칸이 바뀌었으면 모두 다시 읽음 · 이 기기 안에서, AI 없음) */
  await NM.ensure();if(NM.has())await NM.run(MCH);
@@ -156,7 +157,7 @@ async function ppsSet(v){const old=S.pps??1;S.pps=v;if(v<2&&(S.grp||'seq')=='seq
  if(pfOn()&&v>=1&&!S.pages.some(p=>!p.skip))sheetResize(v);save();render()}/* 취소했으면 양식 자리는 그대로(다시 묶을 때 맞춤) */
 /* 쪽이 바뀐 학생: 캡처를 다시 자르고, 이미 전사했던 답은 '영역 바뀜'(다시 전사 대상)으로 */
 function pgDirty(P,note){for(const p of P){ORD.delete(p);p.grp=1;for(const r of Object.values(p.res||{}))if(r.key)r.key='~'+r.key}
- go(async()=>{for(const p of P)if(S.pages.includes(p)&&!p.skip&&layout(p))await crop(p);const ok=await save();if(ok)gcImgs();pgRender();msg((note||'쪽 묶음을 고쳤습니다.')+layApplied())})}
+ go(async()=>{await PF.askMasks();/* 자리가 바뀐 쪽은 이름 가림을 다시 확인 */for(const p of P)if(S.pages.includes(p)&&!p.skip&&layout(p))await crop(p);const ok=await save();if(ok)gcImgs();pgRender();msg((note||'쪽 묶음을 고쳤습니다.')+layApplied())})}
 function pgMove(i,k,d){const p=S.pages[i],L=pgsOf(p).map(pgRec),j=k+d;if(j<0||j>=L.length)return;[L[k],L[j]]=[L[j],L[k]];setPgs(p,L);pgDirty([p],`${lab(i)}: ${k+1}쪽 ↔ ${j+1}쪽 순서를 바꿨습니다.`)}
 /* v42 끌어다 놓기: 쪽 그림을 같은 학생의 다른 자리나 다른 학생에게. 📭 자리 위에 놓으면 그 자리를 채우고, 수행평가에서 쪽을 빼 간 자리는 📭로 남겨 뒤 쪽이 밀리지 않게.
    제외 쪽(빈 쪽으로 제거됨 등)도 학생 쪽 자리로 끌어올 수 있음 */
@@ -194,28 +195,29 @@ function pgAttach(i){const j=prevStu(i);if(j<0)return void appAlert('앞에 붙�
 /* 영역: 장별 지정(AI·직접) > 공통 템플릿 */
 const layout=p=>p.layout||(Object.keys(S.tpl||{}).length?S.tpl:null);
 async function detectImg(u,pg){
- const im=await load(u),c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height*blindFor(pg||1)/100);PF.paintCtx(x,c.width,c.height,pg||1);/* 가린 뒤 data URL로 전송 */
+ const im=await load(u),c=document.createElement('canvas');c.width=im.width;c.height=im.height;const x=c.getContext('2d');x.drawImage(im,0,0);x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height*blindFor(pg||1)/100);PF.paintCtx(x,c.width,c.height,pg||1,u);/* 가린 뒤 data URL로 전송 */
  const d=await llm([{type:'text',text:`답안지 이미지에서 각 문항의 학생 손글씨 답안이 쓰인 영역(칸 전체, 문항번호·배점 인쇄 부분 제외)을 찾으세요. 양식은 매번 다를 수 있습니다. 문항: ${S.qs.map(q=>q.id).join(', ')}.${pg?` 이 이미지는 학생 답안지의 ${pg}쪽입니다. 이 쪽에 답안 칸이 없는 문항은 빼세요.`:''} JSON만: {"boxes":{"문항번호":[ymin,xmin,ymax,xmax]}} 좌표는 이미지 전체를 0~1000으로 정규화.`},img(c.toDataURL('image/jpeg',.8))]);
  const L={};for(const q of S.qs){const a=d.boxes?.[q.id];if(a?.length!=4)continue;let [y1,x1,y2,x2]=a.map(Number);
   if(Math.max(y1,x1,y2,x2)>1000){y1/=c.height;y2/=c.height;x1/=c.width;x2/=c.width}else{y1/=1000;y2/=1000;x1/=1000;x2/=1000}
   y1=Math.max(y1,blindFor(pg||1)/100);if(y2>y1&&x2>x1)L[q.id]=[x1,y1,x2-x1,y2-y1]}
  return L}
 async function ensureLayout(i,force){const p=S.pages[i];
+ if(pfOn()&&!PF.ready(p)&&!await PF.askMasks())throw Object.assign(new Error(PF.NOASK),{fatal:true});/* 이름 가림을 확인하지 않은 쪽은 AI 로 보내기 전에 꼭 물음(23-mask-pages.js) */
  if(!force&&pfOn()&&layout(p))return;/* v25 수행평가: 활동지 양식 영역(쪽 전체)을 그대로 — AI 영역 인식으로 쪽 이미지를 보내지 않음 */
  if(!force&&(p.layout||($('#mode').value=='tpl'&&layout(p))))return;
  const ref=!force&&!chk('per')&&S.pages.find(x=>x!==p&&x.layout&&x.lsrc=='ai');
  msg(`${lab(i)} 답안 영역 ${ref?'복사':'AI 인식'} 중…`);if(ref)p.layout=clone(ref.layout);else if(pgN(p)>1){const A={};for(const[k,g]of pgsOf(p).entries()){msg(`${lab(i)} ${k+1}/${pgN(p)}쪽 답안 영역 AI 인식 중…`);const L=await detectImg(g.img,k+1);for(const[id,b]of Object.entries(L))(A[id]=A[id]||[]).push({x:b[0],y:b[1],w:b[2],h:b[3],pg:k+1})}p.layout=Object.fromEntries(Object.entries(A).map(([id,G])=>[id,unseg(G)]))}else p.layout=await detectImg(p.img);p.lsrc='ai';
  if(!Object.keys(p.layout).length){p.layout=null;throw new Error(`${lab(i)}에서 답안 영역을 찾지 못했습니다. ③ 답안 영역 편집에서 직접 지정하세요.`)}}
 /* 영역이 바뀐 문항만 다시 잘라내고, 이미 판독한 답안이면 '영역 바뀜'으로 표시 */
-async function crop(p){const L=layout(p);if(!L)return;const PG=pgsOf(p),ys=num('ys')/100,bl=num('blind')/100,IM={},getIm=async k=>IM[k]||(IM[k]=PF.paint(await load(PG[k-1].img),k,PF.serial(p)));/* v25 수행평가: 활동지 가림 칸을 흰색으로 */
+async function crop(p){const L=layout(p);if(!L)return;if(pfOn()&&!PF.ready(p)){for(const r of Object.values(p.res))if(r.key?.[0]==='~'&&KG.done(r))r.areaChanged=true;return}/* 이름 가림을 확인하기 전에는 자르지 않음 */const PG=pgsOf(p),ys=num('ys')/100,bl=num('blind')/100,IM={},getIm=async k=>IM[k]||(IM[k]=PF.paint(await load(PG[k-1].img),k,PF.serial(p),PG[k-1]));/* v25 수행평가: 활동지 가림 칸을 흰색으로 */
  for(const q of S.qs){const b=L[q.id],r=p.res[q.id]=p.res[q.id]||{};
   if(!b){if(r.crop){r.crop=null;r.cropId=null;r.key=''}delete r.miss;continue}
   const G=segs(b),multi=PG.length>1||G.some(s=>s.pg>1)||G.length>1,miss=[...new Set(G.filter(s=>!PG[s.pg-1]?.img).map(s=>s.pg))];
   /* 예전 1쪽 상자의 key는 예전과 똑같이(다시 전사 표시가 생기지 않게), 여러 쪽이면 쪽 이미지 id도 넣어 쪽을 바꾸면 다시 자름 */
-  const key=(b.length==4?b.map(v=>(+v).toFixed(4)).join(',')+'|'+ys+'|'+bl:G.map(s=>[s.x,s.y,s.w,s.h].map(v=>v.toFixed(4)).join(',')+'@'+s.pg+':'+blindFor(s.pg)).join(';')+'|'+ys)+(multi?'#'+G.map(s=>PG[s.pg-1]?.imgId||'-').join(','):'')+(PF.sig()?'|M'+PF.sig():'');
+  const key=(b.length==4?b.map(v=>(+v).toFixed(4)).join(',')+'|'+ys+'|'+bl:G.map(s=>[s.x,s.y,s.w,s.h].map(v=>v.toFixed(4)).join(',')+'@'+s.pg+':'+blindFor(s.pg)).join(';')+'|'+ys)+(multi?'#'+G.map(s=>PG[s.pg-1]?.imgId||'-').join(','):'')+(PF.sig(p)?'|M'+PF.sig(p):'');if(KG.hold(p,q,r,key))continue;/* 가림·채점할 쪽만 달라졌으면 앞에 자른 그대로 */
   if(miss.length){if(r.key&&(r.text||r.rv||r.ocr))r.areaChanged=true;r.key='';r.miss=miss;if(r.crop?.startsWith('blob:'))URL.revokeObjectURL(r.crop);r.crop=null;r.cropId=null;continue}/* 이 학생 답안지에 그 쪽이 없음 → 쪽 묶음 확인에 표시 */
   delete r.miss;if(r.key===key&&r.crop)continue;
-  if(r.key&&(r.text||r.rv||r.ocr))r.areaChanged=true;r.key=key;
+  if(r.key&&r.key[0]!=='='&&(r.text||r.rv||r.ocr))r.areaChanged=true;/* '=' : 가림만 고쳐 그림만 다시(글·점수 그대로) */r.key=key;
   const parts=[];for(const s of G){const im=await getIm(s.pg);let y=s.y+ys;const y2=Math.min(1,y+s.h);y=Math.max(y,blindFor(s.pg)/100,0);const h=y2-y;if(h<=.005||s.w<=.005)continue;
    parts.push({im,pg:s.pg,sx:s.x*im.width,sy:y*im.height,sw:Math.round(s.w*im.width),sh:Math.round(h*im.height)})}
   if(!parts.length){r.crop=null;r.cropId=null;continue}
@@ -264,9 +266,11 @@ const hasT=r=>!!r&&!r.areaChanged&&!!(r.ocr||r.text);
 const textChanged=r=>r.gt!=null&&r.gt!==(r.text||'');
 /* 0점 확정: 이미 채점되어 0점인 답안은(설정이 켜져 있으면) 기준·전사가 바뀌어도 다시 채점하지 않음 */
 const zeroLock=r=>!!r&&!!r.rv&&r.score!==''&&r.score!=null&&+r.score===0&&(()=>{try{return $('#zeroKeep').checked}catch{return true}})();
-const isGraded=(r,q)=>hasT(r)&&!onlyMode(q)&&(r.rv===rv(q)&&!textChanged(r)||zeroLock(r));
+/* 선생님이 직접 넣은 점수: 글이나 기준이 바뀌어도, 답안을 다시 읽어도 AI 가 덮지 않음. 그 답안의 [채점]·판정을 콕 집어 누를 때만. 요소를 일부만 고른 답은 아직 아님(KG.part) */
+const handLock=r=>!!r&&!!r.tEdit&&r.score!==''&&r.score!=null&&!KG.part(r);
+const isGraded=(r,q)=>hasT(r)&&!onlyMode(q)&&(r.rv===rv(q)&&!textChanged(r)||zeroLock(r)||handLock(r));
 const isDone=(r,q)=>onlyMode(q)?hasT(r):isGraded(r,q);
-const needGrade=(r,q)=>hasT(r)&&!onlyMode(q)&&!!r.rv&&(r.rv!==rv(q)||textChanged(r))&&!zeroLock(r);
+const needGrade=(r,q)=>hasT(r)&&!onlyMode(q)&&!!r.rv&&(r.rv!==rv(q)||textChanged(r))&&!zeroLock(r)&&!handLock(r);
 const zeroSkip=(r,q)=>hasT(r)&&!onlyMode(q)&&!!r.rv&&(r.rv!==rv(q)||textChanged(r))&&zeroLock(r);/* 바뀌었지만 0점이라 건너뛴 답안 */
 function resetRes(r){for(const k of['xd','xm','xerr','text','ocr','score','comment','rv','areaChanged','err','amb','ambWhy','chg','checked','tok','gt','blank','idk','tEdit','tnote','ruling','tags','ambTag','rulingV','ambOrig','elems','odd','autoBlank','ambSum','sumOk'])delete r[k]}
 /* 확인이 필요한 답안: 모호 표시 또는 기준 변경으로 점수가 바뀜(교사가 '확인 완료'하면 빠짐) */

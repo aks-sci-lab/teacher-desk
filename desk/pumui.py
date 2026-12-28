@@ -230,7 +230,12 @@ def update(db, iid, data):
 
 
 def set_draft(db, data):
+    """data["id"]: 화면이 보고 있던 품의. 쓰는 사이 확장이 새 품의를 열었어도 그 글이 새 품의에 섞이지 않게 (12-28)."""
     d = current(db)
+    if data.get("id") not in (None, d["id"]):
+        d = db.one("SELECT * FROM pumui_drafts WHERE id = ?", (data["id"],))
+        if not d:
+            raise ValueError("없는 품의입니다")
     v = {}
     for k, lim in (("title", 200), ("budget", 200), ("summary", 4000)):
         if k in data:

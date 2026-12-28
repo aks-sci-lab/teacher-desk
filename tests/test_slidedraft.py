@@ -329,6 +329,31 @@ class Flow(ApiBase):
         self.wait()
         self.assertEqual([s["id"] for s in self.deck()["doc"]["slides"]], ["p3-s01", "p3-s02", "p3-s03"])
 
+    def test_written_unit_keeps_its_first_page(self):
+        """앞쪽을 빼면 똑같이 나누는 자리가 밀려, 이미 쓴 쪽이 앞 묶음에 또 들어갔음 (12-28)."""
+        self.pick(list(range(5, 13)))
+        self.assertEqual([u["pages"] for u in self.view()["units"]], [[5, 6, 7, 8], [9, 10, 11, 12]])
+        self.replies = [answer(page(1), page(2))]
+        for p in range(9, 13):
+            slidedraft.writer(self.db, self.config).put_page(self.step, p, JPG)
+        self.assertEqual(self.start(["p9"])[0], 200)
+        self.wait()
+        self.pick(list(range(7, 13)))
+        got = self.view()
+        self.assertEqual(([u["pages"] for u in got["units"]], got["cuts"]), ([[7, 8], [9, 10, 11, 12]], []))
+
+    def test_written_unit_keeps_its_last_page(self):
+        """원고를 쓴 뒤 쪽을 더해도, 이미 쓴 쪽이 새 묶음에 또 들어가지 않음 (12-28 7차 점검)."""
+        self.pick(list(range(5, 10)))
+        self.assertEqual([u["pages"] for u in self.view()["units"]], [[5, 6, 7, 8, 9]])
+        self.replies = [answer(page(1), page(2))]
+        for p in range(5, 10):
+            slidedraft.writer(self.db, self.config).put_page(self.step, p, JPG)
+        self.assertEqual(self.start(["p5"])[0], 200)
+        self.wait()
+        self.pick(list(range(5, 11)))
+        self.assertEqual([u["pages"] for u in self.view()["units"]], [[5, 6, 7, 8, 9], [10]])
+
     def test_only_one_opening(self):
         self.plan(levels={"p2": "skip"})                                # 뒤 소단원을 먼저 쓰고
         self.replies = [answer(page(1, kind="cover", cols=[]), page(2, kind="goal"), page(3))]

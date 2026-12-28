@@ -2,6 +2,7 @@
 import random
 import unittest
 from datetime import date
+from unittest.mock import patch
 
 from desk import classroom as cr
 from tests.test_classroom_api import ApiBase
@@ -140,6 +141,29 @@ class DutyAndApiTests(ApiBase):
         self.assertEqual(cr.duty_on(db, cfg, "day", date(2026, 11, 14)), [])        # 토요일
         self.assertEqual(cr.duty_on(db, cfg, "day", date(2026, 11, 16)), [12, 1])   # 수업일 5일 뒤, 끝에서 처음으로
         self.assertEqual(cr.duty_on(db, cfg, "week", date(2026, 11, 12)), [2])
+
+    def test_week_duty_stops_in_vacation(self):
+        """점검 25: 방학 주에는 주번이 없고, 개학하면 이어서."""
+        db = self.env.db
+        item = db.execute("INSERT INTO items(source, title, body, status, received_at, created_at) VALUES('school', '학사일정', '', 'new', '2026-12-01', 'x')")
+        db.execute("INSERT INTO events(item_id, date, end_date, kind, text) VALUES(?, '2026-12-28', '2027-01-29', 'event', '겨울방학')", (item,))
+        cfg = cr.clean_duty({"day": {"on": False}, "week": {"on": True, "per": 2, "start": "2026-12-21"}}, set(range(1, 13)))
+        week = lambda d: cr.duty_on(db, cfg, "week", d)
+        self.assertEqual((week(date(2026, 12, 22)), week(date(2027, 1, 6)), week(date(2027, 2, 1))), ([1, 2], [], [3, 4]))
+
+    def test_day_off_for_another_grade_only(self):
+        """2학년 반의 당번은 '3학년 재량휴업일'에 쉬지 않음 (12-28)."""
+        db = self.env.db
+        item = db.execute("INSERT INTO items(source, title, body, status, received_at, created_at) VALUES('school', '학사일정', '', 'new', '2026-11-01', 'x')")
+        db.execute("INSERT INTO events(item_id, date, kind, text) VALUES(?, '2026-11-10', 'event', '3학년 재량휴업일')", (item,))
+        self.req("PUT", "/api/class/duty", {"day": {"on": True, "per": 2, "start": "2026-11-09"}, "week": {"on": False}})
+        state = lambda g: next(d for d in cr.duty_state(db, date(2026, 11, 9), g)["days"] if d["date"] == "2026-11-10")   # noqa: E731
+        self.assertEqual([(state(g)["nums"], state(g)["off"]) for g in ("2", "3")], [([3, 4], ""), ([], "휴업일")])
+        seen = []
+        with patch.object(cr, "duty_state", side_effect=lambda db, **k: seen.append(k) or {}):
+            self.env.config.values["grade"] = "2"
+            self.req("GET", "/api/class/duty")
+        self.assertEqual(seen, [{"grade": "2"}])
 
     def test_seats_api_record_and_history(self):
         st, r = self.req("POST", "/api/class/seats/shuffle", {"seats": {"rows": 3, "cols": 4}})

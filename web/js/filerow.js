@@ -91,5 +91,5 @@ export function fileRow(f, { name, dir, words, hl, open, nav }) {
     const sum = (f.summary || f.snippet || '').trim();
     return el('li.sr-row.sr-file-row', { title: f.path, onclick: a.open, oncontextmenu: a.menu },
         el('div.sr-row-top', middleName(name, words, hl), el('div.sr-row-acts', fileButtons(a, { inFolder: false }))),
-        (dir || sum) && el('div.sr-row-sum', folderChip(dir, 'sr-dir', nav), sum && hl(sum, words)));
+        (dir || sum) && el('div.sr-row-sum', folderChip(dir, 'sr-dir', nav), sum && el('span', hl(sum, words))));
 }

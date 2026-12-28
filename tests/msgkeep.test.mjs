@@ -65,7 +65,7 @@ test('공문 일정은 고치는 대로 저장하고, 틀린 값은 저장하지
     text.value = '교과 협의회';
     text.dispatchEvent({ type: 'input' });
     await new Promise(r => setTimeout(r, 750));   // [완료]를 안 눌러도
-    assert.deepEqual(patches(), [{ text: '교과 협의회' }]);
+    assert.deepEqual(patches(), [{ text: '교과 협의회', from: { date: '2026-12-30', text: '협의회' } }]);
     assert.equal(e.text, '교과 협의회');
     text.value = ' ';
     node.querySelectorAll('button')[0].click();

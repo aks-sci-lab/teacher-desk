@@ -1,6 +1,6 @@
 // 출결 '합계' 보기(월별 통계)와 자동 자료 점검 — 출결 한 화면(0.6.164)에서 attendance.js 를 나눔
 import { api } from '../api.js';
-import { el, clear, guarded, modal, toast, askConfirm } from '../ui.js';
+import { el, clear, guarded, modal, toast, askConfirm, plainName } from '../ui.js';
 import { emit } from '../shell.js';
 import { openPass, passesMonth } from './passes.js';
 import { openAbsenceById } from './absence.js';
@@ -37,7 +37,7 @@ function downloadCsv(report) {
     const lines = [
         header,
         ...report.rows.map(row => [
-            row.student_number ?? '', row.student_name,
+            row.student_number ?? '', plainName(row.student_name),
             ...types.map(type => row.absence_days[type]),
             absenceSum(row, types), row.late_count, row.early_count, row.result_count,
             row.out_count, row.absence_forms,

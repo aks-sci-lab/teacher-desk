@@ -106,6 +106,10 @@ export function oneAtATime(fn) {
 
 export const WD = '일월화수목금토';
 
+// 떠난 학생과 번호·이름이 같은 학생을 화면에서 나누려고 붙인 '(전출)'(desk/rosterchange.py)을 뗀 원래 이름.
+// 인쇄·내려받기·학생에게 주는 링크처럼 밖으로 나가는 곳에서만 씀
+export const plainName = name => String(name ?? '').replace(/\(전출\)$/, '');
+
 export function pad(n) {
     return String(n).padStart(2, '0');
 }

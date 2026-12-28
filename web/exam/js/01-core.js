@@ -3,6 +3,10 @@ const num=id=>+$('#'+id).value||0,chk=id=>$('#'+id).checked,sleep=ms=>new Promis
 /* v24: PDF 작업 파일(worker)도 받아서 무결성 값을 확인한 뒤에만 씀. 조작한 PDF로 코드가 실행되는 취약점(CVE-2024-4367) 때문에 isEvalSupported:false로 엶 */
 var PDFW=null;function pdfReady(){if(!window.pdfjsLib)return Promise.reject(new Error('PDF 라이브러리를 불러오지 못했습니다(인터넷 연결 확인)'));if(!PDFW)PDFW=(async()=>{const b=await(await fetch('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js')).arrayBuffer(),h=btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-384',b))));if('sha384-'+h!=='sha384-SnzOobpRMLXZ52iJvZm/C0fYw0OQemTXzTjIsdsfMcrCtCEe9qgzxTd3RSklO5x2')throw new Error('PDF 작업 파일의 무결성 값이 맞지 않습니다');pdfjsLib.GlobalWorkerOptions.workerSrc=URL.createObjectURL(new Blob([b],{type:'text/javascript'}))})().catch(e=>{PDFW=null;throw e});return PDFW}
 function pdfOpen(data){return pdfReady().then(()=>pdfjsLib.getDocument({data,isEvalSupported:false}).promise)}
+/* 쪽 그리기. 그리는 동안은 화면이 그려지는 때(requestAnimationFrame)를 기다리지 않음 → 다른 메뉴로 가 채점 앱이 숨어 있어도 스캔 변환이 멈추지 않음(12-28).
+   intent:'print' 로 하면 안 됨: PDF 에 덧쓴 필기 가운데 '인쇄' 표시가 없는 것이 그림에서 빠져 학생 답이 사라짐 */
+let PDN=0;const RAF=window.requestAnimationFrame?.bind(window);window.requestAnimationFrame=f=>PDN?setTimeout(()=>f(performance.now()),0):RAF(f);
+async function pdfDraw(g,x,v){PDN++;try{await g.render({canvasContext:x,viewport:v}).promise}finally{PDN--}}
 let S={qs:[],pages:[],tpl:{},tplImg:null},stop=false,busy=false,tm;
 const rv=q=>[q.pts,q.crit,q.kw,q.text].join('|')+(q.ans||q.sim?'|'+(q.ans||'')+'|'+(q.sim||''):'')+(q.type&&q.type!='text'?'|t:'+q.type:'')+(q.type=='rubric'?'|r:'+JSON.stringify(q.rub||[]):'')+(q.type=='math'&&q.mx?'|mx:'+JSON.stringify(q.mx):'');/* 루브릭 문항만 루브릭 내용을 더함(서술형 문항의 값은 예전과 같음) */
 /* 문항 유형: 일반 서술 / 수식 포함(LaTeX 전사·미리보기·동치 채점) / 그림·그래프(이미지로 채점) */
@@ -53,7 +57,7 @@ const r2=v=>Math.round(v*100)/100;
 /* CSV 한 칸: 학생 글이 = + - @ 로 시작하면 엑셀이 수식으로 읽어 링크가 되기도 함 → 앞에 ' (숫자는 그대로). 데스크 web/js/csv.js 와 같은 규칙 */
 const csvQ=v=>{const s=String(v??'');return`"${(/^\s*[=+\-@]/.test(s)&&!/^[+-]?\d+(\.\d+)?$/.test(s)?"'"+s:s).replace(/"/g,'""')}"`};
 const pgsOf=p=>[p,...(p.more||[])],pgN=p=>1+(p.more?.length||0);
-const PGF=['img','imgId','w','h','file','idx','n','absent','hx'],pgRec=x=>Object.fromEntries(PGF.map(k=>[k,x[k]]));
+const PGF=['img','imgId','w','h','file','idx','n','absent','hx','mk'],pgRec=x=>Object.fromEntries(PGF.map(k=>[k,x[k]]));
 function setPgs(p,L){const R=L.map(pgRec);Object.assign(p,R[0]);if(R.length>1)p.more=R.slice(1);else delete p.more}
 const segs=b=>{if(!Array.isArray(b)||b.length<4)return[];if(b.length==4)return[{x:+b[0],y:+b[1],w:+b[2],h:+b[3],pg:1}];const o=[];for(let k=0;k+4<b.length;k+=5)o.push({x:+b[k],y:+b[k+1],w:+b[k+2],h:+b[k+3],pg:Math.max(1,Math.round(+b[k+4])||1)});return o};
 const unseg=G=>G.length==1&&G[0].pg==1?[G[0].x,G[0].y,G[0].w,G[0].h]:G.flatMap(s=>[s.x,s.y,s.w,s.h,s.pg]);
@@ -125,7 +129,7 @@ function lite(){if(typeof RK!=='undefined')RK.touch();/* 답안지 번호·기�
 /* 저장 실패(용량 초과 등)는 삼키지 않고 위쪽 빨간 표시·알림으로 알림. 다음 저장이 성공하면 표시가 사라짐 */
 let SAVEERR='';
 function saveWarn(){const e=$('#saveWarn');if(!e)return;e.hidden=!SAVEERR;e.textContent=SAVEERR?'⚠ 저장 안 됨':'';e.title=SAVEERR?'자동 저장 실패: '+SAVEERR+' — 다음 저장이 성공하면 사라집니다':''}
-async function save(){if(!WSCUR)return true;try{await tx('k','readwrite',s=>{s.put(lite(),SK)});wsTouch();if(SAVEERR){SAVEERR='';saveWarn();msg('저장이 다시 정상으로 됩니다.')}return true}
+async function save(){clearTimeout(saveT);saveT=0;if(!WSCUR)return true;try{await tx('k','readwrite',s=>{s.put(lite(),SK)});wsTouch();if(SAVEERR){SAVEERR='';saveWarn();msg('저장이 다시 정상으로 됩니다.')}return true}
  catch(e){const first=!SAVEERR,q=/quota/i.test(String(e?.name||'')+' '+String(e?.message||''));SAVEERR=q?'저장 공간 부족':String(e?.message||'저장 실패').slice(0,80);saveWarn();
   msg(`⚠ 자동 저장 실패(${SAVEERR}) — 새로고침하면 마지막 저장 이후 작업이 사라질 수 있습니다.`);
   if(first)setTimeout(()=>appAlert(`⚠ 자동 저장에 실패했습니다: ${SAVEERR}\n\n새로고침하거나 창을 닫으면 마지막 저장 이후 작업이 사라질 수 있습니다.\n${q?'⋯ 관리 → 💾 전체 백업 저장으로 먼저 백업한 뒤, 끝난 학급의 답안지를 지워 공간을 확보하세요.':'⋯ 관리 → 💾 전체 백업 저장으로 먼저 백업하세요.'}`),0);return false}}
@@ -162,7 +166,8 @@ const idsOf=o=>[o?.tplImgId,...(o?.tplMore||[]).map(m=>m.imgId),...(o?.pages||[]
 async function gcImgs(){if(!WSCUR)return;try{const mine=allImgIds();for(const k of mine)NEWIMG.delete(k);/* 목록에 들어간 그림은 이제 여느 그림(목록에서 빠지면 지움) */
  const oth=SK==='S'?[]:(await tx('k','readonly',s=>s.getAll())).filter(o=>o&&Array.isArray(o.pages)&&o.wsid!==WSCUR.id),keep=new Set([...mine,...oth.flatMap(idsOf)]),keys=await tx('img','readonly',s=>s.getAllKeys());
  const del=keys.filter(k=>!keep.has(k)&&!NEWIMG.has(k));/* NEWIMG 는 기다린 뒤 지금 것으로 — 정리 도중에 저장된 그림도 지킴 */if(del.length)await tx('img','readwrite',s=>{for(const k of del)s.delete(k)})}catch(e){console.warn(e)}}
-let lastSave=0,needR=false;async function saveMaybe(){if(Date.now()-lastSave>2500){lastSave=Date.now();render(true);await save()}}
+/* 2.5초에 한 번만 저장하되, 그 사이에 온 답도 남은 시간 뒤에 꼭 저장(다음 답이 없거나 창이 닫혀도 안 빠지게). save() 가 먼저 불리면 예약은 거둠 */
+let lastSave=0,saveT=0,needR=false;async function saveMaybe(){const w=2500-(Date.now()-lastSave);if(w<0){lastSave=Date.now();render(true);await save()}else if(!saveT)saveT=setTimeout(()=>{saveT=0;saveMaybe()},w+1)}
 /* 전사 칸·기준 칸에 입력 중이면 자동 화면 갱신을 미뤘다가, 칸을 벗어날 때 갱신(입력 내용이 사라지지 않게) */
 const typing=()=>{const a=document.activeElement;return!!a&&/^(TEXTAREA|INPUT|SELECT)$/.test(a.tagName)&&!!a.closest('#list,#qp')};
 document.addEventListener('focusout',()=>setTimeout(()=>{if(needR&&!typing()){needR=false;render()}},60));

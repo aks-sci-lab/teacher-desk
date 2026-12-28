@@ -94,7 +94,7 @@ test('짧은 답은 AI 가 읽고, 빈 글이 오면 선생님이 확인할 빈�
 
 /* ---- 이름 가림 자리 */
 const pf = vm.createContext({});
-vm.runInContext('this.PF={' + cut(PERF, ' nameBand(dk,W,H){', ' /* 스캔에서 짐작한 가림은') + '};', pf);
+vm.runInContext('this.PF={' + cut(PERF, ' nameBand(dk,W,H){', ' edGo(){') + '};', pf);
 function form(draw) {
     const W = 600, H = 848, A = new Uint8Array(W * H);
     const h = (y, x1 = 40, x2 = 560) => { for (let x = x1; x < x2; x++) A[y * W + x] = A[(y + 1) * W + x] = 1; };
@@ -120,26 +120,6 @@ test('이름 가림: 칸막이 있는 이름 줄은 그 줄, 없으면 1번 문�
     assert.ok(m.up.y * 848 <= 60 && (m.up.y + m.up.h) * 848 >= 92 && m.top <= 150 && m.bottom >= 206, JSON.stringify(m));
     m = form(() => {});
     assert.ok(m.top === 0 && m.bottom > 100);
-});
-
-/* ---- 보내기 전 확인 */
-test('짐작한 가림은 선생님이 확인해야 이어지고, 창을 닫으면 멈춘다', async () => {
-    const ctx = vm.createContext({ S: { sheet: { use: [1], masks: [{ pg: 1, x: 0, y: 0, w: 1, h: .1, k: 'name' }] } }, clone: v => JSON.parse(JSON.stringify(v)),
-        $: () => ({ close() { ctx.PF.askNo(); } }), appConfirm: async () => false, appAlert: async () => {}, go: () => {} });
-    vm.runInContext('this.PF={edOpen(){},edRender(){},' + cut(PERF, ' maskAsk(){', '\n edOpen(').replace(/\/\* 양식 편집 창[^\n]*$/, '') + '};', ctx);
-    let p = ctx.PF.maskAsk();
-    ctx.PF.askNo();
-    assert.equal(await p, false);
-    p = ctx.PF.maskAsk();
-    ctx.PF.ED.pv = 0;
-    await ctx.PF.askOk();                                     // 가린 모습을 보기 전에는 저장되지 않음
-    assert.ok(ctx.PF.ED.res && ctx.PF.ED.pv && !ctx.S.sheet.maskOk);
-    ctx.PF.ED.masks[0].h = .2;
-    ctx.PF.ED.ok = 1;
-    await ctx.PF.askOk();
-    assert.equal(await p, true);
-    assert.deepEqual([ctx.S.sheet.maskOk, ctx.S.sheet.masks[0].h], [1, .2]);
-    assert.match(cut(PERF, 'async sheetFromScans(', ' /* v42: 스캔에서 만든 양식'), /if\(!await PF\.maskAsk\(\)\)/);
 });
 
 test('다른 작업 중에 가림을 고쳐도 다시 자른다', async () => {

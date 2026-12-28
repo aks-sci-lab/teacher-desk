@@ -7,8 +7,15 @@ import base64
 import json
 
 
+def plain_name(name):
+    """떠난 학생과 번호·이름이 같은 학생을 화면에서 나누려고 붙인 '(전출)'(rosterchange.save)을 뗀 원래 이름.
+
+    밖으로 나가는 글에서만 씀 (화면은 web/js/ui.js plainName)."""
+    return (name or "").removesuffix("(전출)")
+
+
 def pack(p, school):
-    d = {"v": 1, "k": "o" if p["kind"] == "out" else "e", "id": p["serial"], "nm": p["student_name"], "d": p["date"]}
+    d = {"v": 1, "k": "o" if p["kind"] == "out" else "e", "id": p["serial"], "nm": plain_name(p["student_name"]), "d": p["date"]}
     if p.get("student_number") is not None:
         d["no"] = p["student_number"]
     if p.get("time_out"):

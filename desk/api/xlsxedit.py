@@ -62,6 +62,16 @@ def _out_key(name):
     return f"output:{name}"
 
 
+def _out_now(app, name):
+    """만든 문서의 지금 이름: 다른 창이 이름을 바꿔 저장했으면 새 이름으로 따라감 (12-28, 두 창 가운데 하나가 저장되지 않았음)."""
+    out_dir = Path(_folderdoc_dir(app))
+    if not name or (out_dir / name).is_file():
+        return name
+    r = app.db.one("SELECT now FROM moved_paths WHERE old = ?", (_out_key(name),))
+    now = r["now"].partition(":")[2] if r else ""
+    return now if now and (out_dir / now).is_file() else name
+
+
 def _rename_output(app, target, name):
     """저장한 새 엑셀의 이름 칸을 고친 뒤 다시 저장: 만든 문서 파일 이름과 판 기록을 새 이름으로 (2026-12-28, 옛 이름에 계속 저장됐음)."""
     new = _unique_path(target.parent, _clean_stem(name))
@@ -71,6 +81,7 @@ def _rename_output(app, target, name):
     except OSError:   # 엑셀이 잡고 있음: 내용은 이미 저장됐으니 이름만 그대로
         return target
     _record_created(app, "output", new.name)
+    movedpaths.note(app.db, _out_key(target.name), _out_key(new.name))
     try:
         if new_vers.is_dir():   # 같은 이름이던 지운 문서의 판과 섞이지 않게 비켜 둠
             new_vers.rename(new_vers.with_name(f"{new_vers.name}-{secrets.token_hex(3)}"))
@@ -84,7 +95,7 @@ def _own_output(app, body):
     """'만든 문서'에서 연 엑셀이면 그 파일. [사본으로 저장]이거나 연 때의 지문이 없으면 None = 새 파일로."""
     if body.get("as_copy") or not body.get("base_sha"):
         return None
-    return folderdoc.output_path(_folderdoc_dir(app), body.get("output"))   # 있는 파일인지는 out_bytes 가 이미 봄
+    return folderdoc.output_path(_folderdoc_dir(app), _out_now(app, body.get("output")))   # 있는 파일인지는 out_bytes 가 이미 봄
 
 
 def _write_in_place(app, rel, target, data):
@@ -312,12 +323,16 @@ def _read_orig_bytes(app, body, new_file=False):
         return data
     if source == "output":
         out_name = text_field(body.get("output"), "만든 문서", 200, required=True)
+        base_sha = str(body.get("base_sha") or "")
+        kept = xlsxbase.get(_data_dir(app), base_sha) if new_file else None   # 화면의 고침은 연 때의 내용과 견준 것
         try:
-            p = folderdoc.output_path(_folderdoc_dir(app), out_name)
+            p = folderdoc.output_path(_folderdoc_dir(app), _out_now(app, out_name))
         except folderdoc.FolderDocError as e:
-            raise ApiError(404, str(e))
+            if kept:
+                return kept
+            raise ApiError(404, GONE if base_sha else str(e))
         need(p.suffix.lower() == ".xlsx", "엑셀(.xlsx) 파일만 저장할 수 있습니다")
-        return p.read_bytes()
+        return kept or p.read_bytes()
     if source == "local":
         tmp_id = text_field(body.get("tmp_id"), "임시 번호", 80, required=True)
         return _tmp_xlsx(app, tmp_id).read_bytes()
@@ -329,7 +344,7 @@ def get_xlsxedit_file(app, q, body):
     """?path=업무 폴더 상대 경로 또는 ?output=만든 문서 이름."""
     if q.get("output"):
         try:
-            p = folderdoc.output_path(_folderdoc_dir(app), q["output"])
+            p = folderdoc.output_path(_folderdoc_dir(app), _out_now(app, q["output"]))
         except folderdoc.FolderDocError as e:
             raise ApiError(404, str(e))
         need(p.suffix.lower() == ".xlsx", "엑셀(.xlsx) 파일만 편집기로 열 수 있습니다")
@@ -337,6 +352,7 @@ def get_xlsxedit_file(app, q, body):
             sheets = xlsxedit.read_editable(p.read_bytes())
         except xlsx.XlsxError as e:
             raise ApiError(400, str(e))
+        xlsxbase.put(_data_dir(app), _sha(p.read_bytes()), p.read_bytes())
         return {"name": p.name, "source": "output", "output": p.name, "editable_existing": True, "sheets": sheets, "sha": _sha(p.read_bytes()), "xfs": xlsxedit.read_xfs_bytes(p.read_bytes())}
 
     rel = text_field(q.get("path"), "파일", 500, required=True)
@@ -435,10 +451,11 @@ def post_xlsxedit_save(app, q, body):
 
         out_dir = Path(_folderdoc_dir(app))
         out_dir.mkdir(parents=True, exist_ok=True)
-        target_out = text_field(body.get("target_output"), "저장 이름", 200, required=False) or ""
+        target_out = _out_now(app, text_field(body.get("target_output"), "저장 이름", 200, required=False) or "")
         own = _own_output(app, body) if source == "output" else None
         if own:   # 앱이 만든 문서: 사본 없이 그 파일에 (옛 판은 판 기록)
             _write_in_place(app, None, own, data)
+            xlsxbase.put(_data_dir(app), _sha(data), data)
             return {"ok": True, "where": "output", "saved_as": own.name, "output": own.name, "target_output": own.name, "in_place": True, "sha": _sha(data)}
         if not body.get("as_copy") and target_out and "/" not in target_out and "\\" not in target_out and _is_created(app, "output", target_out):
             target = out_dir / target_out
@@ -457,6 +474,7 @@ def post_xlsxedit_save(app, q, body):
             target = _unique_path(out_dir, _clean_stem(name), suffix_tag)
         _atomic_write(target, data)
         _record_created(app, "output", target.name)
+        xlsxbase.put(_data_dir(app), _sha(data), data)
         return {"ok": True, "where": "output", "saved_as": target.name, "output": target.name, "target_output": target.name, "sha": _sha(data)}
 
 
@@ -497,7 +515,7 @@ def post_xlsxedit_export(app, q, body):
 def get_xlsxedit_versions(app, q, body):
     """?path=업무 폴더 엑셀 또는 ?output=만든 문서 → 옛 판 목록 [{id, at, size}] (새것 먼저)."""
     if q.get("output"):
-        d = _vers_dir(app, _out_key(text_field(q["output"], "만든 문서", 200)))
+        d = _vers_dir(app, _out_key(_out_now(app, text_field(q["output"], "만든 문서", 200))))
     else:
         rel = text_field(q.get("path"), "파일", 500, required=True)
         d = _vers_dir(app, movedpaths.follow(app.db, app.config["folderdoc_folder"], rel) or rel)
@@ -517,7 +535,7 @@ def post_xlsxedit_restore(app, q, body):
     need(re.fullmatch(r"\d{8}-\d{6}-\d{6}", vid), "판 번호가 바르지 않습니다")
     if out:
         try:
-            target = folderdoc.output_path(_folderdoc_dir(app), out)
+            target = folderdoc.output_path(_folderdoc_dir(app), _out_now(app, out))
         except folderdoc.FolderDocError as e:
             raise ApiError(404, str(e))
     else:

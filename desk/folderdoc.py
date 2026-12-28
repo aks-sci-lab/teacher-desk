@@ -1004,8 +1004,11 @@ def list_outputs(out_dir, limit=500):
 
 def find_outputs(out_dir, q, limit=10):
     """만든 문서 가운데 이름에 찾는 낱말이 모두 든 것 (찾기 Ctrl+K)."""
-    words = norm(q).split()
-    return [o for o in list_outputs(out_dir) if all(w in norm(o["name"]) for w in words)][:limit] if words else []
+    words = [w for w in map(norm, (q or "").split()) if w]
+
+    def has(name, w):   # 짧은 숫자('100%')는 이름 뒤 날짜 숫자(20261215_100312) 속에서 찾지 않음 (12-28 점검 S5)
+        return bool(re.search(rf"(?<!\d){w}(?!\d)", name)) if w.isdigit() and len(w) < 4 else w in norm(name)
+    return [o for o in list_outputs(out_dir) if all(has(o["name"], w) for w in words)][:limit] if words else []
 
 
 FORM_META = "folderdoc_form"   # 화면에서 올려 둔 서식 (이름·칸) — 파일은 documents/forms/current.<확장자>

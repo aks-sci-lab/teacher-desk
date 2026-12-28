@@ -149,7 +149,7 @@ JSON 하나만 출력하세요:
   if(K){for(const k of K){if(k in o)r[k]=o[k];else delete r[k]}}else{const crop=r.crop;for(const k of Object.keys(r))delete r[k];Object.assign(r,o);if(crop)r.crop=crop}
   if(kind!=='text')q.learn=s.learn;try{DED.sync(r)}catch{}},
  apply(mi,k,quiet){const m=GA.L()[mi],a=m?.acts?.[k];if(!a||a.st)return false;const c=GA.check(m,a);if(c.err){if(!quiet)appAlert(c.err);return false}
-  if(a.do==='regrade'){appConfirm(`${c.X.length}개 답안을 이 판정으로 다시 채점할까요? (AI 호출 ${c.X.length}회)\n\n판정: ${a.rule}`).then(o=>o&&
+  if(a.do==='regrade'){appConfirm(`${c.X.length}개 답안을 이 판정으로 다시 채점할까요? (AI 호출 ${c.X.length}회)${KG.incl(c.X)}\n\n판정: ${a.rule}`).then(o=>o&&
    go(async()=>{a.prev=[];let d=0;for(const x of c.X){if(stop)break;a.prev.push(GA.snap(x));msg(`💬 채팅 판정으로 다시 채점 ${++d}/${c.X.length}…`);await step(x.r,()=>grade(x.p,x.q,a.rule,true));if(!x.r.err){x.r.ruling='채팅 판정';x.r.tEdit=true}}a.st='done';qpKey='';await save();GA.draw();msg(`채팅 판정으로 ${d}개 답안을 다시 채점했습니다 — 되돌리려면 채팅의 ↶를 누르세요.`)},null,'💬 채팅 판정으로 다시 채점'));return true}
   if(a.do==='crit'){a.prev={q:c.q.id,f:a.field,v:c.q[a.field]};c.q[a.field]=c.v;a.st='done';qpKey='';save();render();GA.draw();msg(`${c.q.id}번 채점기준을 고쳤습니다 — 이 문항은 다시 채점이 필요합니다(⑥ 채점 실행 또는 ↻ 재채점).`);return true}
   const x=c.x;a.prev=[GA.snap(x)];a.ov=c.old;if(a.why&&!String(x.r.tnote||'').trim()&&a.do!=='text')x.r.tnote='채팅 제안: '+a.why.slice(0,100);
@@ -162,7 +162,7 @@ JSON 하나만 출력하세요:
   if(a.do==='crit'){const q=S.qs.find(x=>x.id===a.prev?.q);if(q)q[a.prev.f]=a.prev.v}else for(const s of[].concat(a.prev||[]).reverse())GA.restore(s,a.do==='text'?'text':a.do==='regrade'?'':'pts');
   a.st='';qpKey='';save();render();GA.draw();msg('채팅 제안을 되돌렸습니다.')},
  /* 전사를 고친 답안 하나 다시 채점 */
- regr(mi,k){const m=GA.L()[mi],a=m?.acts?.[k],x=GA.R(m,a?.ref);if(!x)return;go(async()=>{await step(x.r,()=>grade(x.p,x.q,'',true));if(x.r.err)throw new Error(x.r.err);a.rg=1;await save();GA.draw();msg(`${GA.nm(x)} 다시 채점: ${x.r.score}/${x.q.pts}점`)},null,'💬 고친 전사로 다시 채점')},
+ regr(mi,k){const m=GA.L()[mi],a=m?.acts?.[k],x=GA.R(m,a?.ref);if(!x)return;go(async()=>{if(!await HS.ask(x.r))return;await step(x.r,()=>grade(x.p,x.q,'',true));if(x.r.err)throw new Error(x.r.err);a.rg=1;await save();GA.draw();msg(`${GA.nm(x)} 다시 채점: ${x.r.score}/${x.q.pts}점`)},null,'💬 고친 전사로 다시 채점')},
  see(mi,ref){const x=GA.R(GA.L()[mi],ref);if(!x)return msg('그 답안을 찾지 못했습니다.');GA.at(x.i,x.q.id);if(x.r.crop)ZE.open(x.i,x.q.id);else msg(GA.nm(x)+' — 답안 캡처가 아직 없습니다.')},
  /* 답 글 안의 A1 기호를 화면 이름(누르면 큰 창)으로 */
  rt(m,mi){return esc(m.t).replace(/\bA(\d{1,4})\b/g,(s)=>{const x=GA.R(m,s);return x?`<button class="lnk ga-ref" onclick="GA.see(${mi},'${s}')" title="큰 창으로 보기">${esc(GA.nm(x))}</button>`:s}).replace(/\n/g,'<br>')},

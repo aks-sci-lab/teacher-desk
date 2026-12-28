@@ -88,3 +88,32 @@ test('개발자 모드가 아니면 지금처럼 채점 앱만 열림', async ()
     assert.deepEqual(did, ['load:']);
     assert.ok(!calls.some(c => c.includes('/take')));
 });
+
+test('채점 앱만 꽉 차게 보는 동안 앞 평가의 AI 초안이 늦게 와도 화면이 비지 않는다', async () => {
+    await start({}, 'plan');
+    wb.solo(true);
+    did = [];
+    for (const step of ['build', 'grade', 'plan']) {
+        wb.show(step);   // 초안이 도착하면 작업대가 스스로 부르는 길
+        assert.deepEqual([step, side.box.hidden, did], [step, false, []]);
+    }
+    assert.match(wb.node.textContent, /블록|계획서/);
+    wb.solo(false);
+    await wb.openDraft(1, 'build');
+    await settle();
+    assert.equal(side.box.hidden, true);
+});
+
+test('채점 앱만 꽉 차게 볼 때도 채점 칸은 옮겨 붙이지 않는다(옮기면 하던 채점이 끊김)', async () => {
+    await wb.openDraft(7, 'build');
+    await settle();
+    const spot = side.box.parentNode;
+    wb.solo(true);
+    assert.deepEqual([side.box.parentNode === spot, side.box.hidden, wb.node.classList.contains('wb-solo')], [true, false, true]);
+    wb.solo(false);
+    await wb.openDraft(7, 'run');
+    await settle();
+    assert.deepEqual([side.box.parentNode === spot, side.box.hidden, wb.node.classList.contains('wb-solo')], [true, true, false]);
+    const src = (await import('node:fs')).readFileSync(new URL('../web/js/views/exam.js', import.meta.url), 'utf8');
+    assert.doesNotMatch(src, /append\(ai\.box\)/);
+});

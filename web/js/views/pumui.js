@@ -48,16 +48,18 @@ async function refresh() {
     if (!r || !parts || sameView(r.draft, st.draft)) return;
     const a = document.activeElement;
     if (a && parts.list.contains(a) && a.matches('input, textarea')) return;
-    const before = st.items.length, was = st.draft;
+    const before = st.items.length, was = st.draft, other = r.draft.id !== was.id;
+    const typing = other && ['title', 'budget', 'summary', 'due'].find(k => parts[k] === a);
+    if (typing && a.value !== (was[typing] || (typing === 'due' && was.due_default) || '')) await api.patch('/api/pumui', { id: was.id, [typing]: a.value });   // 쓰던 글은 앞 품의에
     setState(r);
     for (const k of ['title', 'budget', 'summary', 'due']) {
-        if (document.activeElement === parts[k]) continue;
+        if (document.activeElement === parts[k] && !other) continue;   // 새 품의로 바뀌었으면 커서가 있어도 새로 채움 (12-28)
         parts[k].value = k === 'due' ? (st.draft.due || st.draft.due_default || '') : (st.draft[k] || '');
     }
     drawBytes();
     drawList();
     drawSum();
-    if (st.draft.id !== was.id) toast(`앞 품의는 '${was.stage_name}' 단계라 그대로 두고, 새 품의에 담았어요`, 'info', 6000);
+    if (other) toast(`앞 품의는 '${was.stage_name}' 단계라 그대로 두고, 새 품의에 담았어요`, 'info', 6000);
     else if (st.items.length > before) toast(`🧾 물건 ${st.items.length - before}개가 새로 담겼어요`, 'info', 3000);
 }
 
@@ -335,7 +337,7 @@ function draw() {
 const saveDraft = key => guarded(async e => {
     const v = e.target.value;
     if ((st.draft[key] || '') === v) return;
-    setState(await api.patch('/api/pumui', { [key]: v }));
+    setState(await api.patch('/api/pumui', { id: st.draft.id, [key]: v }));
     drawSum();
 });
 

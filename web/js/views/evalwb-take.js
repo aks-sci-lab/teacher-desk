@@ -68,7 +68,7 @@ function panel(wb, side, info) {
         !no && !info.ready ? el('p.small.wb-warn-line', '채점 기준표에 점수가 빈 수준이 있어요. 넘길 수는 있지만 점수를 채워야 채점할 수 있어요.') : null,
         el('div.row',
             no ? (no.go ? el('button.btn.primary', { type: 'button', onclick: () => wb.go(no.go[1]) }, no.go[0]) : null) : takeButton(wb, side, { primary: true }),
-            el('button.btn', { type: 'button', title: '종이 답안을 스캔해 채점하거나 다른 채점 평가를 볼 때', onclick: () => { wb.taking = true; wb.render(); side.load(''); } }, '채점 첫 화면 열기'))));
+            el('button.btn', { type: 'button', title: '종이 답안을 스캔해 채점하거나 다른 채점 평가를 볼 때', onclick: () => { wb.taking = true; wb.render(); side.load('', '', { draft: wb.cur.id, area: wb.cur.area_id }); } }, '채점 첫 화면 열기'))));
 }
 
 // ④ 채점(태블릿 평가): 넘긴 적 있으면 그 채점 평가를 열고 새 답 수를 알림, 없으면 넘기기 안내 칸.
@@ -81,13 +81,13 @@ export async function gradeStep(wb, side, body) {
     side.box.hidden = true;
     let info = null;
     try { info = await api.get(url(wb)); } catch (e) { toast(e.message || String(e), 'warn'); }
-    if (my !== turn || wb.cur?.id !== id || wb.step !== 'grade') return;
+    if (wb.solo || my !== turn || wb.cur?.id !== id || wb.step !== 'grade') return;
     const ws = info ? info.ws : wb.cur.ws;
     if (ws || !info) {
         showApp();
         side.setTake(info && !blocked(info) ? takeButton(wb, side, { primary: info.fresh > 0,
             label: info.fresh ? `📥 새 답 ${info.fresh}명 넘기기` : '📥 다시 넘기기' }) : null);
-        side.load(ws || '', wb.takeCls?.(), wb.cur.sheet?.mode === 'paper' ? { draft: id, area: wb.cur.area_id } : null);
+        side.load(ws || '', wb.takeCls?.());
         return;
     }
     clear(body, panel(wb, side, info));

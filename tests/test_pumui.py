@@ -160,6 +160,16 @@ class PumuiLogicTests(unittest.TestCase):
         self.assertEqual(read_xls(data), ("품목내역", [pumui.EDUFINE_HEAD, ["비커", "500mL", "개", 2, 3000],
                                                  ["과학 도감", "", "권", 1, 18000], ["배송비(G마켓)", "", "식", 1, 3000]]))
 
+    def test_typed_text_stays_in_its_own_draft(self):
+        """12-28 3차 점검 6: 앞 품의 개요를 쓰는 사이 새 품의가 열려도 쓰던 글은 앞 품의에."""
+        pumui.set_draft(self.db, {"title": "앞 품의"})
+        old = pumui.new_draft(self.db)
+        pumui.set_draft(self.db, {"id": old, "summary": "앞 품의 개요"})
+        self.assertEqual(pumui.current(self.db)["summary"], "")
+        self.assertEqual(self.db.one("SELECT summary FROM pumui_drafts WHERE id = ?", (old,))["summary"], "앞 품의 개요")
+        with self.assertRaises(ValueError):
+            pumui.set_draft(self.db, {"id": 99999, "title": "없음"})
+
     def test_rev_due_and_fingerprint(self):
         """E3-0: 고칠 때마다 판 +1, 지문 = 번호-판-합계, 엑셀을 받은 뒤 고치면 '다시 받기'."""
         st = pumui.state(self.db)

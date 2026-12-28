@@ -68,7 +68,7 @@ class BumpTests(unittest.TestCase):
         self.assertEqual(cl[-3:], ['- 2026-12-10: 0.6.236 알파 고침(선생님 "해 줘"): 됨 — Claude Code',
                                    "- 2026-12-11: 0.6.236 베타 — Copilot",
                                    "- 2026-12-11: 0.6.236 #1·#2 를 한 번에 합침"])
-        self.assertEqual(self.r("docs/WHATSNEW.md").splitlines()[-1], "- 0.6.236: 알파 단추가 생겼어요. 베타도요.")
+        self.assertEqual(self.r("docs/WHATSNEW.md").splitlines()[-2:], ["- 0.6.236: 알파 단추가 생겼어요.", "- 0.6.236: 베타도요."])
         pc = self.r("docs/PC-CHECKS.md")
         self.assertIn("2. **둘째**: 본다.\n3. **베타**: 화면 — 기능. ① 본다 → 되면 됨\n\n## 수업 진도표", pc)
         self.assertIn("- 진도 하나.\n- **알파**: 화면 — 기능. ① 확인 → 되면 됨\n\n## 쿨메신저", pc)
@@ -108,7 +108,7 @@ class BumpTests(unittest.TestCase):
         self.frag("2026-12-10-c2.md", "## CHANGELOG\n- 본문에 '(다음 판)' 이라는 말이 있어도 됨\n")
         self.assertEqual(bump.check(self.root), [])
         self.assertEqual(bump.plan(self.root)["leftover"], ["- 2026-12-10 (다음 판) 쌍점 빠짐"])
-        self.assertEqual(self.r("docs/WHATSNEW.md"), "# 새로\n- 0.6.235: 지난 판.\n- 0.6.236: 안내가 떠요. 품의 칸. 조각 줄.\n")
+        self.assertEqual(self.r("docs/WHATSNEW.md"), "# 새로\n- 0.6.235: 지난 판.\n- 0.6.236: 안내가 떠요.\n- 0.6.236: 품의 칸.\n- 0.6.236: 조각 줄.\n")
 
     def test_no_fragments_still_marks_version(self):
         res = self.run_bump(today="2026-12-12")
