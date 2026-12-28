@@ -49,6 +49,14 @@ class Clean(unittest.TestCase):
         self.assertIn('data-with="e3"', self.ok('<p data-step="9">힘</p>')[0])     # 없는 차례는 마지막에
         self.assertNotIn("data-", self.ok(html=HTML.replace('<x-i id="e2"', '<x-i data-step="2" id="e2"'))[0].split('id="e2"')[1].split("/x-i")[0])
 
+    def test_what_shows_before_the_click(self):
+        self.assertEqual(slideclean.early(self.ok()[0], BASE), ["이름표 '늘어난 길이'"])
+        self.assertEqual(slideclean.early(self.ok(html=HTML.replace('<path data-step="1"', "<path"))[0], BASE)[0], "svg(left:900px, top:300px) 의 도형 1개 가운데 1개")
+        still = copy.deepcopy(BASE)
+        for x in (x for col in still["cols"] for x in col):
+            x["step"] = 0
+        self.assertEqual(slideclean.early(self.ok()[0], still), [])   # 누르기가 없는 장은 볼 것 없음
+
     def test_answer_in_a_code_box(self):
         self.assertEqual(self.ok(html=f"여기 있어요\n```html\n{HTML}\n```")[0], self.ok()[0])
 

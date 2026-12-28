@@ -106,6 +106,8 @@ export const SHEET_CSS = `
 .dz x-i, .dz x-m, .dz x-bar { display: block; } .dz x-i { flex: 0 1 auto; min-width: auto; white-space: pre-line; }
 .dz x-bar svg { display: block; overflow: visible; } .dz svg.abs { overflow: visible; } .dz .off { visibility: hidden; }
 .dz x-i > .it, .dz x-i > .it .ln { font-size: inherit; color: inherit; line-height: inherit; } .dz .hl .bx { background: none; outline: 0; }
+/* 앱이 붙이는 것은 AI 가 고칠 수 없으므로 재기(gauge.js)에 걸리지 않는 크기와 진하기로 */
+.dz .tag { font-size: 28px; line-height: 38px; } .dz .again { opacity: 1; }
 .dz .key svg g { stroke-width: 0; } .dz x-i > .it.key svg g { stroke-width: 26; }
 .dz x-i > .fig { height: 100%; max-height: none; min-height: 0; } .dz .fig .say, .dz .fig .org { font-size: 28px; }
 `;

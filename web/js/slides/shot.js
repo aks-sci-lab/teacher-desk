@@ -5,9 +5,9 @@ import { embedFonts } from './fonts.js';
 import { SHEET_CSS } from './theme.js';
 import { offstage } from './gauge.js';
 
-const TAG = 2.6;   // '보충' 표시가 앞에 붙는 너비(em)
+const TAG = 3;   // '보충' 표시가 앞에 붙는 너비(em)
 
-// 원고의 장 → { 자리표: [한 줄로 썼을 때 너비 em, 높이 em(식만)] }. 이름은 desk/slideclean.py spots 와 같음
+// 원고의 장 → { 자리표: [한 줄로 썼을 때 너비 em, 높이 em(식, 그리고 분수가 들어 줄보다 큰 글)] }. 이름은 desk/slideclean.py spots 와 같음
 export async function sizes(slides) {
     const sheets = slides.map(() => { const s = document.createElement('div'); s.className = 'sheet'; return s; });
     return offstage(sheets, (sheet, i) => {
@@ -20,7 +20,8 @@ export async function sizes(slides) {
             const n = document.createElement('span');
             if (bold) n.className = 'w7';
             n.append(...rich(words));
-            out[key] = [+(width(n) + (tag ? TAG : 0)).toFixed(1), 0];
+            const w = width(n), tall = Math.max(0, ...[...n.querySelectorAll('.m > svg')].map(q => q.getBoundingClientRect().height)) / 100;
+            out[key] = [+(w + (tag ? TAG : 0)).toFixed(1), tall > 1.45 ? +tall.toFixed(1) : 0];
         };
         if (slide.eye || slide.sec) put('eye', slide.eye || slide.sec, { bold: true });
         if (slide.title) put('title', slide.title, { bold: true });

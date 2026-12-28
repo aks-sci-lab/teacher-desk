@@ -58,6 +58,9 @@ test('재기: 나감·겹침·작은 글자·흐린 글자·가림', () => {
     has(say(text('가', 128, 200, 300, { c: 'E0E4EA' })), '비슷함');
     const rect = { k: 'shape', g: 'rect', x: 100, y: 180, w: 400, h: 200, f: '2B6CB0' };
     has(say(text('가', 128, 200, 300), rect), '가림');
+    const frac = { ...rect, y: 252 };   // 글 줄(200~244)은 비켰지만 글 속 분수(~256)는 덮음
+    assert.deepEqual(say(text('가', 128, 200, 300), frac), []);
+    has(say(text('가', 128, 200, 300, { mt: 196, mb: 256 }), frac), '가림');
     has(say(rect, text('가', 128, 200, 600, { c: 'FFFFFF' })), '칸 밖으로');
     has(say({ ...rect, x: 1800 }), '화면 밖');
     has(say({ k: 'shape', g: 'path', d: '', b: { x: 0, y: 1000, w: 10, h: 200 } }), '화면 밖');

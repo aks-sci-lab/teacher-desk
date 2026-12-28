@@ -17,7 +17,7 @@ export function gauge(sc) {
         if (it.k === 'shape' && it.g === 'path' && it.f) under.push({ i, path: 1, f: it.f });
         const area = it.k === 'shape' && (it.b || it);
         if (area && (area.x < -4 || area.y < -4 || area.x + area.w > 1924 || area.y + area.h > 1084)) say.push(`도형(왼쪽 ${Math.round(area.x)}, 위 ${Math.round(area.y)}, 너비 ${Math.round(area.w)}, 높이 ${Math.round(area.h)})이 화면 밖으로 나감`);
-        if (it.k === 'text') for (const p of it.paras) marks.push({ i, name: words(p), l: p.ix, t: p.y + p.fs * .22, r: p.ix + p.iw, b: p.y + p.fs * 1.28 + (p.n - 1) * p.lh, fs: p.fs, c: p.c });
+        if (it.k === 'text') for (const p of it.paras) marks.push({ i, name: words(p), l: p.ix, t: Math.min(p.y + p.fs * .22, p.mt ?? 1e9), r: p.ix + p.iw, b: Math.max(p.y + p.fs * 1.28 + (p.n - 1) * p.lh, p.mb ?? 0), fs: p.fs, c: p.c, math: p.mb !== undefined });
         if (it.k === 'eq') marks.push({ i, name: `$${it.tex.slice(0, 18)}$`, l: it.x, t: it.y, r: it.x + it.w, b: it.y + it.h, fs: it.fs, c: it.c });
         if (it.k === 'pic' && !it.svg && (it.w < 120 || it.h < 90)) say.push(`그림이 ${Math.round(it.w)}×${Math.round(it.h)} 로 너무 작음 (그림 자리의 width·height 를 키우세요)`);
         if (it.k === 'table' || (it.k === 'pic' && !it.svg)) marks.push({ i, name: it.k === 'table' ? '표' : '그림', l: it.x, t: it.y, r: it.x + it.w, b: it.y + it.h, fs: 34, c: null });
@@ -31,7 +31,7 @@ export function gauge(sc) {
         if (m.c && !under.some(u => u.path && u.i < m.i && !floor) && contrast(m.c, floor?.f || sc.bg) < 3) say.push(`'${m.name}' 글자색과 바탕색이 비슷함`);
         for (const u of under.filter(x => !x.path)) {
             const [w, h] = hit(m, u);
-            if (u.i > m.i && w > 4 && h > m.fs * .3) say.push(`'${m.name}' 위를 도형이 가림`);
+            if (u.i > m.i && w > 4 && h > (m.math ? 2 : m.fs * .3)) say.push(`'${m.name}' 위를 도형이 가림`);
             else if (u.i <= m.i && u.l <= m.l && u.t <= m.t + 4 && u.r > m.l + 20 && u.b > m.t + 20 && (m.r > u.r + 4 || m.b > u.b + 6) && u.r - u.l > 100 && u.b - u.t > 60) {
                 say.push(`'${m.name}' 이 바탕 칸 밖으로 ${Math.round(Math.max(m.r - u.r, m.b - u.b))}px 나감`);
             }

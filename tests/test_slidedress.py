@@ -9,7 +9,7 @@ from tests import test_slidenotes
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 20
 SPOTS = {"s1": '<x-i id="title" class="title"/><x-i id="p1" class="body"/>', "s3": '<x-i id="title" class="title"/><x-i id="q1" class="body"/>'}
 PIC = '<svg class="abs" style="left:900px;top:300px" width="400" height="300" viewBox="0 0 400 300"><rect x="0" y="0" width="90" height="90" fill="var(--main)"/></svg>'
-SEE = {"s1": {"p1": [5.5, 0]}, "s3": {"q1": [5.5, 0]}}
+SEE = {"s1": {"p1": [5.5, 0]}, "s2": {"a1": [5.5, 0]}, "s3": {"q1": [5.5, 0]}}
 
 
 class Flow(test_slidenotes.Flow):
@@ -75,6 +75,25 @@ class Flow(test_slidenotes.Flow):
         self.seen("s1", 2, ["나감"], None)
         self.assertIsNone(self.design(0))
         self.assertIn("기본 모양", self.run_now()["said"][0]["text"])
+
+    def test_says_the_real_reason(self):
+        """버린 까닭은 잰 그대로. 괄호 안 AI 에게 하는 말은 뺌."""
+        self.replies = [SPOTS["s1"], SPOTS["s1"]]
+        self.go("s1")
+        self.seen("s1", 1, ["나감", "겹침"], None)
+        self.seen("s1", 2, ["'가' 글자색과 바탕색이 비슷함 (더 진하게)"], None)
+        self.assertEqual(self.run_now()["said"][0]["text"], "고칠 곳이 남아 기본 모양으로 두었어요: '가' 글자색과 바탕색이 비슷함")
+
+    def test_told_what_shows_before_the_click(self):
+        """누르기 전에 보이는 그림은 문제로 세지 않고, 한 번 살펴보게만 함."""
+        html = "".join(f'<x-i id="{k}" class="body"/>' for k in ("eye", "title", "a1", "a2", "f1", "a3")) + PIC
+        self.replies = [html, html]
+        self.go("s2")
+        self.seen("s2", 1, (), None)
+        self.assertIn("svg(left:900px, top:300px) 의 도형 1개 가운데 1개", self.asked[1]["prompt"])
+        self.assertIn("잰 것으로는 문제없음", self.asked[1]["prompt"])
+        self.seen("s2", 2, (), None)
+        self.assertIn("<svg", self.design(1)["html"])
 
     def test_bad_answers(self):
         """못 쓸 답은 까닭과 함께 한 번 더. 고친 것이 못 쓸 것이면 처음 것."""

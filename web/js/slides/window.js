@@ -27,6 +27,7 @@ import { isHole } from './cutmath.js';
 import { AI_WARN, fileName, savePop } from './save.js';
 import { cutsIn } from './export.js';
 
+const plainSay = (kept, i) => ([...kept.values()][i]?.weighed?.[0] || '글이 길어요').replace(/ \([^)]*\)$/, '');   // 괄호 안은 AI 에게 하는 말
 const THUMB = 176;   // 목록 작은 그림 너비(px)
 const bytesOf = async f => new Uint8Array(await f.arrayBuffer());
 
@@ -257,7 +258,7 @@ class SlideWin {
         const holes = this.holes([s]);
         const mine = this.data.marks.filter(m => m.slide === s.id);
         return { bad: [...(c?.say || []), ...mine.filter(m => m.bad).map(m => m.text)], see: [...mine.filter(m => !m.bad).map(m => m.text),
-            ...(s.design?.off ? ['내용이 바뀌어 디자인과 안 맞아요. 이 장은 기본 모양으로 보여요'] : s.design?.over ? ['글이 디자인 자리보다 길어요. 이 장은 기본 모양으로 보여요'] : []),
+            ...(s.design?.off ? ['내용이 바뀌어 디자인과 안 맞아요. 이 장은 기본 모양으로 보여요'] : s.design?.over ? [`디자인 자리에 안 맞아 이 장은 기본 모양으로 보여요: ${plainSay(this.kept, i)}`] : []),
             ...(holes ? [`그림 자리 ${holes}곳이 비어 있어요. 누르면 교과서에서 잘라 넣고, 그림 파일을 끌어 놓아도 돼요`] : []),
             ...(c?.sparse && !c.say.length && !s.beyond ? [`내용 자리의 ${Math.round(c.fill * 100)}%만 찼어요. 앞뒤 장과 합칠지 봐 주세요`] : [])] };
     }
