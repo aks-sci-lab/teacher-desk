@@ -8,7 +8,7 @@ Object.assign(PF,{
  async frontPg(D,th,sig,ink,old){const P=D.rep.length,turn=r=>{D.rep=D.rep.map((_,i)=>D.rep[(i+r)%P])},O=D.of;if(D.mode!=='seq'||P<2||!O)return;/* of = 쪽마다 어느 무리(쪽 자리)인지 */
   if(old?.th?.[0]){const v=await pgSig({img:old.th[0],imgId:'fr@'+old.at});turn(D.rep.reduce((m,t,i)=>corr(sig[t],v)>corr(sig[D.rep[m]],v)?i:m,0))}if(D.fr=old?.fr)return;
   const B=PF.blankT(ink),I=[...th.keys()].filter(t=>ink[t]>=B),n=Array(P).fill(0),y=Array(P).fill(0);for(const t of I.slice(0,P*8)){const k=D.rep.findIndex(r=>O.get(r)===O.get(t));if(k<0)continue;n[k]++;if((await PF.lineMask(th[t])).sure)y[k]++}
-  const R=y.map((v,k)=>v/(n[k]||1)),row=y[0]?R[0]<=.3&&Math.max(...R)>=.6:y.some((v,k)=>v>1||v&&v===n[k]),odd=!old&&th.length<48&&I.length%P>0&&!(R[0]>=.6&&R.every((x,k)=>!k||x<=.2));/* 이름 칸이 첫 쪽에만 보이면 쪽 수가 남아도 앞쪽이 분명함 */
+  const R=y.map((v,k)=>v/(n[k]||1)),row=y[0]?R[0]<=.3&&Math.max(...R)>=.6:y.some((v,k)=>v>1||v&&v===n[k]),odd=!old&&th.length<48&&I.length%P>0;/* 첫 쪽에만 이름 칸이 보여도 물음: 뒤쪽의 결과 표도 이름 칸처럼 보임 */
   if(row||odd){turn(await PF.frontAsk(D.rep.map(t=>th[t]),row));D.fr=1}},
  frontAsk(L,row){return PF.askPic('앞쪽 고르기',`<h3 tabindex="-1" autofocus style="outline:0">📄 어느 쪽이 앞쪽(1쪽)인가요?</h3><p>${row?'스캔 첫 장에 이름 칸이 보이지 않습니다':`쪽 수가 ${L.length}쪽씩 나누어떨어지지 않습니다`}. 뒤쪽부터 스캔했거나 빠진 장이 있으면 다른 학생의 쪽과 묶일 수 있어 여쭙니다.</p><div class="poc">${L.map((u,k)=>`<section><div class="pog"><div><figure style="max-width:100%"><img src="${u}" alt="스캔 ${k+1}번째 쪽"></figure></div></div><button class="btn" data-v="${k}">이 쪽이 앞쪽</button></section>`).join('')}</div>`,'앞쪽을 골라 주세요. 고르기 전에는 묶지 않습니다.')},
  /* 그림을 보고 고르는 창: 누른 단추의 data-v(숫자)를 돌려줌. 고르기 전에는 닫히지 않음(짐작해 묶지 않기 위해) */

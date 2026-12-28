@@ -33,11 +33,12 @@ const front=async(pages,pick,{P=2,old,mode='seq'}={})=>{const Q=[],c=vm.createCo
  vm.runInContext('var PF={'+cut(' blankT(ink){',' period(sig,')+'};'+JS('24-page-order.js')+';this.PF=PF',c);c.PF.lineMask=async u=>pages[u].row?{sure:1}:{};c.PF.frontAsk=async(L,row)=>{Q.push(row?'줄':'쪽 수');return pick};
  await c.PF.frontPg(D,[...Array(N).keys()],pages.map(x=>vec({[x.look]:1})),pages.map(()=>.1),old);return[Q.join(),D.rep.map(t=>pages[t].look).join(),D.fr]};
 const f={look:0,row:1},b={look:1},f0={look:0},t={look:1,row:1},rep=(n,...x)=>Array(n).fill(x).flat();
-test('스캔만으로 시작해도 앞쪽부터 스캔한 반은 앞쪽을 여쭙지 않는다',async()=>{for(const C of[rep(6,f,b),[...rep(5,f,b),f],[...rep(2,f,b),f,...rep(3,f,b)],rep(6,f0,b),rep(6,f,t),[...rep(5,f,b),f0,b]])assert.deepEqual(await front(C,1),['','0,1',undefined]);
+test('스캔만으로 시작해도 앞쪽부터 스캔한 반은 앞쪽을 여쭙지 않는다',async()=>{for(const C of[rep(6,f,b),rep(6,f0,b),rep(6,f,t),[...rep(5,f,b),f0,b]])assert.deepEqual(await front(C,1),['','0,1',undefined]);
  assert.equal((await front(rep(6,b,f),1,{mode:'file'}))[0],'','학생마다 파일 하나면 그대로')});
 test('스캔 첫 쪽에 이름 칸이 없고 다른 쪽에 있거나 쪽 수가 남으면 앞쪽을 여쭙고, 고른 쪽을 1쪽으로 한다',async()=>{
  assert.deepEqual(await front(rep(6,b,f),1),['줄','0,1',1],'뒤쪽부터 스캔한 반');assert.deepEqual(await front(rep(6,b,f).slice(0,-1),1),['줄','0,1',1]);
  assert.deepEqual(await front(rep(6,f0,t),0),['줄','0,1',1],'앞쪽 이름은 글자뿐, 뒤쪽에 짧은 표: 첫 쪽을 고르면 그대로');
- assert.deepEqual(await front(rep(6,f0,b).slice(1),1),['쪽 수','0,1',1],'이름 칸을 못 찾아도 첫 장이 빠지면 쪽 수가 남음')});
+ assert.deepEqual(await front(rep(6,f0,b).slice(1),1),['쪽 수','0,1',1],'이름 칸을 못 찾아도 첫 장이 빠지면 쪽 수가 남음');
+ for(const C of[[...rep(5,f,b),f],[...rep(2,f,b),f,...rep(3,f,b)]])assert.deepEqual(await front(C,0),['쪽 수','0,1',1],'첫 쪽에만 이름 칸이 보여도 쪽 수가 남으면 물음')});
 test('다시 묶을 때는 지금 1쪽을 그대로 1쪽으로 두고, 이미 고른 평가는 다시 여쭙지 않는다',async()=>{
  assert.deepEqual(await front(rep(6,b,f),0,{old:{th:['0'],at:1}}),['','0,1',undefined],'1쪽 = 앞쪽');assert.deepEqual(await front(rep(6,b,f),0,{old:{th:['1'],at:1,fr:1}}),['','1,0',1],'선생님이 고른 1쪽 = 뒤쪽')});
