@@ -529,6 +529,8 @@ def get_item(app, q, body, item_id):
         e["context"] = extract.event_context(it.get("body") or "", e["date"], ref)
     it["ai"] = ai.item_ai(app.db, it, app.item_ai)
     it["who"] = extract.sender_info(it["source"], it.get("body") or "", it.get("file_path"))
+    from . import hwpown
+    it["docs"] = hwpown.docs_of(app, it["id"])   # 이 자료로 만든 한글 문서 ('만든 것' 줄)
     for k in ("ai_summary", "ai_summary_hash", "ai_summary_at", "ai_summary_model"):
         it.pop(k, None)
     p = _item_file(app, it)
