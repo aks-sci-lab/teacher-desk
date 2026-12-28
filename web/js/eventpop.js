@@ -6,6 +6,7 @@
 // - '할 일'은 달력 일정을 만들지 않고 날짜가 붙은 할 일 하나 (브리핑 할 일 칸).
 //
 // openEventPop(누른 것, { item_id, candidate, date, end_date, time, text, kind, category, added, onDone, onUndo })
+//   hide_key: 브리핑 AI 줄에서 열었을 때 그 줄 이름표 — 할 일로 넣으면 서버가 그 줄을 숨기고, 할 일을 지우면 다시 보임.
 //   kind: 'event' | 'deadline' | 'todo'. added: 이미 달력에 있는 날짜면 ✓ 만 보여 줌.
 //   onDone({ kind, id, date, time, text }) 넣은 뒤, onUndo() 되돌린 뒤 (부른 화면이 ✓ 를 다시 그림).
 import { api } from './api.js';
@@ -117,6 +118,7 @@ const dropEvent = ev => api.del(eventUrl(ev));
 // 할 일: 날짜(있으면)가 붙은 할 일 하나. 받은 자료에서 만들면 그 자료에 이어 둠 (자료 칩)
 async function putTodo(o, text, date, time) {
     const body = { text, origin: 'manual' };
+    if (o.hide_key) body.hide_key = o.hide_key;
     if (date) body.date = date;
     if (date && time) body.time = time;
     if (o.item_id != null) body.item_id = o.item_id;
