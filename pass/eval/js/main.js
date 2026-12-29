@@ -4,6 +4,7 @@ import { createStore, pickDraft } from './store.js';
 import { openEval, makeCloud } from './loader.js';
 import { mountSheet } from './render.js';
 import { cloudDelay, sameAnswers } from './cloud/session.js';
+import { applyQuestions, aiItems } from './studentai/index.js';
 import { SID_RE, normName, pickEval, nameHash, whoKey, seatCode, lastWho, rememberWho } from './cloud/selfseat.js';
 
 const app = document.getElementById('app');
@@ -158,6 +159,8 @@ async function enter(code, target = evalId, env = {}) {
     // 제출했는지는 클라우드가 기준(선생님이 제출을 다시 열었을 수 있음)
     const draft = useLocal ? { ...local, submittedAt: cloud ? cloud.submittedAt : local.submittedAt }
         : pick ? { answers: cloud.answers, submittedAt: cloud.submittedAt, savedAt: cloud.savedAt, trace: cloud.trace } : null;
+    // AI 질문은 클라우드에 있는 것이 기준: 태블릿을 바꾸거나 저장 전에 꺼졌어도 번호·대화를 이어 감
+    const start = cloud && (draft || cloud.questions.length) ? applyQuestions(sheet, (draft && draft.answers) || {}, cloud.questions) : draft && draft.answers;
     let cloudAt = cloud ? (useLocal ? local.cloudAt : cloud.savedAt) : 0; // 이 기기 글이 마지막으로 전달된 서버 시각
     document.title = sheet.title;
     let view = null, timer = 0, dirty = false;
@@ -177,8 +180,33 @@ async function enter(code, target = evalId, env = {}) {
         paintStatus();
     };
 
+    // ---- 마감 1분 전 알림: 그때 평가 정보를 다시 읽어(선생님이 시간을 늘렸을 수 있음) 정말 1분 남았을 때만 ----
+    let closesAt = res.closesAt || 0, ended = false, endLooks = 0;
+    const hasAi = aiItems(sheet).length > 0;
+    async function watchClose() {
+        if (!res.closeInfo || !closesAt || !view) return;
+        const left = closesAt - res.now();
+        if (left > 61_000) { setTimeout(watchClose, Math.min(left - 60_000, 600_000)); return; }
+        let c = null;
+        try { c = await res.closeInfo(); } catch (e) { c = { closed: left <= 0, closesAt }; } // 못 읽으면 알고 있던 시각으로
+        closesAt = c.closesAt || closesAt;
+        const now = closesAt - res.now();
+        if (c.closed) {
+            ended = true;
+            view.setNotice(hasAi ? '평가가 마감됐어요. 더 질문할 수 없어요.' : '평가가 마감됐어요.');
+            if (endLooks++ < 10) setTimeout(watchClose, 30_000); // 5분 동안은 선생님이 시간을 늘렸는지 더 봄
+        } else if (now > 61_000) {
+            ended = false; endLooks = 0;
+            view.setNotice('');
+            watchClose();
+        } else {
+            view.setNotice(hasAi ? '마감 1분 전이에요. 질문은 지금 보내야 답을 받을 수 있어요. 제출도 잊지 마세요.' : '마감 1분 전이에요. 다 썼으면 지금 제출해 주세요.');
+            setTimeout(watchClose, Math.max(now, 0) + 1500);
+        }
+    }
+
     // ---- 클라우드 저장(바뀐 것이 있을 때만 2분마다, 마감 5분 전부터 30초마다 — cloud/session.js cloudDelay) ----
-    let cTimer = 0, cDirty = false, cBusy = false, cFail = 0;
+    let cTimer = 0, cDirty = false, cBusy = false, cFail = 0, cNow = false;
     const schedule = (ms) => { if (res.cloud && !cTimer) cTimer = setTimeout(() => { cTimer = 0; syncCloud(); }, ms); };
     async function syncCloud() {
         if (!res.cloud || !view) return;
@@ -189,6 +217,7 @@ async function enter(code, target = evalId, env = {}) {
         try {
             const r = await res.cloud.save(view.getAnswers(), view.getTrace());
             cFail = 0;
+            if (ended) { ended = false; view.setNotice(''); } // 마감 뒤 선생님이 시간을 늘려 줌
             cloudAt = r.at; dirty = true; flush(); // 전달한 때를 이 기기 글에도 적어 둠
             st.cloud = `☁ 선생님께 전달됨 ${clock(r.at)}`; st.kind = 'ok';
         } catch (e) {
@@ -198,20 +227,27 @@ async function enter(code, target = evalId, env = {}) {
             if (!(e && (e.kind === 'toobig' || e.kind === 'denied'))) schedule(CLOUD_RETRY[Math.min(cFail - 1, CLOUD_RETRY.length - 1)]);
         } finally {
             cBusy = false;
-            if (cDirty && cFail === 0) schedule(cloudDelay(res.now(), res.closesAt));
+            if (cNow) { clearTimeout(cTimer); cTimer = 0; }
+            if (cDirty && cFail === 0) schedule(cNow ? 0 : cloudDelay(res.now(), closesAt));
+            cNow = false;
         }
         paintStatus();
     }
-    const markCloud = () => { cDirty = true; schedule(cloudDelay(res.now(), res.closesAt)); };
+    const markCloud = () => { cDirty = true; schedule(cloudDelay(res.now(), closesAt)); };
+    // 2분을 기다리지 않고 바로(문항을 넘길 때·AI 질문을 보냈을 때). 보내는 중이면 끝나자마자 한 번 더
+    const saveNow = () => { flush(); if (!cDirty) return; if (cBusy) { cNow = true; return; } clearTimeout(cTimer); cTimer = 0; syncCloud(); };
 
     view = mountSheet(app, sheet, {
-        answers: draft && draft.answers,
+        answers: start,
         trace: draft && draft.trace,
         submittedAt: draft && draft.submittedAt,
         meta: res.meta,
+        code: res.code,
         askAI: res.askAI,
         checkAI: res.checkAI,
         aiLimit: res.aiLimit,
+        loadQuestions: res.loadQuestions,
+        saveNow,
         submit: res.submit,
         onChange: () => {
             dirty = true;
@@ -221,7 +257,7 @@ async function enter(code, target = evalId, env = {}) {
             timer = setTimeout(flush, SAVE_DELAY);
         },
         // [다음]·[이전]을 누르면 기다리지 않고 바로 저장(이 기기 + 선생님께 전달) — 선생님 12-16 "다음으로 넘어갈 때 저장"
-        onStep: () => { flush(); if (cDirty) { clearTimeout(cTimer); cTimer = 0; syncCloud(); } },
+        onStep: saveNow,
         onSubmitted: () => { cloudAt = view.ctx.state.submittedAt || cloudAt; dirty = true; flush(); st.cloud = `☁ 제출 완료 ${clock(view.ctx.state.submittedAt || Date.now())}`; st.kind = 'ok'; cDirty = false; paintStatus(); },
     });
     if (res.cloud) {
@@ -229,13 +265,13 @@ async function enter(code, target = evalId, env = {}) {
         else st.cloud = '☁ 쓴 글은 2분마다 선생님께 전달돼요(제출하면 바로)';
         st.kind = 'ok';
         paintStatus();
-        if (useLocal && !sameAnswers(sheet, local.answers, cloud.answers)) markCloud(); // 이 기기에만 있던 글을 올림
+        // 이 기기에만 있던 글을 올림. 질문만 이어 붙인 것이면 제출한 뒤에는 안 올림('쓰는 중'으로 바뀌지 않게)
+        if (start && ((useLocal && !sameAnswers(sheet, local.answers, cloud.answers)) || (!(draft && draft.submittedAt) && !sameAnswers(sheet, start, cloud.answers)))) markCloud();
+        watchClose();
     } else if (draft) {
         view.setSaveStatus(`이어서 쓰는 중 · ${clock(draft.savedAt)}에 저장한 글을 불러왔어요`, 'ok');
     }
-    document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'hidden') { flush(); if (cDirty) { clearTimeout(cTimer); cTimer = 0; syncCloud(); } }
-    });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveNow(); });
     addEventListener('pagehide', flush);
     if (res.demo) {
         app.append(h('p', { class: 'demo-foot' }, h('button', {

@@ -3,6 +3,7 @@
 import { CloudError, makeWrite, SERVER } from './fs.js';
 import { allItems, progress, cleanAnswers, cleanTrace, blankAnswer } from '../sheet.js';
 import { normCode } from '../store.js';
+import { aiItems, replyOf, WAIT_TEXT } from '../studentai/rules.js';
 
 export const AI_WAIT_MS = 60000; // 질문을 보낸 뒤 AI 답을 기다리는 시간
 export const AI_POLL_MS = 2500;
@@ -98,6 +99,7 @@ export function createSession(client, evalId, rawCode, opts = {}) {
     let seatSent = ''; // 자리 칸(상태·진행·기록)을 마지막으로 보낸 내용 — 답도 자리도 그대로면 아예 안 보냄
     let lastAt = 0;
     let sheetRef = null;
+    let closesAt = 0; // 마지막으로 읽은 마감 시각(선생님이 늘리거나 일찍 닫을 수 있음 → closeInfo)
     let chain = Promise.resolve(); // 저장은 한 번에 하나씩
 
     // 입장: 평가 확인 → 자리(인증코드) 잡기 → 문항 읽기. 실패는 CloudError(학생에게 그대로 보여 줄 글).
@@ -112,6 +114,7 @@ export function createSession(client, evalId, rawCode, opts = {}) {
         if (who && meta.check && !opts.selfSeat.force && !(await client.get(`${evalRel}/who/${who}`))) {
             throw new CloudError('학번과 이름이 명렬과 달라요. 다시 확인해 입력해 주세요.', 'who');
         }
+        closesAt = Number(meta.closesAt) || 0;
         let seat = null;
         try { seat = await client.get(seatRel); } catch (e) { if (e.kind !== 'denied') throw e; }
         if (!seat || seat.uid !== client.uid()) { // 규칙상 읽히면 내 자리지만, 주인을 직접 확인해 둔다
@@ -157,6 +160,7 @@ export function createSession(client, evalId, rawCode, opts = {}) {
             trace: seat && seat.trace ? seat.trace : null,
             submittedAt: (seat && seat.submittedAt) || 0,
             savedAt: (seat && seat.savedAt) || 0,
+            questions: aiItems(sheet).length ? await questions() : [],
             claim: (seat && seat.claimedAt) || 0, // 이 기기가 자리를 잡은 서버 시각 — 다른 기기로 바꿔 쓴 적이 있는지 봄(store.js pickDraft)
         };
     }
@@ -196,36 +200,61 @@ export function createSession(client, evalId, rawCode, opts = {}) {
         return p;
     }
 
+    // 이 자리가 지금까지 보낸 질문을 1번부터 차례로(없는 번호가 나올 때까지) — 새 태블릿도 내 자리면 읽을 수 있음
+    async function questions() {
+        const out = [];
+        for (let n = 1; n <= 200; n++) {
+            const d = await client.get(`${evalRel}/qs/${code}~${n}`);
+            if (!d) break;
+            out.push({ ...d, n });
+        }
+        return out;
+    }
+
+    // 평가 정보를 다시 읽어 마감을 확인 → {closed, closesAt}
+    async function closeInfo() {
+        const meta = await client.getTimed(evalRel);
+        if (meta) closesAt = Number(meta.closesAt) || 0;
+        return { closed: !meta || meta.status !== 'open' || (closesAt > 0 && client.serverNow() >= closesAt), closesAt };
+    }
+
     // AI 질문 하나를 기록(번호·글자 수는 규칙이 지킴)하고 데스크 AI 의 답을 기다린다(desk/studentai.py 가 답을 닮).
     // 문서 이름 {코드}~{번호} — 번호는 평가 전체에서 차례대로(질문 횟수가 평가 전체라서), 어느 AI 칸 질문인지는 item 칸.
+    // → {a, rej?, back?, failed?}(studentai/rules.js replyOf). onSent: 질문이 전달된 순간(답을 기다리기 전).
+    // 그 번호에 다른 질문이 이미 있으면(다른 태블릿에서 보냄) kind 'taken' — 화면이 questions() 로 번호를 맞춰 다시 보냄.
     // 못 보냈으면 error.kept === false(질문 횟수를 쓰지 않음), 보냈는데 답이 없으면 kept === true(kind 'noanswer' 면 나중에 checkAI 로).
-    async function askAI(itemId, text, rec) {
+    async function askAI(itemId, text, rec, onSent) {
         const qrel = `${evalRel}/qs/${code}~${rec.n}`;
         const q = { n: rec.n, item: itemId, text, at: SERVER, ms: Math.max(0, Math.round(rec.ms || 0)), pa: rec.pa || 0, big: rec.big || 0, st: 'pending' };
         try {
             await client.commit([makeWrite(name(qrel), q, { create: true })]);
         } catch (e) {
-            if (e.kind !== 'exists') { // 이미 있으면 앞서 보낸 것이 도착한 것 → 답만 기다림
-                throw Object.assign(new CloudError(e.kind === 'denied'
+            // 이미 있으면: 같은 글이면 앞서 보낸 것이 도착한 것 → 답만 기다림. 다른 글이면 번호가 어긋난 것(옛 답을 새 질문의 답으로 보이면 안 됨)
+            let had = null;
+            if (e.kind === 'exists' || e.kind === 'denied') { try { had = await client.get(qrel); } catch (x) { had = null; } }
+            if (had && had.text !== text) throw Object.assign(new CloudError('앞서 보낸 질문이 있어 번호를 맞추지 못했어요. 다시 보내 보세요.', 'taken'), { kept: false });
+            if (!had) {
+                let closed = false;
+                if (e.kind === 'denied') { try { closed = (await closeInfo()).closed; } catch (x) { closed = false; } }
+                throw Object.assign(new CloudError(closed ? '평가가 마감돼서 질문을 보내지 못했어요.' : e.kind === 'denied'
                     ? '질문을 보내지 못했어요. 질문 횟수나 글자 수를 넘었을 수 있어요. 선생님께 말해 주세요.' : `${e.message} 질문은 아직 보내지 않았어요. 다시 보내 보세요.`, e.kind), { kept: false });
             }
         }
+        if (onSent) onSent();
         const t0 = Date.now();
         for (;;) {
             const r = await checkAI(rec.n);
-            if (r && typeof r.a === 'string') return r.a;
-            if (Date.now() - t0 >= wait) throw Object.assign(new CloudError('선생님 PC 의 AI 가 아직 답하지 않았어요. 질문은 전달됐어요. 조금 뒤 [답 다시 확인]을 눌러 보세요.', 'noanswer'), { kept: true });
+            if (r) return r;
+            if (Date.now() - t0 >= wait) throw Object.assign(new CloudError(WAIT_TEXT, 'noanswer'), { kept: true });
             await sleep(poll);
         }
     }
 
-    // 질문 n 의 답을 한 번 읽음 → {a} | null(아직). 답을 못 단 질문(failed)은 오류(kept true).
+    // 질문 n 의 답을 한 번 읽음 → {a, rej?, back?, failed?} | null(아직)
     async function checkAI(n) {
         let d = null;
         try { d = await client.get(`${evalRel}/qs/${code}~${n}`); } catch (e) { d = null; }
-        if (d && d.st === 'answered' && typeof d.a === 'string') return { a: d.a };
-        if (d && d.st === 'failed') throw Object.assign(new CloudError(d.a || 'AI 가 이 질문에는 답하지 못했어요.', 'ai'), { kept: true });
-        return null;
+        return replyOf(d);
     }
 
     // 선생님이 자리표에서 질문을 더 줬는지(D4): 평가 전체 ai.n 과 내 자리 aiExtra 를 다시 읽음(읽기 2번) → {n, extra}
@@ -235,7 +264,7 @@ export function createSession(client, evalId, rawCode, opts = {}) {
         return { n: meta && meta.ai && Number.isFinite(meta.ai.n) ? meta.ai.n : 0, extra: (seat && Number(seat.aiExtra)) || 0 };
     }
 
-    return { code, enter, load, save, askAI, checkAI, aiLimit, now: () => client.serverNow() };
+    return { code, enter, load, save, askAI, checkAI, aiLimit, questions, closeInfo, now: () => client.serverNow() };
 }
 
 // 자리 칸 비교용 글(같으면 다시 안 보냄)

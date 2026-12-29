@@ -26,7 +26,7 @@ export function wideAct(acts, idx) {
 }
 
 // 쪽 JSON(normalizeSheet 거친 것)을 root 안에 그린다. 학생 화면과 D3 작업대 미리보기가 같이 쓴다.
-// opts: {answers, trace, submittedAt, meta, onChange(answers), askAI(itemId,q,rec), checkAI(n), submit(payload), readOnly,
+// opts: {answers, trace, submittedAt, meta, onChange(answers), askAI(itemId,q,rec), checkAI(n), submit(payload), readOnly, code(위 막대에 늘 보일 인증코드),
 //        paged(기본 켬), startStep, onStep(i)}
 // paged: 한 화면에 활동(문항) 카드 하나씩, 아래 [← 이전] ○/전체 [다음 →]. [다음]·[이전]을 누를 때 onStep 으로 바로 저장(선생님 12-16
 //        "한 화면에 한 문항씩, 다음으로 넘어갈 때 저장, 이전 문항으로 돌아가기, 몇 번째/전체 표시"). 끄면 예전처럼 한 쪽에 모두(종이 활동지 미리보기).
@@ -45,7 +45,7 @@ export function mountSheet(root, sheet, opts = {}) {
     const save = h('span', { class: 'savestate' });
     const ctx = {
         sheet, readOnly: !!opts.readOnly, state: { submittedAt: opts.submittedAt || 0 },
-        askAI: opts.askAI, checkAI: opts.checkAI, aiLimit: opts.aiLimit, aiCount: allItems(sheet).filter((i) => i.kind === 'ai').length, submit: opts.submit || (async () => ({ at: Date.now() })),
+        askAI: opts.askAI, checkAI: opts.checkAI, aiLimit: opts.aiLimit, loadQuestions: opts.loadQuestions, saveNow: opts.saveNow || (() => {}), onlyAi: order.length > 0 && order.every((i) => i.kind === 'ai'), aiCount: allItems(sheet).filter((i) => i.kind === 'ai').length, submit: opts.submit || (async () => ({ at: Date.now() })),
         get: (id) => answers[id],
         set(id, v) {
             answers[id] = v;
@@ -113,7 +113,8 @@ export function mountSheet(root, sheet, opts = {}) {
         h('h1', null, sheet.title),
         sheet.subject || opts.meta ? h('p', { class: 'banner-meta' }, [sheet.subject, opts.meta].filter(Boolean).join(' · ')) : null,
         sheet.intro ? h('p', { class: 'banner-intro' }, sheet.intro) : null);
-    const bar = h('div', { class: 'topbar' }, h('strong', { class: 'topbar-t' }, sheet.title), prog, save);
+    const bar = h('div', { class: 'topbar' }, h('strong', { class: 'topbar-t' }, sheet.title), opts.code ? h('span', { class: 'topbar-code' }, `코드 ${opts.code}`) : null, prog, save);
+    const notice = h('p', { class: 'topnote', role: 'alert' }); // 마감 1분 전 알림(있을 때만 위 막대 아랫줄에)
 
     // ---- 한 화면에 하나씩: 아래 넘기기 줄 ----
     let cur = 0;
@@ -198,6 +199,7 @@ export function mountSheet(root, sheet, opts = {}) {
         step: () => cur,
         go,
         setSaveStatus(text, kind) { save.textContent = text; save.setAttribute('data-k', kind || ''); },
+        setNotice(text) { notice.textContent = text || ''; bar.classList.toggle('noted', !!text); if (text) bar.appendChild(notice); else notice.remove(); },
         setSubmitted(at) { ctx.state.submittedAt = at || 0; if (ctx.onSubmittedChange) ctx.onSubmittedChange(); },
     };
 }

@@ -16,8 +16,8 @@ export function mount(item, ctx) {
     const btn = h('button', { type: 'button', class: 'btn primary big', onClick: go }, '📨 제출하기');
     const paint = () => {
         const at = ctx.state.submittedAt;
-        btn.textContent = at ? '📨 다시 제출하기' : '📨 제출하기';
-        note.textContent = at ? `✅ ${new Date(at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}에 제출했어요. 고칠 게 있으면 다시 제출해도 돼요.` : (item.text || '');
+        btn.textContent = at ? '📨 다시 제출하기' : ctx.onlyAi ? '📨 AI 대화 제출하기' : '📨 제출하기';
+        note.textContent = at ? `✅ ${new Date(at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' })}에 제출했어요. 고칠 게 있으면 다시 제출해도 돼요.` : (item.text || (ctx.onlyAi ? '풀이는 종이에 쓰고, 여기서는 AI 와 나눈 대화만 제출해요.' : ''));
         note.classList.toggle('done', !!at);
         sync();
     };
