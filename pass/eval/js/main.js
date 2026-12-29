@@ -1,10 +1,10 @@
 import { h } from './dom.js';
 import { normalizeSheet } from './sheet.js';
 import { createStore, pickDraft } from './store.js';
+import { readUntil } from './gate.js';
 import { openEval, makeCloud } from './loader.js';
 import { mountSheet } from './render.js';
 import { cloudDelay, sameAnswers } from './cloud/session.js';
-import { readUntil } from './gate.js';
 import { SID_RE, normName, pickEval, nameHash, whoKey, seatCode, lastWho, rememberWho } from './cloud/selfseat.js';
 
 const app = document.getElementById('app');
