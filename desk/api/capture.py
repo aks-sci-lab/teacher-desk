@@ -48,6 +48,19 @@ def capture_seteuk(app, q, body):
     return r
 
 
+@capture_api("GET", "/capture/attend")
+def capture_attend(app, q, body):
+    """?date=2026-12-28&period=3 → 우리 반 출석부를 그날 그 교시로 바꾼 것(desk/attend_send.py). 읽기만, 사유 글 없음."""
+    from .. import attend_send
+    day = date.fromisoformat(check_date(q.get("date")))
+    p = str(q.get("period") or "")
+    need(p.isascii() and p.isdigit() and 1 <= int(p) <= 15, "교시가 맞지 않아요")
+    need(all(str(app.config[k]).isdigit() for k in ("grade", "class_no")), "업무 데스크 설정에서 우리 반 학년·반을 먼저 적어 주세요", 409)
+    r = attend_send.view(app.db, app.config, day, int(p))
+    app.db.log(f"나이스 확장이 출석부를 읽어 감: {day.isoformat()} {int(p)}교시 {len(r['rows'])}명")
+    return r
+
+
 @capture_api("POST", "/capture/pumui/done")
 def capture_pumui_done(app, q, body):
     """넣기를 마친 기록(지문)"""

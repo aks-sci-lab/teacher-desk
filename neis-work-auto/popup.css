@@ -382,7 +382,7 @@ body.wide { width: 560px; }
 .stk-chip.warn { background: #fef3c7; color: #92400e; }
 .stk-chip.err { background: #fee2e2; color: #991b1b; }
 .stk-group { background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; padding: 6px 8px; margin-bottom: 6px; }
-.stk-group.warn { background: #fffbeb; }
+.stk-group.warn { background: #fffbeb; margin: 0 0 6px; color: inherit; font-size: inherit; }
 .stk-group.err { background: #fef2f2; }
 .stk-gtitle { font-size: 13px; font-weight: 700; margin-bottom: 2px; display: flex; justify-content: space-between; }
 .stk-group ul { margin: 0; padding: 0; list-style: none; max-height: 120px; overflow-y: auto; }

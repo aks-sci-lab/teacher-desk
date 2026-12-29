@@ -1,11 +1,12 @@
 /**
- * page-attend.js (MAIN world) — 나이스 교과용 '교과교시별 출결 등록'(his_srgaa04_m01) 화면 읽기 진단.
+ * page-attend.js (MAIN world) — 나이스 교과용 '교과교시별 출결 등록'(his_srgaa04_m01) 화면 읽기(진단·견주기).
  *
  * 왜: 출석상태 칸(chulScCd)에 무엇을 넣어야 하는지(코드와 글자)를 화면 기록만으로는 알 수 없다. 짐작해 넣지 않으려고,
  *     선생님이 평소처럼 [조회]한 화면에 이미 적혀 있는 '코드 → 글자' 짝만 읽어 모은다.
  * 지키는 것
  * - 읽기만: 단추를 누르지 않고 값을 바꾸지 않는다(시험이 지킴).
- * - 학생 이름·번호, 비고·일출결 사유 글은 돌려주지 않는다. 사유는 '몇 줄에 적혀 있는지' 숫자만.
+ * - 진단(ATTEND_DIAGNOSE, 데스크에 남음)은 학생 이름·번호를 돌려주지 않는다. 견주기(ATTEND_ROWS)는 팝업에 보이려고만 반·번호·이름을 준다.
+ * - 비고·일출결 사유 글은 어느 쪽도 돌려주지 않는다. 사유는 '몇 줄에 적혀 있는지' 숫자만.
  * - 바깥 통신 없음. 답은 같은 창(content.js)으로만.
  */
 (() => {
@@ -76,7 +77,8 @@
     return [...out].sort();
   }
 
-  function handleDiagnose() {
+  // 열린 표의 줄들. 못 읽으면 { error }
+  function readRows() {
     const app = findApp();
     if (!app) return { ok: false, error: '나이스 교과용 [교과교시별 출결] 화면이 열려 있지 않아요.' };
     const grd = app.lookup?.(GRID_ID);
@@ -86,6 +88,30 @@
     if (!n) return { ok: false, error: '표에 학생이 없어요. 나이스에서 먼저 [조회]를 눌러 주세요.' };
     const rows = [];
     for (let r = 0; r < n; r++) rows.push(Object.fromEntries(NEED_COLS.map((c) => [c, str(tryv(() => ds.getValue(r, c), ''))])));
+    return { ok: true, app, ds, n, rows };
+  }
+
+  // 출석부와 견줄 줄: 날짜·교시는 화면 찾기 칸 값. 왼쪽 표(내 수업 교시)의 마감 글자도 그대로
+  function handleRows() {
+    const g = readRows();
+    if (!g.ok) return g;
+    const dm = g.app.lookup?.('dmSearch');
+    const list = g.app.lookup?.('dsListChrgeTcrPir');
+    const periods = [];
+    for (let r = 0; r < Math.min(tryv(() => list.getRowCount(), 0) || 0, 20); r++) {
+      const at = (c) => str(tryv(() => list.getValue(r, c), ''));
+      periods.push({ pir: at('pir'), subject: at('etbSbjtNm'), closed: at('atteDdlnNm') });
+    }
+    return {
+      ok: true, date: str(tryv(() => dm.getValue('atteYmd'), '')), period: str(tryv(() => dm.getValue('pir'), '')), periods,
+      rows: g.rows.map((x) => ({ grade: x.grd, cls: x.clsNm, no: x.clsNo, name: x.stuFlnm, code: x[COL_CODE], text: x[COL_TEXT] }))
+    };
+  }
+
+  function handleDiagnose() {
+    const g = readRows();
+    if (!g.ok) return g;
+    const { app, ds, n, rows } = g;
     const names = [...new Set(rows.map((x) => x.stuFlnm).filter(Boolean))];
     const cols = tryv(() => ds.getColumnNames(), null);
     const legends = findLegends(app, names);
@@ -122,9 +148,11 @@
   window.addEventListener('message', (event) => {
     if (event.source !== window || event.origin !== window.location.origin) return;
     const data = event.data;
-    if (!data || data.source !== SOURCE_CONTENT || !data.requestId || data.action !== 'ATTEND_DIAGNOSE') return;
+    if (!data || data.source !== SOURCE_CONTENT || !data.requestId) return;
+    const run = { ATTEND_DIAGNOSE: handleDiagnose, ATTEND_ROWS: handleRows }[data.action];
+    if (!run) return;
     let result;
-    try { result = handleDiagnose(); } catch (err) { result = { ok: false, error: err?.message || String(err) }; }
+    try { result = run(); } catch (err) { result = { ok: false, error: err?.message || String(err) }; }
     window.postMessage({ source: SOURCE_PAGE, requestId: data.requestId, payload: result }, window.location.origin);
   });
 })();

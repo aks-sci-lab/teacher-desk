@@ -43,8 +43,8 @@
 - 다음: 실측 1주 → T2 → T3b → T6 → T7, T4 따로. 새 알림은 `send` 말고 `alert`.
 
 ## 나이스·에듀파인
-- 지금: 확장 `neis-work-auto/`(근무상황·편제·세특), 모의 `web/neis-mock/`, [에듀파인] 메뉴(`desk/edufine.py`)·품의 넣기(시험 중).
-- 다음: 출결 코드 기록 뒤 교과용 출결. 에듀파인 .xls 올리기 확인 → E3-2 → EF3a → EF2 → EF5 → EF3b → EF4.
+- 지금: 확장 `neis-work-auto/`(근무상황·편제·세특·출결), 모의 `web/neis-mock/`, [에듀파인] 메뉴(`desk/edufine.py`)·품의 넣기(시험 중).
+- 다음: 코드 기록 뒤 출결 채우기. 에듀파인 .xls 올리기 확인 → E3-2 → EF3a → EF2 → EF5 → EF3b → EF4.
 - 주의: 실제 나이스 쓰기는 학교 PC 확인 전 한 명만·점수 올리기 끔(`verified.js`). 단추는 `click-allow.js` 만. 기안기는 건드리지 않음.
 
 ## 쿨메신저

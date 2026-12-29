@@ -206,6 +206,9 @@ async function refreshStatus() {
   } else if (res.hasSeteukApp) {
     msg.textContent = '세특 화면';
     show('seteuk');
+  } else if (res.hasAttendApp) {
+    msg.textContent = '교과교시별 출결';
+    show('attend');
   } else if (res.hasMainApp) {
     msg.textContent = '근무상황 목록';
     hint.textContent = '누르면 [신청] 창을 열고 채워요';
