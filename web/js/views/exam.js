@@ -24,6 +24,7 @@ on('tab', () => syncActive?.());
 window.addEventListener('message', e => {
     if (e.origin !== examOrigin()) return;
     if (e.data?.type === 'td-exam-open-ai-settings') openSettings('ai');
+    if (e.data?.type === 'td-exam-mk-cancel') live?.closeMake();   // [문항 출제] 창 [취소] → 누르기 전 평가 화면으로
     if (e.data?.type === 'td-exam-busy') live?.ai.setBusy(!!e.data.busy, !!e.data.ask);   // 17-desk-open.js: 채점 등 오래 걸리는 일이 도는지
 });
 
@@ -55,6 +56,8 @@ function evalAiPane() {
             askExamAi();   // AI 를 끈 채 한 번 열었다가 켜고 다시 와도 동의를 물음(점검 115)
             go(ws ? `#ws=${encodeURIComponent(ws)}${cls ? `&cls=${encodeURIComponent(cls)}` : ''}` : IS_WEB ? '' : `#from=${from ? Number(from.draft) : 0}${from?.area ? `.${Number(from.area)}` : ''}&n=${Date.now().toString(36)}`);
         },
+        // [문항 출제]: 채점 앱이 그 시험의 출제 팝업을 띄움(25-make-items.js). area = 계획서 지필 줄(0 = 창에서 고름)
+        make(area, y, t) { askExamAi(); go(`#mk=${Number(area) || 0}${y && t ? `&y=${Number(y)}&t=${Number(t)}` : ''}&n=${Date.now().toString(36)}`); },
         // 태블릿 답 넘기기(M4-3): 채점 앱이 작업대 평가 draft 의 답을 받아 감. n = 매번 새 수(같은 평가를 다시 넘겨도 주소가 바뀌게)
         take(draft) { go(`#take=${Number(draft)}&n=${Date.now().toString(36)}`); },
         // 채점이 도는 중이면 다른 메뉴로 가도 이 화면을 지우지 않음(openExamTab 의 keep)
@@ -175,6 +178,7 @@ function openExamTab() {
                 ai.load(typeof ws === 'string' ? ws : '', cls);
                 sync();
             };
+            const makeItems = (area, y, t) => { soloAi(); ai.make(area, y, t); sync(); };
             const soloAi = () => {
                 view = 'evalai';
                 home.node.hidden = true;
@@ -187,12 +191,12 @@ function openExamTab() {
             // 알림 [채점 보기]: 평가 첫 화면이나 다른 평가를 보던 중이면 채점 칸을 다시 불러오지 않고 그대로 앞으로
             const showAi = () => { if (ai.on && !ai.box.offsetParent) { soloAi(); sync(); } };
             const openEval = (id, st, cls) => wb.openDraft(id, st, cls);
-            const home = createHome({ openEval, openEvalAi, makeNew: o => wb.makeNew(o), onDash: () => showHome('dash') });
-            const dash = createDash({ openEval, makeNew: o => wb.makeNew(o), openWs: (ws, cls) => openEvalAi(ws, cls), openPlan: (sid, y, t) => { if (sid) home.select(sid, y, t); showHome('plan'); } });
+            const home = createHome({ openEval, openEvalAi, makeItems, makeNew: o => wb.makeNew(o), onDash: () => showHome('dash') });
+            const dash = createDash({ openEval, makeItems: (y, t) => makeItems(0, y, t), makeNew: o => wb.makeNew(o), openWs: (ws, cls) => openEvalAi(ws, cls), openPlan: (sid, y, t) => { if (sid) home.select(sid, y, t); showHome('plan'); } });
             clear(pane, dash.node, home.node, wb.node);
             wb.node.hidden = true;
             showHome();
-            live = { wb, pane, ai, showAi, back: () => (view === 'home' ? showHome() : sync()), showEval, goHome: () => visible() && !(view === 'home' && homeView === 'dash') && (showHome('dash'), true) };
+            live = { wb, pane, ai, showAi, closeMake: () => view === 'evalai' && showHome(), back: () => (view === 'home' ? showHome() : sync()), showEval, goHome: () => visible() && !(view === 'home' && homeView === 'dash') && (showHome('dash'), true) };
             // 다른 메뉴·탭으로 가면 채팅창의 '작업대' 단추를 내림
             syncActive = () => { if (hostPane === pane) { sync(); ai.askNote(); } };
             setTimeout(syncActive, 0);

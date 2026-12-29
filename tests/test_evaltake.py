@@ -331,6 +331,33 @@ class GateTabletTests(unittest.TestCase):
         self.assertEqual(self.req("GET", path, origin="https://evil.example")[0], 403)
         self.assertEqual(self.req("GET", path, host="evil.example")[0], 403)
 
+    def test_desk_exams_for_make_items_dialog(self):
+        """12-29 [문항 출제] 창: 계획서의 지필 시험(1·2차, 공동 교사만 맡은 것은 뺌)과 계획서 파일의 성취기준 — 같은 암호·Host·Origin 검사."""
+        from desk import evalmake
+        sid = evalplan.save_subject(self.db, None, {"name": "가짜화학", "grade": "1학년"})["id"]
+        evalterm.join(self.db, sid, 2033, 1)
+        path = "/desk/exams?year=2033&term=1"
+        got = json.loads(self.req("GET", path)[1])
+        self.assertEqual([(r["subj"], r["grade"], [x["round"] for x in r["rounds"]]) for r in got["rows"]], [("가짜화학", "1", [1, 2])])   # 지필 줄이 없으면 빈 1·2차
+        pid = evalplan.get_plan(self.db, sid, 2033, 1)["id"]
+        for body in ({"kind": "written", "title": "중간고사", "method": "선택형 18"}, {"kind": "written", "title": "중간고사", "method": "서술형 4", "owner": "split", "my_items": "1~9번"},
+                     {"kind": "written", "title": "기말고사", "owner": "other"}, {"kind": "perf", "title": "실험 보고서"}):
+            aid = evalplan.add_area(self.db, pid, body)["id"]
+            evalplan.save_area(self.db, aid, body)
+        area = next(a["id"] for a in evalplan.areas(self.db, pid) if a["title"] == "중간고사")
+        got = json.loads(self.req("GET", f"/desk/exams?area={area}")[1])   # 계획서 줄로 열면 그 줄의 학기
+        self.assertEqual((got["year"], got["term"]), (2033, 1))
+        one, = got["rows"][0]["rounds"]
+        self.assertEqual((one["round"], one["method"], one["mine"], len(one["areas"])), (1, "선택형 18 · 서술형 4", "1~9번", 2))
+        with mock.patch("desk.slideplan._from_file", return_value=[{"code": "10가짜01-01", "text": "가짜 성취기준"}]):
+            self.assertEqual(evalmake.stds(self.db, None, pid)["rows"], [{"code": "[10가짜01-01]", "text": "가짜 성취기준"}])
+        for bad in ("/desk/exams?area=99999", "/desk/exams?year=2033&term=9"):
+            self.assertEqual(json.loads(self.req("GET", bad)[1])["rows"], [], bad)
+        self.assertEqual(json.loads(self.req("GET", "/desk/exams?plan=99999")[1]), {"file": "", "rows": []})
+        self.assertEqual(self.req("GET", path, token=False)[0], 401)
+        self.assertEqual(self.req("GET", path, origin="https://evil.example")[0], 403)
+        self.assertEqual(self.req("GET", path, host="evil.example")[0], 403)
+
     def test_auto_grading_waits_while_class_is_open(self):
         self.db.execute("UPDATE eval_cloud SET status = 'open', closes_at = NULL WHERE eval_id = 'ev-2'")
         body = {"model": "x", "messages": [{"role": "user", "content": "채점"}]}

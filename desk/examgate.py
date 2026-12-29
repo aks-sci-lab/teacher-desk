@@ -175,7 +175,7 @@ def make_handler(desk_port, config=None, token=None, db=None, data_dir=None):
                 if not got or got[0] != "blob":
                     return self.error_json(404, "없는 그림입니다")
                 return self.send(200, got[1], got[2] or "application/octet-stream", {"Cache-Control": "no-store"})
-            if path in ("/desk/roster", "/desk/subjects") and store_on:   # 데스크 전체 명렬(학년도에 맞는 것)·이번 학기 과목 — 이 PC 안에서만
+            if path in ("/desk/roster", "/desk/subjects", "/desk/exams") and store_on:   # 데스크 전체 명렬(학년도에 맞는 것)·이번 학기 과목 — 이 PC 안에서만
                 if self.headers.get("Origin") not in (None, *allowed_origins):
                     return self.fail(403, "허용되지 않은 요청")
                 if not self.authed():
@@ -183,6 +183,10 @@ def make_handler(desk_port, config=None, token=None, db=None, data_dir=None):
                 qs = parse_qs(urlparse(self.path).query)
                 if path == "/desk/subjects":
                     return self.send_json(200, desk_subjects(db, *((qs.get(k) or [""])[0] for k in ("year", "term"))))
+                if path == "/desk/exams":   # [문항 출제] 창: 계획서의 지필 시험, plan 을 주면 그 계획서 파일의 성취기준
+                    from . import evalmake
+                    one = lambda k: int(v) if (v := (qs.get(k) or [""])[0]).isdigit() and len(v) < 10 else None   # noqa: E731
+                    return self.send_json(200, evalmake.stds(db, data_dir, one("plan")) if one("plan") else evalmake.exams(db, one("year"), one("term"), one("area")))
                 y = (qs.get("year") or [""])[0]
                 return self.send_json(200, desk_roster(db, config, int(y) if re.fullmatch(r"20\d\d", y) else None))
             if path.startswith("/tablet/") and store_on:   # M4-1 태블릿 답 꾸러미(읽기만)
