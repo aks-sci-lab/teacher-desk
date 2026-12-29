@@ -187,3 +187,23 @@ test('기준표의 보기를 학생이 한 일로 옮기지 않게: 채점 의�
     assert.match(one, /채점 의견: ② 단위를 씀/);
     assert.doesNotMatch(one, /모두 맞음/);
 });
+
+test('평가별 세특: 말투는 데스크가 넣어 준 글을 쓰고, 한도를 넘으면 한 번 줄임(12-29 관찰 말투)', async () => {
+    const c = app({ pages: [pg(1)] });
+    vm.runInContext(`var NM={R:()=>[]},SENT=[],ANS=[],INJ='',ctxTxt=()=>'',isRub=()=>false,stuT=t=>t;
+        var EVALAI_DESKTOP={seteuk:{tone:'- 말투: 관찰',plain:'- 메모 없음',shrink:'{limit}자 안으로 줄여 주세요\\n{text}'}};
+        var llm=async p=>{SENT.push(p[0].text);const a=ANS.shift();if(a instanceof Error)throw a;return a};`, c);
+    c.SR.o();
+    const k = c.S.pages[0].pid, long = '설계하는 모습을 보임. '.repeat(50).trim();
+    const run = async (...ans) => { c.SENT.length = 0; c.ANS.push(...ans); await c.SR.sek1(k); return c.S.sek[k].t; };
+    assert.equal(await run({ t: '설계하는 모습을 보임.' }), '설계하는 모습을 보임.');
+    assert.equal(c.SENT.length, 1);
+    assert.ok(c.SENT[0].includes('- 말투: 관찰') && !c.SENT[0].includes("'~함.'"));
+    assert.ok(c.SENT[0].includes('- 메모 없음'));
+    c.SR.memo(k, '발표가 좋았음');
+    await run({ t: '글임.' });
+    assert.ok(!c.SENT[0].includes('- 메모 없음'));
+    assert.equal(await run({ t: long }, '"줄인 모습을 보임."'), '줄인 모습을 보임.');
+    assert.equal(c.SENT[1], `500자 안으로 줄여 주세요\n${long}`);
+    assert.equal(await run({ t: long }, vm.runInContext("new Error('끊김')", c)), long);   // 못 줄이면 처음 글 그대로
+});

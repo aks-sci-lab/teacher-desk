@@ -10,7 +10,7 @@ import unittest
 from http.server import ThreadingHTTPServer
 from unittest import mock
 
-from desk import examai, examgate
+from desk import examai, examgate, seteuk_text
 
 PNG = "data:image/png;base64," + base64.b64encode(b"\x89PNG fake").decode()
 
@@ -265,6 +265,9 @@ class GateAITests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(b"window.EVALAI_DESKTOP=", raw)
         self.assertIn(self.TOKEN.encode(), raw)
+        got = json.loads(raw.split(b"window.EVALAI_DESKTOP=")[1].split(b"</script>")[0])["seteuk"]   # 세특 말투는 데스크 한 곳에서
+        self.assertEqual((got["tone"], got["plain"]), (seteuk_text.TONE, seteuk_text.NO_MEMO))
+        self.assertTrue("{text}" in got["shrink"] and "{limit}자" in got["shrink"])
         status, raw = self.req("GET", "/", token=False)
         info = json.loads(raw)
         self.assertEqual(info["app"], "eval-ai-cli-bridge")

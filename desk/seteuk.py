@@ -18,7 +18,7 @@ import threading
 from datetime import datetime
 
 from . import ai, evalexport, evalplan, evalrun, seteuk_who
-from .seteuk_text import TEXT_MAX, mask, no_codes, parse_answer, plain_labels, strange_nums, tidy
+from .seteuk_text import NO_MEMO, TEXT_MAX, TONE, mask, no_codes, parse_answer, plain_labels, shrink, strange_nums, tidy
 
 DEF_CHARS = 500           # 나이스 과목 세특 한도(공백 포함 500자 = 1,500바이트)
 MAX_CHARS = 1500
@@ -28,6 +28,8 @@ CTX_MAX = 1500            # 수행평가 하나의 설명(문항·성취기준) 
 LINE_MAX = 1500           # 근거 한 줄 글자 한도
 EVID_MAX = 12000          # 학생 한 명 근거 글 한도
 _LOCK = threading.Lock()
+MEMO_LINE = "선생님 메모(이 평가): "   # 채점 앱의 교사 메모
+_HAS_MEMO = re.compile(r"^\W*" + re.escape(MEMO_LINE), re.M)
 
 
 class SeteukError(Exception):
@@ -200,7 +202,7 @@ def _exam_lines(S, p, k):
             lines.append("학생 보고서(원문 앞부분): " + _clip(r["text"], 1200))
     memo = str((memos.get(k) if k else "") or "").strip()
     if memo:
-        lines.append("선생님 메모(이 평가): " + _clip(memo, 500))
+        lines.append(MEMO_LINE + _clip(memo, 500))
     return lines
 
 
@@ -443,16 +445,16 @@ def prompt(ctx, ev_text, memo, opts):
 - 위 자료에 있는 사실만 쓰세요. 없는 활동·성과·태도를 지어내지 마세요. 자료가 적으면 한두 문장으로 짧게 쓰세요(글자 수를 채우지 않아도 됩니다).
 - '(이 학생)'만 이 세특의 학생입니다. '(다른 학생)'이나 '[학생N]'·'[이름N]' 같은 표시는 다른 사람이고, 메모에서 주어가 없는 문장은 이 학생이 한 일입니다. 다른 사람이 한 일·태도·말은 이 학생이 한 것으로 쓰지 말고 빼세요.
 - 배운 점·느낀 점·깨달음은 자료에 적힌 것만 쓰세요. '~의 중요성을 알게 됨', '~의 필요성을 느낌'처럼 자료에 없는 마무리 문장을 덧붙이지 마세요.
-- '~하면 좋겠다', '다음에는 ~하겠다', '~을 제안함'처럼 계획·제안만 적힌 일은 해 본 일로 쓰지 말고 '~을 제안함', '~할 계획을 세움'으로 쓰세요. 숫자는 자료에 적힌 그대로만 쓰고, 뜻이 분명하지 않으면 빼세요.
+- '~하면 좋겠다', '다음에는 ~하겠다', '~을 제안함'처럼 계획·제안만 적힌 일은 해 본 일로 쓰지 말고 '~을 제안하는 모습을 보임', '~할 계획을 세우는 모습을 보임'처럼 쓰세요. 숫자는 자료에 적힌 그대로만 쓰고, 뜻이 분명하지 않으면 빼세요.
 - 여러 수행평가와 자기 평가서를 평가 이름별로 나열하지 말고, 한 학기 동안의 활동 → 드러난 역량·이해(성취기준과 연결) → 성장·변화(자료에 있을 때만)가 이어지는 한 편의 글로 엮으세요.
 - 학생이 스스로 쓴 글(자기 평가서)은 교사가 관찰한 사실처럼 단정하지 말고, 수행평가에서 드러난 활동과 맞닿는 성찰·성장의 근거로 쓰세요.
-- 문장 끝은 '~함.', '~임.', '~보임.' 같은 명사형 종결. 학생 이름·학번·'(학생)'·'이 학생'으로 시작하지 말고 주어 없이 쓰세요.
+{TONE}{"" if memo or _HAS_MEMO.search(ev_text) else chr(10) + NO_MEMO}
 - 점수·등급·석차, 교외 수상·대회, 논문·출판, 어학 시험, 특정 대학·기관·상호명, 부모 직업 등 학교생활기록부에 쓰면 안 되는 내용은 쓰지 마세요. 도서는 '도서명(저자)' 모양만.
 - 부정적인 내용은 쓰지 마세요. 부족한 점은 자료에 노력·개선한 과정이 적혀 있을 때만 그 과정으로 쓰고, 없으면 빼세요.
 - 성취기준 번호(예: [12물리01-04])는 쓰지 마세요. '평가할 근거가 부족함', '기술하기 어려움'처럼 자료가 적다는 말도 글에 쓰지 마세요.
 - 채점 의견·점수를 받은 요소와 수준도 활동의 근거입니다. 학생이 쓴 글이 '재미있었다'뿐이어도 채점 결과에 해낸 것이 있으면 그것으로 짧게 쓰세요.
 - 쓸 만한 활동이 하나도 없으면(빈 답안·결시뿐) "t"를 빈 글("")로 답하세요.
-- 분량: 공백 포함 {chars}자 안팎(넘지 않게), 한 문단, 줄바꿈 없이.
+- 분량: 공백 포함 {chars}자 안팎, 한 문단, 줄바꿈 없이. 표현이 길어져 넘칠 것 같으면 덜 중요한 활동을 빼서 넘지 않게 하세요.
 JSON 하나로만 답하세요:
 {{"t":"세특 글","basis":[{{"src":1,"note":"이 자료의 어떤 내용을 썼는지 짧게"}}]}}"""
 
@@ -496,8 +498,7 @@ def write(db, config, sid, year, term, cls, no, ask=None):
             text = tidy(text)
             limit = opts["chars"]
             if text and (len(text) > limit * 1.05 or neis_bytes(text) > limit * 3):
-                answer2, _ = ask(f"아래 학교생활기록부 세특 글을 사실과 뜻은 그대로 두고 공백 포함 {limit}자 안으로 줄여 주세요. "
-                                 f"명사형 종결(~함. ~임.)을 지키고, 줄인 글만 답하세요(설명·따옴표 없이).\n\n{text}")
+                answer2, _ = ask(shrink(text, limit))
                 short = tidy(parse_answer(answer2)[0])
                 if short and len(short) < len(text):
                     text = short

@@ -28,7 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-from . import examstore, rosteryears, webhost
+from . import examstore, rosteryears, seteuk_text, webhost
 from .config import APP_DIR
 
 EXAM_DIR = APP_DIR / "web" / "exam"
@@ -101,7 +101,8 @@ def make_handler(desk_port, config=None, token=None, db=None, data_dir=None):
     ai_on = config is not None and bool(token)
     store_on = ai_on and db is not None and data_dir is not None
     inject = ("<script>window.EVALAI_DESKTOP=" + json.dumps(
-        {"token": token, "base": f"http://127.0.0.1:{port}/v1", "ver": "desk", "store": store_on}) + "</script>").encode() if ai_on else b""
+        {"token": token, "base": f"http://127.0.0.1:{port}/v1", "ver": "desk", "store": store_on,
+         "seteuk": {"tone": seteuk_text.TONE, "plain": seteuk_text.NO_MEMO, "shrink": seteuk_text.shrink("{text}", "{limit}")}}) + "</script>").encode() if ai_on else b""
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "TeacherDesk-Exam"

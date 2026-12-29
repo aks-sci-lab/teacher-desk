@@ -20,6 +20,7 @@ from .chatattach import (  # noqa: F401  (2026-12-09 나눔, api/ai.py·evalwb·
     ATTACH_CHARS, ATTACH_IMAGE_EXTS, ATTACH_KIND, ATTACH_MAX_EXTRACT, ATTACH_MAX_FILES, _clip, _select_lines, attach_blocks, attach_context,
     extract_attachment)
 from .chatform import extract_form_fill, form_context  # noqa: F401  (api/ai.py 가 sidechat.extract_form_fill 로 씀)
+from .seteuk_text import chat_tone
 
 MAX_QUESTION = 2000
 MAX_SCREEN = 6000      # 작은 모델도 빨리 읽게 (assist.TOTAL 과 비슷) — LM Studio 기준
@@ -195,6 +196,7 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
         ai.check_local(base)
     names = [s["name"] for s in db.students()]
     lim = limits(config)
+    asked = list(history or ())[-3:]   # 요약으로 접히기 전의 앞 질문
     found = {}
     from . import folderdoc, foldersearch
     this_year = folderdoc.school_year(datetime(today.year, today.month, today.day).timestamp()) if today else None
@@ -249,7 +251,8 @@ def ask(db, config, question, screen="", view="", history=(), today=None, use_fo
                                         form_meta=form_meta, cross=cross, memory=memory, summary=summary, news=news, relay=relay,
                                         listed=listed_text, inbox=inbox, due=due), names)
     model = ai.pick_model(config)
-    text = ai.ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM_CHAT + (BLANK_DOC if blank_doc else "") + (chatmem.GUIDE if auto else ""),
+    tone = chat_tone(question, *(t.get("q") for t in asked if isinstance(t, dict)))   # '더 짧게' 처럼 이어 묻는 말에도 세특 말투
+    text = ai.ask(base, model, prompt, timeout=TIMEOUT, system=SYSTEM_CHAT + tone + (BLANK_DOC if blank_doc else "") + (chatmem.GUIDE if auto else ""),
                   max_tokens=1600 if form_meta else 1200, db=db, more=ai.mask_names(more, names) if more else "", halt=halt)
     text, cut = docmeta.strip_note(text)   # 스스로 이어 받고도 못 마친 답 → 화면이 [이어서 쓰기]
     if info is not None and cut:
