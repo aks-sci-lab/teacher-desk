@@ -86,7 +86,8 @@ export function selfView(wb) {
     const liveCounts = async () => {
         if (!root.isConnected && started) return;
         started = true;
-        try {
+        // 화면이 안 보이는 동안은 읽지 않음(켜 둔 화면이 하루 무료 사용량을 채워 학생이 못 들어왔음, 2026-12-29)
+        if (document.visibilityState === 'visible') try {
             const m = await api.get(`/api/evalwb/${d.id}/seatmap`);
             const s = m.seats || [];
             wb.paintRoster?.(m);
@@ -95,7 +96,9 @@ export function selfView(wb) {
                 const n = k => b.filter(x => x.status === k).length;
                 counts.textContent = `입장 ${b.length - n('none')}/${b.length} · 쓰는 중 ${n('writing')} · 제출 ${n('submitted')}`;
             } else counts.textContent = `입장 ${s.filter(x => x.entered).length}/${roster || s.length} · 쓰는 중 ${s.filter(x => x.status === 'writing').length} · 제출 ${s.filter(x => x.status === 'submitted').length}`;
-        } catch { /* 못 읽으면 받아 둔 수 그대로 */ }
+        } catch (e) {   // 못 읽으면 받아 둔 수 그대로, 하루 사용량이 찬 것만 알림(그동안 학생도 새로 못 들어옴)
+            if (/무료 사용량/.test(e?.message || '')) counts.textContent = '하루 무료 사용량이 찼어요 · 오후 5시쯤 풀려요 · 그때까지 학생이 새로 들어오지 못해요';
+        }
         if (open && root.isConnected) setTimeout(liveCounts, 30000);
     };
     let started = false;

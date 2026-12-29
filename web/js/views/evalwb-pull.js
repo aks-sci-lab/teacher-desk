@@ -27,7 +27,7 @@ export function pullLine(evalId, pulledAt, doPull) {
             last.set(evalId, Date.now());
             show(`${hm(Date.now())}에 새로 받음${r?.answers ? ` · 새 답 ${r.answers}개` : ''}`, 'ok');
         } catch (e) {
-            show('답을 받지 못했어요 · 눌러서 다시', 'err');
+            show(/무료 사용량/.test(e?.message || '') ? '하루 무료 사용량이 찼어요 · 오후 5시쯤 풀려요' : '답을 받지 못했어요 · 눌러서 다시', 'err');
             node.title = `${e?.message || e} — 먼저 받은 답은 그대로예요`;
         } finally { busy = false; }
     };

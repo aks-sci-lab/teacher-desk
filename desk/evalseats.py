@@ -6,7 +6,8 @@
 
 - 학생 이름은 이 PC desk.db 의 eval_seat.label 에만(클라우드에는 인증코드만).
 - '확인할 것'(화면 벗어남·붙여넣기 시도·긴 입력)은 참고 표시일 뿐 감점 근거가 아니다.
-- 자리표 새로고침은 자리 목록만 읽는다(학생 수만큼 읽기 1번씩, REFRESH_GAP 초에 한 번) — 무료 사용량 절약.
+- 자리표 새로고침은 지난번 뒤로 바뀐 자리만 읽는다(REFRESH_GAP 초에 한 번) — 무료 사용량 절약. 30초마다 모든 자리를 읽던 때
+  화면을 켜 둔 것만으로 하루 읽기 5만 번이 차서 학생이 못 들어왔다(2026-12-29).
   질문 수는 데스크가 답을 달며 남긴 eval_question 에서 센다(클라우드를 다시 읽지 않음).
 """
 
@@ -21,7 +22,10 @@ from .evalcloud import EvalCloudError, SERVER, Ts, analyze_sheet, iso, make_writ
 REFRESH_GAP = 20          # 초: 자리표가 클라우드 자리 목록을 다시 읽는 가장 짧은 간격
 MAX_EXTRA = 50            # 한 학생에게 더 줄 수 있는 질문 수
 CHECK_AWAY = 3            # 화면을 이만큼 벗어나면 '확인할 것'
+FULL_GAP = 1800           # 초: 이만큼 지나면 들어온 자리를 모두 한 번 다시 읽음(놓친 것이 있어도 맞춰지게)
+OVERLAP_MS = 5000         # 바뀐 자리를 물을 때 조금 앞에서부터(같은 때 저장된 자리를 놓치지 않게)
 _last_refresh = {}        # eval_id → 마지막 읽은 시각(초)
+_seen = {}                # eval_id → (본 것 중 가장 새 서버 시각 ms, 모두 읽은 시각 초)
 
 
 def parse_roster(text):
@@ -114,13 +118,29 @@ class Seats:
             self.db.conn.commit()
 
     # ---- 자리표 ----
+    def _changed(self, eval_id, force, now):
+        """클라우드에서 읽을 자리만. force 면 전부, 처음·FULL_GAP 마다는 학생이 들어온 자리(claimedAt 있음)만,
+        그 사이에는 지난번 뒤로 들어오거나(claimedAt) 저장한(updatedAt) 자리만. 아무도 안 쓴 자리는 이 PC 가 만든 그대로라 읽지 않음."""
+        rel, (newest, full_at) = f"evals/{eval_id}", _seen.get(eval_id, (0, 0))
+        if force:
+            seats, full_at = self.cloud.list(f"{rel}/seats"), now
+        else:
+            full = now - full_at >= FULL_GAP
+            since = Ts(0 if full else max(0, newest - OVERLAP_MS))
+            got = {}
+            for field in ("claimedAt",) if full else ("claimedAt", "updatedAt"):
+                got.update({s["id"]: s for s in self.cloud.query(rel, "seats", field, since, limit=1000, op="GREATER_THAN_OR_EQUAL")})
+            seats, full_at = list(got.values()), now if full else full_at
+        _seen[eval_id] = (max([newest] + [s.get(k) or 0 for s in seats for k in ("claimedAt", "updatedAt")]), full_at)
+        return seats
+
     def refresh(self, eval_id, force=False):
-        """클라우드 자리 목록만 읽어 이 PC 에 맞춤(REFRESH_GAP 초에 한 번). → 읽었으면 True"""
+        """클라우드에서 바뀐 자리만 읽어 이 PC 에 맞춤(REFRESH_GAP 초에 한 번). → 읽었으면 True"""
         now = time.time()
         if not force and now - _last_refresh.get(eval_id, 0) < REFRESH_GAP:
             return False
         _last_refresh[eval_id] = now
-        seats = list(self.cloud.list(f"evals/{eval_id}/seats"))   # 인터넷으로 읽기는 DB 잠금 밖에서 (다른 화면이 멈추지 않게)
+        seats = self._changed(eval_id, force, now)   # 인터넷으로 읽기는 DB 잠금 밖에서 (다른 화면이 멈추지 않게)
         evalselfseat.record(self.db, eval_id, seats)   # 공통 QR 설문: 스스로 만든 자리는 이 PC 에 줄부터(2026-12-16)
         with self.db.lock, self.db.conn:   # 한 번에 쓰고 한 번만 저장
             self.db.conn.executemany(
