@@ -182,6 +182,32 @@ def command(provider, path, model, cwd):
     return cmd + (["-m", model] if model else []) + ["-"]
 
 
+# 프롬프트 캐시 (2026-12-29 선생님 "캐싱 기능도 사용하게해"): Claude Code 는 --system-prompt 끝에 스스로 캐시 지점을 두지만
+# (가짜 서버로 확인, code.claude.com/docs/en/prompt-caching) 앱의 안내문은 질문과 한 덩어리로 가서 부를 때마다 새로 읽혔음.
+# 긴 안내문은 파일로 넘겨 그 자리에 둠. 최소 길이(새 모델 512토큰)에 못 미칠 짧은 안내문은 효과가 없어 예전대로.
+SYSTEM_CACHE_MIN = 1000   # 글자
+
+
+def system_file(cmd, cwd, system):
+    """'--system-prompt 글' 을 임시 폴더의 파일로 바꾼 명령 (명령 줄의 긴 한국어는 윈도우 cmd 가 깨뜨릴 수 있음)."""
+    i = cmd.index("--system-prompt")
+    return cmd[:i] + ["--system-prompt-file", _write(cwd, "desk-system.txt", system)] + cmd[i + 2:]
+
+
+def _cache_result(r, model, system):
+    """--output-format json 답 → 글만 남긴 결과. 캐시에서 읽은 토큰 수를 기록. JSON 이 아니면(오류 글 등) 그대로."""
+    try:
+        data = json.loads(r.stdout or "")
+    except ValueError:
+        return r
+    if not isinstance(data, dict) or data.get("type") != "result":
+        return r
+    from . import aicache
+    aicache.record("claude_cli", model or "기본", aicache.chain_key("claude_cli", model, system), system, "", data)
+    code = r.returncode or (1 if data.get("is_error") else 0)
+    return subprocess.CompletedProcess(r.args, code, str(data.get("result") or ""), r.stderr)
+
+
 def with_images(provider, cmd, prompt, cwd, images):
     """0.6.120 스캔 PDF 쪽 그림을 CLI 에 함께 넘기기 → (명령, 표준 입력).
     그림은 빈 임시 폴더(cwd)에만 잠깐 쓰고, 질문이 끝나면 폴더째 지워짐.
@@ -389,7 +415,8 @@ def ask(provider, model, question, system, timeout=TIMEOUT, images=(), wait=None
     global _last_end
     path = need(provider)
     check_model(model)
-    prompt = f"{system}\n\n{question}\n"
+    cached = provider == "claude_cli" and not images and len(system or "") >= SYSTEM_CACHE_MIN
+    prompt = f"{question}\n" if cached else f"{system}\n\n{question}\n"
     from . import cliconnect
     # 0.6.73 TERM=dumb 는 Gemini CLI 에서 'Basic terminal detected' 경고를 띄우므로 대신 NO_COLOR=1 만 사용
     env = {**cliconnect.env(), "NO_COLOR": "1"}   # 업무 데스크가 받아 둔 Node 도 찾게
@@ -408,6 +435,9 @@ def ask(provider, model, question, system, timeout=TIMEOUT, images=(), wait=None
             # → 답은 받았는데 [연결] 이 '서버 오류: PermissionError' 로 실패(선생님 확인 답 12-11). 못 지운 빈 폴더는 윈도우 임시 폴더 정리에 맡김.
             with tempfile.TemporaryDirectory(prefix="desk-cli-", ignore_cleanup_errors=True) as cwd:
                 cmd = command(provider, path, model, cwd)
+                if cached:
+                    cmd = system_file(cmd, cwd, f"{CLAUDE_LIGHT[-1]}\n\n{system}")
+                    cmd[cmd.index("--output-format") + 1] = "json"   # 캐시에서 읽은 토큰 수를 함께 받음
                 run_cmd, stdin = with_images(provider, cmd, prompt, cwd, images)
                 try:
                     r = _run(run_cmd, input=stdin, timeout=timeout, cwd=cwd, env=env, **({} if halt is None else {"halt": halt}))
@@ -418,6 +448,8 @@ def ask(provider, model, question, system, timeout=TIMEOUT, images=(), wait=None
     finally:
         _last_end = time.monotonic()
         _RUN_LOCK.release()
+    if cached:
+        r = _cache_result(r, model, system)
     out = ANSI.sub("", (r.stdout or "")[:MAX_OUTPUT]).strip()
     if images and provider == "claude_cli":
         out = stream_result(r.stdout or "").strip()

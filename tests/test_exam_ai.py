@@ -140,6 +140,29 @@ class ChatTests(unittest.TestCase):
         self.assertIn("\n학생 답안 ${items.length}건:", app)        # 묶음 채점
         self.assertEqual(examai._split_grading("짧은 글\n학생 답안 전사:\n답"), ("", "짧은 글\n학생 답안 전사:\n답"))
 
+    def test_teacher_note_for_one_student_stays_out_of_cached_part(self):
+        from tests.test_exam import exam_source
+        self.assertIn("\\n교사 판정(", exam_source())
+        rules = "채점 기준입니다. " * 60
+        self.assertEqual(examai._split_grading(rules + "\n교사 판정(반드시): 부분 인정\n학생 답안 전사:\n답")[0], rules)
+
+    def test_claude_cli_puts_rules_in_system_file(self):
+        seen, rules = {}, "채점 기준입니다. " * 60
+
+        def fake_run(cmd, *, input, timeout, cwd, env):  # noqa: A002
+            with open(cmd[cmd.index("--system-prompt-file") + 1], encoding="utf-8") as f:
+                seen.update(system=f.read(), input=input)
+            line = {"type": "result", "result": "점수 8", "is_error": False, "usage": {"input_tokens": 10, "cache_read_input_tokens": 90}}
+            return mock.Mock(returncode=0, stdout=json.dumps(line), stderr="")
+        examai.aicache.reset()
+        self.addCleanup(examai.aicache.reset)
+        with mock.patch.object(examai.cliai, "need", lambda p: "claude"), mock.patch.object(examai.cliai, "_run", fake_run):
+            self.assertEqual(examai._cli("claude_cli", "opus", "JSON만", rules + "\n학생 답안 전사:\n이하늘 답", []), "점수 8")
+        self.assertEqual(seen["system"], "JSON만\n\n" + rules)
+        self.assertNotIn("이하늘", seen["system"])
+        self.assertIn("이하늘", json.loads(seen["input"])["message"]["content"][0]["text"])
+        self.assertEqual(examai.aicache.summary()["hit_pct"], 90)
+
     def test_ai_off_is_refused(self):
         with self.assertRaises(examai.ExamAIError) as cm:
             examai.chat(fake_config(ai_enabled=False), {"model": "desk-cli/anthropic.x", "messages": []})
