@@ -14,3 +14,4 @@
 .hwp-eq-msg { flex: 1; color: var(--muted); }
 .hwp-eq-msg.bad { color: var(--danger); }
 .hwp-eq-foot input { width: 68px; }
+.hwp-eq-modes { display: flex; gap: 2px; flex: none; }

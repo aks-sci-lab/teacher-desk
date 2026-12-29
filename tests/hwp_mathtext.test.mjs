@@ -20,7 +20,7 @@ const LATEX = [
     [R`\left(\frac{a}{b}\right)`, 'LEFT ( {{a} over {b}} RIGHT )'], [R`\left|\vec{F}\right|`, 'LEFT | {vec {F}} RIGHT |'],
     [R`\begin{aligned}F&=ma\\&=6\end{aligned}`, 'eqalign {F&=ma#&=6}'], [R`a=1 \\ b=2`, 'eqalign {&a=1#&b=2}'],
     [R`\begin{cases}x & x\ge0\\-x & x<0\end{cases}`, 'cases {x~~x GEQ 0#-x~~x<0}'], [R`\begin{pmatrix}a&b\\c&d\end{pmatrix}`, 'pmatrix {a&b#c&d}'],
-    [R`\int_0^t v\,dt`, 'int _{0} ^{t} v`dt'], [R`\Delta x \cdot \Delta p \geq \frac{\hbar}{2}`, 'DELTA x cdot DELTA p GEQ {{ hbar } over {2}}'],
+    [R`\int_0^t v\,dt`, 'int _{0} ^{t} v`dt'], [R`\Delta x \cdot \Delta p \geq \frac{\hbar}{2}`, 'Delta x cdot Delta p GEQ {{ hbar } over {2}}'],
     [R`\text{속력}=\frac{\text{거리}}{\text{시간}}`, '{rm {"속력"}}={{{rm {"거리"}}} over {{rm {"시간"}}}}'], [R`f'(x)`, 'f prime (x)'], [R`\sin\theta`, 'sin theta'],
 ];
 test('LaTeX → 한글 수식 글', () => {
@@ -119,6 +119,6 @@ test('바꾼 수식을 엔진이 모두 그림 (모르는 명령이 글자로 �
     const doc = await blank();
     for (const [, b] of LATEX) {
         const svg = doc.renderEquationPreview(b, 1000, 0), text = [...svg.matchAll(/<text[^>]*>([^<]*)</g)].map(m => m[1]).join('');
-        assert.doesNotMatch(text.normalize('NFKC').replace(/&lt;/g, '<'), /over|sqrt|root|vec|LEFT|RIGHT|eqalign|cases|matrix|GEQ|DELTA|DEG|prime|cdot|hbar|theta|rm|["{}#&]/, b);
+        assert.doesNotMatch(text.normalize('NFKC').replace(/&lt;/g, '<'), /over|sqrt|root|vec|LEFT|RIGHT|eqalign|cases|matrix|GEQ|DELTA|Delta|DEG|prime|cdot|hbar|theta|rm|["{}#&]/, b);
     }
 });
