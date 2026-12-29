@@ -58,37 +58,70 @@ function dayLabel(d) {
     return `${m}월 ${dd}일 (${wd})`;
 }
 
+// 답장을 보낸 쪽지: 다음에 그 대화를 그릴 때 맨 아래(방금 보낸 쪽지)를 보여 줌
+let sentFrom = 0;
+export const endAfterSend = id => { sentFrom = id; };
+// 자료가 바뀌었을 때: 열려 있는 대화에 그사이 오간 쪽지만 더함 (다시 그리지 않음 — 쓰던 답장·읽던 자리 그대로)
+export const catchUp = box => box?.querySelector('.md-chat')?.catchUp?.();
+
 // it: 지금 연 쪽지, current: 그 말풍선 안에 넣을 [글(날짜 밑줄), AI 한 줄, 첨부, 단추…], onPick(id): 다른 쪽지로
 function chatPane(it, current, { onPick }) {
     const pane = el('div.md-scroll.md-chat', el('p.small.muted.md-chat-wait', '주고받은 쪽지를 불러오는 중…'));
     const list = el('div.md-chat-list');
-    let oldest = null;
-    const draw = (msgs, more, prepend) => {
+    let msgs = [], more = false, oldest = null;
+    const load = before => api.post('/api/messenger/thread', { item_id: it.id, ...(before ? { before } : {}) });
+    const draw = () => {
         const nodes = [];
-        let lastDay = prepend ? null : list.dataset.lastDay;
+        let lastDay = null;
+        if (more) nodes.push(el('button.btn.small.md-chat-more', { type: 'button',
+            onclick: guarded(async () => {
+                const r = await load(oldest);
+                oldest = r.messages[0]?.id ?? oldest;
+                more = r.more;
+                msgs = [...r.messages, ...msgs];
+                const below = pane.scrollHeight - pane.scrollTop;
+                draw();
+                pane.scrollTop = pane.scrollHeight - below;   // 보던 말풍선은 그 자리에
+            }) }, '▲ 이전 쪽지 더 보기'));
         for (const m of msgs) {
             const d = dayOf(m.when);
             if (d && d !== lastDay) nodes.push(el('div.md-chat-day', dayLabel(d)));
             lastDay = d;
             nodes.push(bubble(m, m.id === it.id ? current : null, onPick));
         }
-        if (prepend) list.prepend(...nodes); else { list.append(...nodes); list.dataset.lastDay = lastDay || ''; }
-        list.querySelector('.md-chat-more')?.remove();
-        if (more) list.prepend(el('button.btn.small.md-chat-more', { type: 'button',
-            onclick: guarded(async () => {
-                const r = await api.post('/api/messenger/thread', { item_id: it.id, before: oldest });
-                oldest = r.messages[0]?.id ?? oldest;
-                draw(r.messages, r.more, true);
-            }) }, '▲ 이전 쪽지 더 보기'));
+        clear(list, nodes);
     };
-    api.post('/api/messenger/thread', { item_id: it.id }).then(r => {
-        const msgs = r?.messages?.length ? r.messages : [{ id: it.id, mine: it.source === 'cool_sent', when: it.received_at, text: '', group: 1 }];
+    const toEnd = () => { pane.scrollTop = pane.scrollHeight; };
+    // 지금 쪽지의 첫머리부터, 그 뒤에 오간 쪽지(보낸 답장)까지 되도록 보이게.
+    // 전에는 지금 쪽지가 칸 맨 아래에 걸려, 그 아래 답장이 늘 화면 밖에 숨었음 (2026-12-29)
+    const place = () => {
+        if (sentFrom === it.id) { sentFrom = 0; return toEnd(); }
+        const cur = pane.querySelector('.md-bub.cur');
+        if (cur) pane.scrollTop += cur.getBoundingClientRect().top - pane.getBoundingClientRect().top - 8;
+    };
+    pane.catchUp = guarded(async () => {
+        if (!msgs.length) return;   // 아직 처음 불러오는 중
+        const r = await load();
+        const have = new Set(msgs.map(m => m.id)), last = msgs[msgs.length - 1].when;
+        const fresh = (r?.messages || []).filter(m => !have.has(m.id) && m.when >= (msgs[0].when || ''));
+        if (!fresh.length) return;
+        const atEnd = pane.scrollHeight - pane.scrollTop - pane.clientHeight < 24, top = pane.scrollTop;
+        for (const m of fresh) {
+            let i = msgs.length;
+            while (i > 0 && msgs[i - 1].when > m.when) i--;
+            msgs.splice(i, 0, m);
+        }
+        draw();
+        if (atEnd || fresh.some(m => m.mine && m.when >= last)) { sentFrom = 0; toEnd(); } else pane.scrollTop = top;
+    });
+    load().then(r => {
+        msgs = r?.messages?.length ? r.messages : [{ id: it.id, mine: it.source === 'cool_sent', when: it.received_at, text: '', group: 1 }];
         if (!msgs.some(m => m.id === it.id)) msgs.push({ id: it.id, mine: it.source === 'cool_sent', when: it.received_at, text: '', group: 1 });
         oldest = msgs[0].id;
+        more = !!r?.more;
         clear(pane, list);
-        draw(msgs, r?.more, false);
-        // 지금 쪽지가 보이게 (대개 맨 아래)
-        requestAnimationFrame(() => pane.querySelector('.md-bub.cur')?.scrollIntoView({ block: 'nearest' }));
+        draw();
+        requestAnimationFrame(place);
     }).catch(() => clear(pane, el('div.md-bub.cur', current)));
     return pane;
 }

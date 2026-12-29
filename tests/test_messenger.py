@@ -353,6 +353,53 @@ class MessengerApiTests(unittest.TestCase):
         self.assertEqual(r["check"]["state"], "ok")
         self.assertEqual(self.checks[-1]["names"], ["이하늘"])
 
+    def test_sent_reply_with_file_shows_right_away(self):
+        """2026-12-29 선생님 "첨부파일 추가해서 답장 보낸게 메신져에 표시 안되": 보낸 답장이 실시간 감시를 기다리지 않고
+        바로 그분과의 대화에 첨부 이름과 함께 있고, 뒤이은 수집이 같은 쪽지를 두 번 담지 않음."""
+        import sqlite3
+        from pathlib import Path
+        from desk.collect import Collector
+        from tests.test_cool_sent import add, school_udb
+        path = Path(self.env.tmp.name) / "가짜.udb"
+        now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        school_udb(path, recv=[("<p>명단 파일 보내 주세요</p>", "명단 요청", "이하늘(이하늘)", now)])
+        self.app.config.update({"coolmessenger_path": str(path), "edufine_folder": "", "coolmessenger_folder": ""})
+        self.app.collector = Collector(self.env.db, self.app.config)
+        self.app.collector.run("watch")
+        item = self.env.db.one("SELECT id FROM items WHERE source = 'cool'")["id"]
+        messenger.messenger_people_refresh(self.app, {}, {})
+        up = messenger.messenger_upload(self.app, {}, {"name": "명단(최종).xlsx", messenger.RAW_KEY: b"x"})
+
+        class Check:   # 쿨메신저가 보낸 쪽지 기록에 한 줄 적은 것처럼
+            def before(self):
+                return self
+
+            def after(self, names, files, body):
+                conn = sqlite3.connect(path)
+                add(conn, sent=[(f"<p>{body}</p>", "RE: 명단 요청", "이하늘(이하늘)", now, files[0])])
+                conn.close()
+                return {"state": "ok", "text": "확인"}
+        messenger.SENT_CHECK = Check
+        self.assertTrue(self.send(reply_to=item, body="명단 보냅니다", files=[up["id"]])["sent"])
+        from desk import memothread
+        talk = lambda: memothread.thread(self.env.db, self.env.db.one("SELECT * FROM items WHERE id = ?", (item,)))["messages"]
+        self.assertEqual([(m["mine"], m["text"], m["attach_names"]) for m in talk()],
+                         [(False, "명단 파일 보내 주세요", []), (True, "명단 보냅니다", ["명단(최종).xlsx"])])
+        self.app.collector.run("watch")
+        self.assertEqual(len(talk()), 2)
+
+    def test_save_sent_never_breaks_sending(self):
+        """쪽지 파일을 못 찾거나 수집이 도는 중이면 조용히 실시간 수집에 맡김."""
+        from desk import replyneed
+        from desk.collect import Collector
+        self.assertFalse(replyneed.save_sent(self.app))   # 수집기 없음
+        self.app.collector = Collector(self.env.db, self.app.config)
+        self.app.config.update({"coolmessenger_path": "/없는/가짜.udb"})
+        self.assertFalse(replyneed.save_sent(self.app))
+        with self.app.collector.lock:
+            self.assertFalse(replyneed.save_sent(self.app, wait=0.01))
+        self.assertFalse(self.app.collector.lock.locked())
+
     def test_reply_with_more_people_and_file(self):
         """답장에 사람을 더하고(원래 보낸 분이 조직도에 여럿이어도) 올린 파일을 붙여 바로 보냄."""
         messenger.messenger_people_refresh(self.app, {}, {})
