@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from desk import evaldash, evalplan, examstore, seteuk, seteuk_src
+from desk import evaldash, evalplan, examstore, seteuk, seteuk_src, seteuk_text
 from desk.db import DB
 
 PAGES_A = [
@@ -256,6 +256,27 @@ class SeteukTests(unittest.TestCase):
         self.assertEqual(r["text"], "짧게 줄인 글임.")
         self.assertEqual(len(self.sent), 2)
         self.assertIn("500자 안으로 줄여", self.sent[1])
+        self.assertIn("'~함.'으로 바꿔 줄이지 마세요", self.sent[1])   # 줄이면서 말투가 되돌아가지 않게
+
+    def test_observer_tone(self):
+        """선생님 12-29 '~함. 보다는 ~하는 모습을 보임' — 한 번에 쓰기·줄이기·AI 채팅이 같은 말투."""
+        seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", 1, ask=self.ask(['{"t":"글임."}']))
+        self.assertIn(seteuk_text.TONE, self.sent[0])
+        self.assertNotIn("'~함.', '~임.'", self.sent[0])
+        for w in ("모습을 보임", "관찰됨", "잇달아 쓰지 마세요", "자료에 있는 일만"):
+            self.assertIn(w, seteuk_text.TONE)
+        # '돋보임' 은 선생님 메모가 있을 때만: 1번은 채점 앱 메모가 있고, 그 자료를 끄면 없음, 관찰 메모를 적으면 다시 있음
+        off = {"off": [f"perf:{self.a}"]}
+        self.assertNotIn(seteuk_text.NO_MEMO, self.sent[0])
+        seteuk.save_opts(self.db, self.sub, 2026, 2, off)
+        seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", 1, ask=self.ask(['{"t":"글임."}']))
+        self.assertIn(seteuk_text.NO_MEMO, self.sent[-1])
+        seteuk.save_text(self.db, self.sub, 2026, 2, "1-1", 1, memo="질문이 날카로워 칭찬함")
+        seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", 1, ask=self.ask(['{"t":"글임."}']))
+        self.assertNotIn(seteuk_text.NO_MEMO, self.sent[-1])
+        self.assertIn(seteuk_text.TONE, seteuk_text.chat_tone("이 학생 세특 써 줘"))
+        self.assertIn(seteuk_text.TONE, seteuk_text.chat_tone("더 짧게", "세부능력 및 특기사항 초안 써 줘"))
+        self.assertEqual(seteuk_text.chat_tone("내일 회의 언제야?", None), "")
 
     def test_off_source_and_memo(self):
         seteuk.save_opts(self.db, self.sub, 2026, 2, {"off": [f"perf:{self.b}"], "note": "탐구 과정 중심", "chars": 400})
