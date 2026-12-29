@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from desk import evaldash, evalplan, examstore, seteuk, seteuk_src, seteuk_text
+from desk import cliai, evaldash, evalplan, examstore, privacy, seteuk, seteuk_src, seteuk_text
 from desk.db import DB
 
 PAGES_A = [
@@ -125,8 +125,8 @@ class SeteukTests(unittest.TestCase):
     def ask(self, answers):
         it = iter(answers)
 
-        def f(prompt):
-            self.sent.append(prompt)
+        def f(prompt, system=""):
+            self.sent.append(f"{system}\n\n{prompt}")
             return next(it), "가짜 모델"
         return f
 
@@ -277,6 +277,33 @@ class SeteukTests(unittest.TestCase):
         self.assertIn(seteuk_text.TONE, seteuk_text.chat_tone("이 학생 세특 써 줘"))
         self.assertIn(seteuk_text.TONE, seteuk_text.chat_tone("더 짧게", "세부능력 및 특기사항 초안 써 줘"))
         self.assertEqual(seteuk_text.chat_tone("내일 회의 언제야?", None), "")
+
+    def test_rules_are_the_same_for_every_student(self):
+        """캐시(12-29): 시스템 글은 학생이 바뀌어도 글자 하나까지 같고(이름을 가린 뒤에도), 학생 이야기는 들어가지 않음."""
+        got = []
+
+        def ask(prompt, system=seteuk.SYSTEM):
+            masker = privacy.Masker(["김가온", "이하늘"], [])
+            masker.rules(prompt + " 박별님 선생님 010-1234-5678 이하늘" * len(got))   # 학생마다 가릴 것의 수가 다름
+            got.append((masker.rules(system), prompt))
+            return '{"t":"글임."}', "가짜"
+        seteuk.save_opts(self.db, self.sub, 2026, 2, {"off": [], "note": "탐구 과정 중심", "chars": 400})
+        for no, memo in ((1, "도구를 정리함"), (2, "질문을 많이 함")):
+            seteuk.save_text(self.db, self.sub, 2026, 2, "1-1", no, memo=memo)
+            seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", no, ask=ask)
+        self.assertEqual(got[0][0], got[1][0])
+        self.assertNotEqual(got[0][1], got[1][1])
+        self.assertGreaterEqual(len(got[0][0]), cliai.SYSTEM_CACHE_MIN)
+        for mine in ("도구를 정리함", "질문을 많이", "탐구 과정 중심", seteuk_text.NO_MEMO):
+            self.assertNotIn(mine, got[0][0])
+
+    def test_shrink_does_not_carry_json_rules(self):
+        """줄여 달라는 부탁에는 'JSON 으로만' 규칙이 따라가지 않음."""
+        self.assertIn("JSON 하나로만", seteuk.rules({"chars": 500}))
+        self.assertNotIn("JSON", seteuk.SYSTEM)
+        self.sent.clear()
+        seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", 1, ask=self.ask([json.dumps({"t": "실험을 설계하는 모습을 보임. " * 60}), "짧은 글임."]))
+        self.assertNotIn("JSON", self.sent[1])
 
     def test_off_source_and_memo(self):
         seteuk.save_opts(self.db, self.sub, 2026, 2, {"off": [f"perf:{self.b}"], "note": "탐구 과정 중심", "chars": 400})
