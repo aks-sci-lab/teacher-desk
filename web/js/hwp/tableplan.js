@@ -212,7 +212,7 @@ function range(cells, op) {   // op 의 (row,col)~(row2,col2) → 칸 목록 (1�
 }
 
 // 표 고치기 하나 (번호는 1부터, 그 앞 고치기를 한 뒤의 표 기준)
-export function runOp(doc, t, op) {
+export function runOp(doc, t, op, math = true) {
     const path = tablePath(t);
     const cells = gridCells(doc, t);
     const { rows, cols } = gridSize(cells);
@@ -302,7 +302,7 @@ export function runOp(doc, t, op) {
         for (let p = 0; p < n; p++) {   // 안쪽 표가 든 칸은 통째로 못 씀
             if (hasInnerTable(doc, t, k.cellIdx, p)) throw new Error('표가 들어 있는 칸이라 글을 통째로 바꾸지 않았어요');
         }
-        return writeKeep(doc, { kind: 'cell', sec: t.sec, para: t.para, path: cellPath(t, k.cellIdx, 0) }, op.text);
+        return writeKeep(doc, { kind: 'cell', sec: t.sec, para: t.para, path: cellPath(t, k.cellIdx, 0) }, op.text, { math });
     }
     default:
         throw new Error(`모르는 고치기: ${op.op}`);
@@ -339,7 +339,7 @@ export function runPlan(doc, map, plan, opt = {}) {
     const moved = [];
     const fitted = opt.onOp || !names.size ? 0 : fitTables(doc, map.tables, names, undefined, moved);
     const cellKeys = moved.length ? done.splice(0).map(k => k.replace(/^(\w+\|)(\d+)\|(\d+)\|/, (m, a, s, p) => `${a}${s}|${shifted(moved, +s, +p, true)}|`)) : done.splice(0);
-    batch(() => paraPart(doc, map, plan, done, moved));
+    batch(() => paraPart(doc, map, plan, done, moved, !opt.onOp));
     return { keys: [...cellKeys, ...done], fitted };
 }
 
@@ -348,7 +348,7 @@ const itemsOf = (map, plan) => (plan.items || []).map(it => ({ it, e: map.entrie
 function tablePart(doc, map, plan, { onOp } = {}, done = []) {
     for (const { it, e } of itemsOf(map, plan)) {
         if (e.kind === 'para') continue;
-        writeKeep(doc, e.kind === 'cellpara' ? { kind: 'cellpara', sec: e.sec, para: e.para, path: e.path, idx: e.idx } : { kind: 'cell', sec: e.sec, para: e.para, path: e.path }, it.text);
+        writeKeep(doc, e.kind === 'cellpara' ? { kind: 'cellpara', sec: e.sec, para: e.para, path: e.path, idx: e.idx } : { kind: 'cell', sec: e.sec, para: e.para, path: e.path }, it.text, { math: !onOp });
         done.push(e.key);
     }
     for (const { op, i, t } of tableOps(map, plan)) {
@@ -359,7 +359,7 @@ function tablePart(doc, map, plan, { onOp } = {}, done = []) {
             if (onOp) {
                 const snap = doc.saveSnapshot();
                 try {
-                    runOp(doc, t, op);
+                    runOp(doc, t, op, false);
                     if (wasEven && !even(sumWidths(doc, t))) throw new Error('표 모양(줄마다 너비)이 틀어져서 뺐어요');
                     doc.discardSnapshot(snap);
                     onOp(i, null);
@@ -375,10 +375,10 @@ function tablePart(doc, map, plan, { onOp } = {}, done = []) {
     }
 }
 
-function paraPart(doc, map, plan, done, moved) {
+function paraPart(doc, map, plan, done, moved, math) {
     for (const { it, e } of itemsOf(map, plan).filter(x => x.e.kind === 'para').sort((a, b) => b.e.sec - a.e.sec || b.e.para - a.e.para)) {
         const para = shifted(moved, e.sec, e.para);
-        writeKeep(doc, { kind: 'para', sec: e.sec, para }, it.text);
+        writeKeep(doc, { kind: 'para', sec: e.sec, para }, it.text, { math });
         done.push(para === e.para ? e.key : `p|${e.sec}|${para}`);
     }
 }

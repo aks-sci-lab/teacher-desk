@@ -9,6 +9,7 @@ import { dropEmptyPara } from './hanops.js';
 import { tableRef, cellPath, cellsIn } from './cellblock.js';
 import { fitAt } from './fitpages.js';
 import { batch } from './inline.js';
+import { eqsIn, withEqs, lift } from './mathtext.js';
 
 const cut = (t, a, b) => [...t].slice(a, b).join('');
 const refOf = s => ({ key: s.key, kind: s.kind, text: s.text });
@@ -70,7 +71,9 @@ export function fromBlock(doc, slots, b) {
 }
 
 export const pieceOf = t => (t.from == null ? t.text : cut(t.text, t.from, t.to));
-export const wholeOf = (t, piece) => (t.from == null ? piece : cut(t.text, 0, t.from) + piece + cut(t.text, t.to));
+// 수식까지 보이는 글 (AI 에게 보내고 견주는 것): 있는 수식은 ⟦한글 수식 글⟧ 로
+export const pieceWith = (t, eqs) => (eqs.length ? withEqs(t.text, eqs, t.from ?? 0, t.to ?? undefined) : pieceOf(t));
+export const wholeOf = (t, piece, eqs = []) => (t.from == null ? piece : withEqs(t.text, eqs, 0, t.from) + piece + withEqs(t.text, eqs, t.to));
 
 // 문서가 바뀐 뒤 댓글을 옮김: 앞 칸 목록 → 지금 칸 목록 (위에 문단이 늘어도 제자리를 따라감).
 // 돌려줌: { targets, edited(그 글을 직접 고침) } 또는 null(자리가 없어짐)
@@ -103,8 +106,8 @@ export function apply(doc, slots, targets, texts) {
     todo.sort((a, b) => b.s.sec - a.s.sec || b.s.para - a.s.para);   // 아래부터 — 문단이 늘거나 줄어도 위 번호가 안 밀리게
     batch(doc, () => {
         for (const { t, s, text } of todo) {
-            const whole = wholeOf(t, text);
-            writeKeep(doc, s, whole);
+            const eqs = eqsIn(doc, s), whole = wholeOf(t, text, eqs);
+            writeKeep(doc, s, whole, eqs.length ? { known: lift(doc, s) } : {});
             if (s.kind === 'para' && !whole && t.text) dropEmptyPara(doc, { sec: s.sec, para: s.para, off: 0, cell: null });   // 지운 문단은 빈 줄도 없앰
         }
     });

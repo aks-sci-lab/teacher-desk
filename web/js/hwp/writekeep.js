@@ -4,6 +4,7 @@
 import { writeSlot, diff } from './core.js';
 import { cleanText } from './cleantext.js';
 import { groupLines } from './paralines.js';
+import { mark, place } from './mathtext.js';
 
 const J = JSON.stringify;
 const listOf = r => { const o = typeof r === 'string' ? JSON.parse(r) : r; return Array.isArray(o) ? o : o?.runs || []; };
@@ -29,8 +30,14 @@ export function mainShape(text, runs) {
     return [...by].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
 
-export function writeKeep(doc, s, text) {
-    text = cleanText(text);
+// AI 가 쓴 수식은 진짜 수식으로(mathtext.js). known: 이 칸에 있던 수식(comment.js), math=false 면 글 그대로(미리보기)
+export function writeKeep(doc, s, text, { known, math = true } = {}) {
+    text = math ? mark(cleanText(text)) : cleanText(text);
+    const r = writeText(doc, s, text);
+    if (math) place(doc, s, text, known);
+    return r;
+}
+function writeText(doc, s, text) {
     let before = [];
     const api = paraApi(doc, s);
     try {

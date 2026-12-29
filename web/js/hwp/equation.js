@@ -9,6 +9,7 @@ import { objects, past, withPast, atPoint } from './inline.js';
 import { rect, cutBetween } from './caret.js';
 import { normalize } from './selection.js';
 import { copyInternal, pasteInternal } from './clip.js';
+import { readableEq } from './eqfont.js';
 
 const J = JSON.stringify;
 function ok(r) {
@@ -47,10 +48,37 @@ function viaScratch(doc, sec, build, place) {
     }
 }
 
+// 기준선(%) 바로잡기: 엔진은 여러 줄·근호·행렬의 기준선을 늘 85 로 적음 → 식이 제 상자보다 아래로 내려가 다음 줄·칸 아래에 가림(한컴도 이 값으로 줄을 맞춤).
+// 빈 문서에 그 식만 그려 보고, 미리 보기(상자 안에 딱 맞게 그림)보다 내려간 만큼 올림. 못 재면 엔진 값 그대로(null)
+const lines = new Map();
+const inkOf = (svg, pat) => [...svg.matchAll(pat)].map(m => ({ y: +m[1], c: m[2].replace(/<[^>]+>/g, '').normalize('NFKC') }));
+function baseline(doc, script, size) {
+    const key = `${size}|${script}`;
+    if (lines.has(key)) return lines.get(key);
+    let v = null, d = null;
+    try {
+        d = doc.constructor.createEmpty();
+        d.createBlankDocument();
+        const c = ok(d.insertEquation(0, 0, 0, script, size, 0)).controlIdx;
+        ok(d.setEquationProperties(0, 0, c, -1, -1, J({ fontName: 'HancomEQN' })));
+        const now = props(d, 0, 0, c), high = now.height / 75;
+        const drawn = inkOf(readableEq(d.renderPageSvg(0), () => false), /<text x="0" y="0" transform="matrix\([^)]* ([\d.-]+)\)"[^>]*>(.*?)<\/text>/g);
+        const fit = inkOf(d.renderEquationPreview(script, size, 0), /<text x="[^"]*" y="([\d.-]+)"[^>]*>(.*?)<\/text>/g);
+        const a = drawn.find(x => fit.some(y => y.c === x.c)), b = a && fit.find(y => y.c === a.c);
+        const down = b ? (a.y - b.y) / high * 100 : 0;
+        if (down > 4) v = Math.max(20, Math.round(now.baseline - down));
+    } catch { v = null; } finally { d?.free?.(); }
+    if (lines.size > 300) lines.clear();
+    lines.set(key, v);
+    return v;
+}
+const setLine = (doc, a, script, size) => { const b = baseline(doc, script, size); if (b != null) ok(doc.setEquationProperties(...a, J({ baseline: b }))); };
+
 // 본문 자리에 만들기. 글꼴은 요즘 한컴이 쓰는 HancomEQN (엔진 기본값은 옛 글꼴 HYhwpEQ)
 function make(doc, p, { script, size = 1000, color = 0 }) {
     const r = ok(doc.insertEquation(p.sec, p.para, p.off, script, size, color));
     ok(doc.setEquationProperties(p.sec, p.para, r.controlIdx, -1, -1, J({ fontName: 'HancomEQN' })));
+    setLine(doc, [p.sec, p.para, r.controlIdx, -1, -1], script, size);
 }
 // 커서 자리에 수식 넣기 → 수식 바로 뒤 자리. size 는 1/100pt, color 는 엔진 색 번호
 export function insertEq(doc, pos, eq) {
@@ -63,6 +91,8 @@ function refOf(list, pos, o) {
     const k = list.filter(x => x.offset === o.offset).indexOf(o), p = { ...pos, off: o.offset };
     return { pos: withPast(p, k), end: withPast(p, k + 1), control: o.control, first: list.find(x => x.kind === EQ) === o };
 }
+// 이 문단(칸 문단)의 수식들, 앞에서부터
+export const refsIn = (doc, pos) => { const list = objects(doc, pos); return list.filter(o => o.kind === EQ).map(o => refOf(list, pos, o)); };
 // 엔진이 바로 읽고 고칠 수 있는 수식이면 그 주소
 function direct(ref) {
     const { sec, para, cell } = ref.pos;
@@ -86,8 +116,8 @@ export function readEq(doc, ref) {
 // 수식 고치기 (글꼴·색·여백 같은 나머지 속성은 그대로) → 수식 바로 뒤 자리
 export function writeEq(doc, ref, { script, size }) {
     const json = J({ script, fontSize: size }), a = direct(ref);
-    if (a) { ok(doc.setEquationProperties(...a, json)); return ref.end; }
-    return viaScratch(doc, ref.pos.sec, p => { inScratch(doc, ref)(p); ok(doc.setEquationProperties(p.sec, p.para, 0, -1, -1, json)); }, () => {
+    if (a) { ok(doc.setEquationProperties(...a, json)); setLine(doc, a, script, size); return ref.end; }
+    return viaScratch(doc, ref.pos.sec, p => { inScratch(doc, ref)(p); ok(doc.setEquationProperties(p.sec, p.para, 0, -1, -1, json)); setLine(doc, [p.sec, p.para, 0, -1, -1], script, size); }, () => {
         if (!cutBetween(doc, ref.pos, ref.end)) throw new Error('이 수식은 여기서 바꾸지 못했어요.');
         return pasteInternal(doc, ref.pos);
     });

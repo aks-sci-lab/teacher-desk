@@ -165,7 +165,7 @@ export class Comments {
             el('div.ed-cmt-head', icon('comment'), el('b', c.gone ? `댓글 ${c.n}` : this.h.name(c.targets)),
                 el('button.ed-find-x', { type: 'button', title: '닫기 (Esc)', 'aria-label': '닫기', onclick: () => this.shut() }, '×')),
             done ? el('p.ed-cmt-said', c.said) : null,
-            done && !same ? el('div.ed-cmt-diff', c.texts.map((t, i) => (t === c.old[i] ? null : diffNode(c.old[i], t, c.texts.length > 1 ? this.h.label?.(c.targets[i]) : '')))) : null,
+            done && !same ? el('div.ed-cmt-diff', c.texts.map((t, i) => (t === c.old[i] ? null : diffNode(...[c.old[i], t].map(this.h.shown || String), c.texts.length > 1 ? this.h.label?.(c.targets[i]) : '')))) : null,
             same ? el('p.ed-cmt-note', c.note || '바꿀 곳이 없다고 해요.') : null,
             done && !same && c.note ? el('p.ed-cmt-note', `확인할 점: ${c.note}`) : null,
             done ? usedRefs(c.used) : null,

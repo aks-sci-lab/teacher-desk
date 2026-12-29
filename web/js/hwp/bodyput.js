@@ -4,6 +4,7 @@
 import { writeSlot } from './core.js';
 import { cleanMd } from './cleantext.js';
 import { letSplit } from './fitpages.js';
+import { mark as markMath, place, readable } from './mathtext.js';
 
 const INLINE = /(\*\*|__)(?=\S)([\s\S]*?\S)\1|`([^`\n]+)`/g;
 const plain = s => String(s || '').replace(INLINE, (m, a, b, c) => b ?? c ?? m).replace(/\*([^*\n]+)\*/g, '$1').trim();
@@ -32,7 +33,7 @@ const titleLike = l => { const t = text(l); return !!t && t.length <= 40 && !row
 
 /** AI 답 → { lines, off: 문서에서 뺄 줄 번호(기본값), cut } */
 function splitAnswer(answer) {
-    const all = cleanMd(answer).split('\n'), lines = [], off = new Set();
+    const all = markMath(cleanMd(answer)).split('\n'), lines = [], off = new Set();
     let cut = false;
     for (const l of all) if (CUT_NOTE.test(l)) cut = true; else lines.push(l);
     const full = lines.map((l, i) => i).filter(i => lines[i].trim() && !/^\s*-{3,}\s*$/.test(lines[i]));
@@ -68,7 +69,7 @@ export function answerToDoc(answer, choice = null) {
     const shown = all.map((l, i) => i).filter(i => all[i].trim() && !/^\s*(-{3,}|```.*)\s*$/.test(all[i]));
     const on = shown.filter(i => !off.has(i));
     const pick = new Set([...shown.filter(i => off.has(i)), on[0], on[on.length - 1]]);
-    const edges = shown.filter(i => pick.has(i) && !row(all[i])).map(i => ({ i, text: text(all[i]), on: !off.has(i) }));
+    const edges = shown.filter(i => pick.has(i) && !row(all[i])).map(i => ({ i, text: readable(text(all[i])), on: !off.has(i) }));
     const lines = all.filter((l, i) => !off.has(i));
     const blocks = [];
     let title = '', fence = false;
@@ -93,13 +94,14 @@ export function answerToDoc(answer, choice = null) {
     // 빈 줄이 여럿이면 하나로, 앞뒤 빈 줄은 뺌
     const tidy = blocks.filter((b, i) => b.rows || b.text.trim() || (i > 0 && (blocks[i - 1].rows || blocks[i - 1].text.trim())));
     while (tidy.length && !tidy[tidy.length - 1].rows && !tidy[tidy.length - 1].text.trim()) tidy.pop();
-    return { title: title.slice(0, 60), blocks: tidy, edges, off, cut };
+    return { title: readable(title).slice(0, 60), blocks: tidy, edges, off, cut };
 }
 
 /** 본문 문단 s 부터 blocks 를 넣음: 글은 줄마다 문단, 표는 그 자리에 진짜 표 (아래 표부터 만들어 번호가 밀리지 않게) */
 export function writeBlocks(doc, s, blocks) {
     const lines = blocks.map(b => (b.rows ? '' : b.text));
     writeSlot(doc, s, lines.join('\n'));
+    place(doc, s, lines.join('\n'));   // 표를 만들기 전이라 문단 번호가 줄 차례 그대로
     const at = blocks.map((b, i) => (b.rows ? i : -1)).filter(i => i >= 0).reverse();
     for (const i of at) {
         const rows = blocks[i].rows;
@@ -108,13 +110,19 @@ export function writeBlocks(doc, s, blocks) {
         if (!made.ok) throw new Error('표를 만들지 못했어요');
         letSplit(doc, s.sec, made.paraIdx, made.controlIdx);   // 한 쪽보다 긴 표가 한컴에서 잘리지 않게
         rows.forEach((r, ri) => r.forEach((text, ci) => {
-            if (text) doc.insertTextInCellByPath(s.sec, made.paraIdx, JSON.stringify([{ controlIndex: made.controlIdx, cellIndex: ri * cols + ci, cellParaIndex: 0 }]), 0, text);
+            if (!text) return;
+            const path = [{ controlIndex: made.controlIdx, cellIndex: ri * cols + ci, cellParaIndex: 0 }];
+            doc.insertTextInCellByPath(s.sec, made.paraIdx, JSON.stringify(path), 0, text);
+            place(doc, { kind: 'cell', sec: s.sec, para: made.paraIdx, path }, text);
         }));
     }
 }
 
+/** 칸 하나에 AI 글: 수식은 진짜 수식으로 */
+export function writeMath(doc, s, text) { const t = markMath(text); writeSlot(doc, s, t); place(doc, s, t); }
+
 /** 여러 칸에 한 번에 넣기 [{ s, text }]: 여러 줄 글은 문단을 나눠 뒤 칸의 문단 번호가 밀리므로 아래 칸부터 (12-10 부장 점검 고-1) */
 export function writeMany(doc, pairs) {
     const order = [...pairs].sort((a, b) => b.s.sec - a.s.sec || b.s.para - a.s.para);
-    for (const { s, text } of order) writeSlot(doc, s, text);
+    for (const { s, text } of order) writeMath(doc, s, text);
 }

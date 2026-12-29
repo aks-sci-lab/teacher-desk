@@ -158,3 +158,20 @@ test('수식 글꼴이 없는 PC 에서도 문서 속 수식이 읽히는 글자
         doc.free();
     }
 });
+
+test('여러 줄·근호·행렬이 제 상자 안에 그려짐 (다음 줄에 안 가림)', { skip }, async () => {
+    const Y = /<text x="0" y="0" transform="matrix\([^)]* ([\d.-]+)\)"/g;
+    for (const script of ['eqalign {F&=ma#&=2 times 3#&=6}', 'v=sqrt {{2GM} over {R}}', 'pmatrix {a&b#c&d}', 'cases {x#-x}', '{a} over {b}', 'x', 'sum _{i=1} ^{n} {m}']) {
+        const doc = await blank(), t = Date.now();
+        EQ.insertEq(doc, { sec: 0, para: 0, off: 0, cell: null }, { script, size: 1000, color: 0 });
+        const read = () => { for (let c = 0; c < 6; c++) try { return JSON.parse(doc.getEquationProperties(0, 0, c, -1, -1)); } catch { /* 구역·단 표시 */ } };
+        const p = read(), max = Math.max(...[...doc.renderPageSvg(0).matchAll(Y)].map(m => +m[1]));
+        assert.ok(max <= p.height / 75 + 1.5, `${script}: ${max} / ${p.height / 75}`);
+        assert.ok(p.baseline >= 20 && p.baseline <= 90);
+        assert.ok(Date.now() - t < 1000);
+        const ref = EQ.eqSelected(doc, I.withPast({ sec: 0, para: 0, off: 0, cell: null }, 0), I.withPast({ sec: 0, para: 0, off: 0, cell: null }, 1));
+        EQ.writeEq(doc, ref, { script, size: 1000 });
+        assert.equal(read().baseline, p.baseline);
+        doc.free();
+    }
+});

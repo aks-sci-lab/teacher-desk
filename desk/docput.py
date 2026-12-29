@@ -18,7 +18,7 @@ import re
 import threading
 from datetime import date
 
-from . import ai, chatmem, cleantext, docmaterials, docmeta, evalplan, evalterm, folderdoc, foldersearch, oldvalues, schoolyear, studentdoc
+from . import ai, chatmem, cleantext, docmaterials, docmeta, evalplan, evalterm, folderdoc, foldersearch, mathmark, oldvalues, schoolyear, studentdoc
 
 MAX_ITEMS = 200          # 예전 60: 81곳인 양식 뒤쪽이 말없이 빠졌음(12-24 점검 4번). 넘거나 답이 잘리면 more → 화면이 이어서 물음
 MAX_OPS = 40
@@ -36,7 +36,7 @@ _LOCK = threading.Lock()
 
 SYSTEM = (
     "너는 학교 문서(한글 hwp) 작성 도우미다. 문서의 알맞은 칸에 넣을 글의 계획만 JSON 으로 낸다. "
-    "설명·인사·코드 울타리 없이 JSON 하나만 답한다. " + docmeta.HIDDEN
+    "설명·인사·코드 울타리 없이 JSON 하나만 답한다. " + mathmark.RULE_JSON + " " + docmeta.HIDDEN
 )
 
 TABLE_RULES = """[표 맞추기 — 칸 번호(자리)가 아니라 뜻으로]
@@ -237,7 +237,7 @@ def _salvage(raw):
 
 
 def _load(text):
-    raw = str(text or "")
+    raw = mathmark.fix_json(str(text or ""))
     m = re.search(r"\{[\s\S]*\}", raw)
     if not m:
         data = _salvage(raw)
@@ -273,7 +273,7 @@ def _items(data, ids):
         txt = it.get("text")
         if cid not in ids or cid in seen or not isinstance(txt, str):
             continue
-        txt = strip_md(txt.replace("\\n", "\n"))
+        txt = strip_md(mathmark.newlines(txt))
         long = len(txt) > MAX_TEXT
         txt = txt[:MAX_TEXT]
         kind = it.get("kind") if it.get("kind") in KINDS else ""   # 종류 없는 답도 그대로 받음
@@ -319,7 +319,7 @@ def parse_ops(data, tables):
             txt = op.get("text")
             if not isinstance(txt, str):
                 continue
-            out["text"] = strip_md(txt.replace("\\n", "\n"))[:MAX_TEXT]
+            out["text"] = strip_md(mathmark.newlines(txt))[:MAX_TEXT]
         if op["op"] in ("add_rows", "add_cols") and "count" in out:
             if out["count"] < 1:   # 0개 넣기는 안 하는 것
                 continue
