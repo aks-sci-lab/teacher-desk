@@ -78,7 +78,7 @@ a { color: var(--accent); }
     padding: 0 4px;
     border-radius: var(--r-sm);
     background: var(--danger);
-    color: #fff;
+    color: var(--accent-ink);
     font-size: var(--t-sm);
     line-height: 17px;
 }
@@ -460,7 +460,7 @@ ul.summary li { margin: 2px 0; }
 .preview-box { background: var(--surface-2); border-radius: var(--radius); padding: 12px; overflow: hidden; }
 .preview-box.wide { max-width: 720px; }
 .qr-box { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
-.qr-box img { width: 160px; height: 160px; image-rendering: pixelated; background: #fff; padding: 6px; border-radius: var(--r-sm); }
+.qr-box img { width: 160px; height: 160px; image-rendering: pixelated; background: var(--surface); padding: 6px; border-radius: var(--r-sm); }
 .linkbox { font-family: Consolas, monospace; font-size: var(--t-sm); word-break: break-all; color: var(--muted); max-width: 420px; }
 
 /* 증 양식 (화면 미리보기와 인쇄 공통) */
@@ -525,7 +525,7 @@ ul.summary li { margin: 2px 0; }
     max-width: 360px;
     animation: up .2s ease-out;
 }
-.toast.error { background: var(--danger); color: #fff; }
+.toast.error { background: var(--danger); color: var(--accent-ink); }
 @keyframes up { from { transform: translateY(8px); opacity: 0; } }
 
 /* ---------- ⑦ 오른쪽 AI 채팅창 (0.6.33) ---------- */
@@ -826,7 +826,7 @@ ul.item-summary li::before { content: ""; position: absolute; left: 4px; top: 1e
 .dday.soon { background: var(--danger-soft); color: var(--danger); }
 .dday.past { text-decoration: line-through; }
 .kind { font-size: var(--t-sm); font-weight: 800; padding: 0 7px; border-radius: 4px; line-height: 1.7; }
-.kind.deadline { background: var(--c-deadline); color: #fff; }
+.kind.deadline { background: var(--c-deadline); color: var(--accent-ink); }
 .kind.event { background: var(--accent); color: var(--accent-ink); }
 button.link { border: 0; background: none; padding: 0; margin-top: 4px; color: var(--accent); cursor: pointer; font-size: var(--t-md); }
 button.link:hover { text-decoration: underline; }
@@ -1316,7 +1316,7 @@ ul.todo-list { list-style: none; margin: 0 0 6px; padding: 0; }
 .cl-table td.num.short { color: var(--danger); font-weight: 700; }
 .cl-table tr.rest th, .cl-table tr.rest td { background: var(--surface-2); }
 .cl-table tr.today th { color: var(--accent); }
-.cl-table tr.today { box-shadow: inset 3px 0 0 var(--accent); }
+.cl-table tr.today th, .cl-table tr.today td { background: var(--accent-soft); }
 .cl-past { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: var(--t-sm); }
 .cl-duty-now { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
 .cl-duty-now .card { margin: 0; min-width: 260px; }
@@ -1460,9 +1460,9 @@ td.roster-warn { font-size: var(--t-sm); }
 .cl-year select { flex: 1; }
 .cl-archive { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 12px; padding: 10px 14px; border-radius: var(--radius); background: var(--warn-soft); color: var(--warn); font-weight: 600; }
 /* ---------- 구글 캘린더 공유 (0.5.91, 일정·시간표) ---------- */
-.cal .chipev.gcal { --cc: #4285f4; background: var(--surface); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc) 45%, transparent); color: var(--muted, var(--ink)); }
+.cal .chipev.gcal { --cc: var(--accent); background: var(--surface); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cc) 45%, transparent); color: var(--muted, var(--ink)); }
 .cal .chipev.gcal:hover { background: color-mix(in srgb, var(--cc) 10%, var(--surface)); }
-.cal .gcal-tag { display: inline-block; margin-right: 3px; padding: 0 3px; border-radius: 3px; background: var(--cc); color: #fff; font-size: var(--t-sm); font-weight: 700; }
+.cal .gcal-tag { display: inline-block; margin-right: 3px; padding: 0 3px; border-radius: 3px; background: var(--cc); color: var(--accent-ink); font-size: var(--t-sm); font-weight: 700; }
 .gcal-box .gcal-script { width: 100%; min-height: 8em; font-family: ui-monospace, Consolas, monospace; font-size: var(--t-sm); }
 .gcal-box ol { margin: 6px 0; padding-left: 1.3em; }
 .gcal-box .gcal-st { margin: 4px 0; }
@@ -1535,7 +1535,7 @@ label.check.share-row > span { display: flex; flex-direction: column; }
 .cloud-mode.ok { color: var(--ok); }
 .cloud-mode.readonly, .cloud-mode.conflict { color: var(--warn); }
 .cloud-mode.error { color: var(--danger); }
-.cloud-choice { border-left: 3px solid var(--warn); padding: 6px 0 6px 12px; margin: 8px 0; }
+.cloud-choice { background: var(--warn-soft); border-radius: var(--r-sm); padding: var(--sp-2) var(--sp-3); margin: var(--sp-2) 0; }
 
 /* ---------- 앱 기반: 드라이브 백업·되살리기 (0.5.97) ---------- */
 .cloud-backups { list-style: none; padding: 0; margin: 8px 0; }
@@ -1643,7 +1643,7 @@ details.tt-periods > summary { cursor: pointer; } details.tt-periods[open] > sum
     .sr-results.sr-cols-2 { grid-template-columns: minmax(0, 1fr); }
     .sr-row-top .fl-dir { display: none; }
 }
-mark { background: #fff1a8; color: inherit; border-radius: 3px; padding: 0 1px; }
+mark { background: var(--reg-late-bg); color: inherit; border-radius: 3px; padding: 0 1px; }
 
 /* 🏷 태그 칩·채팅창 파일 목록 (0.6.37) */
 .tag-chip { display: inline-flex; align-items: center; gap: 2px; padding: 0 7px; border-radius: var(--r-sm); font-size: var(--t-sm);
@@ -1849,12 +1849,12 @@ body.dock-dragging .dock-mem-btn { outline: 2px dashed var(--accent); outline-of
 .fx-file.open { background: var(--surface-2); }
 .fx-main { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: var(--r-lg); cursor: pointer; }
 .fx-main:hover { background: var(--accent-soft); }
-.fx-ico { width: 40px; height: 46px; border-radius: var(--r-sm); display: grid; place-items: center; color: #fff; font-size: 12px; font-weight: 800; flex: none; } /* ui-rule: 아이콘 글자 */
-.fx-ico.h { background: #2e7cf6; } .fx-ico.p { background: #f04452; } .fx-ico.x { background: #00a86b; } .fx-ico.w { background: #4c6ef5; } .fx-ico.t { background: #8b95a1; }
+.fx-ico { width: 40px; height: 46px; border-radius: var(--r-sm); display: grid; place-items: center; color: var(--accent-ink); font-size: 12px; font-weight: 800; flex: none; } /* ui-rule: 아이콘 글자 */
+.fx-ico.h { background: var(--accent); } .fx-ico.p { background: var(--danger); } .fx-ico.x { background: var(--ok); } .fx-ico.w { background: var(--c-class); } .fx-ico.t { background: var(--c-ref); }
 .fx-body { flex: 1; min-width: 0; }
 .fx-fname { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx-meta { font-size: var(--t-sm); color: var(--muted); margin-top: 2px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.fx-past { background: #fff3e2; color: #e07800; font-weight: 800; font-size: var(--t-sm); padding: 1px 7px; border-radius: var(--r-sm); }
+.fx-past { background: var(--warn-soft); color: var(--warn); font-weight: 800; font-size: var(--t-sm); padding: 1px 7px; border-radius: var(--r-sm); }
 .fx-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
 .fx-tag { display: inline-flex; align-items: center; gap: 3px; font-size: var(--t-sm); padding: 2px 8px; border-radius: var(--r-sm); background: var(--surface-2); color: var(--muted); }
 .fx-tag.on { background: var(--accent-soft); color: var(--accent); font-weight: 700; }
@@ -1966,7 +1966,7 @@ body.dock-dragging .dock-mem-btn { outline: 2px dashed var(--accent); outline-of
 .fl-dir { flex: 0 1 auto; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 1px 6px; border-radius: var(--r-sm); background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); font-size: var(--t-sm); font-family: inherit; line-height: 1.45; }
 button.fl-dir { cursor: pointer; transition: border-color .12s ease, background-color .12s ease, color .12s ease; }
 button.fl-dir:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-.fl-warn { color: #e07800; flex: none; cursor: help; }
+.fl-warn { color: var(--warn); flex: none; cursor: help; }
 .fl-c { color: var(--muted); font-size: var(--t-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fl-r { text-align: right; }
 .fl-acts { display: flex; gap: 5px; justify-content: flex-end; align-items: center; visibility: hidden; }
@@ -2003,7 +2003,7 @@ button.fl-dir:hover { background: var(--accent-soft); border-color: var(--accent
 
 /* 전체 파일 이름 말풍선 (클릭을 막지 않음) */
 .fx-name-tip { position: fixed; z-index: 80; pointer-events: none; max-width: min(520px, calc(100vw - 24px));
-    background: #1c2430; color: #fff; padding: 7px 11px; border-radius: var(--r-sm); box-shadow: 0 8px 24px rgba(0, 0, 0, .24); }
+    background: var(--ink); color: var(--surface); padding: 7px 11px; border-radius: var(--r-sm); box-shadow: 0 8px 24px rgba(0, 0, 0, .24); }
 .fx-name-tip[hidden] { display: none; }
 .fx-name-tip-main { font-size: var(--t-sm); font-weight: 600; word-break: break-all; line-height: 1.4; }
 .fx-name-tip-sub { font-size: var(--t-sm); opacity: .78; margin-top: 2px; }

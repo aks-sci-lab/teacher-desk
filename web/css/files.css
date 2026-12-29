@@ -44,13 +44,13 @@ details.fx-pv-bodycard[open] > summary::before { content: '▾ '; }
 .fx-exp { display: grid; grid-template-columns: 250px minmax(0, 1fr); height: 100%; min-height: 0; }
 .dw-snapped.dw-folder .fx-exp, .dw-folder.narrow .fx-exp { grid-template-columns: 200px minmax(0, 1fr); }
 .fx-viewseg button { padding: 4px 10px; }
-.fl2-row.picked { background: #e3edfd; }
+.fl2-row.picked { background: var(--accent-soft); }
 /* 파일 종류 아이콘 = 체크 단추 (누르면 ✓, 문서 창 위 가운데 아이콘과 같은 모음) */
 .fx-pick { position: relative; display: inline-flex; flex: none; cursor: pointer; border-radius: var(--r-sm); padding: 1px; }
 .fx-pick:hover { background: var(--accent-soft); box-shadow: 0 0 0 2px var(--accent-soft); }
 .fx-pick:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .fx-pick .pk { display: none; position: absolute; right: -6px; top: -5px; width: 16px; height: 16px; border-radius: 50%;
-    background: var(--accent); color: #fff; font-size: 10px; font-weight: 800; line-height: 1; place-items: center; box-shadow: 0 0 0 2px var(--surface); } /* ui-rule: 아이콘 글자 */
+    background: var(--accent); color: var(--accent-ink); font-size: 10px; font-weight: 800; line-height: 1; place-items: center; box-shadow: 0 0 0 2px var(--surface); } /* ui-rule: 아이콘 글자 */
 .picked .fx-pick .pk { display: grid; }
 .fx-tile .fx-pick .pk { width: 20px; height: 20px; font-size: 12px; right: -8px; top: -6px; } /* ui-rule: 아이콘 글자 */
 /* 아이콘 보기 */
@@ -59,7 +59,7 @@ details.fx-pv-bodycard[open] > summary::before { content: '▾ '; }
 .fx-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 6px 8px; border-radius: var(--r-lg); cursor: pointer; user-select: none; border: 1px solid transparent; text-align: center; }
 .fx-tile:hover { background: var(--accent-soft); }
 .fx-tile.selected { border-color: var(--accent); }
-.fx-tile.picked { background: #dce8fb; border-color: var(--accent); }
+.fx-tile.picked { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); border-color: var(--accent); }
 .fx-tile-name { font-size: var(--t-sm); line-height: 1.35; color: var(--ink); word-break: break-all; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .fx-pastcard .fx-tile { display: inline-flex; width: 118px; vertical-align: top; }
 .fx-exp-side { border-right: 1px solid var(--line); padding: 12px 10px; overflow: auto; display: flex; flex-direction: column; gap: 10px; background: var(--surface-2); }

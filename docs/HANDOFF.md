@@ -10,8 +10,8 @@
 - 주의: 창·단추 규칙은 `docs/UI-RULES.md` '업무 흐름 규칙'.
 
 ## 디자인
-- 지금: **12-28 부터 안티그래비티가 맡음.** P5 시간표·달력 B안 다듬기 머지됨. P3 선 아이콘 남은 곳(메신저·쪽지·받은 자료·창 막대) 정리 PR.
-- 다음: `docs/DESIGN-HANDOFF.md` 2장 3번 옛 값 줄이기(`messenger.css`·`files.css`·`frame.css`·`hwpstart.css`) → 4번 큰 제목 머리 시안.
+- 지금: **12-28 부터 안티그래비티가 맡음.** P5 시간표·달력·P3 선 아이콘 정리 머지됨. D6 옛 색·모서리·한쪽 띠 정리 PR.
+- 다음: `docs/DESIGN-HANDOFF.md` 2장 4번 메신저·찾기 큰 제목 머리 시안 → 5번 L3 처음 설정·L4 낱말.
 - 주의: 피할 파일·취향·규칙은 `docs/DESIGN-HANDOFF.md`, 화면 규칙 `docs/UI-RULES.md`.
 
 ## 수업·진도
