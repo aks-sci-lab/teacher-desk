@@ -22,7 +22,7 @@ const remember = (k, v) => { try { localStorage.setItem(k, v); } catch { /* 저�
 const recall = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const fmtRatio = n => `${Number(n || 0).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}%`;
 
-export function createHome({ openEval, openEvalAi, makeNew, onDash = null }) {
+export function createHome({ openEval, openEvalAi, makeItems, makeNew, onDash = null }) {
     const st = { subject: Number(recall(SUB_KEY)) || null, year: 0, term: 0, view: recall(VIEW_KEY) === 'plan' ? 'plan' : 'eval', data: null };
     const node = el('div.eh');
     const head = el('div.eh-head');
@@ -193,8 +193,8 @@ export function createHome({ openEval, openEvalAi, makeNew, onDash = null }) {
         if (a.kind === 'written') {
             return el('article.eh-card.eh-evcard', top, chipsFor(a),
                 el('p.eh-status', a.owner === 'split' ? `공동 출제 · 내 몫 ${a.my_items || a.my_classes || '(계획서에서 정하기)'}` : '내가 출제'),
-                el('p.eh-soon', '문항 출제·채점은 아래 [출제·채점 앱 열기]에서 해요.'),   // 12-08 점검 2어-5: '다음 판' 약속 글 대신 지금 할 수 있는 것
-                el('div.eh-acts', el('button.btn', { type: 'button', onclick: openEvalAi }, '출제·채점 앱 열기')));
+                el('p.eh-soon', '낸 문항은 시험지에 모이고, 시험 뒤 서술형 채점으로 이어져요.'),
+                el('div.eh-acts', el('button.btn', { type: 'button', title: '이 시험의 성취기준으로 문항 만들기', onclick: () => makeItems(a.id) }, '문항 출제'), el('button.btn', { type: 'button', onclick: openEvalAi }, '출제·채점 앱 열기')));
         }
         const [c, ...more] = a.drafts;
         if (!c) {

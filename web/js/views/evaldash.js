@@ -37,7 +37,7 @@ function bySubject(cards) {
     return [...m.values()];
 }
 
-export function createDash({ openEval, openWs, openPlan, makeNew }) {
+export function createDash({ openEval, openWs, makeItems, openPlan, makeNew }) {
     const st = { year: 0, term: 0, data: null };
     const node = el('div.ed');
     const head = el('div.ed-head.page-head');
@@ -435,6 +435,7 @@ export function createDash({ openEval, openWs, openPlan, makeNew }) {
             stepNav({ label: `${st.year} ${st.term}학기`, onStep: step, atToday: st.year === y0 && st.term === t0,
                 onToday: () => { st.year = y0; st.term = t0; load(); }, todayLabel: '이번 학기', prevTitle: '앞 학기', nextTitle: '다음 학기' }),
             el('span.grow'), trashButton(d.trash, () => load()), missingBtn(),
+            el('button.btn.small', { type: 'button', title: '지필평가 문항을 AI 와 만들어 시험지에 넣기', onclick: () => makeItems(st.year, st.term) }, '문항 출제'),
             el('button.btn.small', { type: 'button', title: '과목별 평가계획서·평가 목록 보기·고치기', onclick: () => openPlan() }, '과목별 평가 ›'));
     }
 

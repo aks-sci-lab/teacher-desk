@@ -1,11 +1,13 @@
 // 업무 데스크에서 채점 칸 주소 끝으로 보내는 두 가지 신호(2026-12-11).
 // - #ws=<평가 번호>&cls=<반>: [평가] 한눈에 보기 칸을 누름 → 그 채점 평가를 바로 엶. 반 칸을 눌렀으면 그 반으로(12-28 점검 48)
+// - #mk=<계획서 지필 줄>&y=<학년도>&t=<학기>: [평가]의 [문항 출제] → 그 시험의 출제 팝업(25-make-items.js 의 MQ). 0 이면 창에서 시험을 고름
 // - #take=<작업대 번호>&n=<매번 새 수>: 작업대 [📥 채점으로 넘기기](M4-3) → 태블릿 답을 받아 그 평가에 넣음(19-tablet.js 의 TK.take)
 // 첫 평가 목록(homeOpen)이 다 그려진 뒤에 읽음. 주소 끝만 읽으므로 다른 창의 알림(postMessage)은 받지 않음.
 // 읽은 뒤에는 주소 끝을 지워 같은 신호를 다시 보내도 받게 함(n 은 같은 작업대를 두 번 넘길 때 주소가 바뀌게 하는 수).
-async function deskOpenWs(){if(!deskOpenWs.ready)return;const h=location.hash,m=/^#ws=([A-Za-z0-9_-]{1,80})(?:&cls=([^&]{1,200}))?$/.exec(h),fr=/^#from=(\d{1,9})(?:\.(\d{1,9}))?(?:&n=[A-Za-z0-9]{1,24})?$/.exec(h),t=/^#take=(\d{1,9})(?:&n=[A-Za-z0-9]{1,24})?$/.exec(h);if(!m&&!t&&!fr)return;
+async function deskOpenWs(){if(!deskOpenWs.ready)return;const h=location.hash,mk=/^#mk=(\d{1,9})(?:&y=(20\d\d)&t=([12]))?(?:&n=[A-Za-z0-9]{1,24})?$/.exec(h),m=/^#ws=([A-Za-z0-9_-]{1,80})(?:&cls=([^&]{1,200}))?$/.exec(h),fr=/^#from=(\d{1,9})(?:\.(\d{1,9}))?(?:&n=[A-Za-z0-9]{1,24})?$/.exec(h),t=/^#take=(\d{1,9})(?:&n=[A-Za-z0-9]{1,24})?$/.exec(h);if(!m&&!t&&!fr&&!mk)return;
  history.replaceState(null,'',location.pathname+location.search);
  deskOpenWs.no=(deskOpenWs.no||0)+1;deskOpenWs.from=null;   // 다른 신호가 오면 앞 평가 번호는 늘 비움
+ if(mk)return MQ.open(+mk[1],+mk[2]||0,+mk[3]||0);
  const d=fr?+fr[1]:0,mine=w=>w&&w.draft!=null&&+w.draft===d,own=d?mine(WSCUR)?WSCUR:WS.list.find(mine):null;   // 이미 이은 채점이 있으면 그것을 엶
  if(fr&&!own){if(!d&&busy)return;   // [출제·채점 앱 열기]인데 채점이 도는 중이면 묻지 않고 그 채점을 그대로 보임
   if(!await deskLeave())return;   // 앞에 열어 둔 다른 채점에 스캔이 들어가지 않게 저장하고 첫 화면으로(작업 중이라 못 나오면 번호도 안 남김)

@@ -222,7 +222,7 @@ ${H?`[지금까지 대화]\n${H}\n`:''}
 JSON 하나만 출력하세요:
 {"reply":"교사에게 하는 답(한국어, 간결하게, 마크다운 기호 없이)",
  "edits":[{"field":"칸 id(예: stem, ask, ch.2, box.0.t, subs.0.crit, ans)","before":"그 칸에서 바꿀 부분을 글자 그대로(칸 전체면 빈 문자열)","after":"바꾼 글","why":"짧은 이유"}],
- "items":[{"kind":"mc 또는 sa","type":"simple|box|dialog|data|exp","stem":"발문·자료 글","ask":"물음(예: …옳은 것은?)","tbl":[["자료 표가 필요하면 제목 행","칸2"],["값","값"]],"box":["<보기> 진술(ㄱ 없이)"],"ok":[옳은 <보기> 진술 번호, 0부터],"dia":[{"who":"A","t":"학생 말","ok":true}],"ch":["선지1","선지2","선지3","선지4","선지5"],"ans":정답 번호 1~5,"diff":"상|중|하","subs":[{"t":"소문항 물음","ans":"모범답안","crit":"채점 기준(요소별 점수)","pts":0}],"svg":"문항에 그림이 필요하면 SVG(없으면 빼기)","why":"출제 의도·정답 근거"}],
+ "items":[{"kind":"mc 또는 sa","type":"simple|box|dialog|data|exp","stem":"발문·자료 글","ask":"물음(예: …옳은 것은?)","tbl":[["자료 표가 필요하면 제목 행","칸2"],["값","값"]],"box":["<보기> 진술(ㄱ 없이)"],"ok":[옳은 <보기> 진술 번호, 0부터],"dia":[{"who":"A","t":"학생 말","ok":true}],"ch":["선지1","선지2","선지3","선지4","선지5"],"ans":정답 번호 1~5,"diff":"상|중|하","std":["교사가 준 성취기준 코드"],"subs":[{"t":"소문항 물음","ans":"모범답안","crit":"채점 기준(요소별 점수)","pts":0}],"svg":"문항에 그림이 필요하면 SVG(없으면 빼기)","why":"출제 의도·정답 근거"}],
  "figs":[{"cap":"그림 설명(짧게)","svg":"<svg …>…</svg>"}]}
 규칙:
 - 지금 문항을 고치라는 요청이면 edits만, 새 문항을 만들라는 요청(붙여넣은 문제를 옮기는 것 포함)이면 items만 쓰세요. 질문·검토·상담이면 둘 다 빈 배열.
@@ -269,7 +269,7 @@ JSON 하나만 출력하세요:
   d.ch=[...d.ch].map(x=>x||'');d.box=[...d.box].map(x=>x||'');d.subs=[...d.subs].map(x=>x||{});if(!d.box.length)delete d.box;return d},
  /* AI가 준 문항 → 앱 문항 */
  mk(d){const cv=s=>QC.conv('',String(s??'')),kind=d.kind==='sa'?'sa':'mc';let type=kind==='sa'?'sa':(['simple','box','dialog','data','exp'].includes(d.type)?d.type:'simple');
-  const it=XM.newItem(kind,type);it.stem=cv(d.stem);it.ask=cv(d.ask);/* v32: 자료 표 */it.tbl=XM.tblNorm(d.tbl);if(!it.tbl){const m=XM.tblFromStem(it.stem);if(m){it.stem=m.stem;it.tbl=m.tbl}}if(it.tbl&&kind==='mc'&&type==='simple')it.type=type='data';it.diff=['상','중','하'].includes(d.diff)?d.diff:'중';if(+d.pts>0)it.pts=+d.pts;it.why=String(d.why||'');if(/<svg[\s>]/i.test(String(d.svg||'')))it.svg=XA.clean(d.svg);
+  const it=XM.newItem(kind,type);it.stem=cv(d.stem);it.ask=cv(d.ask);/* v32: 자료 표 */it.tbl=XM.tblNorm(d.tbl);if(!it.tbl){const m=XM.tblFromStem(it.stem);if(m){it.stem=m.stem;it.tbl=m.tbl}}if(it.tbl&&kind==='mc'&&type==='simple')it.type=type='data';it.diff=['상','중','하'].includes(d.diff)?d.diff:'중';if(+d.pts>0)it.pts=+d.pts;it.std=MQ.ids(d.std);it.why=String(d.why||'');if(/<svg[\s>]/i.test(String(d.svg||'')))it.svg=XA.clean(d.svg);
   if(kind==='mc'){const ok=new Set([].concat(d.ok??[]).map(Number));
    if(type==='dialog'&&Array.isArray(d.dia)&&d.dia.length)it.dia=d.dia.slice(0,5).map((x,k)=>({who:String(x?.who||'ABCDE'[k]),t:cv(x?.t),ok:!!x?.ok}));
    else if(type!=='simple'&&Array.isArray(d.box)&&d.box.length)it.box=d.box.slice(0,4).map((x,k)=>({t:cv(String(x).replace(/^\s*[ㄱ-ㅎ]\s*[.)]\s*/,'')),ok:ok.has(k)}));
@@ -282,7 +282,7 @@ JSON 하나만 출력하세요:
  /* v22: 설계로 만든 빈 칸이 있으면 거기에(지금 고른 빈 칸 먼저), 없으면 끝에 새로 */
  slot(kind){const cur=XM.it(XSEL);return cur&&cur.kind===kind&&XM.isBlank(cur)?cur:XC.items.find(i=>i.kind===kind&&XM.isBlank(i))||null},
  tgt(kind){const s=XA.slot(kind);return s?`${QC.label(s)} 빈 칸에 넣기`:'새 문항으로 넣기'},
- fillIn(dst,src){const keep={id:dst.id,imgs:dst.imgs,std:dst.std,area:dst.area,by:dst.by,pts:dst.pts,tbl:dst.tbl,grpN:dst.grpN};const nw=JSON.parse(JSON.stringify(src));delete nw.why;delete nw._st;delete nw.svg;
+ fillIn(dst,src){const keep={id:dst.id,imgs:dst.imgs,std:dst.std?.length?dst.std:src.std||[],area:dst.area,by:dst.by,pts:dst.pts,tbl:dst.tbl,grpN:dst.grpN};const nw=JSON.parse(JSON.stringify(src));delete nw.why;delete nw._st;delete nw.svg;
   for(const k2 of Object.keys(dst))delete dst[k2];Object.assign(dst,nw,keep);if(!(+dst.pts>0)&&+src.pts>0)dst.pts=+src.pts;if(dst.kind==='sa'&&src.subs?.some(s=>+s.pts>0))dst.subs=JSON.parse(JSON.stringify(src.subs));delete dst._st},
  add(mi,k){const m=XA.L()[mi],src=m?.items?.[k];if(!src)return;const s=XA.slot(src.kind);let it;
   if(s){XA.fillIn(s,src);it=s}else{it=JSON.parse(JSON.stringify(src));it.id=uid();delete it.why;delete it._st;delete it.svg;if(it.kind==='mc'){const n=XC.items.filter(i=>i.kind==='mc').length;XC.items.splice(n,0,it)}else XC.items.push(it)}
