@@ -576,6 +576,8 @@ def messenger_send(app, q, body):
                 "notes": got["notes"]}
     result = check.after(names, [f.name for f in files], text)
     app.db.log(f"메신저에서 보낸 쪽지 맞춰 보기: {result['state']}", "info" if result["state"] == "ok" else "warn")
+    if result["state"] == "ok":   # 실시간 감시(20~40초 뒤)를 기다리지 않고 대화·보낸 쪽지에 바로 (2026-12-29)
+        replyneed.save_sent(app)
     for f in files:   # 보낸 파일 꾸러미는 지움 (쿨메신저가 이미 올렸음)
         try:
             f.unlink()

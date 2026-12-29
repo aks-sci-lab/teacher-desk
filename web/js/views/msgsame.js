@@ -32,8 +32,10 @@ export async function reloadKeeping(state, loadMemos, detailEl) {
     if (state.writing || state.pick !== was.id || detailEl() !== box) return null;
     state.detail = { id: was.id, it };
     if (look(it) === before) return box;
-    const at = spot(box)?.scrollTop;   // 이 쪽지가 바뀌어(날짜를 일정에 넣음 등) 새로 그려도 읽던 자리로
-    const back = () => { const s = state.pick === was.id && spot(detailEl()); if (s && at) s.scrollTop = at; };
+    const old = spot(box), at = old?.scrollTop;
+    const end = !!old?.classList.contains('md-chat') && old.scrollHeight - at - old.clientHeight < 24;   // 대화 맨 아래를 보고 있었으면 새 쪽지까지
+      // 이 쪽지가 바뀌어(날짜를 일정에 넣음 등) 새로 그려도 읽던 자리로
+    const back = () => { const s = state.pick === was.id && spot(detailEl()); if (s && (at || end)) s.scrollTop = end ? s.scrollHeight : at; };
     for (const ms of [0, 300]) setTimeout(back, ms);   // 주고받은 쪽지를 받아 온 뒤 그 쪽지로 다시 맞추므로 한 번 더
     return null;
 }

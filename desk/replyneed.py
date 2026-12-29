@@ -191,3 +191,23 @@ class SentCheck:
                 return {"state": "unknown", "text": "보낸 쪽지 기록에 아직 나타나지 않아 맞춰 보지 못했습니다. "
                         "쿨메신저 보낸 쪽지함에서 확인해 주세요."}
             self.sleep(CHECK_STEP)
+
+
+def save_sent(app, wait=3):
+    """방금 보낸 쪽지를 쿨메신저 보낸 쪽지 기록에서 바로 앱에 담음 → 담았으면 True (2026-12-29 선생님 "답장 보낸게 메신져에 표시 안되").
+    수집과 같은 길(scan_cool_sent)·같은 자물쇠라 뒤이은 실시간 수집이 두 번 담지 않음. 못 담아도 보내기는 끝난 일이라 조용히 수집에 맡김."""
+    from . import applog, collect
+    from .cloudsync import paused
+    lock = getattr(getattr(app, "collector", None), "lock", None)
+    if lock is None or paused() or not lock.acquire(timeout=wait):
+        return False
+    try:
+        stats = {"errors": []}
+        path = coolmsg.resolve(app.config["coolmessenger_name"], app.config["coolmessenger_path"])
+        collect.scan_cool_sent(app.db, path, stats)
+        return not stats["errors"]
+    except Exception as e:
+        applog.exception("collect", "보낸 쪽지 바로 담기 실패", e)
+        return False
+    finally:
+        lock.release()

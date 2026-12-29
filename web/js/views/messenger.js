@@ -22,7 +22,7 @@ import { msgDock } from '../msgdock.js';
 import { floatNote } from '../floatnote.js';
 import { joinStack } from '../floatstack.js';
 import { memoTabs } from './msgrelated.js';
-import { memoView, viewToggle } from './msgchat.js';
+import { memoView, viewToggle, endAfterSend, catchUp } from './msgchat.js';
 import { memoImages } from './msgimages.js';
 import { attachChip, setupAttach, prepareFiles, MAX_FILES } from './msgattach.js';
 import { memoAttachList } from './msgattnames.js';
@@ -346,7 +346,7 @@ async function renderDetail(box) {
         // 답장했다고 저절로 끝내지 않고(할 일이 남은 답장도 있음) 알림에서 바로 끝낼 수 있게
         sentAct: () => (it.status === 'done' ? null : { label: '✓ 끝냄', onClick: () => finishItem(it, reload) }),
         open: guarded(() => openReply({ id, status: it.status })),
-        onSent: guarded(async () => { state.replied.add(id); await loadMemos(); afterSent(write, draftFor(`reply:${id}`)); }),
+        onSent: guarded(async () => { state.replied.add(id); endAfterSend(id); await loadMemos(); afterSent(write, draftFor(`reply:${id}`)); }),
     }) : null;
     if (write) bindDropZone(write.node, { acceptDesk: true, acceptOs: false, multiple: true, onDeskFiles: files => attachWorkFiles(draftFor(`reply:${id}`), files) });
     clear(box,
@@ -582,7 +582,7 @@ msgDock.setHandlers({
 
 // 보낸 뒤: 보낸 칸이 빈 채로 그대로면 화면 전체를 새로, 다른 쪽지를 쓰는 중이면 쓰는 칸은 두고 목록만
 function afterSent(write, draft) {
-    if (write.node.isConnected && isBlank(draft)) render(); else renderKeepingWrite();
+    if (write.node.isConnected && isBlank(draft)) render(); else { renderKeepingWrite(); catchUp(detailEl()); }
 }
 function renderKeepingWrite(still = null) {
     if (!document.activeElement?.closest?.('.msgr .mc')) return render(false, still);
@@ -646,5 +646,5 @@ on('attach-saved', r => {
 on('data-changed', guarded(async () => {
     if (!state.loaded) return;
     const still = await reloadKeeping(state, loadMemos, detailEl);
-    if (root.isConnected) renderKeepingWrite(still);
+    if (root.isConnected) { renderKeepingWrite(still); catchUp(detailEl()); }   // 열어 둔 대화에 새로 오간 쪽지도
 }));
