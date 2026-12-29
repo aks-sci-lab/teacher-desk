@@ -139,7 +139,7 @@ class SeatsTests(unittest.TestCase):
         code = m["seats"][0]["code"]
         self.cloud.set_status(self.eid, "open", 1)
         key = f"evals/{self.eid}/seats/{code}"
-        self.fake.docs[key].update({k: ec.enc(v) for k, v in {"uid": "dev1", "status": "writing", "done": 1, "total": 3,
+        self.fake.docs[key].update({k: ec.enc(v) for k, v in {"uid": "dev1", "claimedAt": ec.Ts(1000), "status": "writing", "done": 1, "total": 3,
                                                                "trace": {"away": 4, "awayMs": 9000, "pa": 1, "big": 0}}.items()})
         with self.env.db.lock:
             self.env.db.execute("INSERT INTO eval_question (eval_id, code, item, n, text, st) VALUES (?,?,?,?,?,?)", (self.eid, code, "a1", 2, "질문", "answered"))
@@ -152,6 +152,42 @@ class SeatsTests(unittest.TestCase):
         self.assertNotIn("uid", s)
         self.assertIn("waiting", m["ai"])
         self.assertFalse(self.seats.seat_map(self.eid)["refreshed"])     # 20초 안에는 클라우드를 다시 읽지 않음
+
+    def test_refresh_reads_only_changed_seats(self):
+        """2026-12-29: 화면을 켜 둔 것만으로 하루 읽기 5만 번이 찼음 → 처음엔 들어온 자리만, 그 뒤엔 바뀐 자리만 읽음."""
+        self.publish_more(29)
+        codes = [r["code"] for r in self.env.db.query("SELECT code FROM eval_seat WHERE eval_id = ?", (self.eid,))]
+        now, read = int(time.time() * 1000), []
+
+        def put(code, **v):
+            self.fake.docs[f"evals/{self.eid}/seats/{code}"].update({k: ec.enc(x) for k, x in v.items()})
+
+        def status(code):
+            return self.env.db.one("SELECT status FROM eval_seat WHERE eval_id = ? AND code = ?", (self.eid, code))["status"]
+
+        real = self.cloud.query
+        self.cloud.query = lambda *a, **k: read.append(real(*a, **k)) or read[-1]
+        self.cloud.list = lambda rel: self.fail("자리 전체를 읽으면 안 됨")
+        for c in codes:
+            put(c, updatedAt=ec.Ts(now - 3_600_000))   # 자리를 만든 때(한 시간 전)
+        for i in range(10):
+            put(codes[i], uid=f"d{i}", status="in", claimedAt=ec.Ts(now - 600_000 + i * 20_000))
+
+        def refresh():
+            read.clear()
+            evalseats._last_refresh.clear()
+            self.seats.refresh(self.eid)
+            return sum(len(r) for r in read)
+
+        self.assertEqual(refresh(), 10)            # 처음: 들어온 10명만(빈 자리 20개는 안 읽음)
+        self.assertEqual(refresh(), 1)             # 그대로면 맨 마지막 자리 하나
+        put(codes[2], status="writing", done=1, updatedAt=ec.Ts(now))          # 저장
+        put(codes[20], uid="d20", status="in", claimedAt=ec.Ts(now - 1000))    # 새로 들어옴
+        self.assertLessEqual(refresh(), 3)
+        self.assertEqual([status(codes[i]) for i in (1, 2, 20, 25)], ["in", "writing", "in", "new"])
+        newest, full_at = evalseats._seen[self.eid]
+        evalseats._seen[self.eid] = (newest, full_at - evalseats.FULL_GAP)
+        self.assertEqual(refresh(), 11)            # 30분마다 들어온 자리를 모두 한 번
 
     def test_seat_log_shows_questions_and_answers(self):
         """12-10 가상 교사 정-사: 학생 카드를 누르면 그 학생의 AI 질문·답과 받아 온 답."""
