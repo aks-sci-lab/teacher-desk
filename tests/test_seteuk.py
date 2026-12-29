@@ -263,7 +263,7 @@ class SeteukTests(unittest.TestCase):
         seteuk.write(self.db, {}, self.sub, 2026, 2, "1-1", 1, ask=self.ask(['{"t":"글임."}']))
         self.assertIn(seteuk_text.TONE, self.sent[0])
         self.assertNotIn("'~함.', '~임.'", self.sent[0])
-        for w in ("모습을 보임", "관찰됨", "잇달아 쓰지 마세요", "자료에 있는 일만"):
+        for w in ("모습을 보임", "관찰됨", "잇달아 쓰지 마세요", "자료에 있는 일만", "'자기 평가서에 밝힘'", "적힌 만큼만"):
             self.assertIn(w, seteuk_text.TONE)
         # '돋보임' 은 선생님 메모가 있을 때만: 1번은 채점 앱 메모가 있고, 그 자료를 끄면 없음, 관찰 메모를 적으면 다시 있음
         off = {"off": [f"perf:{self.a}"]}

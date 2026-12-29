@@ -1,9 +1,12 @@
 """설문 공통 QR(학번·이름으로 들어가기, desk/evalselfseat.py, 2026-12-16 선생님 "설문에서 일련번호 없애고 큐알코드 하나만으로").
 가짜 이름만(김가온·이하늘·박나래), 가짜 Firebase. 클라우드에는 학번·이름 지문만, 이름은 이 PC 에서만 붙는지 본다."""
 import json
+import tempfile
 import unittest
+from pathlib import Path
 
-from desk import evalcloud, evalselfseat
+from desk import evalcloud, evalexport, evalseats, evalselfseat, selfeval, seteuk
+from desk.db import DB
 from tests import test_server
 from tests.fake_firebase import FakeFirebase
 
@@ -19,6 +22,78 @@ class HashTests(unittest.TestCase):
         m = evalselfseat.entry_meta([{"eval_id": "a" * 20, "name": "1학년 3반"}, {"eval_id": "b" * 20, "name": "물리A"},
                                      {"eval_id": "c" * 20, "name": "1-3"}])
         self.assertEqual(m, {"open": True, "route": {"1-3": "a" * 20}})   # 선택 과목 반·겹친 이름은 길에 안 넣음
+
+
+class MergeTests(unittest.TestCase):
+    """여러 기기로 들어온 학생을 한 줄로(선생님 2026-12-29 화면: 한 학생이 '(두 번 냄)' 여러 줄, 글이 나뉨). 세특·엑셀도 같은 글을 읽어야 함."""
+    ITEMS = [{"id": "ar", "kind": "choice", "ask": "영역", "opts": ["물리", "생명"]}, {"id": "s1", "kind": "lines", "ask": "배운 것"}, {"id": "s2", "kind": "lines", "ask": "능력"}]
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.db = DB(Path(self.tmp.name) / "desk.db")
+        self.addCleanup(self.db.close)
+        sheet = json.dumps({"mode": "self", "pages": [{"acts": [{"items": [it]} for it in self.ITEMS]}]})
+        self.db.execute("INSERT INTO eval_cloud (eval_id, title, sheet, status, created_at) VALUES ('e1','t',?,'open','x')", (sheet,))
+        self.db.execute("INSERT INTO eval_draft (id, title, sheet, plan_name, updated_at) VALUES (9, 't', ?, '', 'x')", (sheet,))
+        self.db.execute("INSERT INTO eval_class (draft_id, eval_id, name) VALUES (9, 'e1', '1-1')")
+
+    def seat(self, code, no, label, name, serial, status="writing", sent="", saved="", **answers):
+        self.db.execute("INSERT INTO eval_seat (eval_id, code, uid, status, label, serial, submitted_at, saved_at) VALUES ('e1',?,?,?,?,?,?,?)",
+                        (code, "u" + code, status, label, serial, sent, saved))
+        self.db.execute("INSERT INTO eval_selfseat (eval_id, code, sid, nh) VALUES ('e1',?,?,?)", (code, f"101{no:02d}", evalselfseat.name_hash("e1", f"101{no:02d}", name)))
+        for k, v in answers.items():
+            self.db.execute("INSERT INTO eval_answer (eval_id, code, item, t) VALUES ('e1',?,?,?)", (code, k, json.dumps(v)))
+
+    def test_split_answers_become_one_row_everywhere(self):
+        # 첫 줄은 빈 채, 글은 예전 판이 붙인 '(두 번 냄)' 1000번대 두 줄에 나뉨
+        self.seat("A", 11, "11 김가온", "김가온", 11, "in")
+        self.seat("B", 11, "11 김가온 (두 번 냄)", "김가온", 1011, ar=[1], s1="항원을 배움")
+        self.seat("C", 11, "11 김가온 (두 번 냄)", "김가온", 1011, ar=[1], s2="자료를 읽음")
+        self.seat("D", 12, "12 이하늘", "이하늘", 12, "submitted", "2026-12-28 10:00:00", s1="하나")
+        v = selfeval.view(self.db, "e1")["students"]
+        self.assertEqual([(s["serial"], s["label"]) for s in v], [(11, "11 김가온"), (12, "12 이하늘")])
+        self.assertEqual(v[0]["answers"], {"ar": [1], "s1": "항원을 배움", "s2": "자료를 읽음"})
+        self.assertEqual((len(v[0]["seats"]), v[0]["others"]), (3, {}))
+        self.assertNotIn("seats", v[1])
+        self.assertEqual(seteuk._self_desk(self.db, 9, 1)[("1-1", 11)]["lines"], ["영역: 생명", "배운 것: 항원을 배움", "능력: 자료를 읽음"])
+        self.assertEqual(evalexport._self_answers(self.db, {"self_id": 9})[0][("1-1", 11)], {"배운 것": "항원을 배움", "능력": "자료를 읽음"})
+        rows = evalseats.Seats(self.db, FakeCloud()).answers_table("e1")["rows"]
+        self.assertEqual([r[0] for r in rows], [11, 12])
+        self.assertEqual(rows[0][5:8], ["생명", "항원을 배움", "자료를 읽음"])
+        self.assertIn("3곳", rows[0][-1])
+        self.assertEqual(self.db.one("SELECT COUNT(*) AS n FROM eval_answer")["n"], 5)   # 저장된 답은 그대로
+
+    def test_submitted_first_and_different_text_is_kept(self):
+        self.seat("A", 11, "11 김가온", "김가온", 11, "writing", "2026-12-28 10:00:00", s1="낸 글")   # 낸 뒤 고치는 중
+        self.seat("B", 11, "11 김가온 (다시 들어옴)", "김가온", 1011, ar=[0], s1="더 길게 쓴 다른 글", s2="능력")
+        s = selfeval.view(self.db, "e1")["students"][0]
+        self.assertEqual((s["code"], s["answers"]["s1"], s["answers"]["s2"]), ("A", "낸 글", "능력"))
+        self.assertEqual(s["others"], {"s1": ["더 길게 쓴 다른 글"]})
+        self.assertIn("더 길게 쓴 다른 글", evalseats.Seats(self.db, FakeCloud()).answers_table("e1")["rows"][0][6])
+
+    def test_other_area_is_not_mixed(self):
+        """고른 영역이 다르면 물리 줄에 생명 글이 섞이지 않게 — 대신 따로 보여 줌."""
+        self.seat("A", 11, "11 김가온", "김가온", 11, ar=[0], s1="운동량을 배움")
+        self.seat("B", 11, "11 김가온 (다시 들어옴)", "김가온", 1011, ar=[1], s2="자연선택")
+        s = selfeval.view(self.db, "e1")["students"][0]
+        self.assertEqual(s["answers"], {"ar": [0], "s1": "운동량을 배움"})
+        self.assertEqual(s["others"], {"ar": [[1]], "s2": ["자연선택"]})
+
+    def test_same_number_other_name_stays_apart(self):
+        self.seat("A", 11, "11 김가온", "김가온", 11, s1="가")
+        self.seat("B", 11, "10111 (이름이 명렬과 달라요)", "박나래", 911, s1="나")
+        self.assertEqual(len(selfeval.view(self.db, "e1")["students"]), 2)
+
+
+class FakeCloud:
+    config = {}
+
+    def connected(self):
+        return False
+
+    def student_url(self, eval_id):
+        return ""
 
 
 class ApiTests(test_server.ServerTests):
@@ -64,7 +139,7 @@ class ApiTests(test_server.ServerTests):
             self.assertTrue(g["common_url"].endswith("#" + first))   # 모든 반 같은 QR·주소(맨 처음 반)
             self.req("POST", f"/api/evalwb/{did}/classes", {"action": "pick", "eval_id": second})
             self.assertTrue(self.req("GET", f"/api/evalwb/{did}")[1]["common_url"].endswith("#" + first))   # 반을 바꿔도 같음
-            # 학생 기기가 만든 자리(학번·이름 지문만) — 맞음·이름 다름·명렬에 없음·두 번·다른 반
+            # 학생 기기가 만든 자리(학번·이름 지문만) — 맞음·이름 다름·명렬에 없음·다시 들어옴·다른 반
             self.seat(fake, first, "AAAAAAAAAAAAA1", "10101", "김가온")
             self.seat(fake, first, "AAAAAAAAAAAAA2", "10102", "이하늘아님")
             self.seat(fake, first, "AAAAAAAAAAAAA3", "10199", "아무개")
@@ -75,14 +150,13 @@ class ApiTests(test_server.ServerTests):
             self.assertEqual(st, 200)
             labels = {x["code"]: x["label"] for x in self.app.db.query("SELECT code, label FROM eval_seat WHERE eval_id = ?", (first,))}
             self.assertEqual(labels["AAAAAAAAAAAAA1"], "1 김가온")
-            self.assertEqual(labels["AAAAAAAAAAAAA4"], "1 김가온 (두 번 냄)")
+            self.assertEqual(labels["AAAAAAAAAAAAA4"], "1 김가온 (다시 들어옴)")
             self.assertEqual(labels["AAAAAAAAAAAAA2"], "10102 (이름이 명렬과 달라요)")
             self.assertEqual(labels["AAAAAAAAAAAAA3"], "10199 (명렬에 없음)")
             self.assertEqual(labels["AAAAAAAAAAAAA5"], "1 박나래 · 1-2 반")
-            from desk import evalseats
             order = [s["label"] for s in evalseats.Seats(self.app.db, self.app.evalcloud).seat_map(first, refresh=False)["seats"]]
             self.assertEqual(order[0], "1 김가온")   # 명렬 번호 차례, 확인할 학생은 뒤로
-            self.assertEqual(order[-1], "1 김가온 (두 번 냄)")
+            self.assertEqual(order[-1], "1 김가온 (다시 들어옴)")
             logs = json.dumps([dict(x) for x in self.app.db.query("SELECT * FROM logs")], ensure_ascii=False)
             self.assertNotIn("김가온", logs)
             # 학급 명렬 바로 보기(2026-12-16 "설문에서도 학급 명렬 바로 불러오는 기능"): 반을 고르면 그 반 명렬 학생과 들어왔는지
@@ -147,7 +221,6 @@ class ApiTests(test_server.ServerTests):
             self.req("POST", "/api/evalcloud", {"action": "create", "email": "a@b.kr", "password": "pw-123456"})
             eid = self.req("POST", f"/api/evalwb/{did}/publish", {"class_name": "1-1"})[1]["eval_id"]
             self.seat(fake, eid, "BBBBBBBBBBBBB1", "10101", "김가온")
-            from desk import evalseats
             self.assertTrue(evalseats.Seats(self.app.db, self.app.evalcloud).refresh(eid, force=True))
             row = self.app.db.one("SELECT label, status FROM eval_seat WHERE eval_id = ? AND code = 'BBBBBBBBBBBBB1'", (eid,))
             self.assertEqual((row["label"], row["status"]), ("1 김가온", "submitted"))
@@ -155,7 +228,6 @@ class ApiTests(test_server.ServerTests):
             self.app.db.execute("INSERT INTO eval_seat (eval_id, code, status, label, serial) VALUES (?, 'OLDCD1', 'new', '1 이하늘', 1)", (eid,))
             st, v = self.req("GET", f"/api/evalwb/{did}/selfview")
             self.assertEqual((st, [x["code"] for x in v["students"]]), (200, ["BBBBBBBBBBBBB1"]))
-            from desk import selfeval
             self.assertEqual(len(selfeval.view(self.app.db, eid)["students"]), 2)   # 인증코드 평가는 그대로 다 보임
         finally:
             self.req("POST", "/api/evalcloud", {"action": "disconnect"})
