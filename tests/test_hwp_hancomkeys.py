@@ -26,6 +26,7 @@ class HancomKeysTests(unittest.TestCase):
         keys = read("js/views/hwpkeys.js")
         self.assertIn("if (c === 'KeyT') return ed.tableDialog();", keys)   # Ctrl+N,T 표 만들기
         self.assertIn("if (c === 'KeyI') return ed.pictureDialog();", keys)   # Ctrl+N,I 그림
+        self.assertIn("if (c === 'KeyM') return EQV.open(ed);", keys)   # Ctrl+N,M 수식
         self.assertIn("HO.COLOR_KEYS[c]", keys)   # Ctrl+M 다음 글쇠 = 글자 색
         self.assertIn("if (c === 'F2' && !shift) return go(() => TT.findPanel(ed, false));", keys)
         self.assertIn("return go(() => TT.findPanel(ed, c !== 'KeyF'));", keys)   # Ctrl+F2·Ctrl+H 찾아 바꾸기

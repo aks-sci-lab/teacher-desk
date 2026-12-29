@@ -1,0 +1,16 @@
+/* 수식 창 (views/hwpeq.js): 틀 → 글자·기호 → 미리 보기 → 수식 글 */
+.hwp-eq-frames { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 4px; max-height: none; }
+.hwp-eq-frame { height: 52px; display: grid; place-items: center; padding: 2px; font-size: var(--t-sm); }
+.hwp-eq-frame svg { max-width: 100%; max-height: 44px; overflow: visible; }
+.hwp-eq-more { max-height: 112px; align-content: start; }
+.hwp-eq-more.big { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.hwp-eq-more:has(.hwp-eq-unit) { grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); }
+.hwp-eq-unit { font-size: var(--t-md); white-space: nowrap; padding-inline: 0; }
+.hwp-eq-view { height: 116px; display: grid; place-items: center; overflow: auto; padding: 8px 16px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); }
+.hwp-eq-view svg { overflow: visible; }
+.hwp-eq-view text.blank { fill: var(--accent); cursor: pointer; }
+.hwp-eq-in { width: 100%; font: inherit; font-size: var(--t-md); line-height: 1.5; resize: vertical; }
+.hwp-eq-foot { display: flex; align-items: center; gap: var(--sp-3); min-height: var(--btn-h-sm); font-size: var(--t-sm); }
+.hwp-eq-msg { flex: 1; color: var(--muted); }
+.hwp-eq-msg.bad { color: var(--danger); }
+.hwp-eq-foot input { width: 68px; }

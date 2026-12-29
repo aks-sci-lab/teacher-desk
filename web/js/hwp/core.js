@@ -9,6 +9,7 @@ import { groupLines, paraEdits, linesIn } from './paralines.js';
 import { split as splitAt, replaceRange, endOf } from './caret.js';
 import { past, atPoint, countAt, toView, batch } from './inline.js';
 import { recount } from './formulas.js';
+import { readableEq } from './eqfont.js';
 
 const J = JSON.stringify;
 export const PX_TO_HWPUNIT = 75;   // 96dpi 화면 1px = 7200/96 HWPUNIT
@@ -50,7 +51,7 @@ const box = () => ({ x1: 1e9, y1: 1e9, x2: 0, y2: 0 });
 // 붙이면 url(#cell-clip-71) 이 첫 쪽의 틀을 가리켜 다른 쪽 표 칸 글이 잘려 안 보이거나 엉뚱한 칸에 보임 (0.6.57 선생님 "줄 밀림").
 // → 쪽마다 앞붙이를 달아 id 를 겹치지 않게.
 export function scopeSvgIds(svg, prefix) {
-    return svg.replace(/\bid="([^"]+)"/g, `id="${prefix}$1"`)
+    return readableEq(svg).replace(/\bid="([^"]+)"/g, `id="${prefix}$1"`)
         .replace(/url\(#([^)]+)\)/g, `url(#${prefix}$1)`)
         .replace(/(xlink:)?href="#([^"]+)"/g, (m, x, id) => `${x || ''}href="#${prefix}${id}"`);
 }

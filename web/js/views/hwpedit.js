@@ -15,7 +15,7 @@ import * as S from '../hwp/selection.js';
 import * as CB from '../hwp/cellblock.js';
 import * as BL from './hwpblock.js';
 import * as MN from './hwpmenu.js'; import * as MEMO from './hwpmemo.js'; import * as CMT from './hwpcomment.js';
-import * as CODES from './hwpcodes.js'; import * as CLIP from './hwpclip.js';   // 12-15 메모, K2 붙이기
+import * as EQV from './hwpeq.js'; import * as CODES from './hwpcodes.js'; import * as CLIP from './hwpclip.js';   // 12-15 메모, K2 붙이기
 import * as RD from '../hwp/rowdel.js'; import * as G from '../hwp/grips.js'; import { recalcAt } from '../hwp/tableprops.js';   // K4b 계산식 다시
 import { shrinkHwpx } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, writeSlot, slotLabel, charProps, paraProps, rulerMarks, rulerProps, pxToPt, applyChar, applyPara, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
@@ -272,6 +272,7 @@ class Editor {
         this.pane.addEventListener('keydown', e => this.key(e)); saveKeyAnywhere(this); printKeyAnywhere(this, () => printHwp(this), { waitIme: true });   // 칸 밖 Ctrl+S (12-15 고-8)
         // 0.6.118 오른쪽 클릭 빠른 메뉴 · 사진 파일 끌어 놓기 (한글처럼)
         this.desk.addEventListener('contextmenu', e => { if (!this.viewing) MN.contextMenu(this, e); });
+        EQV.bind(this);   // 수식 두 번 누르기 = 고치기 (미리보기를 푸는 아래 줄보다 먼저)
         this.desk.addEventListener('dblclick', e => { if (this.viewing && e.target.closest('.hwp-page')) this.setViewing(false); });
         MN.bindPictureDrop(this);
         this.dropZone = bindDropZone(this.pane, {
