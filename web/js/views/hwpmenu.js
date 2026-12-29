@@ -12,6 +12,7 @@ import * as TT from './hwptext.js';
 import * as MEMO from './hwpmemo.js';
 import * as CMT from './hwpcomment.js';
 import * as CLIP from './hwpclip.js';
+import * as EQV from './hwpeq.js';
 import * as PG from './hwppage.js';
 import * as TV from './hwptable.js';
 import * as TX from '../hwp/textops.js';
@@ -57,7 +58,9 @@ export function contextMenu(ed, e) {
     const va = ed.cellBlock ? CB.props(ed.doc, ed.cellBlock.b).verticalAlign : s ? TABLE.cellVAlign(ed.doc, s) : null;
     const n = ed.cellBlock ? CB.count(ed.doc, ed.cellBlock.b) : 0;
     const memo = !ed.cellBlock && MEMO.memoAt(ed, pos || ed.caret);   // 12-15 메모를 단 글 위면 보기·지우기
+    const eq = !ed.cellBlock && EQV.refAt(ed, e);
     showMenu(e.clientX, e.clientY, [
+        eq && { label: '수식 고치기…', keys: '두 번 누르기', fn: () => EQV.edit(ed, eq) },
         { label: '잘라내기', keys: 'Ctrl+X', need: () => !!ed.cellBlock || sel(), fn: () => CLIP.copy(ed, true) },
         { label: '복사하기', keys: 'Ctrl+C', need: () => !!ed.cellBlock || sel(), fn: () => CLIP.copy(ed, false) },
         { label: '붙이기', keys: 'Ctrl+V', need: () => !!(ed.caret || ed.cellBlock) || '붙일 자리를 누르세요', fn: () => CLIP.menuPaste(ed) },

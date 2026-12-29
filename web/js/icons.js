@@ -104,6 +104,7 @@ const PATHS = {
     comment: 'M4 4.5h16v11.5H12L7.5 20v-4H4z M12 7.2v6 M9 10.2h6',
     memoList: 'M3 4h11v8H8.5L5.5 14.5V12H3z M17 9h4 M17 13h4 M8 17.5h13 M8 21h13',
     // K2 문자표 (※ 같은 기호 칸)
+    equation: 'M3 13h2.2l2.6 6.5L11.5 4.5H21 M13.5 9.5l5.5 7 M19 9.5l-5.5 7',
     symbol: '<rect x="3.5" y="3.5" width="17" height="17" rx="2"/><path d="M12 7v10 M7.7 9.5l8.6 5 M16.3 9.5l-8.6 5"/>',
     // D1: 엑셀 편집기 막대 (그림 문자 대신)
     cut: '<circle cx="6.5" cy="17.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/><path d="M8.3 15.7 18 4 M15.7 15.7 6 4"/>',

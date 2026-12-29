@@ -9,6 +9,7 @@ import * as TT from './hwptext.js';
 import * as RCV from './hwprowcol.js';
 import * as CLIP from './hwpclip.js';
 import * as SYM from './hwpsymbol.js';
+import * as EQV from './hwpeq.js';
 import * as PG from './hwppage.js';
 import * as TV from './hwptable.js';
 import { saveAsHwp } from './saveas.js';
@@ -39,7 +40,7 @@ export const KEYS = [
     ['문단', [['Alt+T', '문단 모양'], ['Ctrl+Shift+M', '양쪽 정렬'], ['Ctrl+Shift+L', '왼쪽 정렬'], ['Ctrl+Shift+C', '가운데 정렬'], ['Ctrl+Shift+R', '오른쪽 정렬'], ['Ctrl+Shift+T', `배분 정렬 ${APP}`],
         ['Alt+Shift+A · Z', '줄 간격 좁게 · 넓게 (10%씩)'], ['Ctrl+F6', '첫 줄 들여쓰기'], ['Ctrl+F5', '첫 줄 내어쓰기'], ['Ctrl+Alt+F6', '왼쪽 여백 늘리기'], ['Ctrl+Alt+F5', '왼쪽 여백 줄이기'],
         ['Ctrl+Enter (본문)', '쪽 나누기'], ['Ctrl+Shift+Insert', '문단 번호'], ['Ctrl+Shift+Delete', '글머리표']]],
-    ['입력', [['Ctrl+N → T', `표 만들기 ${APP}`], ['Ctrl+N → I', `그림 넣기 ${APP}`]]],
+    ['입력', [['Ctrl+N → T', `표 만들기 ${APP}`], ['Ctrl+N → I', `그림 넣기 ${APP}`], ['Ctrl+N → M', `수식 넣기 ${APP}`], ['수식 두 번 누르기', '수식 고치기']]],
     ['쪽', [['F7', '편집 용지 (용지 종류·가로/세로·여백)'], ['Ctrl+N → P', `쪽 번호 매기기 ${APP}`], ['Ctrl+N → H', `머리말·꼬리말 ${APP}`]]],
     ['표', [['Alt+Insert', '줄/칸 추가하기 (위·아래·왼·오른, 개수)'], ['Alt+Delete', '줄·칸 지우기'], ['Ctrl+Enter (표 칸)', '아래에 줄 추가'], ['Ctrl+Backspace (표 칸)', '지금 줄 지우기'],
         ['Ctrl+N → A', `표 나누기 (지금 줄부터 아래를 새 표로) ${APP}`], ['Ctrl+N → Z', `표 붙이기 (바로 아래 표와 하나로) ${APP}`], ['Ctrl+N → K (표 칸)', `표/셀 속성 ${APP}`],
@@ -56,15 +57,16 @@ const CHORD_MS = 2000;
 const LATER = { KeyN: '각주' };
 const CHORDS = {
     KeyN: {
-        hint: 'Ctrl+N 다음 글쇠 — T 표 만들기 · I 그림 넣기 · P 쪽 번호 · H 머리말·꼬리말 · A 표 나누기 · Z 표 붙이기 · K 표/셀 속성',
+        hint: 'Ctrl+N 다음 글쇠 — T 표 만들기 · I 그림 넣기 · M 수식 · P 쪽 번호 · H 머리말·꼬리말 · A 표 나누기 · Z 표 붙이기 · K 표/셀 속성',
         run(ed, c) {
             if (c === 'KeyT') return ed.tableDialog();
             if (c === 'KeyI') return ed.pictureDialog();
+            if (c === 'KeyM') return EQV.open(ed);
             if (c === 'KeyP' || c === 'KeyH') return PG.open(ed, c === 'KeyP' ? 'num' : 'head');   // K3 쪽 모양 창
             if (c === 'KeyK') return ed.selPic && ed.curPic() ? MN.picDialog(ed) : TV.open(ed, 'table');   // 한컴 개체 속성 · 표 고치기 (K4b)
             if (c === 'KeyA' || c === 'KeyZ') return (c === 'KeyA' ? RCV.splitTable : RCV.joinTable)(ed);   // K4 한컴 표 나누기·붙이기
             if (LATER[c]) return toast(`${LATER[c]}(Ctrl+N,${c.slice(3)})는 아직 없어요. 곧 넣을게요.`);
-            return toast('Ctrl+N 다음에는 T(표)·I(그림)·P(쪽 번호)·H(머리말)·A(표 나누기)·Z(표 붙이기)·K(표/셀 속성)를 누르세요.');
+            return toast('Ctrl+N 다음에는 T(표)·I(그림)·M(수식)·P(쪽 번호)·H(머리말)·A(표 나누기)·Z(표 붙이기)·K(표/셀 속성)를 누르세요.');
         },
     },
     KeyG: {
