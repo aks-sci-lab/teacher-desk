@@ -4,6 +4,7 @@
 // 사람은 왼쪽 주소록에서 끌어 놓거나 이름으로 더하고, 파일은 [📎 파일 첨부]나 끌어 놓기.
 import { api } from '../api.js';
 import { el, clear, toast } from '../ui.js';
+import { icon } from '../icons.js';
 import { josa } from '../josa.js';
 import { quickRow } from './msgquick.js';
 import { takeDraft, giveBack, reopen, dropWaiting, waitingOf, holding, isBlank, isHeld, setView } from './msgdraft.js';
@@ -14,7 +15,7 @@ const SUGGEST = 8;
 
 export const personKey = p => `${p.label}\u0000${p.dept}`;
 
-// D-a 쓰기 칸 위 '📎 열린 문서 첨부' 칩 줄을 만드는 함수 (msgattach.js openDocRow 가 넣어 줌 — 서로 부르지 않게)
+// D-a 쓰기 칸 위 '열린 문서 첨부' 칩 줄을 만드는 함수 (msgattach.js openDocRow 가 넣어 줌 — 서로 부르지 않게)
 let docRowMaker = null;
 export const setOpenDocs = fn => { docRowMaker = fn; };
 
@@ -60,7 +61,7 @@ function namesText(names) {
 
 // 쿨메신저가 접근성 옵션 없이 켜져 본문을 못 넣었을 때(423) 한 번에 다시 켜기 (0.6.125)
 function restartButton(status, fix) {
-    const again = el('button.btn', { type: 'button' }, '🔄 쿨메신저 다시 켜기');
+    const again = el('button.btn', { type: 'button' }, icon('refresh'), '쿨메신저 다시 켜기');
     again.onclick = async () => {
         again.disabled = true;
         status.textContent = '쿨메신저를 다시 켜는 중… (1~2분, 로그인까지 기다립니다)';
@@ -111,7 +112,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, open 
     const files = el('div.mc-files');
     // 답장이면 그 쪽지 번호도 넘김 → 파일 고르기 창 맨 위에 그 쪽지에 맞는 파일 (uploadpick.js, 12-08)
     const picker = el('input', { type: 'file', multiple: true, hidden: true,
-        dataset: { suggest: 'msg', suggestTitle: '📎 어떤 파일을 붙일까요?', ...(reply?.id ? { suggestItem: String(reply.id) } : {}) } });
+        dataset: { suggest: 'msg', suggestTitle: '어떤 파일을 붙일까요?', ...(reply?.id ? { suggestItem: String(reply.id) } : {}) } });
     const status = el('p.mc-status.small.muted', { role: 'status' }, '');
     const fix = el('div.md-fix');
     const wait = el('div.mc-wait');
@@ -293,7 +294,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, open 
             + '받는 분을 누르면 쓴 내용과 붙인 파일 그대로 새 쪽지로 보냅니다.'), list.map(p => el('button.btn', {
             type: 'button', title: '원래 글 인용 없이, 쓴 내용과 붙인 파일 그대로 새 쪽지로 보냅니다',
             onclick: () => send(p),
-        }, `✉ 새 쪽지로 보내기 → ${p.name}${list.length > 1 ? ` (${p.dept})` : ''}`)));
+        }, icon('mail'), `새 쪽지로 보내기 → ${p.name}${list.length > 1 ? ` (${p.dept})` : ''}`)));
     }
 
     add.addEventListener('input', suggest);
@@ -339,7 +340,7 @@ export function composer({ draft, people, reply = null, onSent = () => {}, open 
                 : el('label.mc-row', el('span.mc-label', '제목'), title)),
         ask, quick, text, files, all,
         el('div.mc-foot',
-            el('button.btn.small', { type: 'button', title: '업무 폴더 추천 파일이나 PC 의 파일을 첨부합니다 (끌어 놓아도 됩니다)', onclick: () => picker.click() }, '📎 파일 첨부'),
+            el('button.btn.small', { type: 'button', title: '업무 폴더 추천 파일이나 PC 의 파일을 첨부합니다 (끌어 놓아도 됩니다)', onclick: () => picker.click() }, icon('clip'), '파일 첨부'),
             picker, status, go),
         fix].filter(Boolean));
     setView(draft, refresh);

@@ -6,6 +6,7 @@
 // 카드는 15초 뒤 사라짐(마우스를 올리면 기다림). 메신저를 보고 있을 때는 카드 없이 목록만 바뀜. 처음 켤 때는 기준만 잡고 알리지 않음.
 import { api } from './api.js';
 import { el, clear, guarded, whenLabel } from './ui.js';
+import { icon } from './icons.js';
 import { on, emit } from './shell.js';
 import { movedToast } from './undo.js';
 import { msgDock } from './msgdock.js';
@@ -47,14 +48,15 @@ function render() {
     const groups = unreadMarks(pending);
     if (!groups.length) return close();
     const first = groups[0];
-    const btn = (label, onclick, cls = '') => el(`button.btn.small${cls}`, { type: 'button', onclick: e => { e.stopPropagation(); onclick(); } }, label);
+    const btn = (label, onclick, cls = '') => el(`button.btn.small${cls}`, { type: 'button', onclick: e => { e.stopPropagation(); onclick(); } },
+        ...(Array.isArray(label) ? label : [label]));
     const row = g => el('div.mn-row', {
         role: 'button', tabIndex: 0, title: '누르면 이 쪽지를 엽니다',
         onclick: () => openMemo(g.m), onkeydown: e => { if (e.key === 'Enter') openMemo(g.m); } },
         el('strong.mn-who', g.who), g.n > 1 ? el('span.mn-n', `${g.n}개`) : null,
         el('span.mn-rt', g.title || '(제목 없음)'), el('span.mn-at', whenLabel(g.m.received_at)));
     const people = groups.length;
-    const top = el('div.mn-top', el('span.mn-ico', '💬'),
+    const top = el('div.mn-top', el('span.mn-ico', icon('messenger')),
         el('strong', `새 쪽지 ${pending.length}개`), people > 1 ? el('span.mn-sub', ` · ${people}명`) : null,
         el('button.icon-btn.mn-x', { type: 'button', title: '알림 닫기 (쪽지는 그대로 안 읽음)', 'aria-label': '알림 닫기', onclick: close }, '✕'));
     const lead = el('div.mn-lead', {
@@ -76,7 +78,7 @@ function render() {
         more > 0 ? el('div.mn-more-n', `그 밖에 ${more}명`) : null,
         el('div.mn-foot',
             btn('모두 읽음', markAll),
-            btn('💬 메신저에서 보기', () => { close(); msgDock.open(); }))));
+            btn([icon('messenger'), '메신저에서 보기'], () => { close(); msgDock.open(); }))));
     arm();
 }
 

@@ -7,6 +7,7 @@
 // - 여러 명에게 보낸 쪽지는 '👥 14명에게', 긴 글은 접고 [더 보기], 오래된 쪽지는 맨 위 [이전 쪽지 더 보기].
 import { api } from '../api.js';
 import { el, clear, guarded } from '../ui.js';
+import { icon } from '../icons.js';
 import { datedBody } from './msgdates.js';
 import { htmlBody } from './msghtml.js';
 
@@ -15,13 +16,13 @@ export const freshText = text => { const i = text.search(/^.*님이\s*보낸\s*�
 const VIEW_KEY = 'desk.mview';
 export const viewMode = () => { try { return localStorage.getItem(VIEW_KEY) === 'memo' ? 'memo' : 'chat'; } catch { return 'chat'; } };
 
-// 보기 바꾸기 단추 (지금이 채팅이면 '✉ 쪽지로 보기')
+// 보기 바꾸기 단추 (지금이 채팅이면 '쪽지로 보기')
 export function viewToggle(onChange) {
     const chat = viewMode() === 'chat';
     return el('button.btn.small.md-view', { type: 'button',
         title: chat ? '이 쪽지 하나만 쿨메신저처럼 봅니다 (고른 보기는 기억해요)' : '그 선생님과 주고받은 쪽지를 채팅처럼 봅니다 (고른 보기는 기억해요)',
         onclick: () => { try { localStorage.setItem(VIEW_KEY, chat ? 'memo' : 'chat'); } catch { /* 이번만 */ } onChange(); } },
-    chat ? '✉ 쪽지로 보기' : '💬 채팅으로 보기');
+    icon(chat ? 'mail' : 'messenger'), chat ? '쪽지로 보기' : '채팅으로 보기');
 }
 
 // 쪽지 보기: 그 쪽지 하나, 답장 속 예전 글은 접어 둠

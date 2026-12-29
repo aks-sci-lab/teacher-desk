@@ -145,6 +145,10 @@ body.desk-file-dragging #mdock-rail { position: relative; z-index: 36; }
 @media (prefers-reduced-motion: reduce) { #mdock, #app { transition: none; } }
 .mdock-head { display: flex; align-items: center; gap: 6px; padding: 10px 8px 6px 16px; border-bottom: 0; }
 .mdock-head h2 { font-size: var(--t-xl); font-weight: 800; margin: 0 auto 0 0; }   /* P4 B안: 칸 머리 ④ 21px */
+#mdock .dock-pin { color: var(--muted); }
+#mdock .dock-pin:hover { color: var(--ink); }
+#mdock .dock-pin.on { color: var(--accent); }
+#mdock .dock-pin .ic { width: 18px; height: 18px; }
 .mdock-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .msgr .mm-unread { flex: none; white-space: nowrap; font-size: var(--t-sm); }   /* 12-11 받은 쪽지 [● 안 읽음 N] 걸러 보기 칩 */
 #mdock .msgr { height: 100%; min-height: 0; padding: 0; gap: 0; }
@@ -223,7 +227,8 @@ body:has(> #app.mdock-slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 @keyframes mn-in { from { transform: translateX(-16px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .mn-card { animation: none; } }
 .mn-top { display: flex; align-items: center; gap: 6px; }
-.mn-ico { font-size: 15px; }
+.mn-ico { display: inline-flex; align-items: center; color: var(--accent); font-size: 15px; }
+.mn-ico .ic { width: 16px; height: 16px; }
 .mn-who { font-size: var(--t-sm); }
 .mn-at { margin-left: auto; color: var(--muted); font-size: var(--t-sm); white-space: nowrap; }
 .mn-x { width: 24px; height: 24px; font-size: var(--t-sm); }
@@ -257,10 +262,11 @@ body:has(> #app.mdock-slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .mc-qchip { border: 1px solid var(--line-strong, var(--line)); background: var(--surface); color: var(--ink); border-radius: var(--r-pill);
     padding: 3px var(--sp-3); font: inherit; font-size: var(--t-sm); cursor: pointer; }
 .mc-qchip:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
-/* D-a 쓰기 칸 위 '📎 열린 문서 붙이기' 칩 (msgattach.js openDocRow): 빠른 답 칩과 같은 모양, 열린 문서가 없으면 안 보임 */
+/* D-a 쓰기 칸 위 '열린 문서 붙이기' 칩 (msgattach.js openDocRow): 빠른 답 칩과 같은 모양, 열린 문서가 없으면 안 보임 */
 .mc-opendocs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1); }
 .mc-opendocs[hidden] { display: none; }
-.mc-opendocs-lbl { color: var(--muted); font-size: var(--t-sm); margin-right: 2px; }
+.mc-opendocs-lbl { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: var(--t-sm); margin-right: 2px; }
+.mc-opendocs-lbl .ic { width: 1em; height: 1em; }
 .mc-opendoc { border: 1px dashed var(--line-strong, var(--line)); background: var(--surface); color: var(--ink); border-radius: var(--r-pill);
     padding: 3px var(--sp-3); font: inherit; font-size: var(--t-sm); cursor: pointer; max-width: 22em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mc-opendoc:hover { border-style: solid; border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
@@ -334,10 +340,11 @@ body:has(> #app.mdock-slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .msgr .md-date:hover, .item-view .md-date:hover { background: var(--accent-soft); color: var(--accent); }
 .msgr .md-date.added, .item-view .md-date.added { border-bottom-style: solid; border-bottom-color: var(--ok); }
 .msgr .md-date.added::after, .item-view .md-date.added::after { content: ' ✓'; color: var(--ok); font-weight: 700; }
-/* [💬 메시지 | 🔗 자료 N] 탭 (12-08): 하나만 보임, 자료 없으면 흐리게 */
+/* [메시지 | 자료 N] 탭 (12-08): 하나만 보임, 자료 없으면 흐리게 */
 .msgr .md-tabs { flex: none; display: flex; gap: 2px; padding: 0 var(--sp-3); border-bottom: 1px solid var(--line); }
-.msgr .md-tab { border: 0; border-bottom: 2px solid transparent; background: none; padding: var(--sp-1) var(--sp-3); margin-bottom: -1px;
+.msgr .md-tab { display: inline-flex; align-items: center; gap: 5px; border: 0; border-bottom: 2px solid transparent; background: none; padding: var(--sp-1) var(--sp-3); margin-bottom: -1px;
     font: inherit; font-size: var(--t-sm); color: var(--muted); cursor: pointer; }
+.msgr .md-tab .ic { width: 1.05em; height: 1.05em; }
 .msgr .md-tab:hover:not(:disabled) { color: var(--accent); }
 .msgr .md-tab.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
 .msgr .md-tab:disabled { cursor: default; opacity: .5; }
@@ -372,7 +379,7 @@ body:has(> #app.mdock-slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 #mpop.sized .md-chat, #mpop.sized .md-data, #mpop.sized .md-one { flex: 1 1 0; min-height: 120px; }
 #mpop.sized:has(.md-tabs) .mc, #mpop.sized:has(.md-tabs) .mc.tall { flex: 0 0 auto; }
 #mpop.sized:has(.md-tabs) .mc .mc-body { flex: none; height: 96px; min-height: 0; }
-/* [✉ 쪽지로 보기 | 💬 채팅으로 보기] 단추·쪽지 보기의 접힌 예전 글 (12-08) */
+/* [쪽지로 보기 | 채팅으로 보기] 단추·쪽지 보기의 접힌 예전 글 (12-08) */
 .msgr .md-tabs .md-view { margin: auto 0 auto auto; }
 .msgr .md-quotes { margin: var(--sp-2) 12px 0; }
 .msgr .md-quote-head { border: 0; background: none; padding: 2px 0; font: inherit; font-size: var(--t-sm); color: var(--muted); cursor: pointer; }
@@ -407,7 +414,7 @@ body:has(> #app.mdock-slid) #mnotify { left: calc(var(--mdock-w) + 12px); }
 .msgr .md-body.md-html { white-space: normal; }
 .md-html p { margin: 0 0 4px; }
 .md-html .md-tbl { max-width: 100%; overflow-x: auto; margin: 6px 0; }
-.md-html .md-pumui { display: block; margin: 6px 0 -2px auto; }   /* 물품 표 위 [🧾 품의로] (msghtml.js) */
+.md-html .md-pumui { display: flex; width: fit-content; margin: 6px 0 -2px auto; }   /* 물품 표 위 [품의로] (msghtml.js) */
 .md-html table { border-collapse: collapse; }
 .md-html table[border]:not([border="0"]) :is(td, th) { border: 1px solid var(--line-strong); }
 .md-html :is(td, th) { padding: 3px 8px; vertical-align: middle; }
