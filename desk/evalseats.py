@@ -15,7 +15,7 @@ import re
 import time
 from datetime import datetime, timezone
 
-from . import evalgone, evalseatmatch, evalselfseat, studentai
+from . import evalgone, evalseatmatch, evalselfseat, selfeval, studentai
 from .evalcloud import EvalCloudError, SERVER, Ts, analyze_sheet, iso, make_write
 
 REFRESH_GAP = 20          # 초: 자리표가 클라우드 자리 목록을 다시 읽는 가장 짧은 간격
@@ -258,7 +258,8 @@ class Seats:
 
     # ---- 답 모아 보기(엑셀) ----
     def answers_table(self, eval_id):
-        """학생마다 한 줄: 일련번호·이름·코드·상태·제출 시각·문항별 답(글로 풀어)·AI 질문 수·확인할 것. 답은 받아 온 것(eval_answer)만."""
+        """학생마다 한 줄: 일련번호·이름·코드·상태·제출 시각·문항별 답(글로 풀어)·AI 질문 수·확인할 것. 답은 받아 온 것(eval_answer)만.
+        공통 QR 설문에서 여러 기기로 들어온 학생은 화면처럼 한 줄(selfeval.view), 다른 기기에 남은 다른 글은 같은 칸 아래에 이어 적음."""
         row = self._row(eval_id, view=True)
         sheet = json.loads(row["sheet"] or "{}")
         items = [it for it in studentai._items(sheet) if it.get("kind") in ("lines", "choice", "scale", "table", "sort", "photo", "draw", "ai")
@@ -268,13 +269,29 @@ class Seats:
         ans = {}
         for a in self.db.query("SELECT code, item, t FROM eval_answer WHERE eval_id = ?", (eval_id,)):
             ans.setdefault(a["code"], {})[a["item"]] = a["t"]
-        rows = []
-        for s in self.seat_map(eval_id, refresh=False)["seats"]:
+        many = {s["code"]: s for s in selfeval.view(self.db, eval_id)["students"] if s.get("seats")}
+        hide = {x["code"] for s in many.values() for x in s["seats"]} - set(many)
+        asked = {}
+        rows, seats = [], self.seat_map(eval_id, refresh=False)["seats"]
+        for s in seats:
+            asked[s["code"]] = s["asked"]
+        for s in seats:
+            if s["code"] in hide:
+                continue
+            m = many.get(s["code"])
+            if m:
+                s = {**s, "serial": m["serial"], "label": m["label"], "asked": sum(asked.get(x["code"], 0) for x in m["seats"]),
+                     "checks": s["checks"] + [f"기기·브라우저 {len(m['seats'])}곳에서 들어옴"]}
             cells = [s["serial"] or "", s["label"], s["code"], STATUS_KO.get(s["status"], s["status"]), s["submitted_at"]]
             for it in items:
-                cells.append(answer_text(it, (ans.get(s["code"]) or {}).get(it["id"])))
+                if m:
+                    texts = [answer_text(it, json.dumps(v)) for v in [m["answers"].get(it["id"])] + m["others"].get(it["id"], []) if v is not None]
+                    cells.append("\n\n[다른 기기에서 쓴 글] ".join(t for t in texts if t))
+                else:
+                    cells.append(answer_text(it, (ans.get(s["code"]) or {}).get(it["id"])))
             cells += [s["asked"], " · ".join(s["checks"])]
             rows.append(cells)
+        rows.sort(key=lambda r: (r[0] == "", r[0] or 0))   # 묶은 줄이 제 번호 자리로
         return {"title": row["title"], "heads": heads, "rows": rows, "pulled_at": row["pulled_at"] or ""}
 
 

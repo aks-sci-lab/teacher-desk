@@ -69,7 +69,7 @@ function commonCard(wb) {
         await wb.reload();
         toast('학급 명렬을 새로 불러왔어요.');
     });
-    const odd = seats.filter(s => /\((명렬에 없음|이름이 명렬과 달라요|두 번 냄)\)| 반$/.test(s.label || '')).length;
+    const odd = seats.filter(s => /\((명렬에 없음|이름이 명렬과 달라요)\)| 반( \(다시 들어옴\))?$/.test(s.label || '')).length;
     const qr = el('img.wb-qr', { alt: '설문 들어가기 QR', width: 132, height: 132 });
     qrDataUrl(url).then(src => { if (src) qr.src = src; else qr.replaceWith(el('p.small.muted', 'QR 을 만들지 못했어요(인터넷 확인).')); });
     return el('div.wb-card-box',
@@ -82,7 +82,7 @@ function commonCard(wb) {
                 el('p.small.muted', '클라우드에는 학번과 이름 지문만 가요(이름 자체는 안 감). 이름은 이 PC 에서 학교 전체 명렬과 맞춰 붙여요.'),
                 wb.cur.rules_ok === false ? el('p.small.wb-warn-line', '평가 클라우드 규칙이 예전 판이라 학생 화면에 아직 인증코드 칸이 떠요. 규칙을 새 판(v4)으로 다시 게시한 뒤 위 [⟳ 고친 문항 다시 올리기]를 눌러 주세요. ',
                     el('button.btn.small', { type: 'button', onclick: () => openSettings('evalcloud') }, '⚙ 규칙 다시 게시하러 가기')) : null,
-                odd ? el('p.small.wb-warn-line', `확인할 학생 ${odd}명: 명렬에 없거나 이름이 다르거나 두 번 들어왔어요(아래 자리표에 표시).`) : null,
+                odd ? el('p.small.wb-warn-line', `확인할 학생 ${odd}명: 명렬에 없거나 이름이 다르거나 다른 반이에요(아래 표에 표시).`) : null,
                 el('div.row',
                     el('button.btn.primary', { type: 'button', title: '교실 화면에 크게 띄우기', onclick: guarded(() => bigQr(url, true)) }, '📽 큰 QR'),
                     el('button.btn', { type: 'button', title: '모든 반이 같은 주소예요', onclick: guarded(async () => { await navigator.clipboard.writeText(url); toast('학생 주소를 복사했어요. 모든 반이 같은 주소예요.'); }) }, '🔗 주소 복사'),

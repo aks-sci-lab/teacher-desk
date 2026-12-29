@@ -4,7 +4,8 @@
 - 학생 페이지(pass/eval/js/cloud/selfseat.js)가 자리를 스스로 만들고, 클라우드에는 학번(sid)과 이름 지문(nh)만 올림.
   nh = SHA-256('평가|학번|이름') 앞 12자 — 이름 자체는 클라우드에 없음. 자리 주인은 그 기기라 남이 읽거나 덮어쓰지 못함.
 - 데스크는 받아 온 자리(eval_selfseat)를 이 PC 의 전체 명렬(evalroster.desk_rows)과 맞춰 eval_seat.label 을 붙임:
-  맞음 '3 김가온' · 이름 다름 '10303 (이름이 명렬과 달라요)' · 명렬에 없음 '10399 (명렬에 없음)' · 다른 반 '… · 1-4 반' · 같은 학번 둘째부터 '… (두 번 냄)'.
+  맞음 '3 김가온' · 이름 다름 '10303 (이름이 명렬과 달라요)' · 명렬에 없음 '10399 (명렬에 없음)' · 다른 반 '… · 1-4 반' · 같은 학생이 다른 기기로 또 들어온 자리 '… (다시 들어옴)'.
+- 학생 기기가 자리를 만들므로, 다른 기기·브라우저로 다시 들어오면 앞 글을 못 읽고 새 자리가 생김. 보기·세특·엑셀은 merge() 로 한 학생을 한 줄로.
 - 설문(서식 mode 'self')의 반 평가마다 평가 정보에 open:true 와 route {'1-3': 평가 번호}를 둬, 어느 반 QR 로 들어와도 학번의 반으로 감.
 """
 
@@ -17,7 +18,8 @@ from . import evalroster, evalyear
 
 SID = re.compile(r"[1-3][0-9]{4}")
 NH = re.compile(r"[0-9a-f]{12}")
-LABEL = re.compile(r"(\d{1,2}) ([^·(]+?)(?: · [1-3]-\d{1,2} 반)?(?: \(두 번 냄\))?")   # label() 이 붙인 '3 김가온' 꼴
+LABEL = re.compile(r"(\d{1,2}) ([^·(]+?)(?: · [1-3]-\d{1,2} 반)?(?: \((?:두 번 냄|다시 들어옴)\))?")   # label() 이 붙인 '3 김가온' 꼴
+AGAIN = " (다시 들어옴)"
 # 옛 규칙(v3 이하)은 who 문서·학생이 만드는 자리를 막음 → 학생 화면이 인증코드 칸으로 남음(2026-12-16 선생님 "인증코드를 입력하라고 그래")
 RULES_MSG = ("설문을 학번·이름으로 받으려면 평가 클라우드 규칙을 새 판(v4)으로 다시 게시해야 해요. "
              "⚙ 설정 → 학생 태블릿 평가 → [규칙 복사] → Firebase 콘솔 규칙에 붙여 넣고 [게시] 한 뒤, 여기서 [⟳ 고친 문항 다시 올리기]를 눌러 주세요.")
@@ -116,7 +118,7 @@ def record(db, eval_id, seats):
 
 
 def label(db, config, eval_id):
-    """이 평가의 스스로 들어온 자리에 이름 붙이기(명렬과 맞춤·다른 반·두 번 냄). → 붙인 자리 수"""
+    """이 평가의 스스로 들어온 자리에 이름 붙이기(명렬과 맞춤·다른 반·다시 들어옴). → 붙인 자리 수"""
     seats = db.query("SELECT s.code, s.sid, s.nh, e.status, e.label, e.rowid AS r FROM eval_selfseat s "
                      "JOIN eval_seat e ON e.eval_id = s.eval_id AND e.code = s.code WHERE s.eval_id = ?", (eval_id,))
     if not seats:
@@ -129,7 +131,7 @@ def label(db, config, eval_id):
         r = roster.get(s["sid"])
         if m and not (r and name_hash(eval_id, s["sid"], r["name"]) == s["nh"]) and name_hash(eval_id, s["sid"], m[2]) == s["nh"]:
             s["was"] = {"no": int(m[1]), "name": m[2]}
-    # 같은 학번이 여럿이면 낸 것·이름이 맞는 것·먼저 들어온 것을 첫째로
+    # 같은 학생(학번·이름 지문)이 여럿이면 낸 것·이름이 맞는 것·먼저 들어온 것을 첫째로
     order = sorted(seats, key=lambda s: (s["status"] != "submitted",
                                          not (s.get("was") or s["sid"] in roster and name_hash(eval_id, s["sid"], roster[s["sid"]]["name"]) == s["nh"]), s["r"]))
     seen, out = set(), []
@@ -142,10 +144,10 @@ def label(db, config, eval_id):
         if re.fullmatch(r"[1-3]-\d{1,2}", key) and class_key(sid) != key:
             text += f" · {class_key(sid)} 반"
             serial = 800 + int(sid[3:])
-        if sid in seen:
-            text += " (두 번 냄)"
+        if (sid, s["nh"]) in seen:   # 이름이 다르면 다른 학생일 수 있어 '다시 들어옴'이라 하지 않음
+            text += AGAIN
             serial = 1000 + int(sid[3:])
-        seen.add(sid)
+        seen.add((sid, s["nh"]))
         out.append((text[:60], serial, eval_id, s["code"]))
     with db.lock, db.conn:
         db.conn.executemany("UPDATE eval_seat SET label = ?, serial = ? WHERE eval_id = ? AND code = ?", out)
@@ -159,6 +161,53 @@ def apply(db, config, eval_id, seats):
     return 0
 
 
+def merge(rows, line, choices=()):
+    """한 학생이 여러 기기로 들어온 자리들을 한 줄로 — 저장된 자리·답은 그대로 두고 보이는 줄만 묶음(선생님 2026-12-29 화면).
+    rows = [{who: (학번, 이름 지문)|None, code, serial, label, status, submitted_at, saved_at, answers}] (serial 차례),
+    line(문항 번호, 답) = 답을 글로('' 이면 안 쓴 것), choices = 고르기 문항 번호들. → 묶은 줄. 묶인 줄에는
+      seats  = 들어온 자리 [{code, status, submitted_at, saved_at, wrote(쓴 칸 수)}] (바탕이 된 자리가 첫째)
+      others = {문항: [다른 자리에 남은 다른 글]} — 어떤 글도 말없이 버리지 않음
+    바탕 = 낸 자리 → 많이 쓴 자리 → 나중에 저장한 자리. 바탕에 빈 칸만 다른 자리 글로 채우되,
+    고르기 문항(영역 등)이 서로 다르면 다른 영역 글이 섞이지 않게 채우지 않고 others 에만 둠."""
+    groups, out = {}, []
+    for r in rows:
+        if r.get("who"):
+            groups.setdefault(r["who"], []).append(r)
+    done = set()
+    for r in rows:
+        who = r.pop("who", None)
+        same = groups.get(who) if who else None
+        if not same or len(same) == 1:
+            out.append(r)
+            continue
+        if who in done:
+            continue
+        done.add(who)
+        filled = {s["code"]: {i: v for i, v in s["answers"].items() if line(i, v)} for s in same}
+        order = sorted(same, key=lambda s: (bool(s["submitted_at"]) or s["status"] == "submitted", len(filled[s["code"]]),
+                                            sum(len(line(i, v)) for i, v in filled[s["code"]].items()), s["saved_at"]), reverse=True)
+        top = order[0]
+        answers, others = dict(top["answers"]), {}
+        picks = {i: v for i, v in filled[top["code"]].items() if i in choices}
+        for s in order[1:]:
+            mine = filled[s["code"]]
+            mixed = any(i in mine and mine[i] != v for i, v in picks.items())
+            for i, v in mine.items():
+                if not mixed and not line(i, answers.get(i)):
+                    answers[i] = v
+                elif line(i, v) != line(i, answers.get(i)) and v not in others.get(i, []):
+                    others.setdefault(i, []).append(v)
+        first = min(same, key=lambda s: (s["serial"] is None, s["serial"] or 0))
+        label, serial = re.sub(r" \((?:두 번 냄|다시 들어옴)\)$", "", first["label"]), first["serial"]
+        m = LABEL.fullmatch(label)
+        if m and serial and serial >= 1000 and " · " not in label:   # 예전 판이 붙인 1000번대 번호
+            serial = int(m[1])
+        out.append({**top, "label": label, "serial": serial, "answers": answers, "others": others,
+                    "seats": [{"code": s["code"], "status": s["status"], "submitted_at": s["submitted_at"], "saved_at": s["saved_at"],
+                               "wrote": len(filled[s["code"]])} for s in order]})
+    return sorted(out, key=lambda r: (r["serial"] is None, r["serial"] or 0))
+
+
 def class_board(db, config, eval_id, name):
     """설문 반의 명렬 학생마다 들어왔는지(전체 명렬에서 바로, 2026-12-16 선생님 "설문에서도 학급 명렬 바로 불러오는 기능").
     → [{no, name, key(학생을 가리키는 표), status: none·in·writing·submitted}] — 이름은 이 PC 화면에만(클라우드로 안 감)."""
@@ -168,7 +217,7 @@ def class_board(db, config, eval_id, name):
     key = evalroster.norm(name)
     g, ban = key.split("-")
     got = {}
-    for s in db.query("SELECT s.sid, s.nh, e.status FROM eval_selfseat s JOIN eval_seat e ON e.eval_id = s.eval_id AND e.code = s.code "
+    for s in db.query("SELECT s.sid, s.nh, CASE WHEN e.submitted_at != '' THEN 'submitted' ELSE e.status END AS status FROM eval_selfseat s JOIN eval_seat e ON e.eval_id = s.eval_id AND e.code = s.code "
                       "WHERE s.eval_id = ?", (eval_id,)):
         got.setdefault((s["sid"], s["nh"]), []).append(s["status"] or "in")
     rank = {"submitted": 3, "writing": 2, "in": 1, "new": 1}
