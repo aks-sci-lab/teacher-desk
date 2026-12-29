@@ -17,6 +17,7 @@
       ['neis-auto-page-bridge', 'page-bridge.js'],
       ['neis-auto-seteuk-core', 'seteuk-core.js'],
       ['neis-auto-page-seteuk', 'page-seteuk.js'],
+      ['neis-auto-page-attend', 'page-attend.js'],
       ['neis-auto-generic', 'page-inspect-generic.js']
     ] : [['neis-auto-generic', 'page-inspect-generic.js'], ['neis-auto-edufine', 'page-edufine.js']]; // 에듀파인: 읽기만 하는 분석기 + 🧾 품의 넣기(page-edufine.js, 카드에서 누를 때만)
     for (const [id, file] of files) {
@@ -90,10 +91,27 @@
   const SITE = IS_NEIS ? 'neis' : IS_EDU ? 'edufine' : 'other';
   const seen = new Set();
   let recording = false;
+  // 교과교시별 출결: 화면에 적힌 출석상태 '코드 → 글자' 짝이 새로 보이면 그것만 모아 같이 남김(이름·사유 글 없음, page-attend.js)
+  const ATTEND_APP = 'edu/sw/his/srg/aa/his_srgaa04_m01';
+  async function recordAttendCodes() {
+    const d = await callPageBridge('ATTEND_DIAGNOSE', {}, 5000);
+    if (!d?.ok || !(d.pairs.length || d.legends.texts.length || d.legends.lists.length)) return;
+    const { attendPairs = {} } = await chrome.storage.local.get('attendPairs');
+    const add = Object.fromEntries(d.pairs.map((p) => [`${p.code}|${p.text}|${p.atteScCd}`, { code: p.code, text: p.text, atteScCd: p.atteScCd }]));
+    const key = `attend:${Object.keys(add).filter((k) => !attendPairs[k]).length ? Object.keys(add).join() : 'same'}`;
+    if (seen.has(key)) return;
+    const all = { ...attendPairs, ...add };
+    const res = await chrome.runtime.sendMessage({ type: 'DESK_SEND_STRUCTURE', site: SITE, screen: 'attend-codes',
+      title: '교과교시별 출석상태 코드', structure: { ...d, pairs: Object.values(all) } }).catch(() => null);
+    if (!res?.ok) return;   // 못 보냈으면 다음에 다시
+    seen.add(key);
+    await chrome.storage.local.set({ attendPairs: all });
+  }
   async function recordTick() {
     if (!recording || document.hidden) return;
     const sig = await callPageBridge('SCREEN_SIGNATURE', {}, 5000);
     if (!sig?.ok) return;
+    if (sig.keys.includes(ATTEND_APP)) await recordAttendCodes();
     const fresh = sig.keys.filter((k) => !seen.has(k));
     if (!fresh.length) return;
     const structure = sig.cpr ? await callPageBridge('INSPECT_SCREEN', { includeHidden: false, maskPii: true }, 20000)

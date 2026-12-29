@@ -433,6 +433,16 @@
     </details>
 
     <details class="dev-item">
+      <summary>출결 읽기 진단</summary>
+      <p class="muted">나이스 교과용 [교과교시별 출결]에서 결석·지각이 있던 날을 [조회]한 뒤 누르세요. 출석상태 코드와 글자만 읽고, 이름과 사유 글은 담지 않아요.</p>
+      <div class="actions">
+        <button id="attDiag" class="btn-secondary" type="button">진단하기</button>
+        <button id="attDiagCopy" class="btn-secondary" type="button" disabled>진단 결과 복사</button>
+      </div>
+      <textarea id="attDiagOut" class="inspect-output" rows="6" readonly hidden aria-label="출결 진단 결과"></textarea>
+    </details>
+
+    <details class="dev-item">
       <summary>시험용: 모의 나이스</summary>
       <p class="hint">데스크 도우미가 켜진 PC 에서 <b>http://127.0.0.1:포트/neis-mock/</b> 을 열고 이 확장을 시험해요(가짜 학생). 켜면 크롬이 이 PC 주소 허락을 한 번 물어요. 진짜 나이스에는 영향이 없어요.</p>
       <div class="actions">
@@ -452,6 +462,7 @@
   <script src="popup.js"></script>
   <script src="seteuk-core.js"></script>
   <script src="popup-seteuk.js"></script>
+  <script src="popup-attend.js"></script>
   <script src="popup-mock.js"></script>
   <script src="popup-shell.js"></script>
 </body>

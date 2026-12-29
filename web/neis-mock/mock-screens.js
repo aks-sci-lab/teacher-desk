@@ -183,5 +183,6 @@
     ['transfer', '전출 줄(잠김)'], ['locked', '잠긴 줄'], ['crlf', '기존 글 줄바꿈 CRLF'], ['closed', '마감 상태로 열기'],
     ['threeAreas', '영역 3개'], ['areaOrder', 'A 번호와 영역 목록 차례 다름'], ['sorted', '화면 줄 차례 ≠ 자료 줄 차례']
   ];
+  window.NeisMockStudents = students;
   window.NeisMockScreens = { seteuk, attend, scrfe };
 })();
