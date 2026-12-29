@@ -42,8 +42,8 @@
 .hwp-shelf-drop { display: flex; flex-direction: column; gap: 2px; padding: 9px 10px; border: 1.5px dashed var(--line-strong); border-radius: var(--r-sm); cursor: pointer; font-size: var(--t-sm); }
 .hwp-shelf-drop span { font-size: var(--t-sm); color: var(--muted); }
 .hwp-shelf-drop:hover { border-color: var(--accent); background: var(--accent-soft); }
-.hwp-shelf-drop.drop-active { border-style: solid; border-color: var(--accent); background: var(--accent); color: #fff; }
-.hwp-shelf-drop.drop-active span { color: #fff; }
+.hwp-shelf-drop.drop-active { border-style: solid; border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.hwp-shelf-drop.drop-active span { color: var(--accent-ink); }
 .hwp-shelf-seg { display: flex; background: var(--surface-2); border-radius: var(--r-sm); padding: 2px; margin-bottom: 6px; }
 .hwp-shelf-seg button { flex: 1; border: 0; background: none; font: inherit; font-size: var(--t-sm); padding: 4px 0; border-radius: var(--r-sm); cursor: pointer; color: var(--muted); font-weight: 600; }
 .hwp-shelf-seg button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgba(0, 0, 0, .1); }
