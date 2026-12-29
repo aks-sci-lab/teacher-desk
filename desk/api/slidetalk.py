@@ -1,4 +1,4 @@
-"""서버 API: 연수·회의·학부모 안내 슬라이드 (desk/slidetalk.py). 개발 중 — 화면은 개발자 모드에서만.
+"""서버 API: 연수·회의·학부모 안내 슬라이드 (desk/slidetalk.py).
 
 만든 뒤에는 수업 슬라이드와 같은 API 를 씀(차시 자리에 -(슬라이드 번호)). 지우기는 DELETE /api/lesson-slides/<id>.
 """
@@ -11,7 +11,7 @@ from .lessonslides import _run, _show
 
 @api("GET", "/api/slide-talk")
 def talk_list(app, q, body):
-    return {"decks": slidetalk.decks(app.db, app.config)}
+    return {"decks": slidetalk.decks(app.db, app.config), "ai": slidetalk.who(app.config)}
 
 
 @api("POST", "/api/slide-talk")

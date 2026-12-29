@@ -1,4 +1,4 @@
-"""서버 API: 슬라이드에 의견 달아 고치기 (PR 4, desk/slidenotes.py). 개발 중 — 화면은 개발자 모드에서만.
+"""서버 API: 슬라이드에 의견 달아 고치기 (PR 4, desk/slidenotes.py). [문서 작성] 슬라이드도 같이 씀.
 
 - GET    /api/slide-notes/<슬라이드>          : 의견·답·묻는 상태 {notes, answers, ai, asking, errors}
 - POST   /api/slide-notes/<슬라이드>          : {pages, item?, text, shape?} 의견 달기(여러 장이면 장마다 하나씩). shape 면 디자인만 고치는 모양 의견

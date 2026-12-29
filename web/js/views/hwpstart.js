@@ -137,7 +137,7 @@ export function mountShelf(ed) {
         ask,
         el('div.hwp-shelf-row',
             el('button.btn.small.primary', { type: 'button', title: 'AI 가 바로 써서 한글 문서로 열어요 (Ctrl+Enter)', onclick: goAsk }, icon('spark'), '초안 쓰기'),
-            el('button.btn.small.dev-only', { type: 'button', title: '연수·회의·학부모 안내용 슬라이드. 참고할 자료를 고르는 카드가 채팅창에 떠요 (개발 중)', onclick: guarded(async () => {
+            el('button.btn.small', { type: 'button', title: '연수·회의·학부모 안내용 슬라이드. 참고할 자료를 고르는 카드가 채팅창에 떠요', onclick: guarded(async () => {
                 if (!ask.value.trim()) { ask.focus(); return toast('어떤 발표인지 한 줄 적어 주세요. 예) 학부모 총회 안내'); }
                 done(); await withAsk(slidesCard);
             }) }, icon('slides'), '슬라이드로'),
@@ -146,8 +146,7 @@ export function mountShelf(ed) {
         el('div', { style: 'position: relative' }, fillDrop));
 
     // ③ 문서 목록: [만든 문서 | 양식 | 최근 파일] 하나만 골라 보기 (휴대폰 앱의 위쪽 단추처럼)
-    const dev = document.body.classList.contains('dev');   // 슬라이드는 개발 중 기능
-    const LISTS = [['out', '만든 문서'], ...(dev ? [['slides', '슬라이드']] : []), ['form', '양식'], ['recent', '최근 파일']];
+    const LISTS = [['out', '만든 문서'], ['slides', '슬라이드'], ['form', '양식'], ['recent', '최근 파일']];
     let which = LISTS.some(([k]) => k === get(LIST_KEY)) ? get(LIST_KEY) : 'out';
     let allOut = false;   // 만든 문서는 [N개 더 보기]로 그 자리에서 다 펼침 (목록 칸이 스크롤)
     let data = { outputs: [], slides: [], forms: [], recent: [], folder: false };
@@ -192,11 +191,12 @@ export function mountShelf(ed) {
             more > LIST_MAX && which === 'out' ? el('button.hwp-shelf-more', { type: 'button', onclick: () => { allOut = !allOut; draw(); } }, allOut ? '접기' : `${more - LIST_MAX}개 더 보기`) : null);
     };
     const load = async () => {
-        const [forms, docs, talks] = await Promise.all([api.get('/api/hwpedit/forms').catch(() => null), api.get('/api/folderdoc').catch(() => null), dev ? api.get('/api/slide-talk').catch(() => null) : null]);
+        const [forms, docs, talks] = await Promise.all([api.get('/api/hwpedit/forms').catch(() => null), api.get('/api/folderdoc').catch(() => null), api.get('/api/slide-talk').catch(() => null)]);
         data = { outputs: docs?.outputs || [], slides: talks?.decks || [], forms: forms?.forms || [], recent: forms?.recent || [], folder: !!forms?.folder };
         await draw();
     };
-    const listSec = el('section.hwp-shelf-sec.grow', el('h4', '문서 목록'), seg, list);
+    // 낮은 화면(노트북 150%)에서 목록이 0 으로 눌리지 않게: 모자라면 칸 전체가 굴러감
+    const listSec = el('section.hwp-shelf-sec.grow', { style: 'min-height: 220px' }, el('h4', '문서 목록'), seg, list);
 
     clear(body, start, aiSec, listSec);
     const ro = new ResizeObserver(() => layout());

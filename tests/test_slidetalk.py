@@ -39,14 +39,13 @@ class Numbers(unittest.TestCase):
 
 
 class Asking(unittest.TestCase):
-    def test_only_in_developer_mode(self):
+    def test_asked_in_chat(self):
         for text, task in (("학부모 총회 안내 슬라이드 만들어 줘", "학부모 총회 안내"), ("AI 활용 연수 피피티 만들어줘", "AI 활용 연수"), ("부장 회의 파워포인트 자료 작성해 줘", "부장 회의")):
             with self.subTest(text=text), patch("desk.chatact.doc_card", return_value={"kind": "doc", "files": [], "left": 0, "warn": []}):
-                p = docask.plan(None, {"dev_mode": True}, text, {})[0]
+                p = docask.plan(None, {}, text, {})[0]
                 self.assertEqual((p["task"], p["slides"], p["go"], p["request"]), (task, True, False, text))
-                self.assertIsNone(docask._slides(None, {}, text, {}, None))
         for text in ("슬라이드 어떻게 만들어?", "슬라이드 넘기는 법 알려 줘"):
-            self.assertIsNone(docask._slides(None, {"dev_mode": True}, text, {}, None))
+            self.assertIsNone(docask._slides(None, {}, text, {}, None))
 
 
 class Flow(ApiBase):
@@ -129,6 +128,15 @@ class Flow(ApiBase):
         self.assertEqual(self.req("GET", "/api/slide-talk/99")[0], 400)
         self.config.values["ai_enabled"] = False
         self.assertEqual(self.req("POST", "/api/slide-talk", {"task": "안내", "files": []})[0], 400)
+
+    def test_list_tells_why_not(self):
+        """쓸 수 없는 AI 면 카드가 까닭을 먼저 말하게 (화면 talk.js)."""
+        ai_now = lambda: self.req("GET", "/api/slide-talk")[1]["ai"]  # noqa: E731
+        self.assertEqual((ai_now()["why"], ai_now()["slow"]), ("", False))
+        self.config.values["ai_work_provider"] = "local"
+        self.assertIn("LM Studio 로는", ai_now()["why"])
+        self.config.values["ai_enabled"] = False
+        self.assertTrue(ai_now()["why"])
 
     def test_notes_and_review_use_the_same_material(self):
         sid = self.make()

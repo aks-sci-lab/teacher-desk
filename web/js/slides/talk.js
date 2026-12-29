@@ -1,9 +1,10 @@
-// 연수·회의·학부모 안내 슬라이드 ([문서 작성]에서, 개발 중 기능). 문서 만들기 카드(aidock-doccard.js)가 참고 자료를 고르고, 여기는 쓰는 자리·길이를 묻고 쓰기를 시작함.
+// 연수·회의·학부모 안내 슬라이드 ([문서 작성]에서). 문서 만들기 카드(aidock-doccard.js)가 참고 자료를 고르고, 여기는 쓰는 자리·길이를 묻고 쓰기를 시작함.
 // 다 쓰면 수업 슬라이드와 같은 창(window.js). 차시가 없어 차시 자리에 -(슬라이드 번호) 를 씀 (desk/slidetalk.py).
 import { api } from '../api.js';
-import { el, guarded } from '../ui.js';
+import { el, clear, guarded } from '../ui.js';
 import { openPopover, closePopover } from '../popover.js';
 import { emit } from '../shell.js';
+import { settingsBtn } from '../gosettings.js';
 
 export const WHO = ['연수', '회의', '학부모 안내'];
 export const SIZES = [['short', '짧게 5장'], ['mid', '보통 9장'], ['long', '길게 14장']];
@@ -22,7 +23,17 @@ export const guessWho = task => (/학부모|보호자|가정/.test(task) ? '학�
 
 export function talkPicks(task, { who = guessWho(task), size = 'mid' } = {}) {
     const a = pickRow('쓰는 자리', WHO.map(w => [w, w]), who), b = pickRow('길이', SIZES, size);
-    return { node: el('div.dfc-part', a.node, b.node), picked: () => ({ who: a.value(), size: b.value() }) };
+    const say = el('div.small.muted.dfc-say');
+    let asked = false;
+    // 카드에서 [슬라이드]를 고르면: 지금 AI 로 못 쓰면 까닭과 [설정 열기], 쓸 수 있으면 걸리는 시간
+    const look = async on => {
+        if (!on || asked) { asked &&= on; return; }
+        asked = true;
+        const ai = await api.get('/api/slide-talk').then(r => r.ai, () => null);
+        clear(say, !ai ? null : ai.why ? [el('p', ai.why), settingsBtn('ai')]
+            : el('p', `쓰는 데 1~2분, [디자인]으로 그림까지 입히면 한 장에 ${ai.slow ? '5~8분' : '1분쯤'} 더 걸려요`));
+    };
+    return { node: el('div.dfc-part', a.node, b.node, say), look, picked: () => ({ who: a.value(), size: b.value() }) };
 }
 
 // deck: { id, title }

@@ -27,7 +27,7 @@ P_CMD = re.compile(rf"(?P<noun>{NOUN})(?:\s*(?:초안|양식|서식|파일))?\s*
 P_SMALL = re.compile(r"(?:답장|쪽지|메시지|메세지|문자|메일|이메일|댓글|세특|생기부|행발|종합\s*의견|엑셀|xlsx|스프레드시트|파워\s*포인트|피피티|ppt|슬라이드)(?:의|용|로|으로)?\s*$", re.I)
 P_BLOCK = re.compile(r"어떻게|방법|쓰는\s*법|예시|양식\s*찾|추천|뭐야")
 P_OTHER = re.compile(r"^\s*(?:라고|고|라는)|(?:쪽지|메시지|일정|할\s*일|마감|달력|캘린더|결석계|조퇴|외출)[^.\n]*(?:보내|전해|넣어|추가|등록|잡아|적어|써|끊어)")
-# 발표 슬라이드 (desk/slidetalk.py, 개발 중 기능이라 개발자 모드에서만)
+# 발표 슬라이드 (desk/slidetalk.py)
 P_SLIDES = re.compile(rf"(?:발표\s*(?:용\s*)?)?(?:슬라이드|피피티|ppt|파워\s*포인트)(?:\s*(?:초안|자료|파일))?\s*{_JOSA}\s*(?:{_HOW}\s*)*{_DO}{_END}", re.I)
 # 짧은 글을 써 달라는 말: 채팅 답으로 충분
 P_PIECE = re.compile(r"(?:문구|문장|제목|인사말|한\s*줄|두\s*줄|세\s*줄|단락|쪽지|문자|메시지|메세지|답장|댓글|표어|이름)\s*(?:을|를|도|만)?\s*(?:좀|하나|한\s*개|\S*\s*개)?\s*(?:써|작성|만들|지어|뽑아|추천)")
@@ -160,7 +160,7 @@ def plan(db, config, text, ctx, item=None):
 def _slides(db, config, text, ctx, item):
     """'학부모 총회 슬라이드 만들어 줘' → 문서 만들기 카드를 [슬라이드] 로 고른 채. 무엇을 보고 쓸지 고르게 늘 카드로."""
     from . import chatact
-    m = P_SLIDES.search(text or "") if (config or {}).get("dev_mode") and len(text or "") <= 2000 else None
+    m = P_SLIDES.search(text or "") if len(text or "") <= 2000 else None
     if not m or P_BLOCK.search(text):
         return None
     kind, rest = _source(text[:m.start()], bool(ctx.get("talk")), bool(item), ctx.get("doc") or "", bool(ctx.get("attached")))
