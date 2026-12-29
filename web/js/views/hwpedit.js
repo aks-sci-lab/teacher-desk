@@ -19,7 +19,7 @@ import * as EQV from './hwpeq.js'; import * as CODES from './hwpcodes.js'; impor
 import * as RD from '../hwp/rowdel.js'; import * as G from '../hwp/grips.js'; import { recalcAt } from '../hwp/tableprops.js';   // K4b 계산식 다시
 import { shrinkHwpx } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, writeSlot, slotLabel, charProps, paraProps, rulerMarks, rulerProps, pxToPt, applyChar, applyPara, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
-import { planHelper } from '../hwp/dockplan.js'; import { answerToDoc, writeBlocks, writeMany } from '../hwp/bodyput.js';
+import { planHelper } from '../hwp/dockplan.js'; import { answerToDoc, writeBlocks, writeMany, writeMath } from '../hwp/bodyput.js'; import { placeAll } from '../hwp/mathtext.js';
 import { tabSource } from '../memoctx.js'; import { restoreFrom } from '../docback.js'; import { patchSvg, sameLineYs } from '../hwp/svgpatch.js';
 import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, saveSession } from '../hwp/session.js';
 import { bindDropZone } from '../filedrag.js'; import { DROP_EXTS, openDropped } from './opendrop.js';
@@ -488,6 +488,8 @@ class Editor {
         } catch (e) {
             throw new Error(`이 파일은 열 수 없습니다 (${e.message || e}). 암호가 걸렸거나 배포용 문서일 수 있어요.`);
         }
+        let maths = 0;   // AI 가 새로 쓴 문서: 남겨 둔 수식 표시를 진짜 수식으로 바꾸고 바로 저장 (hwp/mathtext.js)
+        if (this.src.output) try { maths = placeAll(this.doc); } catch (e) { toast(`문서 속 수식을 다 바꾸지 못했어요: ${e.message}`, 'error'); }
         this.original = new Map();
         // 노트북처럼 좁은 화면이면 쪽 너비에 맞춰 처음 크기를 줄임
         const w = JSON.parse(this.doc.getPageInfo(0)).width;
@@ -496,6 +498,7 @@ class Editor {
         this.render();
         for (const s of this.slots) this.original.set(s.key, s.text);
         this.renderList();
+        if (maths) { this.rev = ++this.revSeq; this.save(true, '수식 바꿈'); }
         this.status();
         // 빈 문서는 열자마자 첫 줄에 커서 (한글처럼 바로 치면 됨, 0.6.56)
         if (this.src.blank) this.setCaret({ sec: 0, para: 0, off: 0, cell: null });
@@ -1192,7 +1195,7 @@ class Editor {
         this.flushTyping();
         const s = this.slots.find(x => x.key === key);
         if (!s || s.text === text) return false;
-        try { this.change(() => writeSlot(this.doc, s, text)); } catch (e) { toast(`고치지 못했습니다: ${e.message}`, 'error'); return false; }
+        try { this.change(() => writeMath(this.doc, s, text)); } catch (e) { toast(`고치지 못했습니다: ${e.message}`, 'error'); return false; }
         this.flashAi([key]); return true;
     }
 
@@ -1342,7 +1345,7 @@ class Editor {
             this.savedAt = { time: new Date(), auto };
             this.autoErr = null; this.fails = this.retryAt = 0;
             this.dirtySince = 0;
-            if (!auto || first) {
+            if (!auto || (first && note !== '수식 바꿈')) {
                 toast(savedText(r, first && !!this.src.path), 'ok', 6000);
             }
         } catch (e) {

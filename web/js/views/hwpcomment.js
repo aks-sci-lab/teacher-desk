@@ -5,11 +5,17 @@ import { icon } from '../icons.js';
 import { slotLabel, readSlot } from '../hwp/core.js';
 import { headsOf } from '../hwp/docput.js';
 import * as X from '../hwp/comment.js';
+import { eqsIn, readable } from '../hwp/mathtext.js';
 import * as BL from './hwpblock.js';
 import { Comments, PIN } from '../edkit/comments.js';
 
 const short = t => { const s = String(t || '').replace(/\s+/g, ' ').trim(); return s.length > 16 ? `${s.slice(0, 16)}…` : s; };
 const slotsNow = ed => X.allSlots(ed.doc, ed.pageCache);
+// 고른 글 + 그 안의 수식 (AI 가 수식을 알고 고치게)
+function withEq(ed, slots, t) {
+    const s = slots.find(x => x.key === t.key);
+    try { return X.pieceWith(t, s ? eqsIn(ed.doc, s) : []); } catch { return X.pieceOf(t); }
+}
 // 댓글이 걸린 곳의 네모들 [{ p, x1, y1, x2, y2 }]. 쪽을 넘는 칸은 여러 조각, 글 일부만 골랐으면 그 글 자리만
 function spots(ed, t) {
     const all = (ed.pageCache || []).flatMap((c, p) => c.slots.filter(s => s.key === t.key).map(s => ({ p, s, x1: s.x1, y1: s.y1, x2: Math.min(s.x2, c.info.width), y2: s.y2 })));
@@ -40,10 +46,11 @@ function hostOf(ed) {
             return ts.map(t => {
                 const s = slots.find(x => x.key === t.key), { head, top } = s ? headsOf(slots, s) : {};
                 const where = t.kind === 'para' ? '본문 문단' : ['표 칸', head && `줄: ${head}`, top && `열: ${top}`].filter(Boolean).join(' · ');
-                return { text: X.pieceOf(t), where: t.from != null ? `${where}의 일부` : where, around: t.from != null ? t.text : '' };
+                return { text: withEq(ed, slots, t), where: t.from != null ? `${where}의 일부` : where, around: t.from != null ? X.pieceWith({ text: t.text }, s ? eqsIn(ed.doc, s) : []) : '' };
             });
         },
-        piece: ts => ts.map(X.pieceOf),
+        piece(ts) { const slots = slotsNow(ed); return ts.map(t => withEq(ed, slots, t)); },
+        shown: readable,   // 카드에서는 수식을 읽기 쉬운 한 줄로
         rect(ts) {
             let r = null;
             for (const t of ts) for (const s of spots(ed, t)) {

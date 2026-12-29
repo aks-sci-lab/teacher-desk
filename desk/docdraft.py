@@ -11,7 +11,7 @@ import threading
 from datetime import date
 from pathlib import Path
 
-from . import ai, docmaterials, docmeta, docput, docwrite, extract, folderdoc, foldersearch, gongmun
+from . import ai, docmaterials, docmeta, docput, docwrite, extract, folderdoc, foldersearch, gongmun, mathmark
 
 MAX_TOKENS = 8000        # 긴 계획서가 4,096 에서 끊겼음 (2026-12-24). 이 PC 의 작은 AI 는 절반
 SRC_LOCAL, SRC_CLI = 3000, 16000
@@ -26,7 +26,7 @@ SHAPE = """[글 모양] 문서에 그대로 들어갈 글만 쓴다. "초안을 
 - 자료에 없는 날짜·숫자·이름은 지어내지 말고 '(확인 필요)' 라고 쓴다. 통째로 모르는 항목·표는 만들지 않는다('(확인 필요)' 는 꼭 있어야 할 곳에만).
 - 안건·차시처럼 번호가 이어지는 내용은 자료에 있는 것을 빠뜨리지 않는다. 이 일과 관계없는 자료의 내용은 쓰지 않는다.
 - '제공된 자료에는 없음'처럼 자료 사정이나 쓰는 과정을 말하는 글은 문서에 쓰지 않는다. 같은 말을 되풀이하지 않는다.
-- """ + docmeta.HIDDEN
+- """ + mathmark.RULE + "\n- " + docmeta.HIDDEN
 
 # (이름, 알아보는 말, 짜임). 위에서부터 먼저 맞는 것
 KINDS = (
@@ -165,8 +165,9 @@ def write(db, config, out_dir, task, src=None, files=None, attachments=(), today
     title, text = gongmun.gian_draft(text) if gian else (None, text)
     head = re.match(r"\s*#{1,3}\s*(\S[^\n]{0,60})", text) or (gian and re.search(r"^[ \t]*제[ \t]*목[ \t:：]+(\S[^\n]{0,60})", text, re.M))
     title = title or (head.group(1).strip() if head else folderdoc.doc_title(task))
+    title = mathmark.strip(title).strip()
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     p = file_name(out_dir, title)
-    p.write_bytes(docwrite.hwpx_bytes(text, title=title))
+    p.write_bytes(docwrite.hwpx_bytes(mathmark.mark(text), title=title))
     return {"file": p.name, "title": title, "text": text, "refs": docmaterials.view(paths, info), "said": said[:5], "left": len(left), "cut": cut, "model": ai.model_label(model)}

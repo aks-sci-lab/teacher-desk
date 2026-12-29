@@ -9,7 +9,7 @@
 
 import re
 
-from . import ai, cleantext, docmaterials, docmeta, docput, folderdoc, foldersearch
+from . import ai, cleantext, docmaterials, docmeta, docput, folderdoc, foldersearch, mathmark
 
 MAX_ITEMS = 200     # 한 댓글에 걸린 문단·칸 수 (web/js/edkit/comments.js 와 같음)
 MAX_TEXT = 4000     # 한 곳 글자 수. 더 길면 화면이 보내기 전에 알림
@@ -90,7 +90,7 @@ def tidy(text, old):
     """AI 가 준 글 → 문서에 넣을 글. 고치지 않은 줄은 앞뒤 빈칸까지 옛 줄 그대로."""
     if text.strip().startswith("="):   # 엑셀 수식: 글 다듬기를 하지 않음 (** 나 줄 앞 빈칸도 뜻이 있음)
         return text.strip()
-    text = re.sub(r"[ \t]*⏎[ \t]*", "\n", cleantext.clean(text.replace("\r", "").replace("\\n", "\n")))
+    text = re.sub(r"[ \t]*⏎[ \t]*", "\n", cleantext.clean(mathmark.newlines(text.replace("\r", ""))))
     if "**" not in old:
         text = re.sub(r"\*\*(?=\S)(.+?)(?<=\S)\*\*", r"\1", text)
     if not text.strip():
@@ -146,7 +146,7 @@ def fix(db, config, doc, say, items, before=(), kind="", about="", files=()):
             ai.check_local(config["ai_base"])
         model = ai.pick_model(config)
         raw = ai.ask(config["ai_base"], model, build_prompt(doc, say, items, before, docput.my_info(config), kind, about, materials),
-                     timeout=180, system=SYSTEM, max_tokens=MAX_TOKENS, db=db)
+                     timeout=180, system=SYSTEM if kind == "xlsx" else f"{SYSTEM} {mathmark.RULE_JSON} {mathmark.KEEP}", max_tokens=MAX_TOKENS, db=db)
     except ai.AIError as e:
         raise docput.DocPutError(str(e)) from e
     try:

@@ -15,7 +15,7 @@ import re
 import sqlite3
 from datetime import date, datetime, timedelta
 
-from . import ai, chatctx, chatinbox, chatmem, chatrelay, chatsum, docmeta, duelist
+from . import ai, chatctx, chatinbox, chatmem, chatrelay, chatsum, docmeta, duelist, mathmark
 from .chatattach import (  # noqa: F401  (2026-12-09 나눔, api/ai.py·evalwb·evalplan_src 가 sidechat.extract_attachment 로 씀)
     ATTACH_CHARS, ATTACH_IMAGE_EXTS, ATTACH_KIND, ATTACH_MAX_EXTRACT, ATTACH_MAX_FILES, _clip, _select_lines, attach_blocks, attach_context,
     extract_attachment)
@@ -66,7 +66,7 @@ RULES = """오늘은 {today}이다.
 규칙: 첫 줄에 결론, 전체 15줄 안쪽, 인사말·맺음말 없이. 날짜는 '11/26(목)' 처럼 요일과 함께."""
 # 빈 한글 문서를 열어 두고 물을 때: 답을 [빈 문서에 넣기] 하므로 선생님께 하는 말이 첫 줄(=파일 이름)이 되지 않게 (12-24 3차 점검 A3, 화면은 hwp/bodyput.js)
 BLANK_DOC = ("\n\n교사가 빈 한글 문서를 열어 두었다. 문서를 써 달라는 부탁이면 '첫 줄에 결론' 대신 첫 줄에 '# 문서 제목' 을 쓰고 그 아래에는 문서에 들어갈 글만 쓴다. "
-             "교사에게 할 말(넣지 않은 것·정할 것)은 문서 글이 모두 끝난 뒤 '---' 줄 아래에 '선생님께: …' 로만 적는다. 문서를 써 달라는 부탁이 아니면 평소처럼 답한다.")
+             "교사에게 할 말(넣지 않은 것·정할 것)은 문서 글이 모두 끝난 뒤 '---' 줄 아래에 '선생님께: …' 로만 적는다. 문서를 써 달라는 부탁이 아니면 평소처럼 답한다. 문서에 넣을 " + mathmark.RULE)
 DAYS = "월화수목금토일"
 
 

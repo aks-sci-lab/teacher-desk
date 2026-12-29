@@ -2,12 +2,14 @@
 // 곳이 많으면 제목별로 접어 두고, 먼저 볼 것(지우면 안 되는 줄이 없어짐·통째로 지움·긴 칸)만 맨 위에 펼침.
 import { el, clear } from './ui.js';
 import { leftovers } from './hwp/docparts.js';
+import { mark, hasMath, readable } from './hwp/mathtext.js';
 import { lostLines, restore, risky, nameOf, groupsOf } from './hwp/docguard.js';
 
 export const KIND = { blank: '빈칸', sample: '예시 글', mark: '자리 표시', remove: '지울 글', edit: '고칠 글' };
 export const CHECK = /\(확인 필요\)/;
 const FOLD_FROM = 10;   // 이보다 많으면 묶어서 접음
 
+const oneLine = t => (hasMath(mark(t)) ? readable(t) : t).replace(/\n/g, ' / ');   // 수식은 읽기 쉬운 한 줄로
 export function fit(area) { area.style.height = 'auto'; area.style.height = `${Math.min(area.scrollHeight + 2, 260)}px`; }
 
 // 줄마다 살핀 것 붙이기: 없어지는 줄(lost)·통째로 지움(risk) → 위험한 지우기는 꺼 둠
@@ -37,6 +39,7 @@ function itemNode(helper, x, folded, changed) {
             x.risk ? el('div.dock-put-old.err', '예시 표시가 없는 글이라 지우지 않게 꺼 뒀어요. 지워도 되면 켜세요.') : null,
             lines.length ? el('div.dock-put-old.err', `양식에 있던 줄이 없어져요: ${lines.map(l => l.text.trim()).join(' / ')} `,
                 el('button.btn.small', { type: 'button', onclick: () => { x.text = restore(x.cell.text, x.text, lines); area.value = x.text; fit(area); look(); changed(true); } }, '빠진 줄 되살리기')) : null,
+            hasMath(mark(x.text)) ? el('div.dock-put-old', `수식으로 들어가요: ${oneLine(x.text)}`) : null,
             codes ? el('div.dock-put-old.err', `성취기준이 ${codes[0]}개에서 ${codes[1]}개로 줄어요. 빠진 것이 없는지 보세요.`) : null);
     };
     const old = x.cell.text.trim();
@@ -46,7 +49,7 @@ function itemNode(helper, x, folded, changed) {
         x.long ? el('div.dock-put-old.err', '글이 길어 AI 가 뒤쪽을 못 봤어요. 켜면 칸 글이 통째로 바뀌니 확인하고 켜세요.') : null, warn, area);
     if (area || x.risk || x.why || x.past) look();
     const open = () => { peek?.remove(); more.hidden = false; if (area) { fit(area); area.focus(); } };
-    const peek = folded ? el('button.dock-put-peek', { type: 'button', title: '눌러서 고치기', onclick: open }, gone ? '(지움)' : x.text.replace(/\n/g, ' / ')) : null;
+    const peek = folded ? el('button.dock-put-peek', { type: 'button', title: '눌러서 고치기', onclick: open }, gone ? '(지움)' : oneLine(x.text)) : null;
     more.hidden = folded;
     const item = el(`div.dock-put-item${x.on ? '' : '.off'}`,
         el('div.dock-put-head', el('label.check', chk, el('b', { title: x.name }, x.name)), el(`span.dock-put-kind.${x.kind}`, KIND[x.kind]),
