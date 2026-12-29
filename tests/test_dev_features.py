@@ -22,6 +22,16 @@ class DevFeatureTest(unittest.TestCase):
         self.assertIn("export const devViews", shell)
         self.assertRegex(read("css/frame.css"), r"body:not\(\.dev\) \.dev-only \{ display: none")
 
+    def test_slides_out_only_in_documents(self):
+        """[문서 작성] 발표 슬라이드는 평소 화면(12-29 선생님 "평소 화면에 보내줘"), 진도표의 차시 슬라이드는 실제 수업 뒤에."""
+        for p in ("js/views/hwpstart.js", "js/aidock-doccard.js", "js/slides/talk.js"):
+            self.assertNotRegex(read(p), r"dev-only|contains\('dev'\)", p)
+        for p in ("js/views/lesson-card.js", "js/views/lessons.js"):
+            self.assertIn("lp-slides dev-only", read(p))
+        self.assertIn("contains('dev') && { label: '슬라이드'", read("js/views/lessons.js"))
+        self.assertIn("el('dt.dev-only', '슬라이드')", read("js/views/today-lessons.js"))
+        self.assertIn("this.orphans = this.talk ? [] : r.orphans", read("js/slides/window.js"))
+
     def test_settings_lists_dev_views(self):
         s = read("js/views/settings-adv.js")
         self.assertIn("devOnly(item('개발 중 기능", s)

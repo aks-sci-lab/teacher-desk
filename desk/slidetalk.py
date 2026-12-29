@@ -8,7 +8,7 @@
 import json
 from datetime import date
 
-from . import ai, docdraft, docmaterials, docput, folderdoc, foldersearch, lessons, slidedraft, sliderules, slidestore, slidetalkask
+from . import ai, docdraft, docmaterials, docput, folderdoc, foldersearch, lessons, slidedraft, slidedress, sliderules, slidestore, slidetalkask
 from .db import now_str
 from .lessonslides import SlideError
 
@@ -77,8 +77,13 @@ def _task(task, who, size):
     return task
 
 
+def who(config):
+    """{label, why: 못 쓰는 까닭, slow: 디자인 입히기가 오래 걸리는 AI}"""
+    return {**slidedraft.who(config, pics=False), "slow": slidedress.who(config)["slow"]}
+
+
 def _ready(config):
-    why = slidedraft.who(config, pics=False)["why"]
+    why = who(config)["why"]
     if why:
         raise SlideError(why)
 

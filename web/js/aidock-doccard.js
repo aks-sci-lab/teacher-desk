@@ -39,7 +39,7 @@ export function docCard(plan, ctx, { card, warnList, field, input, runner }) {
     const here = open?.applyPlan && !blank ? el('button.btn.small', { type: 'button', title: `지금 열린 '${open.docName}' 의 알맞은 자리에 쓸 글을 골라 미리 보여 줘요` }, '열린 문서에 쓰기') : null;
 
     const slot = el('div.dfc-slot');
-    let slides = !!plan.slides;   // 한글 문서 대신 발표 슬라이드 (개발 중 기능)
+    let slides = !!plan.slides;   // 한글 문서 대신 발표 슬라이드
     let wasRef = null;   // 참고 자료로 체크했던 것을 양식으로 올렸으면, 양식에서 빼면 다시 체크
     const setForm = f => {
         const back = wasRef;
@@ -61,6 +61,7 @@ export function docCard(plan, ctx, { card, warnList, field, input, runner }) {
         go.textContent = slides ? '슬라이드 만들기' : form ? '양식에 채우기' : '새 문서로 만들기';
         formPart.hidden = slides;
         talk.node.hidden = !slides;
+        talk.look(slides);
         if (here) here.hidden = slides;
         kinds.forEach(([v, b]) => { b.classList.toggle('on', v === slides); b.setAttribute('aria-pressed', String(v === slides)); });
     };
@@ -68,7 +69,7 @@ export function docCard(plan, ctx, { card, warnList, field, input, runner }) {
     const kinds = [[false, '한글 문서'], [true, '슬라이드']].map(([v, name]) => [v, el('button', { type: 'button', onclick: () => { slides = v; if (v && form) setForm(null); else draw(); } }, name)]);
     draw();
     const student = plan.files.filter(f => f.student);
-    const c = card('📄 문서 만들기', plan.files.length || plan.nofile ? warnList(plan) : null, el('div.seg.dfc-kind.dev-only', kinds.map(k => k[1])), field('만들 문서', task), formPart, talk.node,
+    const c = card('📄 문서 만들기', plan.files.length || plan.nofile ? warnList(plan) : null, el('div.seg.dfc-kind', kinds.map(k => k[1])), field('만들 문서', task), formPart, talk.node,
         refs?.node,
         student.length ? el('p.small.muted', '학생 이름이 나오는 파일은 체크를 꺼 뒀어요. 켜면 이름은 가리지만 내용은 AI 로 가요.') : null,
         student.some(f => !f.student[1]) ? el('p.small.muted', "'일 수 있음'은 낱말인지 이름인지 헷갈린 것이라, 켜면 이름이 안 가려질 수 있어요.") : null,
@@ -84,7 +85,7 @@ export function docCard(plan, ctx, { card, warnList, field, input, runner }) {
         const { writeDoc, fillForm } = await import('./docmake.js');
         const files = ticked(), what = said();
         if (slides) {
-            const made = await makeTalk({ ...plan.extra, task: what, files, attachments: ctx.attachments?.() || [], ...talk.picked() });
+            const made = await makeTalk({ ...plan.extra, task: what, files: files?.map(f => f.path), attachments: ctx.attachments?.() || [], ...talk.picked() });
             c.status.textContent = `✅ 「${what}」 슬라이드를 쓰기 시작했어요. 창을 닫아도 계속 써요.`;
             ctx.done(c.status.textContent);
             made.open();

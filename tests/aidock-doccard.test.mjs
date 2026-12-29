@@ -6,10 +6,11 @@ import { installDom } from './fake_dom.mjs';
 const calls = [];
 const D = '2026학년도/고교학점제';
 const file = (name, more = {}) => ({ path: `${D}/${name}`, name, dir: D, mtime: 1796515200, ...more });
-let folder = null;
+let folder = null, ai = { why: '', slow: false };
 installDom((method, path, body) => {
     calls.push([method, path, body]);
     if (path === '/api/docmake/folder') return folder;
+    if (path === '/api/slide-talk') return { decks: [], ai };
     if (path === '/api/docmake/write') return { name: '새 문서.hwpx', path: 'x' };
     return {};
 });
@@ -90,4 +91,23 @@ test('서식을 붙이고 써 달라고 하면 새 문서로 바로 쓰지 않�
     assert.equal(goesNow({ ...plan(), task: '설문지 양식' }, '설문지 양식 만들어 줘', at('옛 양식.hwp')), true);
     assert.equal(docCtx(at('서식.hwp'), true).form, true);
     assert.equal(docCtx(at('실적.xlsx'), true).form, false);
+});
+
+test('[슬라이드]를 고르면 걸리는 시간을, 쓸 수 없는 AI 면 까닭과 [설정 열기]를 보인다', async () => {
+    calls.length = 0;
+    const n = card(), say = () => n.querySelector('.dfc-say').textContent;
+    assert.equal(calls.length, 0);            // 한글 문서일 때는 묻지 않음
+    button(n, /^슬라이드$/).click();
+    await tick();
+    assert.match(say(), /1~2분.*1분쯤/);
+    button(n, /^슬라이드 만들기$/).click();
+    await tick();
+    const sent = calls.find(c => c[0] === 'POST' && c[1] === '/api/slide-talk')[2];
+    assert.deepEqual(sent.files, [LAST, PLAN, FAIR, FORM].filter(f => checked(n).includes(f.name)).map(f => f.path));   // 서버는 경로만 받음(12-29 '8개까지예요' 로 막히던 것)
+    assert.ok(sent.files.length);
+    ai = { why: '이 PC 의 LM Studio 로는 원고를 쓸 수 없어요', slow: false };
+    button(n, /^한글 문서$/).click();
+    button(n, /^슬라이드$/).click();
+    await tick();
+    assert.match(say(), /LM Studio 로는.*설정 열기/);
 });

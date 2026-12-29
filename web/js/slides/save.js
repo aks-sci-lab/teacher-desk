@@ -6,7 +6,7 @@ import { cutsIn, exportDeck } from './export.js';
 import { lostSay } from './split.js';
 
 const AI_WARN = 'AI 가 쓴 원고예요. 설명이 어긋난 곳이 있을 수 있으니, 수업에 쓰기 전에 식·답·설명을 교과서와 꼭 견줘 주세요';
-export const aiWarn = win => (win.talk ? 'AI 가 고른 자료로 쓴 원고예요. 띄우기 전에 날짜·숫자·이름을 자료와 꼭 견줘 주세요' : AI_WARN);
+export const aiWarn = win => (win.talk ? 'AI 가 고른 자료로 쓴 원고예요. 띄우기 전에 화면과 발표자 메모의 날짜·숫자·이름을 자료와 꼭 견줘 주세요' : AI_WARN);
 export const fileName = (s, ext) => `${String(s || '수업 슬라이드').replace(/[\\/:*?"<>|]/g, ' ').trim().slice(0, 80)}${ext}`;
 
 // win: 슬라이드 창(window.js), anchor: [저장] 단추, job: 두 번 눌러도 한 번만, 방금 고친 것이 저장된 뒤에

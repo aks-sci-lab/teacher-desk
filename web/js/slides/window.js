@@ -75,7 +75,7 @@ class SlideWin {
         clear(this.pane, loadingState('슬라이드를 불러오는 중…'));
         try {
             const r = await api.get(`/api/lesson-slides?step=${this.step.id}`);
-            this.orphans = r.orphans;
+            this.orphans = this.talk ? [] : r.orphans;   // 차시 없는 슬라이드는 진도표 것
             await this.use(r.slides);
             this.draft.look();
             this.dresser.look();

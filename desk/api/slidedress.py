@@ -1,4 +1,4 @@
-"""서버 API: AI 가 슬라이드에 디자인 입히기 (PR 3, desk/slidedress.py). 개발 중 — 화면은 개발자 모드에서만.
+"""서버 API: AI 가 슬라이드에 디자인 입히기 (PR 3, desk/slidedress.py). [문서 작성] 슬라이드도 같이 씀.
 
 모두 슬라이드 번호 id 를 함께 보냄.
 - GET  /api/slide-dress?id=   : 진행 {ai, run, rev}. run.see 는 화면이 그려서 재야 할 장들
