@@ -347,11 +347,10 @@ class DepthLayerTests(unittest.TestCase):
 
 
 # 단추 이모지 → 선 아이콘(디자인 개편 P3, 맨 위 DESIGN.md '해도 되는 것'). 아직 다른 줄기가 고칠 화면은 뒤로 미룸:
-# 쪽지 창·메신저(받은 자료 줄기 A2·A4 뒤), AI 채팅창 안쪽, 평가·시험(평가 줄기), 수신함·브리핑(받은 자료·P4),
-# 문서 창(A4 공문 창), 한글 편집기 안쪽(이미 선 아이콘 막대). (달력·주간은 P5 에서 선 아이콘으로 바꿔 이 목록에서 뺌)
-ICON_LATER = re.compile(r"web/js/(views/(messenger|msg[a-z-]*|evalwb[a-z-]*|evalhome|evaldash|evalplan[a-z-]*|evalseteuk|evalcloud"
-                        r"|exam[a-z-]*|inbox|today-[a-z-]+|today)\.js|aidock[a-z-]*\.js|msgdock\.js|msgnotify\.js"
-                        r"|sendbar\.js|docwin\.js|hwp/)")
+# AI 채팅창 안쪽, 평가·시험(평가 줄기), 브리핑(수업·위젯 줄기), 문서 창(AI·문서 창 줄기), 한글 편집기 안쪽(이미 선 아이콘 막대).
+# (달력·주간은 P5, 메신저·쪽지·받은 자료·창 막대는 P3 뒷부분에서 선 아이콘으로 바꿔 이 목록에서 뺌)
+ICON_LATER = re.compile(r"web/js/(views/(evalwb[a-z-]*|evalhome|evaldash|evalplan[a-z-]*|evalseteuk|evalcloud"
+                        r"|exam[a-z-]*|today-[a-z-]+|today)\.js|aidock[a-z-]*\.js|docwin\.js|hwp/)")
 # 그림 문자(이모지). ✓ ✕ 같은 글자 표시는 뺌
 PICTO = "[\U0001F000-\U0001FAFF\u2600-\u26FF\u2700-\u2712\u2714\u2716-\u27BF\u2B50\u23F0-\u23FF\u2630\u25A6]"
 
@@ -400,7 +399,7 @@ class LineIconTests(unittest.TestCase):
 
     def test_new_line_icons(self):
         icons = (WEB / "js" / "icons.js").read_text(encoding="utf-8")
-        for name in ("tidy", "list", "grid", "pc", "clip", "link", "paste"):
+        for name in ("tidy", "list", "grid", "pc", "clip", "link", "paste", "mail"):
             self.assertRegex(icons, r"\n    %s: '" % name, name)
 
 # 12-25 규칙 검토: 이름을 하나로 바꾼 옛 낱말 (docs/UI-RULES.md '업무 흐름 규칙' 2). 화면에 보이는 글에 다시 쓰지 않음.

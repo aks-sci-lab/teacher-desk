@@ -4,6 +4,7 @@
 //   체크한 파일이 있으면 '✓ 2개' 와 [✉ 쪽지로] [📎 AI 채팅에] [✕] — 끌기 어려우면 단추로.
 // - 파일을 끌기 시작하면 아래 가운데에 [✉ 쪽지로] [📎 AI 채팅에] 놓을 곳이 뜨고, 왼쪽 끝 '💬 메신저' 띠도 받음(0.6.145).
 import { el, clear } from './ui.js';
+import { icon } from './icons.js';
 import { fileIcon } from './fileicon.js';
 import { bindDropZone, makeDeskFileDraggable } from './filedrag.js';
 import { pickedFiles, pickCount, clearPicks, onPicks, setPicked, isPicked, filesToCarry } from './picks.js';
@@ -28,7 +29,7 @@ function drawStrip() {
             onclick: () => { w.restore(); w.focus(); w.o.onFocus?.(); },
             onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } },
             oncontextmenu: e => winMenu(w, e),
-        }, w.o.kind === 'folder' ? el('span.dws-folder', '📂') : w.o.kind === 'tidy' ? null   // F3 정리 팝업: 제목의 🧹 하나로
+        }, w.o.kind === 'folder' ? el('span.dws-folder', icon('folder')) : w.o.kind === 'tidy' ? null   // F3 정리 팝업: 제목의 🧹 하나로
             : fileIcon(w.file?.ext || w.file?.name || w.title), el('span.dws-name', w.title),
         el('button.dws-x', { type: 'button', title: '창 닫기', 'aria-label': `${w.title} 창 닫기`,
             onclick: e => { e.stopPropagation(); w.requestClose(); } }, '✕'));
@@ -40,8 +41,8 @@ function drawStrip() {
     clear(pickBox, n ? [
         el(`button.dws-count${listOpen ? '.on' : ''}`, { type: 'button', title: '체크한 파일 보기', 'aria-expanded': String(listOpen),
             onclick: () => { listOpen = !listOpen; drawStrip(); } }, `✓ ${n}개`),
-        el('button.btn.small.primary', { type: 'button', title: '체크한 파일을 💬 메신저 새 쪽지에 첨부', onclick: () => sendFiles(pickedFiles()) }, '✉ 쪽지로'),
-        el('button.btn.small', { type: 'button', title: '체크한 파일을 오른쪽 AI 채팅창에 첨부', onclick: () => attachFiles(pickedFiles()) }, '📎 AI 채팅에'),
+        el('button.btn.small.primary', { type: 'button', title: '체크한 파일을 메신저 새 쪽지에 첨부', onclick: () => sendFiles(pickedFiles()) }, icon('send'), '쪽지로'),
+        el('button.btn.small', { type: 'button', title: '체크한 파일을 오른쪽 AI 채팅창에 첨부', onclick: () => attachFiles(pickedFiles()) }, icon('clip'), 'AI 채팅에'),
         el('button.icon-btn.dws-clear', { type: 'button', title: '체크 모두 풀기', 'aria-label': '체크 모두 풀기', onclick: clearPicks }, '✕'),
         listOpen ? el('div.dws-list', pickedFiles().map(f => el('div.dws-item', { title: f.path },
             fileIcon(f.ext || f.name), el('span.dws-name', f.name),
@@ -55,8 +56,8 @@ onPicks(drawStrip);
 
 // ---------------------------------------------------------------- 끄는 동안 놓을 곳
 const zone = (cls, ico, label, sub) => el(`div.db-zone.${cls}`, el('span.db-ico', ico), el('span.db-text', el('b', label), el('span.db-sub', sub)));
-const sendZone = zone('db-send', '✉', '쪽지로', '메신저 새 쪽지에 붙임');
-const aiZone = zone('db-ai', '📎', 'AI 채팅에', '오른쪽 채팅창에 붙임');
+const sendZone = zone('db-send', icon('send'), '쪽지로', '메신저 새 쪽지에 붙임');
+const aiZone = zone('db-ai', icon('clip'), 'AI 채팅에', '오른쪽 채팅창에 붙임');
 const dropBar = el('div#drop-bar', { hidden: true }, sendZone, aiZone);
 document.body.append(dropBar);
 bindDropZone(sendZone, { acceptDesk: true, acceptOs: false, multiple: true, onDeskFiles: files => sendFiles(files) });

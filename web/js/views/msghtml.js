@@ -5,6 +5,7 @@
 // - 날짜 점선 밑줄(일정 넣기)은 글 보기와 같은 것(msgdates.markDatesIn).
 // - 답장 속 겹겹 인용('…님이 보낸글 >>' 아래)은 글 보기처럼 잘라 냄(접어 둔 '앞서 주고받은 글'은 글로).
 import { el } from '../ui.js';
+import { icon } from '../icons.js';
 import { markDatesIn, linkify } from './msgdates.js';
 
 const TAGS = new Set(['p', 'div', 'span', 'br', 'b', 'strong', 'i', 'em', 'u', 's', 'strike', 'del', 'ins', 'font', 'small', 'big',
@@ -104,6 +105,6 @@ function pumuiButton(table) {
     if (!isItemTable(table)) return;
     const wrap = table.closest('.md-tbl') || table;
     const btn = el('button.btn.small.md-pumui', { type: 'button', title: '이 표의 물건을 에듀파인 화면 품의에 담기(미리 보고 담아요)',
-        onclick: () => import('./pumui.js').then(m => m.openPumuiPaste(tableTsv(table))) }, '🧾 품의로');
+        onclick: () => import('./pumui.js').then(m => m.openPumuiPaste(tableTsv(table))) }, icon('edufine'), '품의로');
     wrap.before(btn);
 }

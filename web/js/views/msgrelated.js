@@ -8,6 +8,7 @@
 //   끌어서 답장 칸·폴더에 놓아도 됨(보조).
 import { api } from '../api.js';
 import { el, clear, guarded, toast } from '../ui.js';
+import { icon } from '../icons.js';
 import { fileMark } from './msgcompose.js';
 import { openDocument } from './fileview.js';
 import { folderOn } from '../store.js';
@@ -22,7 +23,7 @@ async function ask(id) {
     return cache.get(id);
 }
 
-// 쪽지 창 [💬 메시지 | 🔗 자료 N] 탭 (선생님 2026-12-08 "메시지 탭과 자료 탭 중 골라서 하나만 표시")
+// 쪽지 창 [메시지 | 자료 N] 탭 (선생님 2026-12-08 "메시지 탭과 자료 탭 중 골라서 하나만 표시")
 // - 메시지 = 쪽지 글 + 받은 첨부 (msgPane, 부르는 쪽이 만든 .md-scroll), 자료 = 업무 폴더에서 찾은 관련 자료만.
 // - 열 때는 늘 메시지 탭. 자료 개수는 탭에, 없으면 탭을 흐리게(누를 수 없음).
 // it: 쪽지, onAttach(file): 답장 칸에 붙이기 (없으면 단추 없음), beforeOpen(): 문서 창을 열기 전 (쪽지 창을 뒤로)
@@ -32,9 +33,9 @@ export function memoTabs(it, msgPane, { onAttach = null, beforeOpen = null, extr
     if (!it?.id || !['cool', 'cool_sent'].includes(it.source) || !folderOn()) return [msgPane];   // F4 업무 폴더 쓰기 끔: 자료 탭 없음
     const dataPane = el('div.md-scroll.md-data', { hidden: true }, el('p.small.muted.md-data-tip', '업무 폴더에서 찾는 중…'));
     const count = el('b.md-tab-n', '…');
-    const msgTab = el('button.md-tab.on', { type: 'button', role: 'tab', 'aria-selected': 'true' }, '💬 메시지');
+    const msgTab = el('button.md-tab.on', { type: 'button', role: 'tab', 'aria-selected': 'true' }, icon('messenger'), '메시지');
     const dataTab = el('button.md-tab', { type: 'button', role: 'tab', 'aria-selected': 'false', disabled: true,
-        title: '업무 폴더에서 이 쪽지와 관련된 파일을 찾고 있어요' }, '🔗 자료 ', count);
+        title: '업무 폴더에서 이 쪽지와 관련된 파일을 찾고 있어요' }, icon('link'), '자료 ', count);
     const show = data => {
         // 탭을 바꿔도 창 높이가 출렁이지 않게 메시지 칸 높이만큼은 자리 둠
         if (data && !msgPane.hidden) dataPane.style.minHeight = `${msgPane.offsetHeight}px`;
@@ -81,16 +82,16 @@ function fileLine(f, { onAttach, beforeOpen, tell, drop }) {
         onclick: guarded(async () => { tell(f, 'open'); beforeOpen?.(); await openDocument(file, { canOpen: true }); }),
     }, fileMark(f.name), ' ', el('span.md-rel-name', f.name), el('span.muted.small.md-rel-why', ` · ${f.why}`));
     makeDeskFileDraggable(open, file);
-    // 오른쪽 클릭 메뉴는 모든 파일 목록과 같은 '파일 줄' 메뉴 (열기·✉ 쪽지로·📎 AI 채팅에·폴더에서 보기·경로 복사, 12-09)
+    // 오른쪽 클릭 메뉴는 모든 파일 목록과 같은 '파일 줄' 메뉴 (열기·쪽지로·AI 채팅에·폴더에서 보기·경로 복사, 12-09)
     const acts = fileActs(file, { open: () => open.click() });
     const row = el('div.md-rel-row', { oncontextmenu: acts.menu }, open,
         onAttach ? el('button.btn.small', {
             type: 'button', title: '이 파일을 아래 답장 칸에 첨부합니다 (답장에 첨부)', onclick: guarded(() => { tell(f, 'attach'); return onAttach(file); }),
-        }, '📎 첨부') : null,
+        }, icon('clip'), '첨부') : null,
         el('button.btn.small', {
             type: 'button', title: '이 파일을 다른 분께 새 쪽지로 보냅니다 (누구에게 고르기)',
             onclick: e => { tell(f, 'send'); sendToPopup(e.currentTarget, [file]); },
-        }, '✉ 쪽지로'),
+        }, icon('send'), '쪽지로'),
         el('button.icon-btn.md-rel-x', {
             type: 'button', 'aria-label': '관련 없음', title: '관련 없는 파일이에요 — 이 쪽지에서 빼고, 비슷한 쪽지에서 덜 보여 줍니다',
             onclick: () => drop(f, row),

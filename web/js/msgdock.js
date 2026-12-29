@@ -13,12 +13,12 @@ import { getLayout, setLayout, on, emit } from './shell.js';
 import { slidePanel } from './slidepanel.js';
 
 const app = document.getElementById('app');
-const panel = el('aside#mdock', { 'aria-label': '💬 메신저' });
+const panel = el('aside#mdock', { 'aria-label': '메신저' });
 const badge = el('span.mdock-badge', { hidden: true });
 // 0.6.163 띠는 왼쪽 세로 메뉴 안 한 줄(#lm-msg)로: 메뉴 오른쪽 끝에서 칸이 밀려나옴
-const rail = el('div#mdock-rail', { title: '💬 메신저 — 마우스를 올려 두거나 누르면 열림, 파일을 끌어 놓으면 새 쪽지에 붙음', onclick: () => open() },
+const rail = el('div#mdock-rail', { title: '메신저 — 마우스를 올려 두거나 누르면 열림, 파일을 끌어 놓으면 새 쪽지에 붙음', onclick: () => open() },
     el('button.dock-rail-tab', { type: 'button', 'aria-label': '메신저 열기' },
-        el('span.dock-rail-ico', icon('messenger') || '💬'), el('span.dock-rail-lbl', '메신저'), badge));
+        el('span.dock-rail-ico', icon('messenger')), el('span.dock-rail-lbl', '메신저'), badge));
 const head = el('header.mdock-head');
 const body = el('div.mdock-body');
 panel.append(head, body);
@@ -91,15 +91,15 @@ const pinBtn = el('button.icon-btn.dock-pin', { type: 'button', 'data-lbl': '고
     const on = !pinned();
     setLayout({ msgPinned: on });
     if (!on) slide.open({ hover: false });
-} }, '📌');
+} }, icon('pin'));
 const foldBtn = el('button.icon-btn', { type: 'button', title: '메신저 닫기 (Esc)', 'aria-label': '메신저 닫기', 'data-lbl': '닫기', onclick: () => {
     if (pinned()) setLayout({ msgPinned: false });
     slide.close();
 } }, '«');
 head.append(
-    el('h2', '💬 메신저'),
+    el('h2', '메신저'),
     el('div.dock-actions.lbl-btns',
-        el('button.btn.small.primary', { type: 'button', title: '새 쪽지 쓰기', onclick: () => handlers.newMemo() }, '✉ 새 쪽지'),
+        el('button.btn.small.primary', { type: 'button', title: '새 쪽지 쓰기', onclick: () => handlers.newMemo() }, icon('mail'), '새 쪽지'),
         pinBtn, foldBtn));
 
 // 고정 켜고 끌 때: 고정이면 늘 펼쳐 둠 (화면은 옆으로 비킴)
@@ -131,7 +131,7 @@ export const msgDock = {
         const n = inboxMemoCount(memos);   // 12-09 규칙 11: 안 읽은 쪽지 + 할 일이 남은 쪽지 (서버 queries.inbox_counts 와 같은 셈)
         badge.hidden = !n;
         badge.textContent = n > 99 ? '99+' : String(n || '');
-        rail.title = n ? `💬 메신저 — 받은 쪽지 ${n}개 (안 읽은 것 + 할 일이 남은 것)` : '💬 메신저 — 마우스를 올려 두거나 누르면 열림, 파일을 끌어 놓으면 새 쪽지에 붙음';
+        rail.title = n ? `메신저 — 받은 쪽지 ${n}개 (안 읽은 것 + 할 일이 남은 것)` : '메신저 — 마우스를 올려 두거나 누르면 열림, 파일을 끌어 놓으면 새 쪽지에 붙음';
         drawMarks();
         emit('memo-unread', n);   // 아래 상태 줄 '안 읽은 쪽지 N' (main.js)
     },

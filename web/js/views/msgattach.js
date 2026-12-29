@@ -11,6 +11,7 @@
 // - 첨부를 끌어 폴더에 놓아 저장하기도 그대로 됩니다 (attachdrag.js, 0.6.145).
 import { api } from '../api.js';
 import { el, clear, toast, guarded } from '../ui.js';
+import { icon } from '../icons.js';
 import { fileMark, setOpenDocs } from './msgcompose.js';
 import { holding } from './msgdraft.js';
 import { listTabs } from '../shell.js';
@@ -129,7 +130,7 @@ function saveButtons(it, name, rec) {
     if (sorted) {
         clear(box, el('span.md-where.small', `✓ 📁 ${dir.replace(/\//g, ' › ')}`),
             el('button.dirchip.other', { type: 'button', title: '다른 폴더로 옮기기',
-                onclick: e => openPick(e.currentTarget, it, name, rec, '📁 어디로 옮길까요?') }, '옮기기'));
+                onclick: e => openPick(e.currentTarget, it, name, rec, '어디로 옮길까요?') }, '옮기기'));
         return { box, load: () => Promise.resolve() };
     }
     const other = el('button.dirchip.other', {
@@ -254,7 +255,7 @@ export function openDocRow(draft, repaint) {
         last = key;
         row.hidden = !docs.length;
         if (!docs.length) return clear(row);
-        clear(row, el('span.mc-opendocs-lbl', '📎 열린 문서 첨부'),
+        clear(row, el('span.mc-opendocs-lbl', icon('clip'), '열린 문서 첨부'),
             docs.slice(0, DOC_CHIPS).map(t => el('button.mc-opendoc', {
                 type: 'button', title: `'${docName(t)}' 을 이 쪽지에 붙입니다 (고친 내용은 먼저 저장, 보낼 때 마지막으로 저장한 내용으로)`,
                 onclick: guarded(async () => { if (await attachDocTo(draft, t)) toast(`📎 '${docName(t)}' 을 붙였어요`, 'ok', 3000); repaint(); }),

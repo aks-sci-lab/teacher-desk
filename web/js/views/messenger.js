@@ -9,6 +9,7 @@
 // 12-11 선생님 "메신저도 안읽은 메세지만 볼 수 있도록": 받은 쪽지 목록 머리의 [● 안 읽음 N] 칩 한 번으로 켜고 끔.
 import { api } from '../api.js';
 import { el, clear, toast, guarded, dayLabel, ddayInfo, debounce, whenLabel } from '../ui.js';
+import { icon } from '../icons.js';
 import { composer, fileMark, PERSON_TYPE, personKey } from './msgcompose.js';
 import { newDraft, isBlank, holding, waitingOf, idle, dropIdle, fillDraft } from './msgdraft.js';
 import { keepDrafts } from './msgkeep.js';
@@ -27,7 +28,6 @@ import { memoImages } from './msgimages.js';
 import { attachChip, setupAttach, prepareFiles, MAX_FILES } from './msgattach.js';
 import { memoAttachList } from './msgattnames.js';
 import { store } from '../store.js';
-
 const TWO_COLUMNS_BELOW = 1600;   // 화면 너비가 이보다 좁으면 2칸 (15.6인치 노트북 125~150% = 2칸, 24인치 = 3칸, REVAMP Q5)
 const ONE_COLUMN_BELOW = 700;     // 이보다 좁으면(왼쪽 💬 칸) 한 칸: 목록 ↔ 쪽지
 const state = {
@@ -149,7 +149,7 @@ function personRow(p) {
         el('span.mp-name', p.name),
         el('span.mp-note', p.note || ''),
         p.ext ? el('span.mp-ext', p.ext) : null,
-        el('button.btn.small.mp-write', { title: '쪽지 쓰기', onclick: e => { e.stopPropagation(); startWrite([p]); } }, '✉ 쓰기'));
+        el('button.btn.small.mp-write', { title: '쪽지 쓰기', onclick: e => { e.stopPropagation(); startWrite([p]); } }, icon('mail'), '쓰기'));
     // 0.6.136 문서 창 아이콘·파일을 사람 이름에 끌어 놓으면 그 사람에게 새 쪽지 + 파일 붙임
     bindDropZone(row, { acceptDesk: true, acceptOs: false, multiple: true, onDeskFiles: files => writeWithFiles(files, [p]) });
     return row;
@@ -173,7 +173,7 @@ function renderPeople(box) {
     const list = el('div.mp-list');
     if (!state.people.length) {
         list.append(el('div.empty', state.canRead
-            ? '아직 주소록이 없습니다. 쿨메신저를 켠 채 [↻ 새로 읽기]를 눌러 주세요.'
+            ? '아직 주소록이 없습니다. 쿨메신저를 켠 채 [새로 읽기]를 눌러 주세요.'
             : '주소록은 학교 PC(쿨메신저가 켜진 윈도우)에서 읽어 옵니다.'));
     } else {
         const recent = q ? [] : recentPeople();
@@ -191,7 +191,7 @@ function renderPeople(box) {
                     'aria-expanded': String(!folded),
                     onclick: () => { state.folded.has(dept) ? state.folded.delete(dept) : state.folded.add(dept); render(); },
                 }, folded ? '▸ ' : '▾ ', dept || '부서 없음', el('span.n', ps.length)),
-                ps.length > 1 ? el('button.btn.small.mp-all', { type: 'button', title: `${dept} 사람 모두(나 빼고)를 받는 사람에 넣고 새 쪽지를 써요 — 한 통으로 보냄`, onclick: () => startWrite(ps.filter(p => p.name !== (store.settings?.teacher_name || '').trim())) }, '✉ 전체') : null, folded ? null : ps.map(personRow)));   // 12-10 선생님 '한번에 보내게'
+                ps.length > 1 ? el('button.btn.small.mp-all', { type: 'button', title: `${dept} 사람 모두(나 빼고)를 받는 사람에 넣고 새 쪽지를 써요 — 한 통으로 보냄`, onclick: () => startWrite(ps.filter(p => p.name !== (store.settings?.teacher_name || '').trim())) }, icon('mail'), '전체') : null, folded ? null : ps.map(personRow)));   // 12-10 선생님 '한번에 보내게'
         }
         if (!groups.size) list.append(el('div.empty', '찾는 사람이 없습니다.'));
     }
@@ -201,12 +201,12 @@ function renderPeople(box) {
     });
     clear(box,
         el('div.mcol-head',
-            el('strong', '👥 조직도'),
+            el('strong', '조직도'),
             el('span.muted.small', state.readAt ? `${state.people.length}명 · ${state.readAt.slice(5)} 읽음` : ''),
             state.canRead ? el('button.btn.small', {
                 title: '켜진 쿨메신저 조직도를 다시 읽어 옵니다 (읽기만)',
                 onclick: guarded(async () => { await loadPeople(true); render(); toast('주소록을 새로 읽었습니다.'); }),
-            }, '↻ 새로 읽기') : null),
+            }, icon('refresh'), '새로 읽기') : null),
         search, list,
         el('p.mp-tip.muted.small', '사람을 누르면 받는 사람에 더해집니다. 여러 분이면 차례로 누르세요. 파일을 이름에 놓으면 그분께 쪽지.'));
     return search;
@@ -230,7 +230,7 @@ function showUnread() {
 function seg(options, value, onPick) {
     return el('div.seg', options.map(([v, label]) => el('button', {
         className: v === value ? 'on' : '', 'aria-pressed': String(v === value), onclick: () => onPick(v),
-    }, label)));
+    }, ...(Array.isArray(label) ? label : [label]))));
 }
 
 const replyDue = m => m.reply_due && !state.replied.has(m.id);
@@ -313,7 +313,7 @@ function senderPeople(m) {
 
 // 쪽지 창 ⋯: 이름이 같은 분이 둘이고 부서로도 모르면 한 분씩 줄로 (12-24 점검: 첫 번째 분께 갔음)
 const memoMore = (it, who) => [
-    ...(state.box === 'cool' ? who : []).map(p => ({ label: `✉ 새 쪽지${who.length > 1 ? ` — ${p.name} · ${p.dept || '부서 없음'}` : ''}`,
+    ...(state.box === 'cool' ? who : []).map(p => ({ label: `새 쪽지${who.length > 1 ? ` — ${p.name} · ${p.dept || '부서 없음'}` : ''}`,
         tip: who.length > 1 ? '이름이 같은 분이 있어요. 받는 분을 골라 주세요' : '보낸 분에게 새 쪽지를 씁니다 (원래 글 인용 없음)', fn: () => startWrite([p]) })),
     it.source === 'cool' && { label: '쿨메신저에서 보기', tip: '쿨메신저 메시지관리함에서 이 쪽지를 찾아 보여 줍니다', fn: () => showInCool(it.id) },
 ];
@@ -355,11 +355,11 @@ async function renderDetail(box) {
             replyDue(m) ? el('span.mm-due', '↩ 답장할 쪽지') : null,
             el('span.muted.small', whenLabel(it.received_at)),
             popCloseBtn()),
-        // [💬 메시지 | 🔗 자료 N] 탭 (12-08): 메시지 = 채팅으로 보기(그분과 주고받은 쪽지 말풍선) 또는 쪽지로 보기(이 쪽지 하나)
+        // [메시지 | 자료 N] 탭 (12-08): 메시지 = 채팅으로 보기(그분과 주고받은 쪽지 말풍선) 또는 쪽지로 보기(이 쪽지 하나)
         memoTabs(it, memoView(it, { title: it.title, ai: m.ai_line ? el('div.md-ai', '✦ ', m.ai_line) : null, body, rest: [
             memoImages(it),   // 12-08 쪽지 안 그림(공문 캡처·QR)을 글 아래에
             // 0.6.134 선생님 "첨부파일은 있는 그대로 표시": 글로 풀지 않고 파일 이름 그대로 (AI 요약도 하지 않음)
-            files.length ? el('div.md-files', el('strong.small', `📎 첨부 ${files.length}개`),
+            files.length ? el('div.md-files', el('strong.small', `첨부 ${files.length}개`),
                 el('div.md-chips', files.map(f => attachChip(f.name, f.rec, it, canReply ? m.who.name : ''))),
                 el('p.small.muted.md-files-tip', it.source === 'cool'
                     ? '이름을 누르면 떠 있는 문서 창으로 열립니다 (안 받은 첨부는 쿨메신저가 받아 옴). 창 위 [↩ 답장에 첨부]로 고친 파일을 붙여 답장하고, [📁 … 에 저장]은 추천 폴더에 바로 넣습니다 ([▾] 로 다른 폴더).'
@@ -384,7 +384,7 @@ async function pickAny(m) {
     pickMemo(m.id);
 }
 
-// '✉ 새 쪽지' 쓰기 칸 (사람 누르기·[✉ 쓰기]·[✉ 새 쪽지])
+// '새 쪽지' 쓰기 칸 (사람 누르기·[쓰기]·[새 쪽지])
 function renderWrite(box) {
     const draft = draftFor('new');
     const write = composer({
@@ -399,12 +399,12 @@ function renderWrite(box) {
     bindDropZone(write.node, { acceptDesk: true, acceptOs: false, multiple: true, onDeskFiles: files => attachWorkFiles(draft, files) });
     clear(box,
         el('div.mcol-head',
-            el('strong', '✉ 새 쪽지'),
+            el('strong', '새 쪽지'),
             root.dataset.mode === 'one' ? popCloseBtn()   // 왼쪽 💬 칸 옆 팝업은 ✕
                 : el('button.btn.small', { title: '쓰던 글은 남겨 둡니다', onclick: () => { stopWrite(); redrawDetail(); } }, '닫기')),
         el('div.md-scroll.mw-tip', el('p.small.muted',
             '받는 사람·내용·파일을 여기서 다 쓰고 [보내기]를 누르면 쿨메신저가 보냅니다 (쿨메신저 창은 앞으로 나오지 않음). ',
-            '왼쪽 조직도에서 사람을 끌어 놓거나 이름으로 더하고, 파일은 끌어 놓거나 [📎 파일 첨부]. 문서 창 위 아이콘을 끌어 놓아도 붙습니다.')),
+            '왼쪽 조직도에서 사람을 끌어 놓거나 이름으로 더하고, 파일은 끌어 놓거나 [파일 첨부]. 문서 창 위 아이콘을 끌어 놓아도 붙습니다.')),
         write.node);
     setTimeout(write.focus, 0);
 }
@@ -607,10 +607,10 @@ function render(keepFocus = false, still = null) {   // still: 그대로 둘 쪽
         const box = root.querySelector(sel);
         if (box) state.scroll[sel] = box.scrollTop;
     }
-    // 선생님 "왼쪽 칸에 조직도와 메세지를 전환": [💬 쪽지 | 👥 조직도]
+    // 선생님 "왼쪽 칸에 조직도와 메세지를 전환": [쪽지 | 조직도]
     const stack = () => el('div.mcol-stack',
         // 12-09 결정 다: 이 수는 '안 읽은' 이 아니라 '안 끝낸' 쪽지 — 이름을 붙여 메신저 띠·브리핑의 안 읽은 수와 헷갈리지 않게
-        seg([['list', state.status === 'all' || state.box !== 'cool' ? `💬 쪽지 ${memoCount(state)}` : `💬 안 끝낸 쪽지 ${memoCount(state)}`], ['people', '👥 조직도']], state.side === 'people' ? 'people' : 'list',
+        seg([['list', [icon('messenger'), state.status === 'all' || state.box !== 'cool' ? `쪽지 ${memoCount(state)}` : `안 끝낸 쪽지 ${memoCount(state)}`]], ['people', [icon('users'), '조직도']]], state.side === 'people' ? 'people' : 'list',
             v => { state.side = v; render(); }),
         state.side === 'people' ? people : list);
     const cols = mode === 'one' ? [stack()] : mode === 'two' ? [stack(), detail] : [people, list, detail];
