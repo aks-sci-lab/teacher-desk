@@ -10,7 +10,7 @@ import json
 import re
 import threading
 
-from . import ai, evalgone, evalroster
+from . import ai, evalgone, evalroster, evalselfseat
 
 ANSWER_KINDS = ("lines", "choice", "scale", "table", "sort", "photo", "draw", "ai")
 SUM_CHARS = 30000          # AI 에 보내는 답 글 한도
@@ -78,7 +78,8 @@ def _items(sheet, with_head=False):
 
 
 def view(db, eval_id, common=False):
-    """{items:[{id, kind, ask, head, rows?, lv?, opts?}], students:[{serial, label, code, status, answers:{id: 값}}], pulled_at}
+    """{items:[{id, kind, ask, head, rows?, lv?, opts?}], students:[{serial, label, code, status, submitted_at, saved_at, answers:{id: 값}, (여러 기기로 들어왔으면) seats, others}], pulled_at}
+    같은 학생이 여러 기기로 들어온 자리는 한 줄로 묶음(evalselfseat.merge) — 세특·엑셀 내보내기도 이 줄을 읽음.
     common(공통 QR 설문)이면 학생이 학번·이름으로 든 자리만 — 공통 QR 전에 미리 만든 인증코드 자리(옛 명렬 이름이 붙었을 수 있음)는
     아무도 못 쓰므로 뺌(2026-12-21 선생님 화면: 위 명렬과 다른 이름·코드 줄이 '입장 전'으로 섞여 나옴)."""
     row = db.one("SELECT sheet, pulled_at FROM eval_cloud WHERE eval_id = ?", (eval_id,))
@@ -110,13 +111,30 @@ def view(db, eval_id, common=False):
             ans.setdefault(a["code"], {})[a["item"]] = json.loads(a["t"])
         except (TypeError, ValueError):
             pass
-    mine = {r["code"] for r in db.query("SELECT code FROM eval_selfseat WHERE eval_id = ?", (eval_id,))} if common else set()
+    mine = {r["code"]: (r["sid"], r["nh"]) for r in db.query("SELECT code, sid, nh FROM eval_selfseat WHERE eval_id = ?", (eval_id,))}
     students = [{"serial": s["serial"], "label": s["label"] or "", "code": s["code"], "status": s["status"] or "new",
+                 "submitted_at": s["submitted_at"] or "", "saved_at": s["saved_at"] or "", "who": mine.get(s["code"]),
                  "answers": ans.get(s["code"], {})}
-                for s in db.query("SELECT code, label, serial, status FROM eval_seat WHERE eval_id = ? "
+                for s in db.query("SELECT code, label, serial, status, submitted_at, saved_at FROM eval_seat WHERE eval_id = ? "
                                   "ORDER BY serial IS NULL, serial, rowid", (eval_id,))
                 if not common or s["code"] in mine or s["code"] in ans]
+    by_id = {it["id"]: it for it in items}
+    students = evalselfseat.merge(students, lambda i, v: _answer_line(by_id[i], v) or _other_line(by_id[i], v),
+                                  {it["id"] for it in items if it["kind"] == "choice"})
     return {"items": items, "students": students, "pulled_at": row["pulled_at"] or ""}
+
+
+def _other_line(it, v):
+    """_answer_line 이 글로 풀지 않는 칸(분류·사진·그림·AI)에 무엇이 들어 있는지 — 묶을 때 쓴 칸인지, 서로 다른지 보려고만."""
+    if it["kind"] == "draw" and isinstance(v, dict):
+        v = v.get("strokes")
+    elif it["kind"] == "ai" and isinstance(v, dict):
+        v = v.get("log")
+    elif it["kind"] == "sort" and isinstance(v, list):
+        v = v if any(isinstance(b, int) and b >= 0 for b in v) else None
+    elif it["kind"] != "photo":
+        return ""
+    return json.dumps(v, ensure_ascii=False) if v else ""
 
 
 def _answer_line(it, v):
