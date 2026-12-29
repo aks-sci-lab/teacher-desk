@@ -92,7 +92,7 @@ def map_error(code, body):
     if code == 403 or status == "PERMISSION_DENIED":
         return EvalCloudError("클라우드 규칙이 막았어요. 설정에서 [규칙 복사]로 규칙을 콘솔에 붙여 넣었는지 확인해 주세요.", "denied")
     if code == 429 or status == "RESOURCE_EXHAUSTED":
-        return EvalCloudError("클라우드 하루 사용량이 찼어요. 내일(한국 시각 오후 5시쯤 초기화) 다시 해 보세요.", "quota")
+        return EvalCloudError("클라우드 하루 무료 사용량이 찼어요. 오후 5시쯤 저절로 풀려요(결제하지 않아도 돼요).", "quota")
     if code == 401 or status == "UNAUTHENTICATED":
         return EvalCloudError("로그인이 끝났어요. 설정에서 다시 연결해 주세요.", "auth")
     if code >= 500:

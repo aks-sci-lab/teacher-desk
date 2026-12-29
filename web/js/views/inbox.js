@@ -355,7 +355,7 @@ function renderItem(pane, tab, it) {
     const open = it.events.filter(e => !e.done && !e.picked).length;
     const addBtn = el('button.btn.small', { type: 'button', title: '이 자료에 일정·마감·할 일을 직접 넣습니다',
         onclick: () => openEventPop(addBtn, { item_id: it.id, date: todayIso(), kind: 'event', category: it.category, text: it.title,
-            onDone: () => tab.rerender(), onUndo: () => tab.rerender() }) }, '📅 일정·할 일');
+            onDone: () => tab.rerender(), onUndo: () => tab.rerender() }) }, icon('plus'), '일정·할 일');
     const evSec = el('section.item-sec',
         el('div.sec-head',
             el('h2', inCal ? '일정' : '일정 후보', el('span.count', it.events.length)),
@@ -369,7 +369,7 @@ function renderItem(pane, tab, it) {
             addBtn),
         it.events.length
             ? el('div.evcs', it.events.map(e => eventCard(e, it, tab)))
-            : el('p.muted', '글에서 날짜를 찾지 못했습니다. 필요하면 [📅 일정·할 일]로 직접 넣으세요.'),
+            : el('p.muted', '글에서 날짜를 찾지 못했습니다. 필요하면 [+ 일정·할 일]로 직접 넣으세요.'),
         !inCal && open > 0 && el('p.small.muted', '넣을 날짜의 [넣기]를 누르면 그 날짜만 달력에 들어가요. 틀린 것은 ✎ 고치기·지우기.'));
 
     // ---- 내용 요약

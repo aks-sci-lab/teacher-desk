@@ -6,7 +6,8 @@
 
 - 학생 이름은 이 PC desk.db 의 eval_seat.label 에만(클라우드에는 인증코드만).
 - '확인할 것'(화면 벗어남·붙여넣기 시도·긴 입력)은 참고 표시일 뿐 감점 근거가 아니다.
-- 자리표 새로고침은 자리 목록만 읽는다(학생 수만큼 읽기 1번씩, REFRESH_GAP 초에 한 번) — 무료 사용량 절약.
+- 자리표 새로고침은 지난번 뒤로 바뀐 자리만 읽는다(REFRESH_GAP 초에 한 번) — 무료 사용량 절약. 30초마다 모든 자리를 읽던 때
+  화면을 켜 둔 것만으로 하루 읽기 5만 번이 차서 학생이 못 들어왔다(2026-12-29).
   질문 수는 데스크가 답을 달며 남긴 eval_question 에서 센다(클라우드를 다시 읽지 않음).
 """
 
@@ -15,13 +16,16 @@ import re
 import time
 from datetime import datetime, timezone
 
-from . import evalgone, evalseatmatch, evalselfseat, studentai
+from . import evalgone, evalseatmatch, evalselfseat, selfeval, studentai
 from .evalcloud import EvalCloudError, SERVER, Ts, analyze_sheet, iso, make_write
 
 REFRESH_GAP = 20          # 초: 자리표가 클라우드 자리 목록을 다시 읽는 가장 짧은 간격
 MAX_EXTRA = 50            # 한 학생에게 더 줄 수 있는 질문 수
 CHECK_AWAY = 3            # 화면을 이만큼 벗어나면 '확인할 것'
+FULL_GAP = 1800           # 초: 이만큼 지나면 들어온 자리를 모두 한 번 다시 읽음(놓친 것이 있어도 맞춰지게)
+OVERLAP_MS = 5000         # 바뀐 자리를 물을 때 조금 앞에서부터(같은 때 저장된 자리를 놓치지 않게)
 _last_refresh = {}        # eval_id → 마지막 읽은 시각(초)
+_seen = {}                # eval_id → (본 것 중 가장 새 서버 시각 ms, 모두 읽은 시각 초)
 
 
 def parse_roster(text):
@@ -114,13 +118,29 @@ class Seats:
             self.db.conn.commit()
 
     # ---- 자리표 ----
+    def _changed(self, eval_id, force, now):
+        """클라우드에서 읽을 자리만. force 면 전부, 처음·FULL_GAP 마다는 학생이 들어온 자리(claimedAt 있음)만,
+        그 사이에는 지난번 뒤로 들어오거나(claimedAt) 저장한(updatedAt) 자리만. 아무도 안 쓴 자리는 이 PC 가 만든 그대로라 읽지 않음."""
+        rel, (newest, full_at) = f"evals/{eval_id}", _seen.get(eval_id, (0, 0))
+        if force:
+            seats, full_at = self.cloud.list(f"{rel}/seats"), now
+        else:
+            full = now - full_at >= FULL_GAP
+            since = Ts(0 if full else max(0, newest - OVERLAP_MS))
+            got = {}
+            for field in ("claimedAt",) if full else ("claimedAt", "updatedAt"):
+                got.update({s["id"]: s for s in self.cloud.query(rel, "seats", field, since, limit=1000, op="GREATER_THAN_OR_EQUAL")})
+            seats, full_at = list(got.values()), now if full else full_at
+        _seen[eval_id] = (max([newest] + [s.get(k) or 0 for s in seats for k in ("claimedAt", "updatedAt")]), full_at)
+        return seats
+
     def refresh(self, eval_id, force=False):
-        """클라우드 자리 목록만 읽어 이 PC 에 맞춤(REFRESH_GAP 초에 한 번). → 읽었으면 True"""
+        """클라우드에서 바뀐 자리만 읽어 이 PC 에 맞춤(REFRESH_GAP 초에 한 번). → 읽었으면 True"""
         now = time.time()
         if not force and now - _last_refresh.get(eval_id, 0) < REFRESH_GAP:
             return False
         _last_refresh[eval_id] = now
-        seats = list(self.cloud.list(f"evals/{eval_id}/seats"))   # 인터넷으로 읽기는 DB 잠금 밖에서 (다른 화면이 멈추지 않게)
+        seats = self._changed(eval_id, force, now)   # 인터넷으로 읽기는 DB 잠금 밖에서 (다른 화면이 멈추지 않게)
         evalselfseat.record(self.db, eval_id, seats)   # 공통 QR 설문: 스스로 만든 자리는 이 PC 에 줄부터(2026-12-16)
         with self.db.lock, self.db.conn:   # 한 번에 쓰고 한 번만 저장
             self.db.conn.executemany(
@@ -258,7 +278,8 @@ class Seats:
 
     # ---- 답 모아 보기(엑셀) ----
     def answers_table(self, eval_id):
-        """학생마다 한 줄: 일련번호·이름·코드·상태·제출 시각·문항별 답(글로 풀어)·AI 질문 수·확인할 것. 답은 받아 온 것(eval_answer)만."""
+        """학생마다 한 줄: 일련번호·이름·코드·상태·제출 시각·문항별 답(글로 풀어)·AI 질문 수·확인할 것. 답은 받아 온 것(eval_answer)만.
+        공통 QR 설문에서 여러 기기로 들어온 학생은 화면처럼 한 줄(selfeval.view), 다른 기기에 남은 다른 글은 같은 칸 아래에 이어 적음."""
         row = self._row(eval_id, view=True)
         sheet = json.loads(row["sheet"] or "{}")
         items = [it for it in studentai._items(sheet) if it.get("kind") in ("lines", "choice", "scale", "table", "sort", "photo", "draw", "ai")
@@ -268,13 +289,29 @@ class Seats:
         ans = {}
         for a in self.db.query("SELECT code, item, t FROM eval_answer WHERE eval_id = ?", (eval_id,)):
             ans.setdefault(a["code"], {})[a["item"]] = a["t"]
-        rows = []
-        for s in self.seat_map(eval_id, refresh=False)["seats"]:
+        many = {s["code"]: s for s in selfeval.view(self.db, eval_id)["students"] if s.get("seats")}
+        hide = {x["code"] for s in many.values() for x in s["seats"]} - set(many)
+        asked = {}
+        rows, seats = [], self.seat_map(eval_id, refresh=False)["seats"]
+        for s in seats:
+            asked[s["code"]] = s["asked"]
+        for s in seats:
+            if s["code"] in hide:
+                continue
+            m = many.get(s["code"])
+            if m:
+                s = {**s, "serial": m["serial"], "label": m["label"], "asked": sum(asked.get(x["code"], 0) for x in m["seats"]),
+                     "checks": s["checks"] + [f"기기·브라우저 {len(m['seats'])}곳에서 들어옴"]}
             cells = [s["serial"] or "", s["label"], s["code"], STATUS_KO.get(s["status"], s["status"]), s["submitted_at"]]
             for it in items:
-                cells.append(answer_text(it, (ans.get(s["code"]) or {}).get(it["id"])))
+                if m:
+                    texts = [answer_text(it, json.dumps(v)) for v in [m["answers"].get(it["id"])] + m["others"].get(it["id"], []) if v is not None]
+                    cells.append("\n\n[다른 기기에서 쓴 글] ".join(t for t in texts if t))
+                else:
+                    cells.append(answer_text(it, (ans.get(s["code"]) or {}).get(it["id"])))
             cells += [s["asked"], " · ".join(s["checks"])]
             rows.append(cells)
+        rows.sort(key=lambda r: (r[0] == "", r[0] or 0))   # 묶은 줄이 제 번호 자리로
         return {"title": row["title"], "heads": heads, "rows": rows, "pulled_at": row["pulled_at"] or ""}
 
 

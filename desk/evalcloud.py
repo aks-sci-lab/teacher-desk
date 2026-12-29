@@ -330,10 +330,10 @@ class EvalCloud:
                 break
         return out
 
-    def query(self, parent_rel, collection, field, value, limit=100):
-        """parent_rel 아래 collection 에서 field == value 인 문서만(runQuery). 결과가 없어도 읽기 1번."""
+    def query(self, parent_rel, collection, field, value, limit=100, op="EQUAL"):
+        """parent_rel 아래 collection 에서 field == value(op 로 다른 견줌) 인 문서만(runQuery). 결과가 없어도 읽기 1번."""
         q = {"structuredQuery": {"from": [{"collectionId": collection}],
-                                 "where": {"fieldFilter": {"field": {"fieldPath": field}, "op": "EQUAL", "value": enc(value)}},
+                                 "where": {"fieldFilter": {"field": {"fieldPath": field}, "op": op, "value": enc(value)}},
                                  "limit": limit}}
         docs = rows(self._fs("POST", f"{self._root()}/{parent_rel}:runQuery", q))
         return [{"id": d["name"].rsplit("/", 1)[-1], **dec_fields(d.get("fields"))} for d in docs]

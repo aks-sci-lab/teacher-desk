@@ -44,9 +44,14 @@ function answerText(it, v) {
 // 상태 칸 (2026-12-16 설문 시뮬레이션: 쓰다가 나간 학생이 제출한 학생과 똑같이 보였음)
 function stCell(s, low) {
     const has = Object.keys(s.answers).length;
-    const notSent = has && s.status !== 'submitted' ? el('span.small.muted', { title: '답 일부는 저장됐지만 [제출하기]를 누르지 않았어요' }, '제출 안 함') : null;
-    if (!has) return el('span.small.muted', LABEL[s.status] || s.status);
-    return [notSent, low(s) ? el('span.sv-flag', '살펴보기') : null];
+    // 낸 뒤 글을 더 고친 학생(제출 시각이 남아 있음)은 낸 것 — 자리표·미제출 명단과 같은 말 (2026-12-29 '제출 안 함'으로 잘못 보였음)
+    const notSent = !has || s.status === 'submitted' ? null
+        : s.submitted_at ? el('span.small.muted', { title: '제출한 뒤에 글을 더 고쳤어요. 고친 글까지 저장돼 있어요' }, '제출(고치는 중)')
+            : el('span.small.muted', { title: '쓴 글은 저장됐지만 [제출하기]를 누르지 않았어요' }, '제출 안 함');
+    const many = s.seats ? el('span.small.muted', { title: `기기나 브라우저를 바꿔 ${s.seats.length}번 들어왔어요. 쓴 글을 한 줄로 모았어요. 줄을 누르면 따로 볼 수 있어요` },
+        `${s.seats.length}번 들어옴${Object.keys(s.others).length ? ' · 다른 글 있음' : ''}`) : null;
+    if (!has) return [el('span.small.muted', LABEL[s.status] || s.status), many];
+    return [notSent, many, low(s) ? el('span.sv-flag', '살펴보기') : null];
 }
 
 export function selfView(wb) {
@@ -81,7 +86,8 @@ export function selfView(wb) {
     const liveCounts = async () => {
         if (!root.isConnected && started) return;
         started = true;
-        try {
+        // 화면이 안 보이는 동안은 읽지 않음(켜 둔 화면이 하루 무료 사용량을 채워 학생이 못 들어왔음, 2026-12-29)
+        if (document.visibilityState === 'visible') try {
             const m = await api.get(`/api/evalwb/${d.id}/seatmap`);
             const s = m.seats || [];
             wb.paintRoster?.(m);
@@ -90,7 +96,9 @@ export function selfView(wb) {
                 const n = k => b.filter(x => x.status === k).length;
                 counts.textContent = `입장 ${b.length - n('none')}/${b.length} · 쓰는 중 ${n('writing')} · 제출 ${n('submitted')}`;
             } else counts.textContent = `입장 ${s.filter(x => x.entered).length}/${roster || s.length} · 쓰는 중 ${s.filter(x => x.status === 'writing').length} · 제출 ${s.filter(x => x.status === 'submitted').length}`;
-        } catch { /* 못 읽으면 받아 둔 수 그대로 */ }
+        } catch (e) {   // 못 읽으면 받아 둔 수 그대로, 하루 사용량이 찬 것만 알림(그동안 학생도 새로 못 들어옴)
+            if (/무료 사용량/.test(e?.message || '')) counts.textContent = '하루 무료 사용량이 찼어요 · 오후 5시쯤 풀려요 · 그때까지 학생이 새로 들어오지 못해요';
+        }
         if (open && root.isConnected) setTimeout(liveCounts, 30000);
     };
     let started = false;
@@ -148,11 +156,17 @@ export function selfView(wb) {
     }
     function studentPopup(v, s) {
         // 세특 쓸 때 참고: 그 학생 글 전체를 한 번에 복사(문항 이름 + 답)
-        const plain = v.items.map(it => `[${it.label || it.ask}]\n${answerText(it, s.answers[it.id]) || '(안 씀)'}`).join('\n\n');
+        const rest = it => ((s.others || {})[it.id] || []).map(x => answerText(it, x)).filter(Boolean);   // 다른 기기에 남은 다른 글
+        const plain = v.items.map(it => `[${it.label || it.ask}]\n${[answerText(it, s.answers[it.id]) || '(안 씀)', ...rest(it).map(t => `(다른 기기에서 쓴 글) ${t}`)].join('\n')}`).join('\n\n');
+        const when = x => (x.submitted_at || x.saved_at || '').slice(5, 16);
         const copy = guarded(async () => { await navigator.clipboard.writeText(plain); toast('세특 참고용으로 복사했어요.'); });
         modal({ title: `${s.serial ? `${s.serial}번 ` : ''}${nameOf(s)}`, wide: true, body: el('div.sv-pop',
-            v.items.map(it => el('section', el('b', it.head || it.label || it.ask), it.head && it.ask && it.ask !== it.head ? el('p.small.muted', it.ask) : null, el('p', answerText(it, s.answers[it.id]) || '(안 씀)'))),
-            el('div.row', el('span.small.muted', `${LABEL[s.status] || s.status} · 인증코드 ${s.code}`), el('span.grow'),
+            v.items.map(it => el('section', el('b', it.head || it.label || it.ask), it.head && it.ask && it.ask !== it.head ? el('p.small.muted', it.ask) : null, el('p', answerText(it, s.answers[it.id]) || '(안 씀)'),
+                rest(it).map(t => el('div.sv-other', el('span.small.muted', '다른 기기에서 쓴 글'), el('p', t))))),
+            s.seats ? el('section', el('b', `${s.seats.length}번 들어온 기록`),
+                el('p.small.muted', '기기나 브라우저를 바꿔 들어오면 앞 글이 안 보여 새로 쓰게 돼요. 많이 쓴 기록을 바탕으로 빈 칸을 채워 모았고, 원래 기록은 그대로 있어요.'),
+                s.seats.map(x => el('div.small', `${x.submitted_at ? '제출' : LABEL[x.status] || x.status}${when(x) ? ` ${when(x)}` : ''} · 쓴 칸 ${x.wrote} · 코드 ${x.code}`))) : null,
+            el('div.row', el('span.small.muted', `${s.submitted_at && s.status !== 'submitted' ? '제출(고치는 중)' : LABEL[s.status] || s.status} · 인증코드 ${s.code}`), el('span.grow'),
                 el('button.btn.small', { type: 'button', title: '생활기록부(세특) 쓸 때 참고하도록 이 학생 글 전체를 복사', onclick: copy }, '📋 세특 참고로 복사'))) });
     }
     load().catch(e => clear(body, el('div.wb-card-box', el('h3', '받은 답을 불러오지 못했어요'), el('p.small', e.message || String(e)))));

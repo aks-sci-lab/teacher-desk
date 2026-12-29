@@ -16,7 +16,7 @@ Object.defineProperty(doc.body.constructor.prototype, 'clientWidth', { value: 30
 const m = await import('../web/js/views/messenger.js');
 const wait = async ok => { for (let i = 0; i < 100 && !ok(); i++) await new Promise(r => setTimeout(r, 10)); assert.ok(ok()); };
 const btn = () => doc.body.querySelectorAll('button').find(b => b.textContent === '⋯' && b.closest?.('.md-actions'));
-const items = () => doc.body.querySelectorAll('.ctx-item').filter(x => x.textContent.startsWith('✉ 새 쪽지'));
+const items = () => doc.body.querySelectorAll('.ctx-item').filter(x => x.textContent.startsWith('새 쪽지'));
 const chips = () => doc.body.querySelectorAll('.mc').at(-1)?.querySelectorAll('.mc-chip').map(x => x.textContent.replace(/×$/, '')) || [];
 
 test('쪽지에 부서가 적혀 있으면 그 부서 분께, 모르면 고르게 한다', async () => {
@@ -31,5 +31,5 @@ test('쪽지에 부서가 적혀 있으면 그 부서 분께, 모르면 고르�
     await wait(btn);
     btn().click();
     await wait(() => items().length === 2);
-    assert.deepEqual(items().map(x => x.textContent), ['✉ 새 쪽지 — 박노을 · 과학과', '✉ 새 쪽지 — 박노을 · 행정실']);
+    assert.deepEqual(items().map(x => x.textContent), ['새 쪽지 — 박노을 · 과학과', '새 쪽지 — 박노을 · 행정실']);
 });
