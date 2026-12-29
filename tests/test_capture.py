@@ -220,6 +220,22 @@ class CaptureApiTests(unittest.TestCase):
             self.assertEqual(len(self.raw("GET", f"{other}&subject={sid}", headers=h)[1]["rows"]), 2)
             self.assertEqual(self.raw("GET", "/capture/seteuk?grade=9", headers=h)[0], 400)
 
+    def test_attend_for_neis_extension(self):
+        key = self.enable()
+        h = {"Origin": EXT, "X-Desk-Capture-Key": key}
+        self.assertEqual(self.raw("GET", "/capture/attend?date=2026-12-28&period=3", headers={**h, "X-Desk-Capture-Key": "x"})[0], 401)
+        url = "/capture/attend?date=2026-12-28&period=3"
+        old = {k: self.app.config[k] for k in ("grade", "class_no")}
+        self.addCleanup(lambda: [self.app.config.set_value(k, v) for k, v in old.items()])
+        self.app.config.set_value("class_no", "")
+        self.assertEqual(self.raw("GET", url, headers=h)[0], 409)   # 우리 반을 안 적었으면 까닭을 말함
+        for k in old:
+            self.app.config.set_value(k, "1")
+        st, r, _ = self.raw("GET", url, headers=h)
+        self.assertEqual((st, r["rows"]), (200, []))
+        for bad in ("date=2026-12-28", "date=2026-12-28&period=0", "date=어제&period=3"):
+            self.assertEqual(self.raw("GET", "/capture/attend?" + urlencode(dict(x.split("=") for x in bad.split("&"))), headers=h)[0], 400, bad)
+
     def test_preflight(self):
         status, _, hdrs = self.raw("OPTIONS", "/capture", headers={
             "Origin": EXT, "Access-Control-Request-Method": "POST",

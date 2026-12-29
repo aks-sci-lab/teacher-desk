@@ -34,7 +34,7 @@ test('권한은 나이스만, 외부 서버로 보내지 않음', () => {
     assert.deepEqual(m.web_accessible_resources[1].resources, ['page-inspect-generic.js', 'page-edufine.js']);
     assert.deepEqual(m.optional_host_permissions, ['http://127.0.0.1/*', 'http://localhost/*']);
     assert.match(read('popup-mock.js'), /\/neis-mock\/\*/);
-    for (const f of ['click-allow.js', 'page-bridge.js', 'content.js', 'popup.js', 'verified.js', 'popup-mock.js', 'page-inspect-generic.js', 'popup-generic.js', 'popup-shop.js', 'shop-read.js', 'shop-click.js', 'page-edufine.js', 'page-attend.js', 'popup-attend.js', 'edufine-card.js']) {
+    for (const f of ['click-allow.js', 'page-bridge.js', 'content.js', 'popup.js', 'verified.js', 'popup-mock.js', 'page-inspect-generic.js', 'popup-generic.js', 'popup-shop.js', 'shop-read.js', 'shop-click.js', 'page-edufine.js', 'page-attend.js', 'attend-core.js', 'popup-attend.js', 'edufine-card.js']) {
         let s = read(f);
         if (f === 'page-inspect-generic.js') {   // 요청 세기 칸(E0)은 화면이 보내는 요청을 세기만: 새 요청·바깥 주소 없음
             const m = s.match(/\/\/ \[요청 세기 시작\][\s\S]*?\/\/ \[요청 세기 끝\]/);
@@ -250,6 +250,15 @@ test('데스크 세특 가져오기: 팝업에서 온 부탁만, 이 PC 주소�
     const evil = loadBackground({ base: 'https://evil.example', key: 'K1' });
     assert.equal((await evil.send(ask, {})).ok, false);
     assert.equal(evil.posts.length, 0);
+});
+
+test('데스크 출석부 가져오기: 팝업에서만, 날짜와 교시만 보냄', async () => {
+    const b = loadBackground({ base: 'http://127.0.0.1:8770', key: 'K1' });
+    const ask = { type: 'DESK_ATTEND_GET', date: '2026-12-28', period: 3, name: '김가온' };
+    assert.equal((await b.send(ask, {})).ok, true);
+    assert.equal(b.posts[0].url, 'http://127.0.0.1:8770/capture/attend?date=2026-12-28&period=3');
+    assert.equal(b.L.msg(ask, { tab: { id: 1, url: 'https://sen.neis.go.kr/x' } }, () => {}), false);
+    assert.equal(b.posts.length, 1);
 });
 
 test('데스크 세특 가져오기는 확인 전까지 모의 나이스에서만', () => {

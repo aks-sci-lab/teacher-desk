@@ -327,6 +327,18 @@
 
 
 
+  <!-- 탭: 출결 견주기 (popup-attend.js) — 교과교시별 출결 화면이 열려 있으면 저절로 나옴. 읽기만 -->
+  <section id="tab-attend" class="tab-panel">
+    <h2>우리 반 출석부와 견주기</h2>
+    <p class="hint">나이스에서 날짜와 교시를 골라 [조회]한 뒤 누르세요. 나이스 화면은 바꾸지 않아요.</p>
+    <button id="attCompare" class="btn-primary full" type="button">견주기</button>
+    <div id="attResult" class="stk-result" hidden>
+      <div id="attScreen" class="stk-screen"></div>
+      <div id="attGroups"></div>
+      <p id="attNote" class="hint"></p>
+    </div>
+  </section>
+
   <!-- 에듀파인: 🧾 품의 넣기(E3-1, 품의등록 화면 안에 카드) · 화면 기록 -->
   <section id="tab-edufine" class="tab-panel">
     <h2>에듀파인에서 하는 일</h2>
@@ -462,6 +474,7 @@
   <script src="popup.js"></script>
   <script src="seteuk-core.js"></script>
   <script src="popup-seteuk.js"></script>
+  <script src="attend-core.js"></script>
   <script src="popup-attend.js"></script>
   <script src="popup-mock.js"></script>
   <script src="popup-shell.js"></script>

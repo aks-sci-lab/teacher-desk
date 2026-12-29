@@ -95,10 +95,11 @@
   const ATTEND_APP = 'edu/sw/his/srg/aa/his_srgaa04_m01';
   async function recordAttendCodes() {
     const d = await callPageBridge('ATTEND_DIAGNOSE', {}, 5000);
-    if (!d?.ok || !(d.pairs.length || d.legends.texts.length || d.legends.lists.length)) return;
+    // '사유는 있는데 출석상태는 빈칸'도 남김: 담임이 넣은 하루 출결이 이 화면에 저절로 오는지 알려고
+    if (!d?.ok || !(d.pairs.length || d.legends.texts.length || d.legends.lists.length || d.dayReasonRows)) return;
     const { attendPairs = {} } = await chrome.storage.local.get('attendPairs');
     const add = Object.fromEntries(d.pairs.map((p) => [`${p.code}|${p.text}|${p.atteScCd}`, { code: p.code, text: p.text, atteScCd: p.atteScCd }]));
-    const key = `attend:${Object.keys(add).filter((k) => !attendPairs[k]).length ? Object.keys(add).join() : 'same'}`;
+    const key = `attend:${Object.keys(add).filter((k) => !attendPairs[k]).length ? Object.keys(add).join() : 'same'}:${d.dayReasonRows || 0}/${d.dayReasonWithCode || 0}`;
     if (seen.has(key)) return;
     const all = { ...attendPairs, ...add };
     const res = await chrome.runtime.sendMessage({ type: 'DESK_SEND_STRUCTURE', site: SITE, screen: 'attend-codes',
