@@ -307,7 +307,7 @@ export function openSeteuk({ subject, year, term }) {
         tick(s.text);
         showNums(s);
         const memo = el('input.input.sk-memo', { type: 'text', maxLength: 1000, value: s.memo, 'data-autosave': '1',
-            placeholder: '관찰 메모(선택) — AI 에 같이 보내요. 예: 모둠 토의를 정리해 발표함',
+            placeholder: '관찰 메모(선택) — AI 에 같이 보내요. 칭찬할 점을 적으면 그 점만 돋보이게 써요. 예: 모둠 토의를 정리해 발표한 점이 좋았음',
             oninput: e => saveText(s, { memo: e.target.value }) });
         const titles = Object.fromEntries(st.data.sources.map(x => [x.key, x.title]));
         const copy = guarded(async () => { await navigator.clipboard.writeText(ta.value); toast('세특을 복사했어요.'); });

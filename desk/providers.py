@@ -10,6 +10,7 @@ import urllib.parse
 import urllib.request
 
 from . import ai, aicache, aicont, aihealth, applog, cliai, docmeta, privacy, websearch
+from .seteuk_text import chat_tone
 
 PROVIDERS = {"local": "로컬", "browser": "브라우저 내장", "openai": "OpenAI",
              "anthropic": "Claude", "gemini": "Gemini", "compat": "OpenAI 호환",
@@ -299,6 +300,7 @@ def ask(db, config, question, *, provider=None, confirmed=False, memory="", more
     선생님이 직접 남긴 학생 이름·연락처가 있을 수 있는데 검사를 거치지 않기 때문(2026-12-14).
     more: 이어서 쓸 앞 답([이어서 쓰기]), halt: [그만] — ai.ask 와 같음."""
     question = validate_question(question)
+    system = SYSTEM + chat_tone(question)   # 세특 부탁이면 관찰 말투도 (앞 대화는 question 에 붙어 옴)
     note = ("[기억 — 선생님이 전에 정하거나 알려 준 것. 질문과 관계있을 때만 쓰고, 서로 다르면 나중에 적은 것이 맞음]\n" + memory + "\n\n") if memory else ""
     provider = provider or config["ai_provider"]
     if provider not in PROVIDERS:
@@ -309,7 +311,7 @@ def ask(db, config, question, *, provider=None, confirmed=False, memory="", more
         # '로컬' 은 업무자료 AI 를 CLI 로 골랐어도 이 PC 의 LM Studio (예전엔 CLI 로 새어 나감, 0.6.44)
         # 이 PC 의 LM Studio 는 느릴 수 있어(모델 바꿔 끼우기·내장 그래픽) 자료 검색(assist)과 같이 5분까지 기다림
         return ai.ask(config["ai_base"], ai.local_model(config), note + question, timeout=LOCAL_TIMEOUT,
-                      system=SYSTEM, max_tokens=1200, db=db, more=more, halt=halt)
+                      system=system, max_tokens=1200, db=db, more=more, halt=halt)
     if confirmed is not True and not config["ai_external_ok"]:
         raise ai.AIError("공개 자료·일반 질문이며 외부 전송과 비용 발생에 동의하는지 먼저 확인하세요. (처음 한 번만 동의하면 됩니다)")
     check_public(db, config, question)
@@ -317,10 +319,10 @@ def ask(db, config, question, *, provider=None, confirmed=False, memory="", more
     safe, sofar, masker = privacy.protect_pair(note + head + question, more, config, db)
     applog.event("ai", "외부로 보냄", to=provider, hidden=masker.total() or None, guard=masker.guard, kind="일반 질문")
     if provider in CLI:
-        text = cliai.ask(provider, config[f"ai_{provider}_model"], ai.with_more(safe, sofar), SYSTEM, **({"halt": halt} if halt else {}))
+        text = cliai.ask(provider, config[f"ai_{provider}_model"], ai.with_more(safe, sofar), system, **({"halt": halt} if halt else {}))
         text = aicont.join(sofar, text)
     else:
-        text = api_chat(config, provider, config[f"ai_{provider}_model"], SYSTEM, safe, 1600, GENERAL_TIMEOUT, db=db, sofar=sofar, halt=halt)
+        text = api_chat(config, provider, config[f"ai_{provider}_model"], system, safe, 1600, GENERAL_TIMEOUT, db=db, sofar=sofar, halt=halt)
     return masker.restore(text)
 
 

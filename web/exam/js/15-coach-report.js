@@ -178,6 +178,11 @@ flags에는 확인이 필요한 점만: 분량이 매우 적음, 구체적 사�
 JSON만: {"acts":["무엇을 어떻게 했는지 한 문장씩"],"role":"맡은 역할(없으면 빈 문자열)","learn":"알게 된 점·성장한 점 한두 문장(보고서에 없으면 빈 문자열)","evid":[{"q":"보고서 원문 짧은 인용","use":"어떤 평가 요소·성취기준의 근거인지"}],"kw":["핵심 개념"],"flags":[]}`}],'think',false,{temp:.1});
   r.ai={acts:[].concat(d?.acts||[]).map(String).filter(Boolean),role:String(d?.role||''),learn:String(d?.learn||''),evid:[].concat(d?.evid||[]).filter(e=>e&&e.q).map(e=>({q:String(e.q),use:String(e.use||'')})),kw:[].concat(d?.kw||[]).map(String),flags:[].concat(d?.flags||[]).map(String).filter(Boolean),at:Date.now()}},
  scoreTxt(k){const st=SR.stus().get(k);if(!st)return'';const p=S.pages[st.i];const L=(S.qs||[]).map(q=>{const r=p.res[q.id];if(!r||r.score===''||r.score==null)return'';return`[${q.id}] ${r.score}/${q.pts}점${ES.ev(r,q)}${S.srOpt.useAns&&r.text?' · 답안 요지: '+String(r.text).slice(0,200):''}`}).filter(Boolean);return L.join('\n')},
+ /* 세특 말투·줄이기 부탁은 데스크 desk/seteuk_text.py 한 곳(examgate 가 넣어 줌) — 여기에 따로 적지 않음 */
+ desk(k){return globalThis.EVALAI_DESKTOP?.seteuk?.[k]||''},
+ over(t,len){return[...t].length>len*1.05||SR.bytes(t)>len*3},
+ /* 한도를 넘으면 한 번만 줄임. 못 줄이면 처음 글 그대로(칸에 글자 수가 보임) */
+ async shrink(t,len){const p=SR.desk('shrink');if(!p)return t;try{const z=SR.tidy(String(await llm([{type:'text',text:p.replace('{limit}',()=>len).replace('{text}',()=>t)}],'think',true,{temp:.1})||'').trim().replace(/^["'“”]+|["'“”]+$/g,''));return z&&!/^[{`]/.test(z)&&z.length<t.length?z:t}catch{return t}},
  async sek1(k){const R=SR.reps(k),sc=SR.scoreTxt(k),memo=String(S.srmemo[k]||'').trim();if(!R.length&&!sc&&!memo)throw new Error('보고서·채점 결과·교사 메모가 없습니다');
   const rep=R.map(r=>r.ai?`활동: ${r.ai.acts.join(' / ')}${r.ai.role?`\n역할: ${r.ai.role}`:''}${r.ai.learn?`\n알게 된 점: ${r.ai.learn}`:''}${r.ai.evid.length?`\n근거 인용: ${r.ai.evid.map(e=>`"${e.q}"(${e.use})`).join(' / ')}`:''}`:SR.mask(r.text,k).slice(0,4000)).join('\n---\n');
   const len=+S.srOpt.len||500;
@@ -190,16 +195,16 @@ ${memo?`[교사 관찰 메모]\n${SR.mask(memo,k)}\n`:''}
 - 위 자료에 있는 사실만 쓰세요. 없는 활동·성과·태도를 지어내지 마세요. 자료가 적으면 한두 문장으로 짧게 쓰세요(글자 수를 채우지 않아도 됩니다).
 - '(이 학생)'만 이 세특의 학생이고 '(다른 학생)'은 다른 사람입니다. 메모에서 주어가 없는 문장은 이 학생이 한 일입니다. 다른 사람이 한 일·태도·말은 이 학생이 한 것으로 쓰지 말고 빼세요.
 - 배운 점·느낀 점·깨달음은 자료에 적힌 것만 쓰세요. '~의 중요성을 알게 됨'처럼 자료에 없는 마무리 문장을 덧붙이지 마세요.
-- '~하면 좋겠다', '다음에는 ~하겠다', '~을 제안함'처럼 계획·제안만 적힌 일은 해 본 일로 쓰지 말고 '~을 제안함', '~할 계획을 세움'으로 쓰세요. 숫자는 자료에 적힌 그대로만 쓰고, 뜻이 분명하지 않으면 빼세요.
+- '~하면 좋겠다', '다음에는 ~하겠다', '~을 제안함'처럼 계획·제안만 적힌 일은 해 본 일로 쓰지 말고 '~을 제안하는 모습을 보임', '~할 계획을 세우는 모습을 보임'처럼 쓰세요. 숫자는 자료에 적힌 그대로만 쓰고, 뜻이 분명하지 않으면 빼세요.
 - 학생이 한 구체적 활동(무엇을·어떻게) → 드러난 역량·이해(성취기준과 연결) → 성장·변화(자료에 있을 때만) 순서로, 관찰한 사실 중심으로.
-- 문장 끝은 '~함.', '~임.', '~보임.' 같은 명사형 종결. 학생 이름·학번·'(학생)'·'이 학생'으로 시작하지 말고 주어 없이 쓰세요.
+${SR.desk('tone')}${memo?'':'\n'+SR.desk('plain')}
 - 점수·등급·석차, 교외 수상·대회, 논문·출판, 어학 시험, 특정 대학·기관·상호명, 부모 직업 등 학교생활기록부 기재 금지 내용은 쓰지 마세요. 도서는 '도서명(저자)' 형식만.
 - 부정적인 내용은 쓰지 마세요. 부족한 점은 자료에 노력·개선한 과정이 적혀 있을 때만 그 과정으로 쓰고, 없으면 빼세요.
 - 성취기준 번호는 쓰지 마세요. '평가할 근거가 부족함', '기술하기 어려움'처럼 자료가 적다는 말도 글에 쓰지 마세요.
 - 채점 결과(점수를 받은 문항·요소의 수준과 채점 의견)도 활동의 근거입니다. 보고서가 '재미있었다'뿐이거나 없어도 채점 결과에 해낸 것이 있으면 그것으로 짧게 쓰세요. 채점 결과·보고서·메모 어디에도 해낸 일이 없을 때만 t를 빈 문자열로 답하세요.
-- 분량: 공백 포함 ${len}자 안팎(넘지 않게), 한 문단.
+- 분량: 공백 포함 ${len}자 안팎, 한 문단. 표현이 길어져 넘칠 것 같으면 덜 중요한 활동을 빼서 넘지 않게 하세요.
 JSON만: {"t":"세특 초안","basis":["어느 자료의 어떤 내용을 근거로 썼는지 짧게"]}`}],'think',false,{temp:.3});
-  const t=SR.tidy(d?.t);if(!t)throw new Error(d&&'t'in d?'쓸 근거가 없어요(보고서·채점 결과에 세특에 쓸 활동이 없음)':'AI가 세특 초안을 만들지 않았습니다');S.sek[k]={t,basis:[].concat(d?.basis||[]).map(String),nums:SR.nums(t,[SR.stdAll(),SR.qsTxt(),sc,rep,memo].join('\n')),at:Date.now(),ed:false}},
+  let t=SR.tidy(d?.t);if(t&&SR.over(t,len))t=await SR.shrink(t,len);if(!t)throw new Error(d&&'t'in d?'쓸 근거가 없어요(보고서·채점 결과에 세특에 쓸 활동이 없음)':'AI가 세특 초안을 만들지 않았습니다');S.sek[k]={t,basis:[].concat(d?.basis||[]).map(String),nums:SR.nums(t,[SR.stdAll(),SR.qsTxt(),sc,rep,memo].join('\n')),at:Date.now(),ed:false}},
  async sumAll(only){const L=(S.srep||[]).filter(r=>String(r.text||'').trim()&&(!only||!r.ai));if(!L.length)return void appAlert(only?'정리할 새 보고서가 없습니다(모두 정리됨).':'보고서가 없습니다.');if(!await SR.okAI('보고서를 정리하려고'))return;
   go(async()=>{let n=0,bad=0;for(const r of L){if(stop)break;msg(`보고서 정리 ${++n}/${L.length}`);setProg(n,L.length);try{await SR.sum1(r)}catch(e){bad++;r.aiErr=e.message}if(n%3==0)await save()}setProg(0,0);await save();SR.render();msg(`보고서 ${n-bad}개 정리${bad?` · 실패 ${bad}`:''}.`)})},
  async sekAll(only){const K=SR.rows().map(x=>x.k).filter(k=>(SR.reps(k).length||SR.scoreTxt(k)||String(S.srmemo[k]||'').trim())&&(!only||!S.sek[k]));if(!K.length)return appAlert(only?'세특 초안이 없는 학생이 없습니다.':'보고서나 채점 결과가 있는 학생이 없습니다.');
