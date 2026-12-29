@@ -14,17 +14,17 @@ export const MORE = [
 ];
 const pick = s => s.trim().split(/\s+/).map(x => x.split(':'));
 export const GREEK = pick('α:alpha β:beta γ:gamma δ:delta ε:epsilon η:eta θ:theta κ:kappa λ:lambda μ:mu ν:nu π:pi ρ:rho σ:sigma τ:tau φ:phi χ:chi ψ:psi ω:omega '
-    + 'Γ:GAMMA Δ:DELTA Θ:THETA Λ:LAMBDA Σ:SIGMA Φ:PHI Ψ:PSI Ω:OMEGA');
+    + 'Γ:Gamma Δ:Delta Θ:Theta Λ:Lambda Σ:Sigma Φ:Phi Ψ:Psi Ω:Omega');
 export const SIGNS = pick('×:times ·:cdot ÷:div ±:+- ≠:neq ≤:LEQ ≥:GEQ ≈:APPROX ∝:PROPTO ∞:inf °:DEG →:rarrow ⇒:RARROW ⊥:BOT ∠:ANGLE ∴:THEREFORE ∵:BECAUSE ∂:partial ∇:nabla ℏ:hbar ′:prime …:ldots');
 // 단위는 바로 선 글자(rm)로, 숫자와 조금 띄움(`)
 export const UNITS = [['m/s', 'm/s'], ['m/s²', 'm/s ^{2}'], ['m', 'm'], ['cm', 'cm'], ['s', 's'], ['kg', 'kg'], ['kg·m/s', 'kg cdot m/s'], ['N', 'N'], ['N·m', 'N cdot m'], ['J', 'J'], ['W', 'W'],
-    ['Pa', 'Pa'], ['K', 'K'], ['C', 'C'], ['V', 'V'], ['A', 'A'], ['Ω', 'OMEGA'], ['F', 'F'], ['T', 'T'], ['Hz', 'Hz'], ['eV', 'eV'], ['nm', 'nm'], ['V/m', 'V/m']]
+    ['Pa', 'Pa'], ['K', 'K'], ['C', 'C'], ['V', 'V'], ['A', 'A'], ['Ω', 'Omega'], ['F', 'F'], ['T', 'T'], ['Hz', 'Hz'], ['eV', 'eV'], ['nm', 'nm'], ['V/m', 'V/m']]
     .map(([n, s]) => [n, `\`{rm {${s}}}`, true]).concat([['직접 쓰기', '`{rm {□}}', true]]);
 
 // 넣을 글의 앞뒤를 낱말이 붙지 않게 띄움 ('x' + 'theta' → 'x theta')
 function join(text, a, b, put) {
     const before = text.slice(0, a), after = text.slice(b);
-    const l = /[^\s{&#]$/.test(before) && /^[^`]/.test(put) ? ' ' : '', r = /^[^\s}&#]/.test(after) ? ' ' : '';
+    const l = /[^\s{&#]$/.test(before) && !/^(`|\\,)/.test(put) ? ' ' : '', r = /^[^\s}&#]/.test(after) ? ' ' : '';
     return { text: before + l + put + r + after, at: before.length + l.length, len: put.length, tail: r.length };
 }
 
@@ -32,8 +32,9 @@ function join(text, a, b, put) {
 export function putFrame(text, a, b, frame, post = false) {
     const sel = text.slice(a, b), whole = sel.trim() && sel !== BLANK;
     let put = frame.replace('@', () => (whole ? sel : BLANK));
-    if (post && frame[0] !== '`' && (sel === BLANK || whole)) put = `${whole ? `{${sel}}` : BLANK} ${frame}`;   // 고른 것(또는 빈칸) 위에 첨자
-    else if (post && frame[0] === '`' && whole) put = sel + frame;
+    const unit = /^(`|\\,)/.test(frame);
+    if (post && !unit && (sel === BLANK || whole)) put = `${whole ? `{${sel}}` : BLANK} ${frame}`;   // 고른 것(또는 빈칸) 위에 첨자
+    else if (post && unit && whole) put = sel + frame;
     const r = join(text, a, b, put), i = r.text.slice(r.at, r.at + r.len).indexOf(BLANK);
     return i >= 0 ? { text: r.text, start: r.at + i, end: r.at + i + 1 } : { text: r.text, start: r.at + r.len + r.tail, end: r.at + r.len + r.tail };
 }

@@ -1,9 +1,9 @@
 // AI 가 쓴 수식(LaTeX) → 한글 수식 글 (2026-12-29, 선생님 "Ai도 수식 쓸수있게"). DOM 없음 — tests/hwp_mathtext.test.mjs
 // AI 는 LaTeX 를 가장 잘 쓰므로 그대로 받고, 문서에 넣기 직전에 여기서 바꿈. 모르는 명령은 이름만 바로 선 글자로 남김(글이 사라지지 않게).
 const words = s => Object.fromEntries(s.trim().split(/\s+/).map(x => { const i = x.indexOf(':'); return i < 0 ? [x, x] : [x.slice(0, i), x.slice(i + 1)]; }));
-const NAMES = {
+export const NAMES = {
     ...words(`alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi pi rho sigma tau upsilon phi chi psi omega varepsilon:epsilon varphi vartheta varsigma varrho:rho omicron
-        Gamma:GAMMA Delta:DELTA Theta:THETA Lambda:LAMBDA Xi:XI Pi:PI Sigma:SIGMA Upsilon:UPSILON Phi:PHI Psi:PSI Omega:OMEGA hbar ell:ℓ
+        Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega hbar ell:ℓ
         times cdot div pm:+- mp:-+ ne:neq neq le:LEQ leq:LEQ leqslant:LEQ ge:GEQ geq:GEQ geqslant:GEQ approx:APPROX simeq:≃ sim:∼ equiv:≡ cong:≅ propto:PROPTO infty:inf ll:≪ gg:≫
         to:rarrow rightarrow:rarrow longrightarrow:rarrow xrightarrow:rarrow leftarrow:larrow gets:larrow leftrightarrow:↔ Rightarrow:RARROW implies:RARROW Leftarrow:LARROW Leftrightarrow:⇔ iff:⇔ rightleftharpoons:⇌ uparrow:↑ downarrow:↓ mapsto:↦
         perp:BOT parallel:∥ angle:ANGLE triangle:△ therefore:THEREFORE because:BECAUSE partial nabla prime degree:DEG circ:∘ bullet:• star:⋆ ast:*
@@ -22,6 +22,10 @@ const TAKEN = new Set(`alpha beta gamma delta epsilon zeta eta theta iota kappa 
     partial nabla hbar in notin ast star bot top angle therefore because ldots cdots vdots ddots sin cos tan cot sec csc log ln exp max min det gcd arc mod if for and hom ker dim neq leq geq approx propto larrow rarrow image real aleph liter ohm mho bigg size color not rel buildrel choose binom ssum lsum`.split(/\s+/));
 
 const plainWord = w => (TAKEN.has(w.toLowerCase()) ? [...w].join(' ') : w);
+
+/** 아는 명령인지 (수식 창에서 모르는 것을 알려 줌) */
+export const known = n => NAMES[n] !== undefined || DROP.has(n) || !!DECO[n] || ROMAN.has(n) || PASS.has(n)
+    || /^([dtc]?frac|sqrt|mathbf|boldsymbol|bm|textbf|overset|stackrel|underset|binom|left|right|begin|end|hspace|vspace|label|tag|lfloor|rfloor)$/.test(n);
 
 export function toScript(latex) {
     const s = String(latex || '').replace(/\s+/g, ' ').trim();

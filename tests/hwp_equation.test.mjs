@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as T from '../web/js/hwp/eqscript.js';
 import * as EQ from '../web/js/hwp/equation.js';
+import * as TEX from '../web/js/hwp/eqlatex.js';
 import { readableEq } from '../web/js/hwp/eqfont.js';
 import * as I from '../web/js/hwp/inline.js';
 import * as C from '../web/js/hwp/caret.js';
@@ -174,4 +175,38 @@ test('여러 줄·근호·행렬이 제 상자 안에 그려짐 (다음 줄에 �
         assert.equal(read().baseline, p.baseline);
         doc.free();
     }
+});
+
+test('LaTeX 창: 틀·줄 더하기·살피기·붙여 넣은 $ 빼기', () => {
+    const R = String.raw, tex = name => [...TEX.FRAMES, ...TEX.MORE].find(f => f[0] === name).slice(1);
+    assert.deepEqual(at(TEX.putFrame('a+b', 0, 3, ...tex('분수'))), [R`\frac{a+b}{□}`, '□']);
+    assert.equal(TEX.putFrame('x', 1, 1, ...tex('위 첨자')).text, 'x ^{□}');
+    const u = TEX.UNITS.find(x => x[0] === 'm/s²');
+    assert.equal(TEX.script(TEX.putFrame('a=3', 3, 3, u[1], u[2]).text), 'a=3`{rm {m/s ^{2}}}');
+    const e = R`\begin{aligned} F &= ma \\ &= \frac{1}{2} \end{aligned} + 1`;
+    assert.equal(TEX.addRow(e, 20).text, R`\begin{aligned} F &= ma \\ &= □ \\ &= \frac{1}{2} \end{aligned} + 1`);
+    assert.equal(TEX.addRow(e, 35).text, R`\begin{aligned} F &= ma \\ &= \frac{1}{2} \\ &= □ \end{aligned} + 1`);
+    assert.equal(TEX.addRow(R`\begin{pmatrix} a & b \end{pmatrix}`, 18).text, R`\begin{pmatrix} a & b \\ □ & □ \end{pmatrix}`);
+    assert.equal(TEX.addRow(e, e.length), null);
+    for (const [name, f] of [...TEX.FRAMES, ...TEX.MORE, ...TEX.UNITS, ...TEX.GREEK, ...TEX.SIGNS]) assert.deepEqual([TEX.problem(f), TEX.advice(f)], ['', ''], name);
+    assert.match(TEX.problem(R`\frac{a}{b`), /짝/);
+    assert.equal(TEX.problem(R`\left\{ a \right\}`), '');
+    assert.match(TEX.problem(R`\left( a`), /right/);
+    assert.match(TEX.problem(R`\begin{cases} a`), /end/);
+    assert.match(TEX.advice(R`\foo{x}`), /foo/);
+    assert.match(TEX.advice('{a} over {b}'), /한컴 수식/);
+    assert.deepEqual([TEX.script('$$x^2$$'), TEX.script(R`\[ x^2 \]`)], ['x ^{2}', 'x ^{2}']);
+    assert.equal(TEX.toLatex('DELTA x= {1} over {2} at ^{2}'), R`\Delta x=\frac{1}{2}at^{2}`);
+    // 휴대폰 보기 앱은 한컴 문서 표에 있는 이름(Delta)만 알아들음 (선생님 12-29 화면: DELTA 가 글자로 나옴)
+    for (const [ch, w] of T.GREEK) assert.match(w, /^[A-Z]?[a-z]+$/, ch);
+    assert.equal(TEX.script(R`\Delta x + \mathrm{\Omega}`), 'Delta x + {rm {Omega}}');
+});
+
+test('한컴 수식 → LaTeX → 한컴 수식이 같은 모양으로 그려짐', { skip }, async () => {
+    const doc = await blank(), draw = s => doc.renderEquationPreview(s, 1000, 0);
+    const list = ['a=9.8`{rm {m/s ^{2}}}', 'p _{1} ^{2} =4`{rm {kg cdot m/s}}', 'R=5`{rm {OMEGA}}', 'vec {F} =m vec {a}', 'LEFT | {vec {F}} RIGHT |', 'theta = omega t+ phi', 'DELTA x cdot DELTA p GEQ {hbar} over {2}',
+        'eqalign {F&=ma#&=2 times 3#&=6`{rm {N}}}', 'f= cases {x``(x GEQ 0)#-x``(x<0)}', 'pmatrix {a&b#c&d}', 'lim _{t rarrow 0} {{Delta x} over {Delta t}}', '1 over 2', '{a+b} ^{2}', '{rm "속력"}=v',
+        'x= {-b +- sqrt {b ^{2} -4ac}} over {2a}', '30 DEG', 'LEFT { a RIGHT }', '{1} over {{1} over {2}}', ...[...T.FRAMES, ...T.MORE, ...T.UNITS].map(x => (x[2] ? `x ${x[1]}` : x[1]).replace('@', '□')), ...[...T.GREEK, ...T.SIGNS].map(x => x[1])];
+    for (const s of list) assert.equal(draw(TEX.script(TEX.toLatex(s))), draw(s), `${s} → ${TEX.toLatex(s)}`);
+    for (const [name, f] of [...TEX.FRAMES, ...TEX.MORE]) assert.doesNotMatch([...draw(TEX.script(f.replaceAll('@', '□'))).matchAll(/<text[^>]*>([^<]*)</g)].map(m => m[1]).join('').replace('lim', ''), /[a-z@]{2}/i, name);
 });
