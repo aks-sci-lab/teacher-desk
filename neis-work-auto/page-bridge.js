@@ -1163,6 +1163,7 @@
     const data = event.data;
     if (!data || data.source !== SOURCE_CONTENT || !data.requestId) return;
     if (String(data.action || '').startsWith('SETEUK_')) return; // page-seteuk.js 가 답함
+    if (data.action === 'ATTEND_DIAGNOSE') return; // page-attend.js 가 답함
     if (['INSPECT_GENERIC', 'SCREEN_SIGNATURE', 'REQ_COUNT'].includes(data.action)) return; // page-inspect-generic.js 가 답함
 
     let result;

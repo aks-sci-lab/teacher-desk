@@ -53,6 +53,24 @@
         guess: { buttons: { btnSearch: '조회' } },
         states: { 늘: {} }
       },
+      // 교과용(하루 한 교시). 학교 PC 자동 기록 2026-12-28 — 제목은 기록에 없어 지은 것
+      'edu/sw/his/srg/aa/his_srgaa04_m01': {
+        title: '교과교시별 출결 등록',
+        known: {
+          datasets: {
+            dsListCurrHrAtteStu: ['_chk', 'grd', 'dddepNm', 'dddepCd', 'clsNm', 'clsCd', 'clsNo', 'stuFlnm', 'stuInvlNo', 'stuBrdt', 'sameFlnm', 'chulScCd', 'bfrChulScCd',
+              'atteScCd', 'atteScNm', 'atteDdlnYn', 'atteRmkCn', 'bfrAtteRmkCn', 'dayAtteRmkCn', 'schorFlctnYmd', 'schorFlctnScCd', 'schorFlctnScNm', 'trnYn', 'atteChgUserNm', 'atteDelUserNm'],
+            dsListChrgeTcrPir: ['row', 'grd', 'sem', 'ordScCd', 'dddepCd', 'dghtCrseScCd', 'pir', 'etbSbjtNm', 'etbSbjtCd', 'userNm', 'tcrIdfId', 'clsCd', 'clsNm', 'atteDdlnNm', 'abtUnitScCd']
+          },
+          datamaps: { dmSearch: ['shlCd', 'ayr', 'grd', 'atteYmd', 'dghtCrseScCd', 'pir', 'sem', 'etbSbjtCd', 'tcrIdfId', 'clrmCd', 'dddepCd', 'ordScCd', 'clsCd', 'atteDdlnYn'] },
+          grids: { grd1: 'dsListCurrHrAtteStu', grdAtteYmd: 'dsListChrgeTcrPir' },
+          controls: ['cmbAtteYmd', 'cmbPir', 'cmbAtteSbjt', 'ipbBigo', 'SubSavePirAtteRlt'],
+          buttons: { btnSearch: '조회', btnPirDdlnYn: '출결일괄마감', btnInsert: '출결마감', btnDelete: '마감취소', btnSave: '저장' }
+        },
+        // 코드 값과 글자는 기록에 없음 → 진짜처럼 보이지 않는 가짜(확장은 이 값을 쓰면 안 됨)
+        guess: { codes: [['M1', '모의결석'], ['M2', '모의지각'], ['M3', '모의조퇴'], ['M4', '모의결과']] },
+        states: { 기록: { disabled: ['btnInsert', 'btnDelete'] } }
+      },
       'edu/sw/his/scr/fe/his_scrfe30_m00': {
         title: '수행평가 점수 관리',
         known: {
