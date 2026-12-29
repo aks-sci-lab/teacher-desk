@@ -10,9 +10,10 @@
 - 주의: 창·단추 규칙은 `docs/UI-RULES.md` '업무 흐름 규칙'.
 
 ## 디자인
-- 지금: **12-28 부터 안티그래비티가 맡음.** B안(One UI) 기준값·88px 아이콘 막대·큰 제목 머리·칸 떠오름, 브리핑 위젯, 학사(시간표·달력은 큰 팝업), 설정 네 칸, 일정·쪽지·공문 창(0.6.339).
-- 다음: `docs/DESIGN-HANDOFF.md` 2장 차례 — 1번 시간표·달력 팝업 다듬기(P5)부터.
-- 주의: 피할 파일·선생님 취향·규칙은 `docs/DESIGN-HANDOFF.md`, 화면 규칙 `docs/UI-RULES.md`.
+- 지금: **12-28 부터 안티그래비티가 맡음.** P5 시간표·달력·주간 계획 큰 팝업 B안 다듬기(`web/css/schedule.css` 분리·선 아이콘) PR.
+- 다음: `docs/DESIGN-HANDOFF.md` 2장 2번 선 아이콘 남은 곳 · 3번 옛 값 줄이기.
+- 주의: 피할 파일·취향·규칙은 `docs/DESIGN-HANDOFF.md`, 화면 규칙 `docs/UI-RULES.md`.
+
 ## 수업·진도
 - 지금: 진도표(`web/js/views/lessons.js`)·전자칠판(`pass/board/`). 슬라이드(개발자 모드, `web/js/slides/`·`desk/slide*.py`)는 디자인·pptx·의견까지 됨.
 - 다음: 교실 PC 에서 파일 열기 → Claude API 원고(관문 1) → 실제 수업(관문 2). R2 드라이브는 학교 PC 확인 뒤, 활동지 L4.

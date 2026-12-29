@@ -145,9 +145,9 @@ function openCandidate(c, tab) {
             el('p.small.muted', '주황 칸은 새로 들어오는 수업, 점선 "비움"은 빠지는 수업입니다. 엑셀 시간표는 고치지 않습니다 (시간표 담당 선생님께 알려 주세요).'),
             el('h3', '교체 부탁 글 (쿨메신저에 붙여넣기)'),
             el('pre.tt-request', c.request)),
-        actions: [
-            el('button.btn.small', { onclick: guarded(async () => { await navigator.clipboard.writeText(c.request); toast('부탁 글을 복사했습니다'); }) }, icon('copy'), '부탁 글 복사'),
-            !c.block && el('button.btn.small.primary', { onclick: guarded(async () => {
+        foot: [
+            el('button.btn', { type: 'button', onclick: guarded(async () => { await navigator.clipboard.writeText(c.request); toast('부탁 글을 복사했습니다'); }) }, icon('copy'), '부탁 글 복사'),
+            !c.block && el('button.btn.primary', { type: 'button', onclick: guarded(async () => {
                 await api.post('/api/timetable/swaps', { moves: c.moves });
                 toast('교체를 기록했습니다. 그 주 시간표와 달력에 들어갑니다.');
                 box.close();
@@ -157,7 +157,7 @@ function openCandidate(c, tab) {
                 emit('timetable-changed');
                 tab.rerender();
             }) }, icon('check'), '교체 확정 (기록)'),
-        ],
+        ].filter(Boolean),
     });
 }
 
@@ -170,13 +170,13 @@ function viewSwitch(tab) {
                 onclick: () => { if (viewMode === value) return; viewMode = value; picked = null; teacherReadOnly = false; tab.rerender(); } }, name)));
 }
 
-function weekNav(mon, tab) {
+function weekNav(mon, tab, span = 4) {
     const move = n => () => { week = addDays(mon, n); picked = null; tab.rerender(); };
-    return el('div.row',
-        el('button.btn.small', { onclick: move(-7), title: '지난주' }, '◀'),
-        el('b.tt-week', `${md(mon)} ~ ${md(addDays(mon, 4))}`),
-        el('button.btn.small', { onclick: move(7), title: '다음 주' }, '▶'),
-        el('button.btn.small', { onclick: () => { week = planDay(); picked = null; tab.rerender(); } }, thisWeekLabel()));
+    return el('div.sched-nav',
+        el('button.btn.small.sched-nav-step', { type: 'button', onclick: move(-7), title: '지난주', 'aria-label': '지난주' }, '◀'),
+        el('b.tt-week', `${md(mon)} ~ ${md(addDays(mon, span))}`),
+        el('button.btn.small.sched-nav-step', { type: 'button', onclick: move(7), title: '다음 주', 'aria-label': '다음 주' }, '▶'),
+        el('button.btn.small', { type: 'button', onclick: () => { week = planDay(); picked = null; tab.rerender(); } }, thisWeekLabel()));
 }
 
 const periodTime = p => {
@@ -237,12 +237,14 @@ async function renderClassWeek(pane, tab, current) {
             day.name, el('small', md(day.date)), noteLabel(day.note))))), el('tbody', rows));
     const text = wk.days.map(day => `${day.name} ${(wk.week[day.date] || []).map(l =>
         `${l.period} ${l.subj}(${l.teacher})${l.moved ? '[교체]' : ''}${l.locked ? '[잠금]' : ''}`).join(' · ')}${day.note ? ` — ${day.note.level === 'off' ? '수업 없는 날' : '확인 필요'}: ${day.note.text}` : ''}`).join('\n');
-    clear(pane, el('div.tt-head', el('h1', title), weekNav(mon, tab), viewSwitch(tab),
+    pane.classList?.add('sched-pane', 'tt-pane');
+    clear(pane, el('div.tt-head', el('h1', title), weekNav(mon, tab), el('span.spacer'), viewSwitch(tab),
         el('label.tt-view', '학급 ', el('select', { 'aria-label': '학급', onchange: e => { viewClass = e.target.value; tab.rerender(); } },
             info.classes.map(cls => el('option', { value: cls, selected: cls === wk.cls }, cls))))),
-    el('div.row', el('button.btn.small', { onclick: guarded(() => copyText(text, '학급 시간표를 복사했습니다')) }, '글로 복사'),
-        el('button.btn.small', { onclick: () => printClass(title, mon, table) }, '인쇄')),
-    el('p.small.muted', '선생님 이름을 누르면 그 선생님 시간표를 보기만 합니다.'),
+    el('div.tt-subbar',
+        el('button.btn.small', { type: 'button', onclick: guarded(() => copyText(text, '학급 시간표를 복사했습니다')) }, '글로 복사'),
+        el('button.btn.small', { type: 'button', onclick: () => printClass(title, mon, table) }, '인쇄'),
+        el('span.sched-note', '선생님 이름을 누르면 그 선생님 시간표를 보기만 합니다.')),
     el('div.tt-wrap', table));
 }
 
@@ -328,14 +330,17 @@ async function renderCommonFree(pane, tab, current) {
                 el('span.s', label), s.note?.level === 'maybe' && el('small', '확인 필요'));
             })));
     }
-    clear(pane, el('div.tt-head', el('h1', '같이 비는 시간'), weekNav(mon, tab), viewSwitch(tab)),
-        teacherSearch(id => { if (!freeTids.includes(id)) freeTids.push(id); tab.rerender(); }, '함께 볼 선생님 추가 (이름·과목·반)'),
-        selected,
-        groupRow(Array.isArray(groups) ? groups : [], tab),
-        !freeTids.length && el('p.muted', '함께 볼 선생님을 골라 주세요.'),
-        el('div.row', el('button.btn.small', { disabled: !allFree.length, onclick: guarded(() => copyText(text, '모두 비는 시간을 복사했습니다')) }, '모두 비는 시간 복사')),
+    pane.classList?.add('sched-pane', 'tt-pane');
+    clear(pane, el('div.tt-head', el('h1', '같이 비는 시간'), weekNav(mon, tab), el('span.spacer'), viewSwitch(tab)),
+        el('div.tt-free-panel',
+            el('div.tt-free-top',
+                teacherSearch(id => { if (!freeTids.includes(id)) freeTids.push(id); tab.rerender(); }, '함께 볼 선생님 추가 (이름·과목·반)'),
+                selected,
+                el('button.btn.small', { type: 'button', disabled: !allFree.length, onclick: guarded(() => copyText(text, '모두 비는 시간을 복사했습니다')) }, '모두 비는 시간 복사')),
+            groupRow(Array.isArray(groups) ? groups : [], tab),
+            !freeTids.length && el('p.sched-note', '함께 볼 선생님을 골라 주세요.'),
+            el('p.sched-note', '시간표에 있는 교시만 비교합니다. 점심·방과후는 다루지 않습니다. 학년별 행사나 일부 교시 변경은 확인이 필요합니다.')),
         rankBox,
-        el('p.small.muted', '시간표에 있는 교시만 비교합니다. 점심·방과후는 다루지 않습니다. 학년별 행사나 일부 교시 변경은 확인이 필요합니다.'),
         el('div.tt-wrap', el('table.tt.tt-free-table', el('thead', el('tr', el('th.p', '교시'), days.map(day =>
             el('th', { className: day.date === todayIso() ? 'today' : '' }, day.name, el('small', md(day.date)))))), el('tbody', rows))));
 }
@@ -384,8 +389,9 @@ function renderWeek(pane, tab) {
 
         const head = el('tr', el('th.p'), info.days.map((d, i) => {
             const day = wk.days[i];
+            const label = day.events.length ? day.events.join(', ') : (day.block || '');
             return el('th', { className: [day.date === todayIso() && 'today', day.past && 'past'].filter(Boolean).join(' ') },
-                d, el('small', md(day.date)), day.events.length > 0 && el('em', { title: day.events.join(', ') }, day.events.join(', ')));
+                d, el('small', md(day.date)), label && el('em', { title: label }, label));
         }));
         const rows = [];
         for (let p = 1; p <= periods; p++) {
@@ -431,23 +437,20 @@ function renderWeek(pane, tab) {
             info.teachers.map(t => el('option', { value: t.id, selected: t.id === info.me }, `${t.name}${t.dept ? ' · ' + t.dept : ''}`)));
         const teacherSel = el('select', { title: '볼 선생님', onchange: e => { viewTeacher(Number(e.target.value)); tab.rerender(); } },
             info.teachers.map(t => el('option', { value: t.id, selected: t.id === tid }, `${t.name}${t.dept ? ' · ' + t.dept : ''}${t.id === info.me ? ' (나)' : ''}`)));
-        const move = n => () => { week = addDays(mon, n); picked = null; tab.rerender(); };
+        pane.classList?.add('sched-pane', 'tt-pane');
+        tab.box?.classList.add('sched-modal');
         // pane.append 는 false·null 을 글자로 넣으므로 빈 것은 거름
         pane.append(...[
             el('div.tt-head',
                 el('h1', mine ? '내 시간표' : `${teacherName(tid)} 선생님 시간표`),
-                el('div.row',
-                    el('button.btn.small', { onclick: move(-7), title: '지난주' }, '◀'),
-                    el('b.tt-week', `${md(mon)} ~ ${md(addDays(mon, info.days.length - 1))}`),
-                    el('button.btn.small', { onclick: move(7), title: '다음 주' }, '▶'),
-                    el('button.btn.small', { onclick: () => { week = planDay(); picked = null; tab.rerender(); } }, thisWeekLabel())),
+                weekNav(mon, tab, info.days.length - 1),
                 el('span.spacer'),
                 viewSwitch(tab), el('label.tt-view', '선생님 ', teacherSel),
                 mine && el('button.btn.small', { onclick: () => openLessons(), title: '[수업] 메뉴의 진도표 열기: 반별 진도·차시마다 수업 자료' }, icon('check'), '진도표'),
                 !mine && !teacherReadOnly && el('button.btn.small.primary', { onclick: () => setMe(tid), title: '브리핑의 오늘 내 수업·텔레그램·교체 후보를 이 선생님 기준으로' }, `이 선생님을 '나'로`)),
             info.me == null && el('div.tt-me',
                 '내 이름을 시간표에서 고르세요 (설정의 담임 이름과 같으면 저절로 찾습니다): ', meSel),
-            el('div.tt-bar', mine
+            el('div', { className: picked ? 'tt-bar active' : 'tt-bar' }, mine
                 ? (picked
                     ? el('span', el('b', `${md(picked.date)} ${info.days[Number(picked.key.split('-')[0])]} ${picked.key.split('-')[1]}교시 ${wk.grid[picked.key]?.cls || ''} ${wk.grid[picked.key]?.subj || ''}`),
                         picked.cands.length
@@ -540,8 +543,9 @@ const viewTeacher = (id, readOnly = false) => { viewTid = id; picked = null; vie
 
 // 12-09 학사: 메뉴 대신 큰 판 팝업 (학사 [시간표] 단추·브리핑 '오늘 수업'·설정·찾기에서 엶)
 export function openTimetable() {
-    openPopup({ id: 'timetable', title: '시간표', size: 'big', render: renderWeek,
-        actions: [el('button.btn.small', { type: 'button', title: '지금까지 기록한 내 수업 교체', onclick: e => swapsPop(e.currentTarget) }, '교체 기록')] });
+    const pop = openPopup({ id: 'timetable', title: '시간표', size: 'big', render: renderWeek,
+        actions: [el('button.btn.small', { type: 'button', title: '지금까지 기록한 내 수업 교체', onclick: e => swapsPop(e.currentTarget) }, icon('history'), '교체 기록')] });
+    pop?.box?.classList.add('sched-modal');
 }
 
 // 설정 › 시간표와 학사일정 › 교시 시각: 내 시간표 맨 아래 교시 칸을 펼쳐서 바로 보여 줌

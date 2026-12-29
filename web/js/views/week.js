@@ -1,6 +1,7 @@
 // 🗓 주간 계획: 월~금 다섯 칸에 일정·마감·꼭 할 일·학사일정, 날짜 없는 꼭 할 일은 '이번 주 안에'
 // 학사일정 줄을 누르면 고칠 수 있고, 고친 것은 기록에 남음 (0.6.18)
 import { api } from '../api.js';
+import { icon } from '../icons.js';
 import { el, clear, guarded, todayIso, planDay, thisWeekLabel, addDays, parseIso, dayLabel, ddayInfo, catBadge, CAT_VARS, whenLabel } from '../ui.js';
 import { registerView, openTab, findTab, on, openPopup } from '../shell.js';
 import { openItem } from './inbox.js';
@@ -29,7 +30,7 @@ function evRow(e, d) {
 }
 
 function todoRow(t) {
-    return el('div.wk-todo', el('span.box', '☐'), el('span', (t.time ? `${t.time} ` : '') + t.text),
+    return el('div.wk-todo', el('span.wk-chk', { 'aria-hidden': 'true' }), el('span', (t.time ? `${t.time} ` : '') + t.text),
         t.date && dday(t.date));
 }
 
@@ -39,7 +40,7 @@ function schoolRow(e, warn) {
         className: `wk-school${warn ? ' warn' : ''}`,
         title: e.school ? '눌러서 학사일정 고치기 (고친 것은 기록에 남음)' : '눌러서 일정 고치기',
         onclick: () => openEventForm(e),
-    }, warn && el('span.wk-warn', '⚠ 확인 필요 '), label, e.edited && el('span.wk-edited', { title: '선생님이 고친 학사일정' }, ' ✎고침')), e);
+    }, warn && el('span.wk-warn', '확인 필요'), label, e.edited && el('span.wk-edited', { title: '선생님이 고친 학사일정' }, '고침')), e);
 }
 
 function dayCol(c, off = false) {
@@ -48,13 +49,14 @@ function dayCol(c, off = false) {
     const check = off ? null : c.check;
     // '확인 필요' 글이 학사일정 줄과 같으면 그 줄에 표시만 (같은 글이 두 번 나오지 않게)
     const checkInLine = check && school.some(e => e.text === check);
-    const empty = !c.events.length && !c.todos.length && !school.length;
+    const hasReason = off && c.reason && !school.some(e => e.text === c.reason);
+    const empty = !c.events.length && !c.todos.length && !school.length && !hasReason;
     return el('section', { className: `wk-col${today ? ' today' : ''}${off ? ' off' : ''}`, dataset: { date: c.date }, title: '두 번 누르면 이 날짜에 일정·할 일 넣기',
         ondblclick: e => { if (!e.target.closest('button')) openEventPop(e.currentTarget.querySelector('h3') || e.currentTarget, { date: c.date }); } },
         el('h3', dayLabel(c.date, !today), today && el('span.badge', '오늘'), off && parseIso(c.date).getDay() % 6 !== 0 && el('span.badge.off', '수업 없음'),
             el('button.row-more.cell-add', { type: 'button', title: '이 날짜에 일정·할 일 넣기', 'aria-label': `${dayLabel(c.date, false)} 일정·할 일 넣기`, onclick: e => openEventPop(e.currentTarget, { date: c.date }) }, '+')),
-        check && !checkInLine && el('div.wk-check', `⚠ 확인 필요: ${check}`),
-        off && c.reason && !school.some(e => e.text === c.reason) && el('div.wk-check.muted', c.reason),
+        check && !checkInLine && el('div.wk-check', el('span.wk-warn', '확인 필요'), ` ${check}`),
+        hasReason && el('div.wk-check.muted', c.reason),
         school.map(e => schoolRow(e, checkInLine && e.text === check)),
         c.events.map(e => evRow(e, c.date)),
         c.todos.map(todoRow),
@@ -69,8 +71,8 @@ export function openSchoolEdits() {
         id: 'school-edits', refresh: true, title: '학사일정 고친 기록',
         render(pane) {
             const box = el('div', el('div.muted', '불러오는 중…'));
-            pane.append(el('h1', '학사일정 고친 기록'),
-                el('p.small.muted', '주간 계획·달력에서 학사일정을 고치거나 지운 기록입니다. 학사일정을 다시 가져와도 고친 대로 유지됩니다. 다시 원래대로 하려면 그 일정을 원래 값으로 고치면 됩니다.'),
+            pane.append(
+                el('p.sched-note', '주간 계획·달력에서 학사일정을 고치거나 지운 기록입니다. 학사일정을 다시 가져와도 고친 대로 유지됩니다. 다시 원래대로 하려면 그 일정을 원래 값으로 고치면 됩니다.'),
                 box);
             guarded(async () => {
                 const rows = await api.get('/api/schoolcal/edits');
@@ -87,21 +89,27 @@ export function openSchoolEdits() {
 
 export function renderWeek(pane, tab, { modeSwitch = null } = {}) {
     const move = n => () => { start = addDays(start, n * 7); tab.rerender(); };
-    const setDays = n => () => { days = n; try { localStorage.setItem(KEY, String(n)); } catch { /* 저장 못 해도 화면은 그대로 */ } tab.rerender(); };
-    const body = el('div', el('div.muted', '불러오는 중…'));
+    const setDays = n => () => { if (days === n) return; days = n; try { localStorage.setItem(KEY, String(n)); } catch { /* 저장 못 해도 화면은 그대로 */ } tab.rerender(); };
+    const body = el('div.wk-body', el('div.muted', '불러오는 중…'));
     const last = addDays(start, days - 1);
+    pane.classList?.remove('cal-pane');
+    pane.classList?.add('sched-pane', 'wk-pane');
+    pane.classList?.toggle('two-weeks', days === 14);
+    tab.box?.classList.add('sched-modal');
     pane.append(
         el('div.cal-head',
             modeSwitch,
             el('h1', `${dayLabel(start, false)} ~ ${dayLabel(last, false)}`),
-            el('button.btn.small', { onclick: move(-1) }, '◀ 이전 주'),
-            el('button.btn.small', { onclick: () => { start = monday(planDay()); tab.rerender(); } }, thisWeekLabel()),
-            el('button.btn.small', { onclick: move(1) }, '다음 주 ▶'),
+            el('div.sched-nav',
+                el('button.btn.small.sched-nav-step', { type: 'button', title: '이전 주', 'aria-label': '이전 주', onclick: move(-1) }, '◀'),
+                el('button.btn.small', { type: 'button', onclick: () => { start = monday(planDay()); tab.rerender(); } }, thisWeekLabel()),
+                el('button.btn.small.sched-nav-step', { type: 'button', title: '다음 주', 'aria-label': '다음 주', onclick: move(1) }, '▶')),
             el('span.spacer'),
-            el('button.btn.small', { onclick: openSchoolEdits, title: '학사일정을 언제·어떻게 고쳤는지 보기' }, '학사일정 고친 기록'),
-            el('span.wk-toggle', { role: 'group', 'aria-label': '보는 기간' },
-                el('button.btn.small', { className: `btn small${days === 7 ? ' primary' : ''}`, onclick: setDays(7) }, '1주'),
-                el('button.btn.small', { className: `btn small${days === 14 ? ' primary' : ''}`, onclick: setDays(14) }, '2주'))),
+            el('button.btn.small.primary', { type: 'button', onclick: e => openEventPop(e.currentTarget, { date: todayIso() }) }, icon('plus'), '일정·할 일'),
+            el('button.btn.small', { type: 'button', onclick: openSchoolEdits, title: '학사일정을 언제·어떻게 고쳤는지 보기' }, '고친 기록'),
+            el('div.seg', { role: 'group', 'aria-label': '보는 기간' },
+                [[7, '1주'], [14, '2주']].map(([n, label]) =>
+                    el('button', { type: 'button', className: days === n ? 'on' : '', 'aria-pressed': days === n ? 'true' : 'false', onclick: setDays(n) }, label)))),
         body);
     guarded(async () => {
         const w = await api.get(`/api/week?start=${start}&days=${days}`);
@@ -128,6 +136,6 @@ export function renderWeek(pane, tab, { modeSwitch = null } = {}) {
                 w.undated.length ? w.undated.map(todoRow) : el('div.muted.small', '없음')),
             weekend.length > 0 && el('section.wk-box', el('h3', '주말 일정'),
                 el('div.wk-weekend', weekend.map(o => dayCol(o, true)))),
-            el('p.small.muted', '날짜 옆 + 로 그 날짜에 일정·할 일을 넣어요(칸을 두 번 눌러도 돼요). 일정 옆 ⋯ 에서 고치기·복사. 일정을 누르면 원래 자료가 열리고, 학사일정(초록 글)을 누르면 고칠 수 있습니다. 조퇴·외출 기록은 여기에 나오지 않습니다.'));
+            el('p.sched-note', '날짜 옆 + 로 그 날짜에 일정·할 일을 넣어요(칸을 두 번 눌러도 돼요). 일정 옆 ⋯ 에서 고치기·복사. 일정을 누르면 원래 자료가 열리고, 학사일정(초록 글)을 누르면 고칠 수 있습니다. 조퇴·외출 기록은 여기에 나오지 않습니다.'));
     })();
 }
