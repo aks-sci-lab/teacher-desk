@@ -4,6 +4,7 @@ import { createStore, pickDraft } from './store.js';
 import { openEval, makeCloud } from './loader.js';
 import { mountSheet } from './render.js';
 import { cloudDelay, sameAnswers } from './cloud/session.js';
+import { readUntil } from './gate.js';
 import { SID_RE, normName, pickEval, nameHash, whoKey, seatCode, lastWho, rememberWho } from './cloud/selfseat.js';
 
 const app = document.getElementById('app');
@@ -17,18 +18,18 @@ const REC_AI = '쓰는 동안 AI 에게 한 질문, 붙여넣기를 시도한 �
 const REC_NO_AI = '쓰는 동안 붙여넣기를 시도한 횟수, 다른 화면으로 나간 횟수가 선생님께 기록돼요. 선생님이 확인할 때 참고하는 기록이에요.';
 
 // 입장 화면 제목은 평가 이름으로(선생님 12-16 시뮬레이션: 자기 평가서도 '수행평가'로 보였음).
-// 평가 정보(제목·학생 AI 켬)는 로그인한 기기면 읽을 수 있음(규칙 evals/{eid} get). 못 읽으면 그대로 둠. 한 번만 읽음
+// 평가 정보(제목·학생 AI 켬)는 로그인한 기기면 읽을 수 있음(규칙 evals/{eid} get). 한 번 읽으면 그대로 씀. 못 읽으면 오류(kind)를 던짐
+const idOk = /^[A-Za-z0-9_-]{8,40}$/.test(evalId) && !evalId.startsWith('demo');
 let gateInfoP = null;
 function gateInfo() {
+    if (!idOk) return Promise.resolve(null);
     if (!gateInfoP) {
         gateInfoP = (async () => {
-            if (!/^[A-Za-z0-9_-]{8,40}$/.test(evalId) || evalId.startsWith('demo')) return null;
-            try {
-                const { client } = makeCloud(evalId, '');
-                await client.ensureAuth();
-                return await client.get(`evals/${evalId}`);
-            } catch (e) { return null; }
+            const { client } = makeCloud(evalId, '');
+            await client.ensureAuth();
+            return client.get(`evals/${evalId}`);
         })();
+        gateInfoP.catch(() => { gateInfoP = null; });   // 못 읽은 것은 기억하지 않음(다음에 다시 읽게)
     }
     return gateInfoP;
 }
@@ -138,7 +139,7 @@ function showCode(message) {
         if (!info || !title.isConnected) return;
         if (typeof info.title === 'string' && info.title.trim()) { title.textContent = info.title.trim(); document.title = info.title.trim(); }
         if (!info.ai) rec.textContent = REC_NO_AI;   // 학생 AI 가 없는 평가(자기 평가서 등)는 AI 질문 기록 말을 빼고
-    });
+    }).catch(() => { /* 못 읽으면 제목은 그대로 */ });
 }
 
 const CLOUD_RETRY = [8000, 15000, 30000, 60000];
@@ -247,8 +248,31 @@ async function enter(code, target = evalId, env = {}) {
 }
 
 addEventListener('hashchange', () => location.reload());
-// 공통 QR 설문이면 학번·이름 칸, 아니면 인증코드 칸(평가 정보를 못 읽으면 인증코드 칸)
-if (evalId && !evalId.startsWith('demo') && !qrCode) {
-    app.append(h('main', { class: 'gate' }, h('p', { class: 'gate-sub' }, '불러오는 중…')));
-    gateInfo().then((info) => (info && info.open ? showSelf(info) : showCode()));
-} else showCode();
+// 공통 QR 설문이면 학번·이름 칸, 아니면 인증코드 칸. 평가 정보를 못 읽는 동안은 어느 쪽인지 모르므로 기다리는 화면(gate.js)
+function openGate() {
+    let skip = false, wake = () => {};
+    const say = h('p', { class: 'gate-sub', role: 'status' }, '불러오는 중…');
+    const again = h('button', { type: 'button', class: 'btn primary big', onClick: () => wake() }, '지금 다시 해 보기');
+    const byCode = h('button', { type: 'button', class: 'btn ghost', onClick: () => { skip = true; wake(); showCode(); } }, '선생님께 받은 인증코드가 있어요');
+    const box = h('main', { class: 'gate' }, say);
+    app.textContent = '';
+    app.append(box);
+    const onLine = () => wake();
+    addEventListener('online', onLine);
+    readUntil(gateInfo, {
+        onWait: (text) => {
+            say.textContent = text;
+            if (!again.isConnected) box.append(h('p', { class: 'gate-sub' }, '전에 이 기기에서 쓴 글은 지워지지 않아요. 같은 기기로 들어오면 이어서 쓸 수 있어요.'), h('div', { class: 'gate-form' }, again, byCode));
+        },
+        pause: (ms) => new Promise((ok) => { const t = setTimeout(ok, ms); wake = () => { clearTimeout(t); say.textContent = '다시 불러오는 중…'; ok(); }; }),
+        stopped: () => skip,
+    }).then((info) => {
+        removeEventListener('online', onLine);
+        if (skip) return;
+        if (info && info.open) showSelf(info);
+        else if (info) showCode();
+        else { say.textContent = '이 평가를 찾지 못했어요. 선생님께 새 주소나 QR 을 받아 주세요.'; box.replaceChildren(say); }   // 지운 평가의 옛 QR
+    });
+}
+if (idOk && !qrCode) openGate();
+else showCode();
