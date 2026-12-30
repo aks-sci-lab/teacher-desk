@@ -44,6 +44,27 @@ CREATE TABLE IF NOT EXISTS lesson_cards (
 );
 """
 
+LESSON_LOG_SCHEMA = """
+-- 수업 기록(desk/lessonlog.py): 그날 그 교시에 그 반이 실제로 어디까지 했나. 진도표와 따로, 계획표가 없어도 적음. 학생 정보 없음
+-- deck·slide·no·total·uid 는 전자칠판 발표가 적을 자리(어느 슬라이드 몇 번째 장, 같은 기록을 두 번 받지 않게)
+CREATE TABLE IF NOT EXISTS lesson_log (
+    id INTEGER PRIMARY KEY,
+    day TEXT NOT NULL,                  -- YYYY-MM-DD
+    p INTEGER NOT NULL,                 -- 교시
+    subj TEXT NOT NULL,                 -- 시간표의 과목 이름
+    cls TEXT NOT NULL DEFAULT '',       -- 반(lessons.class_key), 반이 없는 수업이면 빈칸
+    text TEXT NOT NULL,                 -- 어디까지 했나 한 줄
+    src TEXT NOT NULL DEFAULT 'hand',   -- hand 직접 적음 / board 전자칠판 / pc 이 PC 발표
+    deck TEXT NOT NULL DEFAULT '',
+    slide TEXT NOT NULL DEFAULT '',
+    no INTEGER,
+    total INTEGER,
+    uid TEXT UNIQUE,
+    updated TEXT NOT NULL DEFAULT '',
+    UNIQUE (day, p, subj, cls)
+);
+"""
+
 LESSON_SLIDES_SCHEMA = """
 -- 교과서 밖 추천(desk/slidebeyond.py): 마지막에 찾아 확인한 카드. 웹 글 전체는 두지 않고 근거 문장만. 학생 정보 없음
 CREATE TABLE IF NOT EXISTS lesson_beyond (

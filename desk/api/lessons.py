@@ -2,6 +2,8 @@
 
 - GET  /api/lessons                      : 과목마다 반·차시·자료·반별 진도 (내 시간표·이번 학기 평가계획서 과목은 저절로 생김, off = 지운 과목)
 - GET  /api/lessons/slots                : 시간표 칸에 띄울 '다음 차시' {'과목|반': …}
+- GET  /api/lessons/log/week?day=        : 그 주 수업 기록과 반마다 지난 수업 (desk/lessonlog.py)
+- GET/PUT /api/lessons/log               : 수업 하나 {day, p, subj, cls} 의 기록 보기 / 적기 {text} → {before}
 - POST /api/lessons/courses              : 과목 더하기 {subj, classes, title} 또는 지운 계획서 과목 되살리기 {subject: 평가 과목 번호}
 - PUT  /api/lessons/courses/<id>         : 이름·반 바꾸기 {title?, classes?} → {gone, back} 뺀 반·돌아온 반의 진도 체크 수
 - DELETE /api/lessons/courses/<id>
@@ -28,7 +30,7 @@
 """
 
 from ..server import *  # noqa: F401,F403  공통 도우미(need·api·ApiError 등)
-from .. import lessons, lessonboard, lessonpaste, lessondrive, lessoncard, lessonevals, lessonsubj, lessonyear, evalcloud, slidestore
+from .. import lessons, lessonboard, lessonpaste, lessondrive, lessoncard, lessonevals, lessonlog, lessonsubj, lessonyear, evalcloud, slidestore
 
 
 def _int(v, name):
@@ -79,7 +81,26 @@ def lessons_slots(app, q, body):
     decks = slidestore.counts(app.db)
     for s in slots.values():
         s["slides"] = decks.get(s["step"], 0)   # 다음 차시 슬라이드 장 수 (브리핑 수업 작은 창 [발표])
+    logged = lessonlog.today_periods(app.db)
+    for k, s in slots.items():
+        s["logged"] = logged.get(k, [])
     return {"slots": slots}
+
+
+@api("GET", "/api/lessons/log/week")
+def lessons_log_week(app, q, body):
+    return _run(lessonlog.week, app.db, q.get("day") or "")
+
+
+@api("GET", "/api/lessons/log")
+def lessons_log_get(app, q, body):
+    p = q.get("p") or ""
+    return _run(lessonlog.look, app.db, q.get("day") or "", int(p) if p.isdigit() else None, q.get("subj") or "", q.get("cls") or "")
+
+
+@api("PUT", "/api/lessons/log")
+def lessons_log_put(app, q, body):
+    return {"before": _run(lessonlog.put, app.db, body.get("day"), body.get("p"), body.get("subj"), body.get("cls"), body.get("text"))}
 
 
 @api("POST", "/api/lessons/courses")
