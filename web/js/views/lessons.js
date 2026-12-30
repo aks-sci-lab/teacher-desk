@@ -189,6 +189,8 @@ function head(c) {
         el('span.spacer'),
         c?.steps.length ? el('button.btn.small', { type: 'button', title: '진도 계획을 붙여 넣어 차시 더하기', onclick: e => addPop(e.currentTarget, cur()) },
             icon('plus'), '차시 넣기') : null,
+        el('button.btn.small.dev-only', { type: 'button', title: '밖에서 만든 슬라이드 묶음 넣기·미리 보기 (개발 중)',
+            onclick: guarded(async e => { const b = e.currentTarget; (await import('./lesson-decks.js')).openDecks(b); }) }, icon('slides'), '슬라이드 묶음'),
         el('button.btn.small', { type: 'button', title: '전자칠판에서 지금 반 자료를 열고 진도를 체크하는 화면', onclick: e => boardPop(e.currentTarget) },
             icon('lessons'), '전자칠판'),
         el('button.btn.small', { type: 'button', title: '이번 주 시간표 보기·수업 바꾸기', onclick: () => showView('timetable') },

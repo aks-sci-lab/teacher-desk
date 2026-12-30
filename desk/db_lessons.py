@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS lesson_log (
     subj TEXT NOT NULL,                 -- 시간표의 과목 이름
     cls TEXT NOT NULL DEFAULT '',       -- 반(lessons.class_key), 반이 없는 수업이면 빈칸
     text TEXT NOT NULL,                 -- 어디까지 했나 한 줄
-    src TEXT NOT NULL DEFAULT 'hand',   -- hand 직접 적음 / board 전자칠판 / pc 이 PC 발표
+    src TEXT NOT NULL DEFAULT 'hand',   -- hand 직접 적거나 고침 / board 전자칠판 [끝내기] / board-guess 전자칠판이 수업 중 저절로
     deck TEXT NOT NULL DEFAULT '',
     slide TEXT NOT NULL DEFAULT '',
     no INTEGER,
@@ -62,6 +62,28 @@ CREATE TABLE IF NOT EXISTS lesson_log (
     uid TEXT UNIQUE,
     updated TEXT NOT NULL DEFAULT '',
     UNIQUE (day, p, subj, cls)
+);
+"""
+
+LESSON_DECKS_SCHEMA = """
+-- 밖에서 만든 HTML 슬라이드 묶음(desk/decks.py). 장·그림은 data/lesson-decks/ 파일에, 여기는 목록만. 학생 정보 없음
+CREATE TABLE IF NOT EXISTS lesson_decks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    key TEXT NOT NULL UNIQUE,           -- 같은 덱인지 가르는 이름(묶음의 key, 없으면 제목)
+    title TEXT NOT NULL,
+    subj TEXT NOT NULL DEFAULT '',
+    edition TEXT NOT NULL DEFAULT '',   -- 화면에 보일 판 이름('12-28 판')
+    ver INTEGER NOT NULL DEFAULT 0,     -- 지금 판(lesson_deck_vers.ver)
+    n INTEGER NOT NULL DEFAULT 0,       -- 장 수
+    size INTEGER NOT NULL DEFAULT 0,    -- 메모를 뺀 압축 크기
+    at TEXT NOT NULL DEFAULT ''
+);
+-- 넣을 때마다 한 줄. slides: [{id 장 이름, title, skip 진도로 안 셈}]. 덱을 빼도 남겨 옛 기록의 장 번호를 읽을 수 있게 함
+CREATE TABLE IF NOT EXISTS lesson_deck_vers (
+    ver INTEGER PRIMARY KEY AUTOINCREMENT,
+    deck_id INTEGER NOT NULL,
+    slides TEXT NOT NULL,
+    at TEXT NOT NULL DEFAULT ''
 );
 """
 

@@ -287,3 +287,31 @@
 .dr-ai p { flex: 1; display: flex; flex-direction: column; margin: 0; font-size: var(--t-sm); }
 .dr-ai .btn { flex: none; }
 .dr p { margin: 0; }
+
+/* 밖에서 만든 HTML 슬라이드 묶음 (web/js/views/lesson-decks.js, 개발 중) */
+.dk-box { display: flex; flex-direction: column; gap: var(--sp-3); }
+.dk-box p { margin: 0; }
+.dk-drop { display: flex; align-items: center; gap: var(--sp-3); padding: var(--sp-4); border: 2px dashed var(--line-strong); border-radius: var(--r-sm); background: none;
+    color: var(--muted); font: inherit; text-align: left; cursor: pointer; }
+.dk-drop span { display: flex; flex-direction: column; }
+.dk-drop b { color: var(--ink); }
+.dk-drop small { font-size: var(--t-sm); }
+.dk-drop svg { flex: none; width: 28px; height: 28px; }
+.dk-drop:hover, .dk-drop.over { border-color: var(--accent); background: var(--accent-soft); }
+.dk-drop:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.dk-list { display: flex; flex-direction: column; max-height: 40vh; overflow-y: auto; }
+.dk-row { display: flex; align-items: center; gap: var(--sp-1); }
+.dk-row + .dk-row { border-top: 1px solid var(--line); }
+.dk-open { flex: 1; min-width: 0; display: flex; flex-direction: column; padding: var(--sp-2); border: 0; border-radius: var(--r-sm); background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.dk-open:hover { background: var(--surface-2); }
+.dk-open:focus-visible { outline: none; box-shadow: inset var(--focus-ring); }
+.dk-stage { flex: 1; min-height: 0; position: relative; overflow: clip; border-radius: 5px; }
+.dk-frame { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; border: 0; transform-origin: 0 0; background: var(--surface); }
+.dk-cover { position: absolute; inset: 0; width: 100%; border: 0; padding: 0; background: none; cursor: pointer; }
+.dk-cover:focus-visible { outline: none; box-shadow: inset var(--focus-ring); }
+.dk-nav { flex: none; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--sp-3); }
+.dk-no { min-width: 116px; text-align: center; font-variant-numeric: tabular-nums; }
+.dk-cap { display: flex; gap: var(--sp-2); font-size: var(--t-sm); }
+.dk-cap b { flex: none; min-width: 20px; }
+.sl-item .dk-cap + small { padding-left: 28px; font-size: var(--t-sm); }
+.sl-item.on .dk-cap b { color: var(--accent); }

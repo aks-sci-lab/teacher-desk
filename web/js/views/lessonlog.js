@@ -4,6 +4,7 @@
 import { api } from '../api.js';
 import { el, guarded, toast, dayLabel, todayIso } from '../ui.js';
 import { emit } from '../shell.js';
+import { undoToast } from '../undo.js';
 import { openPopover, closePopover, replacePopover } from '../popover.js';
 import { cellNote, logKey } from '../lesson-cells.js';
 import { classKey, openLessons } from './lessons.js';
@@ -12,14 +13,10 @@ const md = iso => `${Number(iso.slice(5, 7))}/${Number(iso.slice(8, 10))}`;
 const nameOf = x => `${x.cls || ''} ${x.subj || ''}`.trim();
 
 const save = guarded(async (at, text) => {
-    const { before } = await api.put('/api/lessons/log', { ...at, text });
+    const { undo } = await api.put('/api/lessons/log', { ...at, text });
     closePopover();
     changed();
-    if (before === text) return;
-    toast(text ? `${nameOf(at)} 기록했어요` : `${nameOf(at)} 기록을 지웠어요`, 'info', 8000, { action: { label: '되돌리기', onClick: guarded(async () => {
-        await api.put('/api/lessons/log', { ...at, text: before });
-        changed();
-    }) } });
+    if (undo) undoToast(text ? `${nameOf(at)} 기록했어요` : `${nameOf(at)} 기록을 지웠어요`, undo, changed);
 });
 function changed() {
     emit('lesson-log');          // 브리핑이 새로 읽게
