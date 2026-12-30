@@ -10,9 +10,9 @@
 - 주의: 창·단추 규칙은 `docs/UI-RULES.md` '업무 흐름 규칙'.
 
 ## 디자인
-- 지금: **12-28 부터 안티그래비티가 맡음.** P5 시간표·달력·P3 선 아이콘 정리 머지됨. D6 옛 색·모서리·한쪽 띠 정리 PR.
-- 다음: `docs/DESIGN-HANDOFF.md` 2장 4번 메신저·찾기 큰 제목 머리 시안 → 5번 L3 처음 설정·L4 낱말.
-- 주의: 피할 파일·취향·규칙은 `docs/DESIGN-HANDOFF.md`, 화면 규칙 `docs/UI-RULES.md`.
+- 지금: P5·P3·D6 머지됨. 2장 4번 메신저 칸 머리(M1)·찾기 전체 화면(S1) PR. 2안(오른쪽 위 찾기) 구조 재배치 계획 선생님 승인 완료.
+- 다음: 2안(`#find` 오른쪽 위 + 브리핑·학사·출석부 재배치) PR → 겹침 해제 뒤 `수업`·`평가`·`한글` 정리 → L3·L4.
+- 주의: 피할 파일(`.dock*`·`lessons*`·`eval*`·`hwp*`)·규칙은 `docs/DESIGN-HANDOFF.md`, `docs/UI-RULES.md`.
 
 ## 수업·진도
 - 지금: 진도표(`web/js/views/lessons.js`)·전자칠판(`pass/board/`). 슬라이드(`web/js/slides/`·`desk/slide*.py`): 발표용은 평소 화면, 차시용은 개발자 모드.

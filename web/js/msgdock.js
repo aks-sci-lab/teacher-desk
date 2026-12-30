@@ -15,6 +15,7 @@ import { slidePanel } from './slidepanel.js';
 const app = document.getElementById('app');
 const panel = el('aside#mdock', { 'aria-label': '메신저' });
 const badge = el('span.mdock-badge', { hidden: true });
+const headCount = el('span.mdock-cnt', { hidden: true, title: '안 읽은 쪽지 + 할 일이 남은 쪽지 수' });
 // 0.6.163 띠는 왼쪽 세로 메뉴 안 한 줄(#lm-msg)로: 메뉴 오른쪽 끝에서 칸이 밀려나옴
 const rail = el('div#mdock-rail', { title: '메신저 — 마우스를 올려 두거나 누르면 열림, 파일을 끌어 놓으면 새 쪽지에 붙음', onclick: () => open() },
     el('button.dock-rail-tab', { type: 'button', 'aria-label': '메신저 열기' },
@@ -97,7 +98,7 @@ const foldBtn = el('button.icon-btn', { type: 'button', title: '메신저 닫기
     slide.close();
 } }, '«');
 head.append(
-    el('h2', '메신저'),
+    el('div.mdock-head-title', el('h2', '메신저'), headCount),
     el('div.dock-actions.lbl-btns',
         el('button.btn.small.primary', { type: 'button', title: '새 쪽지 쓰기', onclick: () => handlers.newMemo() }, icon('mail'), '새 쪽지'),
         pinBtn, foldBtn));
@@ -125,12 +126,15 @@ export const msgDock = {
     engage: () => slide.engage(),
     setHandlers(h) { handlers = { ...handlers, ...h }; if (pinned()) handlers.onShow(); },
     newMemo() { open(); handlers.newMemo(); },   // 찾기(Ctrl+K) '새 쪽지 쓰기' (12-08 사용성 점검 ①)
-    // 받은 쪽지 목록 → 띠의 숫자 + 보낸 사람 책갈피(안 읽은 것만)
+    // 받은 쪽지 목록 → 띠의 숫자 + 칸 머리 배지 + 보낸 사람 책갈피(안 읽은 것만)
     setUnread(memos) {
         lastMarks = unreadMarks(memos);
         const n = inboxMemoCount(memos);   // 12-09 규칙 11: 안 읽은 쪽지 + 할 일이 남은 쪽지 (서버 queries.inbox_counts 와 같은 셈)
+        const text = n > 99 ? '99+' : String(n || '');
         badge.hidden = !n;
-        badge.textContent = n > 99 ? '99+' : String(n || '');
+        badge.textContent = text;
+        headCount.hidden = !n;
+        headCount.textContent = text;
         rail.title = n ? `메신저 — 받은 쪽지 ${n}개 (안 읽은 것 + 할 일이 남은 것)` : '메신저 — 마우스를 올려 두거나 누르면 열림, 파일을 끌어 놓으면 새 쪽지에 붙음';
         drawMarks();
         emit('memo-unread', n);   // 아래 상태 줄 '안 읽은 쪽지 N' (main.js)
