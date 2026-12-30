@@ -8,6 +8,7 @@ import { createFileDropZone } from '../filedrag.js';
 import { openPopover, closePopover } from '../popover.js';
 import { askOldSwaps, keptText } from '../ttswaps.js';
 import { openLessons, nextChip, classKey } from './lessons.js';
+import { cellNote, emptyCell, noteEls, openCell } from './lessonlog.js';
 
 // 시간표 담당용 전체 교체 도구 (사용자가 준 파일, GitHub Pages)
 const WEB_TOOL = 'https://aks-sci-lab.github.io/teacher-desk/timetable/';
@@ -364,14 +365,14 @@ function renderWeek(pane, tab) {
         const tid = viewTid ?? 0;
         const wk = await api.get(`/api/timetable/week?teacher=${tid}&date=${week}`);
         if (!current()) return;
-        // 수업 진도표(R1): 내 시간표 수업 칸에 '다음 N차시' 칩
-        const lessonSlots = tid === info.me && !teacherReadOnly
-            ? ((await api.get('/api/lessons/slots').catch(() => null))?.slots || {}) : {};
+        // 내 시간표 수업 칸: 어디까지 했나(lessonlog.js)와 진도표 '다음 N차시' 칩(R1)
+        const mine = tid === info.me && !teacherReadOnly;
+        const [lessonSlots, logs] = mine ? await Promise.all([api.get('/api/lessons/slots').then(r => r.slots, () => ({})),
+            api.get(`/api/lessons/log/week?day=${wk.monday}`).catch(() => null)]) : [{}, null];
         if (!current()) return;
         const mon = wk.monday;
         const periods = Math.max(...info.slots.map(s => s.p));
         const slotSet = new Set(info.slots.map(s => s.key));
-        const mine = tid === info.me && !teacherReadOnly;
         // 후보가 있는 자리 (초록 칸)
         const dest = new Map();
         if (picked) picked.cands.forEach(c => { const k = c.moves[0].to; if (!dest.has(k)) dest.set(k, []); dest.get(k).push(c); });
@@ -411,13 +412,18 @@ function renderWeek(pane, tab) {
                         cand.length > 1 && el('span.cs-n', `후보 ${cand.length}`),
                         (!ok.length || best.worse) && el('span.cs-w', !ok.length ? best.block : `연속 ${best.max_run}`));
                 }
-                if (!l) return el('td.cell', { className: `cell${wk.days[di].block ? ' dblk' : ''}` });
-                const cls = ['cell', 'les', l.locked && 'locked', l.moved && 'moved', picked?.key === key && 'sel', l.block && 'dblk'].filter(Boolean).join(' ');
+                const { date, block } = wk.days[di];
+                if (!l) return mine && !picked ? emptyCell(logs, date, p, block) : el('td', { className: `cell${block ? ' dblk' : ''}` });
+                const past = pastPeriod(date, p);
+                const note = mine && !l.locked ? cellNote(logs, { day: date, p, past, l: { subj: l.subj, cls: classKey(l.cls) },
+                    mine: Object.entries(wk.grid).filter(([k, x]) => x && k.startsWith(`${di}-`)).map(([k, x]) => ({ p: Number(k.split('-')[1]), subj: x.subj, cls: classKey(x.cls) })) }) : null;
+                const cls = ['cell', 'les', note && (past || note.text) && 'was', l.locked && 'locked', l.moved && 'moved', picked?.key === key && 'sel', l.block && 'dblk'].filter(Boolean).join(' ');
                 return el('td', { className: cls, style: l.locked && l.color ? `--lc: ${l.color}` : '',
-                    title: l.locked ? `잠금 (${l.why})` : l.block ? `${l.block} — 바꿀 수 없음` : (mine ? '눌러서 바꿀 자리 찾기' : ''),
-                    onclick: mine ? () => pick(key, l) : null },
+                    title: l.locked ? `잠금 (${l.why})` : l.block ? `${l.block} — 바꿀 수 없음` : (mine ? '눌러서 어디까지 했는지 보고 적기' : ''),
+                    onclick: !mine ? null : l.locked || picked ? () => pick(key, l) : e => openCell(e.currentTarget, { wk: logs, day: date, p, l, extra: note.extra,
+                        findSeat: date < todayIso() || l.block ? null : () => pick(key, l) }) },
                     el('span.c', l.cls || ''), el('span.s', l.subj), l.moved && el('span.mv', '교체'), l.locked && el('span.lk', '잠금'),
-                    !l.locked && nextChip(lessonSlots[`${l.subj}|${classKey(l.cls)}`], l.subj, l.cls));
+                    !l.locked && !note?.text && nextChip(lessonSlots[`${l.subj}|${classKey(l.cls)}`], l.subj, l.cls), note && noteEls(note));
             })));
         }
 
@@ -457,7 +463,7 @@ function renderWeek(pane, tab) {
                             ? ` — 바꿀 수 있는 자리 ${new Set(picked.cands.filter(c => !c.block).map(c => c.moves[0].to)).size}곳 (초록 칸), 후보 ${picked.cands.length}개`
                             : ' — 그 주 안에서 바꿀 자리가 없습니다. 다른 주를 보세요.',
                         el('button.btn.small', { onclick: () => { picked = null; tab.rerender(); } }, '선택 해제'))
-                    : '바꿀 수업을 누르면 그 주 안에서 바꿀 수 있는 자리가 초록 칸으로 나옵니다.')
+                    : '수업 칸을 누르면 지난번에 어디까지 했는지 보고 적을 수 있어요. 바꿀 자리도 거기서 찾아요.')
                 : el('span', `${teacherName(tid)} 선생님 시간표는 보기만 합니다.`, !teacherReadOnly && " 내 시간표라면 위의 [이 선생님을 '나'로] 를 누르세요.")),
             el('div.tt-wrap', el('table.tt', el('thead', head), el('tbody', rows))),
             picked && picked.cands.length > 0 && el('section.tt-cands',
@@ -562,7 +568,7 @@ export function openPeriods() {
 function swapsPop(anchor) {
     const swaps = [...(info?.swaps || [])].reverse();
     const list = el('ul.list.tt-swaps');
-    if (!swaps.length) list.append(el('li.empty', '아직 기록한 교체가 없습니다. 내 시간표에서 바꿀 수업을 누르세요.'));
+    if (!swaps.length) list.append(el('li.empty', '아직 기록한 교체가 없습니다. 내 시간표에서 바꿀 수업을 누르고 [바꿀 자리 찾기]를 누르세요.'));
     for (const sw of swaps) {
         const m0 = sw.moves[0];
         list.append(el('li', { onclick: () => { closePopover(); week = m0.from_date; picked = null; viewMode = 'teacher'; findPopup('timetable')?.rerender(); } },

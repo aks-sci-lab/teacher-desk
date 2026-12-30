@@ -4,16 +4,18 @@
 // - 카드를 누르면 그 자리 옆 작은 창(popover, 학사 학생 팝업과 같은 부품): 다음 차시·자료 · [N차시 했어요] · [진도표] · [시간표]
 // - 진도 체크는 묻지 않고 하고 알림의 [되돌리기] (흐름 검토 공통 규칙). 학생 정보 없음
 import { api } from '../api.js';
-import { el, guarded, toast, nowHm } from '../ui.js';
+import { el, guarded, toast, nowHm, todayIso } from '../ui.js';
 import { icon } from '../icons.js';
 import { showView, on } from '../shell.js';
 import { openPopover, closePopover } from '../popover.js';
 import { openLessons, classKey, linkChip } from './lessons.js';
 import { isOff, nameWidths } from './today-merge.js';
 import { evalName, markSeen } from './lesson-evals.js';
+import { logBox } from './lessonlog.js';
 
 let slots = null;          // /api/lessons/slots 결과 (브리핑을 다시 그릴 때마다 새로 읽음)
 let slotsAt = 0;
+on('lesson-log', () => { slotsAt = 0; });   // 수업 기록을 적으면 새로 읽음
 on('view', () => { slotsAt = 0; });   // [수업] 화면에서 진도를 고치고 돌아오면 새로 읽음
 
 async function loadSlots(force = false) {
@@ -72,11 +74,12 @@ function lessonPop(anchor, l, x, redraw) {
             slot?.slides && !slot.eval ? [el('dt.dev-only', '슬라이드'), el('dd.dev-only', `${slot.slides}장`,   // 개발 중 기능이라 개발자 모드에서만
                 el('button.btn.small', { type: 'button', title: '전체 화면으로 (Esc 로 끝)', onclick: () => { closePopover(); showDeck(slot, true); } }, icon('play'), '발표'),
                 el('button.btn.small', { type: 'button', onclick: () => { closePopover(); showDeck(slot); } }, '열기'))] : null),
+        logBox({ day: todayIso(), p: l.p, subj: l.subj.trim(), cls }, !(slot?.step || slot?.eval)),
         el('div.tl-pop-btns',
             slot?.step || slot?.eval ? el('button.btn.small.primary', { type: 'button', onclick: mark }, `✓ ${doneWord(slot)}`) : null,
             el('button.btn.small', { type: 'button', onclick: () => { closePopover(); openLessons({ subj: l.subj, cls }); } }, '진도표'),
-            el('button.btn.small', { type: 'button', title: '바꿀 수업을 누르면 바꿀 수 있는 자리가 나와요', onclick: () => { closePopover(); showView('timetable'); } }, '시간표에서 바꾸기')));
-    openPopover(anchor, { title: `${l.p}교시 · ${l.cls || ''} ${l.subj || ''}`.trim(), body, width: 340 });
+            el('button.btn.small', { type: 'button', title: '시간표에서 수업을 누르고 [바꿀 자리 찾기]', onclick: () => { closePopover(); showView('timetable'); } }, '시간표에서 바꾸기')));
+    openPopover(anchor, { title: `${l.p}교시 · ${l.cls || ''} ${l.subj || ''}`.trim(), body, width: 380 });
 }
 
 // 교시 카드 한 줄. r = today-merge arrange() 결과(timeline 에 지난/지금/다음 표시), s = 브리핑 자료
@@ -132,8 +135,9 @@ export function uncheckedLessons(r) {
         const key = `${l.subj}|${classKey(l.cls)}`;
         ended.set(key, [...(ended.get(key) || []), l]);
     }
-    return [...ended.values()].flatMap(list => {
-        const slot = slotOf(list[0]), n = slot?.done_today || 0;
+    return [...ended.values()].flatMap(all => {
+        const slot = slotOf(all[0]), list = all.filter(l => !slot?.logged?.includes(l.p));   // 어디까지 했는지 직접 적은 수업은 뺌
+        const n = slot?.done_today || 0;
         return (slot?.step || slot?.eval) && n < list.length ? [{ l: list[n], last: list.at(-1), slot }] : [];
     });
 }
