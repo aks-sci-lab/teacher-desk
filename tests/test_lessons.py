@@ -189,6 +189,33 @@ class LessonsCore(unittest.TestCase):
         self.assertEqual(lessonpaste.parse_lines(text, {"unit": 0, "body": 9}), r["rows"])        # 없는 칸이면 짐작한 대로
         self.assertEqual(lessonpaste.read("속도\n가속도")["cols"], [])
 
+    def test_paste_table_split_into_lines(self):
+        # 12-30: 칸마다 줄이 나뉘어 온 계획표에서 '12.31'·'목'·'09:00-12:30'·'1~4(4H)' 까지 차시가 되던 것
+        days = [("12.31\n목", "Ⅱ. 역학\n속도 소개\n힘을 이용해 문제를 해결"), ("1.4\n월", "Ⅲ. 열\n분자 운동"), ("1.5\n화", "수행평가"), ("1.6\n수", "Ⅳ. 파동\n간섭,\n회절")]
+        text = "\n".join(f"{d}\n09:00-12:30\n1~4(4H)\n{b}" for d, b in days)
+        want = [("Ⅱ. 역학", "속도 소개 / 힘을 이용해 문제를 해결"), ("Ⅲ. 열", "분자 운동"), ("수행평가", ""), ("Ⅳ. 파동", "간섭, 회절")]
+        head = "2026학년도 진도 계획\n날짜\n요일\n수업시간\n차시\n단원\n학습내용\n"
+        self.assertEqual(lessonpaste.parse_lines(text), want)
+        self.assertEqual(lessonpaste.parse_lines(head + text), want)
+        bare = lambda t: t.replace("Ⅱ. ", "").replace("Ⅲ. ", "").replace("Ⅳ. ", "")      # 단원에 번호가 없는 표
+        self.assertEqual(lessonpaste.parse_lines(head + bare(text)), [(bare(u), b) for u, b in want])
+        # 시각·요일 칸이 합쳐져 첫 줄에만 있어도 날짜마다 한 수업
+        self.assertEqual(lessonpaste.parse_lines("3.2\n월\n1교시\n속도\n3.3\n1교시\n가속도\n3.4\n1교시\n힘"), [("", "속도"), ("", "가속도"), ("", "힘")])
+        # 단원이 맨 앞 칸이면 묶지 않고 날짜·요일 줄만 뺌
+        self.assertEqual(lessonpaste.parse_lines("Ⅰ. 역학\n3.2\n월\n속도\n3.4\n수\n힘\nⅡ. 전기\n3.9\n월\n전하"),
+                         [("Ⅰ. 역학", "속도"), ("Ⅰ. 역학", "힘"), ("Ⅱ. 전기", "전하")])
+
+    def test_paste_plain_lines_stay(self):
+        # 손으로 쓴 여러 줄 글은 예전 그대로: 한 줄에 차시 하나
+        for text, want in (("금\n은\n구리\n수은", ["금", "은", "구리", "수은"]),
+                           ("1차시 속도\n2차시 가속도\n힘과 운동\n평가\n활동", ["속도", "가속도", "힘과 운동", "평가", "활동"]),
+                           ("3월 2일\n속도\n가속도\n3월 9일\n힘", ["3월 2일", "속도", "가속도", "3월 9일", "힘"])):
+            self.assertEqual(lessonpaste.parse_lines(text), [("", w) for w in want])
+
+    def test_paste_table_without_head_skips_time_and_hours(self):
+        text = "12.31\t목\t09:00-12:30\t1~4(4H)\tⅡ. 역학\t속도 소개\n1.4\t월\t09:00-12:30\t5~8(4H)\tⅢ. 열\t분자 운동\n1.5\t화\t09:00-12:30\t9~12(4H)\t수행평가\t"
+        self.assertEqual(lessonpaste.parse_lines(text), [("Ⅱ. 역학", "속도 소개"), ("Ⅲ. 열", "분자 운동"), ("수행평가", "")])
+
     def test_unpaste_keeps_other_steps_and_eval_spots(self):
         cid = lessons.add_course(self.db, "물리", ["2-1"])
         a = lessons.add_steps(self.db, cid, [("", "가"), ("", "나")])
