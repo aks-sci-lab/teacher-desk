@@ -3,7 +3,7 @@
 - 주소록: 켜진 쿨메신저 조직도를 읽기만 해서 앱 DB(cool_people)에 담아 둠. 쿨메신저가 꺼져 있어도 목록은 보임.
   [↻ 새로 읽기]를 누르거나, 하루 지난 목록이면 화면을 열 때 저절로 다시 읽음.
 - 쪽지 쓰기·답장(0.6.134): 메신저 오른쪽 칸에서 다 쓰고 [보내기] → /api/messenger/send 가 쿨메신저 쓰기 창을 뒤에서 채워
-  [보내기]까지 (여러 명·첨부·답장 모두, 선생님 결정 '모두 바로 보내기'). /api/messenger/compose 는 창만 열어 두는 옛 길.
+  [보내기]까지 (여러 명·첨부·답장 모두, 선생님 결정 '모두 바로 보내기').
   0.6.136 파일 탐색기·문서 창에서 고른 업무 폴더 파일은 /api/messenger/attach-work 로 보낼 파일 꾸러미에 넣어 쓰기 칸에 붙임.
 - 0.6.145 받은 쪽지의 첨부를 끌어 업무 폴더의 폴더에 놓으면 /api/messenger/save-attach 가 그 폴더에 저장
   (받아 둔 첨부는 옮기고, 아직이면 쿨메신저가 받게 한 뒤 — 학교 PC).
@@ -122,25 +122,6 @@ def _fresh_work_file(folder, rel):
     except ValueError:
         return None
     return p if p.is_file() else None
-
-
-@api("POST", "/api/messenger/compose")
-def messenger_compose(app, q, body):
-    """주소록 사람(들)에게 쿨메신저 쓰기 창을 열어 둠. [보내기]는 선생님이 쿨메신저 창에서."""
-    from .. import coolcompose, coolsend
-    people = _people(app, body.get("people"))
-    need(people, "받는 사람을 골라 주세요")
-    draft = coolcompose.Draft(people=people, title=text_field(body.get("title"), "제목", coolsend.TITLE_LIMIT),
-                              body=text_field(body.get("body"), "내용", coolsend.BODY_LIMIT))
-    try:
-        got = _a11y_retry(app, lambda: coolcompose.fill(draft, ui=_ui(), send=False, log=app.db.log, via="메신저"))
-    except coolsend.Busy as e:
-        raise ApiError(409, str(e)) from e
-    except coolsend.A11yOff as e:   # 0.6.125 본문을 넣으려다 쿨메신저 접근성이 꺼져 있음
-        raise ApiError(423, str(e)) from e
-    except coolsend.SendError as e:
-        raise ApiError(400, str(e) + (" 쪽지 창은 PC 에 열어 두었습니다." if e.left_open else "")) from e
-    return {"text": "쿨메신저 쪽지 창을 열었습니다. 쓰고 [보내기]를 눌러 주세요.", "notes": got["notes"]}
 
 
 def _a11y_retry(app, send):

@@ -1,7 +1,6 @@
 // 오른쪽 AI 채팅창 (0.6.33~0.6.147): 화면·업무 폴더·첨부 파일(엑셀·PDF·한글 등) 참고, 메뉴·문서 단위 대화, 일 시키기 카드, 🧠 기억(aidock-memo.js).
 import { settingsBtn, showFail } from './gosettings.js';
 import { api } from './api.js';
-import { askBrowser } from './browser-ai.js';
 import { el, clear } from './ui.js';
 import { on, showView, getLayout, setLayout, activeTabInfo } from './shell.js';
 import { store, folderUse, folderOn, tidyOn } from './store.js';
@@ -33,7 +32,7 @@ export { screenText };
 const $ = id => document.getElementById(id);
 const WORK = { local: '이 PC의 LM Studio', claude_cli: 'Claude Code CLI', gemini_cli: 'Gemini CLI', codex_cli: 'Codex CLI', agy_cli: 'Antigravity CLI',
     openai: 'OpenAI API', anthropic: 'Claude API', gemini: 'Gemini API', compat: 'OpenAI 호환 API' };
-const GENERAL = { local: '이 PC의 LM Studio', browser: '브라우저 내장 AI', openai: 'OpenAI (외부)', anthropic: 'Claude API (외부)',
+const GENERAL = { local: '이 PC의 LM Studio', openai: 'OpenAI (외부)', anthropic: 'Claude API (외부)',
     gemini: 'Gemini API (외부)', compat: 'OpenAI 호환 API (외부)', claude_cli: 'Claude Code CLI (외부)', gemini_cli: 'Gemini CLI (외부)', codex_cli: 'Codex CLI (외부)', agy_cli: 'Antigravity CLI (외부)' };
 const EXTERNAL = new Set(['openai', 'anthropic', 'gemini', 'compat', 'claude_cli', 'gemini_cli', 'codex_cli', 'agy_cli']);
 const SCREEN_KEY = 'desk.dock.screen';
@@ -294,7 +293,7 @@ function build() {
     };
     const moreDeps = { run, busy: taskDeps.busy, setBusy: v => { busy = v; send.disabled = v; if (!v) menuScope.flush(); }, setAnswer,
         menu: () => menuScope.current().menu, conv: () => conv,
-        general: () => { const g = generalProvider(); return g === 'browser' || (EXTERNAL.has(g) && !store.settings.ai_external_ok) ? '' : g; },
+        general: () => { const g = generalProvider(); return EXTERNAL.has(g) && !store.settings.ai_external_ok ? '' : g; },
         save: (t, r, id) => saveTurn(t.q, withCut(r.text, r.cut), { conv: id, screen: t.screen, fix: true }) };
     runTaskImpl = guard(spec => runTask(spec, taskDeps));
     // 🪄 양식 채우기·📝 새 문서 바로 쓰기 (aidock-docjobs.js)
@@ -404,8 +403,6 @@ function build() {
                 r = await run.post(path, req);
                 menuScope.setFold(r.summary || null);
                 if (r.folding) menuScope.foldSoon();
-            } else if (g === 'browser') {
-                r = { text: await askBrowser(text, { progress: m => { pending.body.textContent = m; } }) };
             } else {
                 // 리뷰 반영: 같은 AI 로 나눈 일반 질문만 이어 붙임 (로컬 AI 대화가 외부로 자동으로 가지 않게)
                 const history = turns.filter(t => !t.screen && t.provider === g).slice(-4).map(({ q, a }) => ({ q, a }));

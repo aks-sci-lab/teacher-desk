@@ -1,16 +1,15 @@
-// 📥 업무 수신함: 쿨메신저·에듀파인·직접 입력 → 날짜·마감 추출 → 분류 → 일정
+// 📥 공문·직접 넣은 자료 창·붙여넣기·수집 (예전 받은 자료 목록 화면은 12-08 미사용으로 제거 — 찾기로 조회)
 import { api } from '../api.js';
-import { el, clear, toast, guarded, dayLabel, debounce, catBadge, srcBadge, todayIso, parseIso, ddayInfo, markDates, modal, WD, CATEGORIES, SOURCE_NAMES, askConfirm, whenLabel } from '../ui.js';
+import { el, clear, toast, guarded, dayLabel, debounce, catBadge, srcBadge, todayIso, parseIso, ddayInfo, markDates, WD, CATEGORIES, SOURCE_NAMES, askConfirm, whenLabel } from '../ui.js';
 import { icon } from '../icons.js';
-import { registerView, openTab, refreshSide, findTab, setBadge, emit, on, openPopup, showTabWhere } from '../shell.js';
-import { loadState, store } from '../store.js';
+import { findTab, emit, openPopup } from '../shell.js';
+import { store } from '../store.js';
 import { itemActs, madeLine } from './itemacts.js';
 import { openItemWin } from './itemwin.js';
 import { markDatesIn, forgetDates } from './msgdates.js';
 import { itemReader, aiSummary, openItemFile } from '../readable.js';
 import { openOriginal, openFile, imageGrid } from './inbox-original.js';
 import { undoToast } from '../undo.js';
-import { josa } from '../josa.js';
 import { openEventPop } from '../eventpop.js';
 import { eventEditor } from './evcedit.js';
 import { openDocument } from './fileview.js';
@@ -18,19 +17,6 @@ import { fileMark } from './msgcompose.js';
 
 // 에듀파인에서 받은 파일 이름 앞 '(학교-123 (붙임1) 기관) ' → '붙임1 ' (desk/collect.py P_EDU_PREFIX 와 같게)
 const EDU_PREFIX = /^\([^()]*\((본문|붙임\s*\d*|첨부\s*\d*)\)[^)]*\)\s*/;
-
-let filter = { status: 'active', source: '' };
-let items = [];
-// 골라서 지우기 (목록 위 🗑 → 고르기 → [n건 지우기])
-let pickMode = false;
-const picked = new Set();
-
-export async function loadItems() {
-    const q = new URLSearchParams({ status: filter.status });
-    if (filter.source) q.set('source', filter.source);
-    items = await api.get(`/api/items?${q}`);
-    return items;
-}
 
 export const collectNow = guarded(async () => {
     toast('수집을 시작합니다…');
@@ -41,117 +27,8 @@ export const collectNow = guarded(async () => {
     emit('data-changed');
 });
 
-// 체크 = 이 메시지의 일정을 달력·브리핑에 등록 (체크를 풀면 빠짐, 일정 자체는 남음)
-const setRegistered = guarded(async (id, on) => {
-    await api.patch(`/api/items/${id}`, { registered: on });
-    toast(on ? '일정 후보를 모두 달력에 넣었어요' : '이 자료의 일정을 달력에서 뺐어요');
-    emit('data-changed');
-    findTab(`item-${id}`)?.rerender();
-});
-
 // 이 자료의 일정이 모두 달력에 있는지: 통째로 넣었거나(registered), 날짜를 하나씩 골라 모두 넣었거나(picked)
 const allIn = (it, total, picked) => !!it.registered || (total > 0 && picked === total);
-
-// ---------------------------------------------------------------- 목록 패널
-function renderSide(body, actions) {
-    actions.append(
-        el('button.icon-btn', { title: '직접 붙여넣기', onclick: openPaste }, icon('plus')),
-        el('button.icon-btn', { title: '지금 수집', onclick: collectNow }, icon('refresh')),
-        el('button.icon-btn', { title: pickMode ? '고르기 끝내기' : '골라서 지우기', className: pickMode ? 'icon-btn on' : 'icon-btn',
-            onclick: () => { pickMode = !pickMode; picked.clear(); refreshSide(); } }, icon('trash')));
-    const chip = (key, value, label) => el('button.chip', {
-        className: filter[key] === value ? 'chip on' : 'chip',
-        onclick: guarded(async () => { filter[key] = value; await loadItems(); refreshSide(); }),
-    }, label);
-    body.append(
-        el('div.filters', chip('status', 'active', '안 끝냄'), chip('status', 'done', '끝냄'), chip('status', 'archived', '숨긴 것'), chip('status', 'all', '전체')),
-        el('div.filters', chip('source', '', '받은 자료 전체'), chip('source', 'cool', '쿨메신저 받음'), chip('source', 'cool_sent', '쿨메신저 보냄'), chip('source', 'edufine', '공문'), chip('source', 'paste', '직접')));
-    const unread = items.filter(it => it.status === 'new');
-    if (unread.length) {
-        const label = [filter.source && (SOURCE_NAMES[filter.source] || filter.source), `안 읽은 ${unread.length}건`].filter(Boolean).join(' ');
-        body.append(el('div.row', { style: 'padding: 2px 4px 6px' },
-            el('button.btn.small', { title: '지금 목록에 보이는 안 읽은 항목만 읽음으로 바꿉니다. 일정 등록·완료 처리는 바뀌지 않습니다.',
-                onclick: guarded(async () => {
-                    if (!(await askConfirm(`${label}을 모두 읽음으로 바꿀까요?\n(일정 등록·업무 완료는 바뀌지 않고, 이후 새로 도착한 자료는 안 읽음으로 남습니다)`, { title: '모두 읽음으로', ok: '읽음으로' }))) return;
-                    const r = await api.post('/api/items/mark-read', { ids: unread.map(it => it.id) });
-                    toast(`${r.marked}건을 읽음으로 바꿨습니다`);
-                    await loadItems();
-                    refreshSide();
-                    emit('data-changed');
-                }) }, `${unread.length}건 모두 읽음`)));
-    }
-    if (pickMode) {   // 고르기 줄: 몇 건 골랐는지 · 모두 고르기 · 지우기 · 취소
-        const deleteNow = guarded(async () => {
-            if (!picked.size) return toast('지울 항목을 먼저 고르세요');
-            if (!(await askConfirm(`고른 ${picked.size}건을 지울까요?\n각 항목의 일정 후보도 함께 지워지고, 되돌릴 수 없습니다.\n(같은 파일·쪽지를 다시 가져오지는 않습니다)`, { title: '고른 자료 지우기', ok: '지우기', danger: true }))) return;
-            const r = await api.post('/api/items/delete', { ids: [...picked] });
-            toast(`${r.deleted}건을 지웠습니다`);
-            pickMode = false;
-            picked.clear();
-            await loadItems();
-            refreshSide();
-            emit('data-changed');
-        });
-        body.append(el('div.pick-bar',
-            el('span', `${picked.size}건 고름`),
-            el('button.btn.small', { onclick: () => { (picked.size === items.length ? picked.clear() : items.forEach(it => picked.add(it.id))); refreshSide(); } },
-                picked.size === items.length && items.length ? '모두 풀기' : '모두 고르기'),
-            el('button.btn.small.danger', { onclick: deleteNow, disabled: !picked.size }, icon('trash'), `${picked.size}건 지우기`),
-            el('button.btn.small', { onclick: () => { pickMode = false; picked.clear(); refreshSide(); } }, '취소')));
-    }
-    const list = el('ul.list');
-    if (!items.length) {
-        list.append(el('li.empty', filter.status === 'active'
-            ? '처리할 항목이 없습니다. 위의 + 로 메시지를 붙여넣거나 ↻ 로 수집하세요.' : '항목이 없습니다.'));
-    }
-    for (const it of items) {
-        const inCal = allIn(it, it.event_count, it.picked_count);
-        const togglePick = () => { picked.has(it.id) ? picked.delete(it.id) : picked.add(it.id); refreshSide(); };
-        list.append(el('li', {
-            className: ['reg', it.status === 'new' && 'unread', !pickMode && findTab(`item-${it.id}`) && 'on', pickMode && picked.has(it.id) && 'picked'].filter(Boolean).join(' '),
-            onclick: pickMode ? togglePick : () => openItem(it.id),
-        },
-        pickMode
-            ? el('input.pick', { type: 'checkbox', checked: picked.has(it.id), title: '삭제할 항목으로 고르기 (체크한 항목을 아래 [지우기]로 지웁니다)', 'aria-label': '삭제할 항목으로 고르기',
-                onclick: e => e.stopPropagation(), onchange: togglePick })
-            : null,
-        !pickMode && el('button.row-del', { title: '이 항목 지우기', onclick: guarded(async e => {
-            e.stopPropagation();
-            if (!(await askConfirm(`${josa(`「${it.title}」`, '을')} 지울까요?\n일정 후보도 함께 지워지고, 되돌릴 수 없습니다.`, { title: '자료 지우기', ok: '지우기', danger: true }))) return;
-            await api.del(`/api/items/${it.id}`);
-            closeItemTabs(it.id);
-            await loadItems();
-            refreshSide();
-            emit('data-changed');
-        }) }, icon('trash')),
-        el('div.body',
-            // 0.6.52 맨 위 줄: 어디서(출처) · 누가(보낸 사람) · 언제 — 메일 프로그램처럼 보낸 사람을 먼저
-            el('div.from-row', srcBadge(it.source), whoInline(it.who, it.source === 'edufine'), el('span.when', whenLabel(it.received_at))),
-            el('span.ttl', it.title),
-            (it.ai_line || it.preview) && el('span', { className: it.ai_line ? 'ai-line' : 'ai-line preview' }, it.ai_line || it.preview),
-            el('span.meta', catBadge(it.category),
-                // 달력에 넣기: 예전 체크 칸은 '고르기'로 헷갈려서 글자 단추로 (0.6.20). 일정이 있는 자료에만
-                !pickMode && (it.event_count || it.registered) ? el('button', {
-                    className: `cal-chip${inCal ? ' on' : ''}`, 'aria-pressed': inCal ? 'true' : 'false',
-                    title: inCal ? '달력·브리핑에 들어가 있습니다. 누르면 뺍니다' : `누르면 일정 후보 ${it.event_count}건을 모두 달력·브리핑에 넣습니다 (자료는 그대로)`,
-                    onclick: e => { e.stopPropagation(); setRegistered(it.id, !inCal); },
-                }, icon('calendar'), inCal ? `달력에 있음 ${it.event_count || ''}`.trim()
-                    // 날짜 하나씩 골라 넣은 자료는 몇 개 넣었는지 (누르면 나머지도 모두 넣기)
-                    : it.picked_count ? `${it.picked_count}/${it.event_count} 넣음` : `모두 넣기 ${it.event_count}`) : null,
-                it.next_deadline && el('span.dl', `마감 ${dayLabel(it.next_deadline)}`)))));
-    }
-    body.append(el('p.small.muted', { style: 'margin: 6px var(--pad)' }, '넣은 일정만 달력·브리핑에 들어갑니다. 자료를 열어 날짜마다 [넣기], 또는 여기서 [모두 넣기].'), list);
-}
-
-// 보낸 사람 (보낸 쪽지는 받는 사람): 목록 한 줄용. '이도윤(이도윤)' 은 서버에서 한 번만으로 정리됨
-function whoInline(who, compact = false) {
-    if (!who) return null;   // 직접 입력·보낸 사람 칸이 없는 자료는 출처만
-    return el('span.who', { title: `${who.role === 'to' ? '받는 사람' : '보낸 사람'}: ${who.name}${who.detail ? ` (${who.detail})` : ''}` },
-        who.role === 'to' && el('span.who-lbl', { 'aria-label': '받는 사람' }, '→'),   // 좁은 목록이라 화살표만 (마우스를 올리면 '받는 사람')
-        el('b.who-name', who.name),
-        // 공문은 기관 이름이 길어 목록에서는 기관만 (부서는 마우스를 올리면·열어 보면)
-        who.detail && !compact && el('span.who-detail', who.detail));
-}
 
 // 열어 본 화면의 보낸 사람 줄: 이름 첫 글자 동그라미 + 이름(굵게) + 부서·직위
 const stripWhoLine = body => (body || '').replace(/\n*\((?:보낸|받는) 사람:\s*[^\n]*\)\s*$/, '');
@@ -248,31 +125,6 @@ function openItemPage(id, first) {
         },
     };
     return document.querySelector('.modal-back') ? openPopup(spec) : openItemWin(spec);
-}
-
-// 쓰지 않음(12-08): 예전 수신함 화면의 탭으로 열기. 살릴 때 openItem 이 이 함수를 부르게 되돌리고, 수신함 화면(registerView)에 메뉴 단추(noMenu)를 다시 달 것
-function openItemTab(id, first) {
-    const pinnedId = `item-${id}`;
-    const pinned = findTab(pinnedId);
-    const tabId = pinned?.id === pinnedId ? pinnedId : 'item-preview';
-    const spec = {
-        id: tabId, itemId: id, title: '…', view: 'inbox', preview: tabId === 'item-preview', refresh: true,
-        doc: { key: `item:${id}`, path: '', title: '받은 자료' },
-        render(pane, tab) {
-            pane.append(el('p.muted', '불러오는 중…'));
-            guarded(async () => {
-                const it = first || await api.get(`/api/items/${id}`);
-                first = null;   // 다시 그릴 때(새로 고침)는 새로 받음
-                if (tab.spec !== spec) return;
-                tab.setTitle(it.title);
-                tab.setDoc?.({ key: `item:${id}`, path: '', title: it.title });
-                clear(pane);
-                renderItem(pane, tab, it);
-                emit('item-read', id);
-            })();
-        },
-    };
-    return openTab(spec);
 }
 
 function closeItemTabs(id) {
@@ -548,44 +400,3 @@ function eventCard(e, it, tab) {
     return card;
 }
 
-// 첨부파일은 PDF로 원래 서식, 일정의 원문 줄을 누르면 추출한 글자로.
-// 수신함 메뉴를 누르면 오른쪽에도 수신함 것을: 열어 둔 자료가 있으면 그것, 없으면 안내 (예전 화면이 남아 헷갈리지 않게, 0.6.20)
-function openInboxHome() {
-    if (showTabWhere(t => String(t.id).startsWith('item-'))) return;
-    openTab({ id: 'inbox-home', menu: true, title: '받은 자료', render(pane) {
-        const n = store.state?.counts?.new_items || 0;
-        pane.append(el('h1', '받은 자료'),
-            el('p.sub', n ? `새로 받은 자료 ${n}건이 있습니다. 왼쪽 목록에서 자료를 누르면 여기에 열립니다.` : '왼쪽 목록에서 자료를 누르면 여기에 열립니다.'),
-            el('div.row',
-                el('button.btn', { onclick: () => openPaste() }, icon('plus'), '메시지·공문 붙여넣기'),
-                el('button.btn', { onclick: () => collectNow() }, icon('refresh'), '지금 수집')));
-    } });
-}
-
-// 0.6.146 선생님 "수신함 기능은 없어도 될거 같은데" → 결정 '위쪽 메뉴에서만 빼기': 쪽지는 왼쪽 💬 메신저, 새 쪽지·공문은 브리핑
-// '새로 받은 자료' 칸에 뜨므로 위쪽 메뉴 단추는 없앰(noMenu). 지난 자료 전체 목록은 그 칸의 [전체 보기 ›]로 이 화면. 수집은 그대로
-// 쓰지 않음(12-08, 선생님 "찾기로 충분"): 이 화면으로 부르는 길(브리핑 [전체 보기]·상태줄·쪽지·공문 열기)을 모두 끊어 둠. 지우지 않고 남김.
-// 살릴 때: today-inbox.js [전체 보기]·main.js 상태줄을 showView('inbox') 로, openItem 이 쪽지는 showMemo·공문은 openItemTab 을 부르게
-registerView({
-    id: 'inbox', icon: '📥', label: '받은 자료', noMenu: true,
-    renderSide,
-    open: openInboxHome,
-});
-
-async function refresh() {
-    await loadItems();
-    const st = await loadState();
-    setBadge('inbox', st.counts.new_items);
-    refreshSide();
-}
-
-// 쓰지 않는 화면이라 수신함이 보일 때만 새로 받음 (안 보일 때 바뀐 것은 열 때 한 번)
-let inboxShown = false, inboxStale = false;
-const refreshShown = guarded(async () => { if (!inboxShown) { inboxStale = true; return; } inboxStale = false; await refresh(); });
-on('view', id => { inboxShown = id === 'inbox'; if (inboxShown && inboxStale) refreshShown(); });
-on('data-changed', refreshShown);
-on('item-read', refreshShown);
-
-export async function initInbox() {
-    await loadItems();
-}

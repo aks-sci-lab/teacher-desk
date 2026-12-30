@@ -340,7 +340,7 @@ class ReadsMixin:
                     + (f"\n최근 오류: {self.last_error}" if self.last_error else "") + "\n"
                     + ("업무자료 요약·검색 (로컬): " if ai.work_provider(self.config) == "local" else "업무자료 요약·검색 (CLI): ") + ai_status
                     + "\n일반 질문: " + providers.PROVIDERS.get(self.config["ai_provider"], "설정 확인 필요")
-                    + (" · 텔레그램 실행 불가" if self.config["ai_provider"] == "browser" else " · /ask 질문")
+                    + " · /ask 질문"
                     + ("\nAI가 앞 질문에 답하는 중입니다." if self.asking else "")
                     + ("\n시간표 준비됨" if queries.my_lessons(self.db, self.config, today) is not None else "\n시간표 미등록")
                     + "\nAI 연결은 ⚙ 설정 → AI 에서 확인하세요.")

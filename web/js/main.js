@@ -1,6 +1,6 @@
 // 시작: 화면 틀 → 각 기능 등록 → 상태 불러오기 → 주기적으로 새로 고침
 import { guarded, toast } from './ui.js';
-import { showView, setBadge, applyLayout, setLayout, getLayout, orderViews, on, emit } from './shell.js';
+import { showView, applyLayout, setLayout, getLayout, orderViews, on, emit } from './shell.js';
 import { statusItem, setStatus, pollLogs } from './statusbar.js';
 import { loadState, loadStudents } from './store.js';
 import { setupAiAlert, showAiAlert } from './aialert.js';
@@ -8,7 +8,7 @@ import { stillActive, claim, watchWindow } from './singleton.js';
 import { initPasses, printPass } from './views/passes.js';
 import { initAbsences } from './views/absence.js';
 import './views/attendance.js';
-import { initInbox, collectNow } from './views/inbox.js';
+import { collectNow } from './views/inbox.js';
 import { initCalendar } from './views/calendar.js';
 import { initTimetable } from './views/timetable.js';
 import './views/today.js';
@@ -42,7 +42,7 @@ import './pagemotion.js';   // 12-21 P4 2차 칸 떠오름·굴리면 작아지�
 
 // 12-09 메뉴 6개: 브리핑·학사·수업(id 'lessons', 12-24 모두에게)·문서 작성·교육과정·평가 — 없는 id 는 건너뜀
 // 12-11 EF0: 문서 작성 다음에 에듀파인(7개, 설정 '메뉴'에서 끌 수 있음)
-orderViews(['today', 'messenger', 'inbox', 'calendar', 'timetable', 'attendance', 'classroom', 'lessons', 'search', 'documents', 'edufine', 'files', 'curriculum', 'exam', 'neis-fill', 'settings']);
+orderViews(['today', 'messenger', 'calendar', 'timetable', 'attendance', 'classroom', 'lessons', 'search', 'documents', 'edufine', 'files', 'curriculum', 'exam', 'neis-fill', 'settings']);
 
 // 12-08 디자인 D1: 화면 맨 아래 파란 상태 줄 — 왼쪽 쿨메신저·수집·안 읽은 쪽지, 오른쪽 AI·버전 (연결이 끊기면 줄 전체가 빨강)
 const connItem = statusItem('conn', { title: '업무 데스크 프로그램 연결 상태' });
@@ -94,7 +94,6 @@ function updateStatus(s) {
     setStatus('cloud', cloudLine(s.cloud), s.cloud?.message || '');
     cloudNotice(s.cloud);
     setStatus('new', `받은 자료 ${s.counts.new_items}`);   // 12-09 규칙 11: 안 읽은 것 + 할 일 남은 것
-    setBadge('inbox', s.counts.new_items);
 }
 // 드라이브(0.5.96): 자료를 통째로 받아 바꿨으면 화면을 새로 고치고, 읽기 전용·고르기 필요는 한 번 알림
 let cloudReload = null, cloudMode = null;
@@ -179,7 +178,7 @@ guarded(async () => {
     lastRunId = s.last_run ? s.last_run.id : 0;
     lastAbsence = s.counts.absences;
     lastManualEvents = s.counts.manual_events;
-    await Promise.all([loadStudents(), initPasses(), initAbsences(), initInbox(), initCalendar(), initTimetable()]);
+    await Promise.all([loadStudents(), initPasses(), initAbsences(), initCalendar(), initTimetable()]);
     if (!silentPrintId) showPrintRequests(s);
     showView(document.getElementById('app')?.dataset.view || 'today');   // 켜지는 사이에 다른 메뉴를 눌렀으면 그 메뉴로 (12-28)
     // 첫 실행이면 설정 도우미를 열고, 이미 설정해 쓰던 선생님께는 한 번만 안내 (0.5.79)
