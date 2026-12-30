@@ -1,13 +1,14 @@
 """진도 계획 붙여 넣기 읽기 (수업 진도표 [차시 넣기]).
 
 글 여러 줄이나 엑셀·한글 표에서 복사한 글(칸은 탭)을 [(단원, 차시 내용)] 으로 바꾼다.
-표는 줄마다 짐작하지 않고 **칸(세로줄)마다** 무엇인지 정한다: 머리줄이 있으면 머리 글로, 없으면 칸에 든 글 모양으로.
+칸마다 줄이 나뉘어 온 글은 lessoncells.py 가 먼저 수업마다 묶는다. 표는 줄마다 짐작하지 않고 **칸(세로줄)마다** 무엇인지 정한다: 머리줄이 있으면 머리 글로, 없으면 칸에 든 글 모양으로.
 그래서 '1주'·'3월'·'3.2~3.6'·성취기준 번호 칸은 단원·차시가 되지 않는다(2026-12-25 점검 36).
 넣기 전에 화면이 읽은 모습을 보여 주고, 짐작이 틀리면 선생님이 단원 칸·내용 칸을 고른다(cols).
 """
 
 import re
 
+from . import lessoncells
 from .lessons import _need
 from .tsvtext import one_line_cells
 
@@ -39,7 +40,8 @@ NOT_TEXT_CELL = re.compile(
     rf"|(?:\d{{1,2}}\s*월\s*)?(?:제\s*)?\d{{1,2}}(?:{_TO}\d{{1,2}})?\s*주(?:차|간)?(?:\s*\(.*\))?"
     rf"|\d{{1,2}}(?:{_TO}\d{{1,2}})?\s*월(?:\s*(?:초|중|말|중순|하순|상순))?"
     rf"|\d+(?:{_TO}\d+)?\s*(?:차시|교시|시간)"
-    r"|\d{1,2}\s*:\s*\d{2}(?:\s*~\s*\d{1,2}\s*:\s*\d{2})?"
+    rf"|\d{{1,2}}\s*:\s*\d{{2}}(?:{_TO}\d{{1,2}}\s*:\s*\d{{2}})?"
+    rf"|(?:\d+(?:{_TO}\d+)?\s*)?\(?\d+\s*(?:H|시간|차시)\)?"            # 1~4(4H)·4H
     rf"|(?:p{{1,2}}\.?|쪽)\s*\d+(?:{_TO}\d+)?|\d+(?:{_TO}\d+)?\s*(?:쪽|p)?"
     r"|\(?[월화수목금토일]\)?(?:요일)?", re.I)
 _CODE = r"\[?\d{1,2}[가-힣]+[ⅠⅡⅢIV\d]*(?:\s*-\s*\d{2}){1,2}\]?"       # 성취기준 번호 [12물리01-01]·10통과1-02-03
@@ -140,6 +142,16 @@ def read(text, cols=None):
             lines.append(("row", [c.strip() for c in raw.split("\t")]))
         elif raw.strip():
             lines.append(("line", raw.strip()))
+    if len(lines) > 3 and all(k == "line" for k, _ in lines):
+        plain = [v for _, v in lines]
+        got = lessoncells.group(plain, _is_head, lambda c: _rank(UNIT_HEADS, _head_key(c)) is not None, _unit_of)
+        if got:
+            rows, unit = [], ""
+            for u, body in got:
+                unit = u[:80] or unit
+                rows.append((unit, body[:200]))
+            return {"rows": rows, "cols": [], "unit": None, "body": None}
+        lines = [("line", v) for v in lessoncells.drop_marks(plain)]
     tables = _tables(lines)
     owner = {id(r): t for t in tables for r in t["rows"]}
     for t in tables:
