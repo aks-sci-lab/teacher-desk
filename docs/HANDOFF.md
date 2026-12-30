@@ -15,9 +15,9 @@
 - 주의: 피할 파일(`.dock*`·`lessons*`·`eval*`·`hwp*`)·규칙은 `docs/DESIGN-HANDOFF.md`, `docs/UI-RULES.md`.
 
 ## 수업·진도
-- 지금: 진도표(`web/js/views/lessons.js`)·전자칠판(`pass/board/`). 슬라이드(`web/js/slides/`·`desk/slide*.py`): 발표용은 평소 화면, 차시용은 개발자 모드.
-- 다음: 교실 PC 에서 파일 열기 → Claude API 원고(관문 1) → 실제 수업(관문 2). R2 드라이브는 학교 PC 확인 뒤, 활동지 L4.
-- 주의: 교과서 밖 추천은 다시 채점 전까지 개발자 모드만. 교과서 사본은 `data/books/` 에만.
+- 지금: 진도표(`views/lessons.js`)·수업 기록(`desk/lessonlog.py`)·전자칠판(`pass/board/`). 슬라이드(`web/js/slides/`): 발표용은 평소 화면, 차시용은 개발자 모드.
+- 다음: 칠판에서 슬라이드 발표·저절로 기록(계획 검토 뒤) → 디자인 입힌 실제 수업. R2 드라이브는 학교 PC 확인 뒤, 활동지 L4.
+- 주의: 교과서 밖 추천은 개발자 모드만. 교과서 사본은 `data/books/` 에만.
 
 ## 파일 정리
 - 지금: 정리 한 곳('🧹 정리 N' 팝업), 파일 줄 한 부품(`web/js/filerow.js`), 끌어 놓아 옮기기(`web/js/tidydrag.js`), 윈도우 탐색기용 '_최근 정리된 파일' 바로 가기(`desk/recentlinks.py`, 학교 PC 확인 전).

@@ -119,8 +119,8 @@ export function nowTimeText(d = new Date()) {
 }
 
 // 한글·워드·웹에서 복사한 표(HTML) → 2차원 글 배열. 병합 칸은 왼쪽 위에만 글, 나머지는 빈칸.
-export function htmlTableToRows(doc) {
-    const table = doc.querySelector('table');
+// cellText: 칸 안의 글을 읽는 법(수업 진도표는 칸 안 문단을 나눠 읽음, tablepaste.js)
+export function htmlTableToRows(doc, table = doc.querySelector('table'), cellText = td => (td.innerText ?? td.textContent ?? '').replace(/ /g, ' ').replace(/\s*\n\s*/g, ' ').trim()) {
     if (!table) return null;
     const grid = [];
     [...table.rows].forEach((tr, r) => {
@@ -128,7 +128,7 @@ export function htmlTableToRows(doc) {
         let c = 0;
         for (const td of tr.cells) {
             while (grid[r][c] !== undefined) c++;
-            const text = (td.innerText ?? td.textContent ?? '').replace(/ /g, ' ').replace(/\s*\n\s*/g, ' ').trim();
+            const text = cellText(td);
             const rs = Math.max(1, td.rowSpan || 1), cs = Math.max(1, td.colSpan || 1);
             for (let y = 0; y < rs; y++) {
                 grid[r + y] = grid[r + y] || [];

@@ -59,6 +59,8 @@ class CountTests(Waiting):
     def test_arrival_time_not_edit_time(self):
         """쿨메신저 첨부·USB 복사처럼 고친 날이 옛날이어도 켠 뒤에 들어오면 새 파일 (윈도우는 만든 시각이 새로 잡힘)."""
         self.start()
+        # 파일 시각은 몇 ms 단위로 끊겨 켠 시각보다 살짝 앞설 수 있으므로 켠 때를 1초 앞으로
+        self.db.set_meta(AUTO_META_SINCE, {**self.db.get_meta(AUTO_META_SINCE), "at": time.time() - 1})
         self.put("쿨메신저 받은파일/작년에 만든 서식.hwp", age=400 * 86400)
         self.assertEqual(self.count()["new"], 1)
 
