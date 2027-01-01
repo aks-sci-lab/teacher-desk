@@ -34,6 +34,16 @@ export const startUpdate = guarded(async () => {
     waitForRestart(st.latest);
 });
 
+// 지난 업데이트가 안 됐을 때: 까닭을 보여 주고 바로 다시 할 수 있게 (아래 막대의 ⚠ 를 누르면)
+export const showUpdateFailed = guarded(async () => {
+    const f = store.state?.update?.failed;
+    if (!f) return startUpdate();
+    if (!(await askConfirm(`${f.version} 으로 바꾸지 못해 지금 버전(${store.state.version})으로 다시 켰습니다.\n\n까닭: ${f.why}\n\n` +
+        '자료와 설정은 그대로입니다.', { title: '업데이트하지 못했습니다', ok: '다시 업데이트', cancel: '나중에' }))) return;
+    if (!store.state.update.available) await checkUpdate();
+    await startUpdate();
+});
+
 function waitForRestart(version) {
     const msg = el('p', '새 버전을 받아 바꾸는 중입니다…');
     const box = el('div.update-overlay', el('div.update-box',

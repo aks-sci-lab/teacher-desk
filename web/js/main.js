@@ -28,7 +28,7 @@ import { openSettings } from './lazyviews.js';
 import { cloudLine } from './views/cloud.js';
 import { maybeStartSetup } from './views/setup.js';
 import { api } from './api.js';
-import { startUpdate } from './update.js';
+import { showUpdateFailed } from './update.js';
 import { maybeShowWhatsNew } from './whatsnew.js';
 import { maybeShowStartNote } from './startnote.js';
 import './aidock.js';
@@ -54,7 +54,7 @@ on('memo-unread', n => setStatus('unread', n ? `받은 쪽지 ${n > 99 ? '99+' :
 statusItem('telegram', { dev: true, title: '텔레그램 설정', onclick: () => openSettings('telegram') });
 statusItem('cloud', { dev: true, title: '드라이브 여러 PC 이어 쓰기', onclick: () => openSettings('cloud') });
 setupAiAlert(statusItem);
-statusItem('update', { title: '새 버전이 있습니다. 누르면 업데이트합니다', onclick: startUpdate });
+statusItem('update', { title: '새 버전이 있습니다. 누르면 업데이트합니다', onclick: showUpdateFailed });
 statusItem('new', { dev: true, title: '받은 자료 = 안 읽은 것 + 할 일이 남은 것', onclick: () => import('./views/search.js').then(m => m.searchItems()) });
 statusItem('log', { dev: true, title: '수집·오류 기록 보기/숨기기', onclick: () => setLayout({ bottomVisible: !getLayout().bottomVisible }) });
 setStatus('log', '기록');
@@ -65,7 +65,7 @@ const AI_NAMES = { local: 'LM Studio', claude_cli: 'Claude', gemini_cli: 'Gemini
     openai: 'OpenAI', anthropic: 'Claude', gemini: 'Gemini', compat: 'OpenAI 호환' };
 const statusBar = document.getElementById('statusbar');
 
-let notifiedVersion = null;
+let notifiedVersion = null, toldFailed = false;
 function updateStatus(s) {
     setStatus('conn', '', '업무 데스크 프로그램 연결됨');
     connItem.classList.remove('bad');
@@ -86,8 +86,13 @@ function updateStatus(s) {
     setStatus('version', s.version || '');
     setStatus('telegram', `텔레그램 ${s.telegram.linked ? '연결됨' : s.settings.telegram_token_set ? '연결 대기' : '꺼짐'}`, s.telegram.status);
     const up = s.update;   // 새 배포가 있으면 아래 막대에 알림 (누르면 업데이트)
-    setStatus('update', up && up.available ? `⬆ 새 버전 ${up.latest} · 업데이트` : '');
-    if (up && up.available && up.latest !== notifiedVersion) {
+    const failed = up?.failed;
+    setStatus('update', failed ? `⚠ 업데이트 안 됨 · ${failed.version}` : up && up.available ? `⬆ 새 버전 ${up.latest} · 업데이트` : '',
+        failed ? '업데이트하지 못했습니다. 누르면 까닭을 보고 다시 할 수 있습니다' : '새 버전이 있습니다. 누르면 업데이트합니다');
+    if (failed && !toldFailed) {
+        toldFailed = true;
+        toast(`${failed.version} 으로 업데이트하지 못했습니다. 아래 막대의 ⚠ 를 누르면 까닭이 보입니다.`, 'error', 12000);
+    } else if (up && up.available && up.latest !== notifiedVersion) {
         notifiedVersion = up.latest;
         toast(`새 버전 ${up.latest} 이 나왔습니다. 아래 막대의 ⬆ 를 누르면 업데이트합니다.`, 'info', 9000);
     }

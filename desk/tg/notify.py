@@ -546,8 +546,13 @@ class NotifyMixin:
     def announce_update_result(self):
         """텔레그램으로 시작한 업데이트가 끝나 다시 켜졌을 때 알림 (밖에서 보고 있어도 끝난 줄 알도록)."""
         target = self.db.get_meta("telegram_update_pending")
-        if not target or not self.chat_id:
+        failed = self.update_failed   # 화면에서 누르거나 켤 때 저절로 시작한 업데이트의 실패 (desk.py 가 켤 때 넣음)
+        self.update_failed = None
+        if not self.chat_id:
             return False
+        if not target:
+            return bool(failed) and self.alert(RED, "업데이트 실패", f"⚠ 업무 데스크를 {failed['version']} 으로 바꾸지 못해 {VERSION} 으로 다시 켰습니다.\n"
+                                               f"까닭: {failed['why']}\n자료와 설정은 그대로입니다.", buttons=self.update_buttons(failed["version"]))
         self.db.set_meta("telegram_update_pending", None)
         mid, done = self.db.get_meta("telegram_update_msg"), f"✅ 업무 데스크가 {VERSION} 으로 업데이트되어 다시 켜졌습니다."
         self.db.set_meta("telegram_update_msg", None)
@@ -559,7 +564,8 @@ class NotifyMixin:
                 pass
         if VERSION == target:
             return self.alert(QUIET, "업데이트 끝남", done)
-        return self.alert(RED, "업데이트 실패", f"⚠ 업데이트가 끝나지 않은 것 같습니다 (목표 {target}, 지금 {VERSION}). PC 의 업데이트 창을 확인하세요.")
+        return self.alert(RED, "업데이트 실패", f"⚠ 업데이트가 끝나지 않은 것 같습니다 (목표 {target}, 지금 {VERSION})."
+                          + (f"\n까닭: {failed['why']}" if failed else " PC 의 업데이트 창을 확인하세요."))
 
     def announce_menu(self):
         """메뉴(아래 단추 판·'/' 목록·☰ 메뉴)가 바뀐 버전으로 처음 켜지면 새 아래 단추 판을 보낼 차례로 적음 (0.6.10).

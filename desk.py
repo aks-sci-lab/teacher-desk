@@ -15,7 +15,7 @@ import sys
 import types
 from contextlib import nullcontext
 
-from desk import VERSION, applog, background, examgate, fileorg, fullbackup, safestart, updater, visits
+from desk import VERSION, applog, background, closing, examgate, fileorg, fullbackup, safestart, updater, visits
 from desk.collect import SOURCES, Collector, diagnose
 from desk.config import APP_DIR, Config
 from desk.db import DB
@@ -48,6 +48,11 @@ def main(argv=None):
         print(f"PDF 읽기(pypdf): {'준비됨' if pdf else '없음'}")
         return 0
 
+    # 파일을 바꾸는 중에 한 번 더 켜면 물러남 (업데이트 창이 곧 켬 — 그때는 --no-update-check 라 여기서 막히지 않음)
+    if not (args.no_update_check or args.collect or args.diagnose) and updater.under_way():
+        print("새 버전으로 바꾸는 중입니다. 끝나면 저절로 켜집니다.")
+        return 0 if args.background else updater.EXIT_UPDATING
+
     # 코드 분석 리포트 ④: 설정·자료 파일이 깨져 있어도 켜지게 (깨진 파일은 옆으로 옮기고 백업으로 — desk/safestart.py)
     try:
         config = Config(args.config)
@@ -69,6 +74,7 @@ def main(argv=None):
     except OSError as e:
         return cannot_open(e)
     db = DB(config.data_dir / "desk.db")
+    ending = closing.Closing(updater.LOG_FILE)   # 업데이트하려고 끌 때 꼭 꺼지게
     try:
         lock = nullcontext(True) if args.collect or args.diagnose else background.single_instance(config["port"])
         with lock as first:
@@ -78,10 +84,12 @@ def main(argv=None):
                     window.show_ui(config["port"], config.data_dir, config["app_window"], config.get("ui_web", True))
                 print("업무 데스크가 이미 실행 중입니다.")
                 return 0
-            return run(args, config, db)
+            return run(args, config, db, ending)
     finally:
         applog.shutdown()   # 사용 기록 파일을 닫음 (업데이트로 일찍 끝날 때도 — 윈도우는 열린 파일을 못 지움)
+        ending.step("자료 파일 닫기")
         db.close()  # 업데이트 창이 프로그램 파일을 바꾸기 전에 자료 파일을 닫아 둠
+        ending.closed()
 
 
 def cannot_open(error):
@@ -90,7 +98,7 @@ def cannot_open(error):
     return 1
 
 
-def run(args, config, db):
+def run(args, config, db, ending):
 
     if args.diagnose:
         folder = config[SOURCES[args.diagnose]]
@@ -120,6 +128,7 @@ def run(args, config, db):
             db.log(f"자동 업데이트 시작: {VERSION} → {latest['version']}")
             try:
                 updater.start_update(APP_DIR)
+                updater.remember(db, latest["version"])
                 return updater.EXIT_UPDATING
             except (updater.updsig.SignatureError, OSError, ValueError) as e:   # 0.6.158: 서명이 안 맞으면 지금 버전으로 그냥 켬
                 print(f"업데이트하지 않고 지금 버전으로 켭니다: {e}")
@@ -162,6 +171,8 @@ def run(args, config, db):
     app.shutdown = httpd.shutdown
     exam_httpd = examgate.start(config["port"], log=db.log, config=config, db=db)   # 0.6.124 평가 앱 전용 두 번째 문(포트+1), 0.6.122 AI 연결
     app.update_checker = updater.Checker(VERSION, APP_DIR, on_new=bot.notify_update)
+    app.update_checker.failed = bot.update_failed = updater.settle(db)   # 지난 업데이트가 안 됐으면 알림
+    app.closing = ending
     bot.updates = types.SimpleNamespace(   # 텔레그램에서 새 버전 확인·업데이트 (같은 검사·같은 순서)
         state=app.update_checker.state, check=app.update_checker.check,
         apply=lambda force: apply_update(app, force, via="텔레그램"))
@@ -203,6 +214,7 @@ def run(args, config, db):
     except KeyboardInterrupt:
         pass
     finally:
+        ending.step("뒤에서 도는 일 멈추기")
         app.item_ai.stop()
         awake.stop()
         cool_power.stop_loop()
@@ -223,7 +235,8 @@ def run(args, config, db):
             exam_httpd.shutdown()
             exam_httpd.server_close()
         db.log("업무 데스크 종료")
-        cloud.shutdown()   # 마지막 기록까지 올리고 잠금을 풂 (켠 경우만, 못 올리면 다음에 켤 때 올림)
+        ending.step("드라이브에 마지막 자료 올리기")
+        closing.cloud_later(cloud) if ending.updating else cloud.shutdown()   # 마지막 기록까지 올리고 잠금을 풂 (켠 경우만, 못 올리면 다음에 켤 때 올림)
     return 0
 
 
