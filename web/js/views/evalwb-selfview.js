@@ -5,7 +5,8 @@
 import { api } from '../api.js';
 import { el, clear, toast, guarded, modal, askConfirm } from '../ui.js';
 import { runDockTask } from '../aidock.js';
-import { csvButtons } from './evalwb-seats.js';
+import { csvButtons, qrUrl } from './evalwb-seats.js';
+import { qrDataUrl } from './passes.js';
 import { pullLine } from './evalwb-pull.js';
 import { missingButton } from './evalmissing.js';
 
@@ -115,6 +116,18 @@ export function selfView(wb) {
                 ...csvButtons(d.id, d, `${d.title}${cls.name ? `_${cls.name}` : ''}`),
                 el('button.btn', { type: 'button', title: '오른쪽 AI 채팅창에 요약 — 데스크 AI 설정 그대로, 학생 이름은 보내지 않아요', onclick: summary }, '🤖 이 반 AI 요약'))),
         body);
+    // 다른 기기로 들어와 앞 글이 안 보이는 학생(2026-12-30): 글이 가장 많은 자리를 비우고, 그 자리로 들어가는 QR 을 그 학생에게만 보여 줌
+    const carryOn = guarded(async s => {
+        if (!(await askConfirm({ title: '새 기기에서 이어 쓰기', message: `${nameOf(s)} 학생이 지금 이 자리에 있나요? 앞 글을 쓰던 기기에서는 더 쓸 수 없게 되고, 다음에 뜨는 QR 을 찍은 기기에서 이어 써요. 쓴 글은 지워지지 않아요.`, ok: '이어 쓰기 QR 보기' }))) return;
+        await api.post(`/api/evalwb/${d.id}/seat`, { action: 'release', code: s.code });
+        const url = qrUrl(d.cloud_eval.url, s.code);
+        const src = await qrDataUrl(url);
+        modal({ title: `${nameOf(s)} · 이어 쓰기 QR`, body: el('div.sv-carry',
+            src ? el('img', { src, alt: '이어 쓰기 QR', width: 260, height: 260 }) : el('p', 'QR 을 만들지 못했어요(인터넷 확인). 주소를 복사해 주세요.'),
+            el('p', '학생이 이 QR 을 찍고 [입장하기]를 누르면 앞 글이 나와요.'),
+            el('p.small.muted', '먼저 찍고 들어간 기기가 이 글의 주인이 돼요. 이 학생에게만 보여 주세요. 다음에도 공통 QR 말고 이 주소로 들어와야 해요.'),
+            el('button.btn', { type: 'button', onclick: guarded(async () => { await navigator.clipboard.writeText(url); toast('이 학생의 이어 쓰기 주소를 복사했어요.'); }) }, '🔗 주소 복사')) });
+    });
     async function load() {
         const v = await api.get(`/api/evalwb/${d.id}/selfview`);
         paint(v);
@@ -167,6 +180,7 @@ export function selfView(wb) {
                 el('p.small.muted', '기기나 브라우저를 바꿔 들어오면 앞 글이 안 보여 새로 쓰게 돼요. 많이 쓴 기록을 바탕으로 빈 칸을 채워 모았고, 원래 기록은 그대로 있어요.'),
                 s.seats.map(x => el('div.small', `${x.submitted_at ? '제출' : LABEL[x.status] || x.status}${when(x) ? ` ${when(x)}` : ''} · 쓴 칸 ${x.wrote} · 코드 ${x.code}`))) : null,
             el('div.row', el('span.small.muted', `${s.submitted_at && s.status !== 'submitted' ? '제출(고치는 중)' : LABEL[s.status] || s.status} · 인증코드 ${s.code}`), el('span.grow'),
+                open && s.status !== 'new' ? el('button.btn.small', { type: 'button', title: '앞 글이 안 보이는 학생이 새 기기에서 이어 쓰게', onclick: () => carryOn(s) }, '📱 새 기기에서 이어 쓰기') : null,
                 el('button.btn.small', { type: 'button', title: '생활기록부(세특) 쓸 때 참고하도록 이 학생 글 전체를 복사', onclick: copy }, '📋 세특 참고로 복사'))) });
     }
     load().catch(e => clear(body, el('div.wb-card-box', el('h3', '받은 답을 불러오지 못했어요'), el('p.small', e.message || String(e)))));

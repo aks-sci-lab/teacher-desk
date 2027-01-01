@@ -18,7 +18,7 @@ const LABEL = { new: '입장 전', in: '입장', writing: '쓰는 중', submitte
 // 낸 뒤에 조금 고치고 [다시 제출]을 안 누른 학생: 학생 화면은 '제출했어요'이므로 여기서도 낸 것으로(점검 19)
 const stLabel = x => (x.submitted_at && x.status !== 'submitted' ? '제출(고치는 중)' : LABEL[x.status] || x.status);
 const ST = { open: '열림', closed: '닫힘', gone: '클라우드에서 지움' };
-const qrUrl = (url, code) => `${url}&c=${encodeURIComponent(code)}`;
+export const qrUrl = (url, code) => `${url}&c=${encodeURIComponent(code)}`;
 
 // ---------------------------------------------------------------- ③ 명렬·쪽지
 // 자리표를 새로 읽으면(30초마다) 이 카드도 같이 바뀌게 wb.paintRoster 를 둠(점검 20·72: 반 칩을 다시 눌러야 바뀌었음). 달라진 것이 있을 때만 다시 그림

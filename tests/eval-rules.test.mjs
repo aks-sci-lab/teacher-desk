@@ -386,6 +386,35 @@ if (!FS || !AUTH) {
         await denied(mk('SELFCODE000005', {}), '닫힌 설문');
     });
 
+    test('공통 QR 설문: 선생님이 옛 자리를 비우면, 새 자리를 만든 기기도 옛 자리 코드로 들어와 앞 글을 이어 쓴다', async () => {
+        const SID = 'evalself3333bbbb4444';
+        const rel = `evals/${SID}`;
+        const sh = normalizeSheet({ ...SHEET, id: SID });
+        const self = { selfSeat: { sid: '10101', nh: 'a1b2c3d4e5f6' } };
+        const trace = { away: 0, awayMs: 0, pa: 0, big: 0 };
+        await teacher.commit([
+            W(teacher, rel, { v: 1, title: '설문', status: 'open', closesAt: ts(Date.now() + 3600_000), ids: ['q1'], ai: { n: 0, qMin: 5, qMax: 50, items: [] }, open: true, route: {} }),
+            W(teacher, `${rel}/pub/sheet`, { json: JSON.stringify({ ...SHEET, id: SID }) }),
+        ]);
+        const old = student(), now = student();
+        const s1 = createSession(old, SID, 'SELFCODE000011', self);
+        await s1.enter();
+        await s1.save(sh, { q1: '앞에 쓴 글' }, trace);
+        const s2 = createSession(now, SID, 'SELFCODE000012', self);   // 다른 기기 = 빈 새 자리
+        await s2.enter();
+        assert.equal((await s2.load(sh)).answers.q1, undefined);
+        await assert.rejects(createSession(now, SID, 'SELFCODE000011').enter(), (x) => x.kind === 'code', '비우기 전에는 코드를 알아도 못 들어감');
+        await teacher.commit([W(teacher, `${rel}/seats/SELFCODE000011`, { uid: '' }, { merge: true })]);
+        const s3 = createSession(now, SID, 'SELFCODE000011');   // 이어 쓰기 QR(#평가&c=코드) 로 들어온 것과 같음
+        await s3.enter();
+        assert.equal((await s3.load(sh)).answers.q1, '앞에 쓴 글');
+        await s3.save(sh, { q1: '앞에 쓴 글에 이어서' }, trace, { submit: true });
+        const seat = await teacher.get(`${rel}/seats/SELFCODE000011`);
+        assert.deepEqual([seat.sid, seat.nh, seat.status], ['10101', 'a1b2c3d4e5f6', 'submitted'], '학번·이름 지문은 그대로');
+        await denied(old.get(`${rel}/seats/SELFCODE000011`), '옛 기기');
+        await assert.rejects(createSession(student(), SID, 'SELFCODE000011').enter(), (x) => x.kind === 'code', '들어간 뒤에는 다른 기기가 같은 QR 로 못 들어감');
+    });
+
     test('공통 QR 설문 명렬 맞춰 보기: 지문 문서가 있는지만 보고, 목록·쓰기는 못 한다', async () => {
         const SID = 'evalwhoo1111bbbb2222';
         const rel = `evals/${SID}`;

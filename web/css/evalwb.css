@@ -260,6 +260,7 @@ button.wb-el[aria-pressed="true"] { background: var(--ok-soft); color: var(--ok)
 .sv-pop section { margin-bottom: var(--sp-3); }
 .sv-pop p { white-space: pre-wrap; margin: var(--sp-1) 0 0; }
 .sv-other { margin-top: var(--sp-2); padding: var(--sp-2) var(--sp-3); background: var(--surface-2); border-radius: var(--r-sm); }   /* 다른 기기에 남은 글(12-29) */
+.sv-carry { display: grid; justify-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-5) var(--sp-5); text-align: center; }   /* 이어 쓰기 QR(12-30) */
 .sv-st > span { display: block; }
 /* 반 여러 개 고르기(2026-12-16, evalwb-classes.js classPicker·evalwb-cloud.js 열기) — 눌러 켜고 끄는 칩 */
 .wb-picker { display: grid; gap: var(--sp-2); }
