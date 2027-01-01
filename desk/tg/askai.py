@@ -90,10 +90,8 @@ class AskMixin:
         except ai.AIError as e:
             return self.reply(cid, str(e))
         provider = self.config["ai_provider"]
-        if provider == "browser":
-            return self.reply(cid, "브라우저 내장 AI는 앱의 'AI 질문'에서만 실행할 수 있습니다. 텔레그램 일반 질문은 로컬 또는 외부 API를 선택하세요.")
-        if provider not in providers.PROVIDERS:
-            return self.reply(cid, "앱의 AI 질문 화면에서 사용 방식을 다시 저장하세요.")
+        if provider not in providers.PROVIDERS or provider == "browser":
+            return self.reply(cid, "⚙ 설정 › AI › 쓰는 AI 에서 사용 방식을 다시 골라 주세요.")
         if provider == "local":
             return self.general_ask(cid, question, provider)
         request_id = secrets.token_hex(6)

@@ -54,18 +54,18 @@ class MessengerApiTests(unittest.TestCase):
 
     def test_compose_opens_window_without_sending(self):
         messenger.messenger_people_refresh(self.app, {}, {})
-        r = messenger.messenger_compose(self.app, {}, {"people": [{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}]})
+        r = messenger.messenger_send(self.app, {}, {"people": [{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}], "in_cool": True})
         self.assertIn("[보내기]", r["text"])
         self.assertEqual(self.ui.sent, [])
         self.assertEqual(len(self.ui.open), 1)
         self.assertIn(("open", 12), self.ui.calls)
         # 동명이인은 부서로 구분, 주소록에 없는 사람은 거절
-        messenger.messenger_compose(self.app, {}, {"people": [{"label": "(김가온)5555", "dept": "행정실"}]})
+        messenger.messenger_send(self.app, {}, {"people": [{"label": "(김가온)5555", "dept": "행정실"}], "in_cool": True})
         self.assertIn(("open", 13), self.ui.calls)
         with self.assertRaises(ApiError):
-            messenger.messenger_compose(self.app, {}, {"people": [{"label": "(없음)1", "dept": "과학과"}]})
+            messenger.messenger_send(self.app, {}, {"people": [{"label": "(없음)1", "dept": "과학과"}], "in_cool": True})
         with self.assertRaises(ApiError):
-            messenger.messenger_compose(self.app, {}, {"people": []})
+            messenger.messenger_send(self.app, {}, {"people": [], "in_cool": True})
 
     def test_attach_work_file_copies_into_outbox(self):
         """0.6.136 문서 창 아이콘·파일을 메신저에 끌어 놓기: 색인된 업무 폴더 파일을 보낼 파일 꾸러미에 복사해 번호를 줌.
@@ -135,8 +135,8 @@ class MessengerApiTests(unittest.TestCase):
         messenger.messenger_people_refresh(self.app, {}, {})
         self.ui.fail.add("title")
         with self.assertRaises(ApiError) as e:
-            messenger.messenger_compose(self.app, {}, {"people": [{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}],
-                                                       "title": "회의"})
+            messenger.messenger_send(self.app, {}, {"people": [{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}],
+                                                    "title": "회의", "in_cool": True})
         self.assertIn("열어 두었습니다", str(e.exception))
 
     def test_compose_body_accessibility_off(self):
@@ -157,9 +157,9 @@ class MessengerApiTests(unittest.TestCase):
         old = messenger.RESTART
         messenger.RESTART = lambda: restarts.append(1) or (True, "다시 켰습니다.")
         try:
-            r = messenger.messenger_compose(self.app, {}, {"people": [{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}],
-                                                           "body": "내용"})
-            self.assertIn("열었습니다", r["text"])
+            r = messenger.messenger_send(self.app, {}, {"people": [{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}],
+                                                        "body": "내용", "in_cool": True})
+            self.assertIn("채워 두었습니다", r["text"])
             self.assertEqual((len(tries), restarts), (2, [1]))
 
             def no_body(compose, body):
@@ -168,8 +168,8 @@ class MessengerApiTests(unittest.TestCase):
             self.ui.open = []
             messenger.RESTART = lambda: (False, "쓰기 창이 열려 있어 다시 켜지 않았습니다.")
             with self.assertRaises(ApiError) as e:
-                messenger.messenger_compose(self.app, {}, {"people": [{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}],
-                                                           "body": "내용"})
+                messenger.messenger_send(self.app, {}, {"people": [{"label": "(이하늘)2345(2-3, 담임)", "dept": "2학년"}],
+                                                        "body": "내용", "in_cool": True})
             self.assertEqual(e.exception.status, 423)
             self.assertIn("쓰기 창이 열려", e.exception.message)
             self.assertEqual(self.ui.open, [])   # 본문이 빈 이 앱의 창은 닫아 둠
@@ -552,7 +552,7 @@ class MessengerApiTests(unittest.TestCase):
         lazy = (root / "js" / "lazyviews.js").read_text(encoding="utf-8")
         self.assertIn("registerView({ id: 'messenger'", lazy)
         self.assertIn("import('./views/messenger.js')", lazy)
-        self.assertIn("'today', 'messenger', 'inbox'", main)
+        self.assertIn("'today', 'messenger', 'calendar'", main)
         self.assertIn('href="css/messenger.css"', (root / "index.html").read_text(encoding="utf-8"))
 
 

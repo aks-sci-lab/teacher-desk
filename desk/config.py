@@ -320,10 +320,10 @@ class Config:
                 if "ai_provider" not in changes:
                     clean["ai_provider"] = v
             elif k == "ai_provider":
-                if v not in ("local", "browser", "openai", "anthropic", "gemini", "compat", "claude_cli", "gemini_cli", "codex_cli", "agy_cli"):
+                if v not in ("local", "openai", "anthropic", "gemini", "compat", "claude_cli", "gemini_cli", "codex_cli", "agy_cli"):
                     raise ValueError("AI 사용 방식이 잘못되었습니다")
                 clean[k] = v
-                if "ai_work_provider" not in changes and v != "browser":
+                if "ai_work_provider" not in changes:
                     clean["ai_work_provider"] = v
             elif k == "ai_compat_base":
                 if not isinstance(v, str) or len(v) > 200:

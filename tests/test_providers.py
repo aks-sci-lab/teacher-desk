@@ -216,8 +216,6 @@ class ProviderTests(unittest.TestCase):
         self.assertEqual(config["ai_work_provider"], "gemini")
         config.update({"ai_work_provider": "anthropic"})
         self.assertEqual(config["ai_provider"], "anthropic")
-        config.update({"ai_provider": "browser"})
-        self.assertEqual(config["ai_work_provider"], "anthropic")
         config.update({"ai_provider": "gemini"})
         restored = Config(config.path)
         self.assertEqual(restored["ai_provider"], "gemini")
@@ -225,7 +223,7 @@ class ProviderTests(unittest.TestCase):
         self.assertNotIn("test-key", json.dumps(restored.public()))
         for provider in providers.EXTERNAL:
             self.assertTrue(restored.public()[f"ai_{provider}_key_set"])
-        for changes in ({"ai_provider": "bad"}, {"ai_openai_model": "bad/model?"},
+        for changes in ({"ai_provider": "bad"}, {"ai_provider": "browser"}, {"ai_openai_model": "bad/model?"},
                         {"ai_openai_key": "newline\nkey"}, {"ai_gemini_key": "한글"},
                         {"ai_anthropic_model": True}, {"ai_openai_key": "a" * 513}):
             before = config.public()
@@ -378,7 +376,7 @@ class TelegramProviderTests(unittest.TestCase):
             self.env.config.values["ai_provider"] = "gemini"
             self.bot.handle_update(press(button))
             self.env.config.values["ai_provider"] = "browser"
-            self.assertIn("앱의 'AI 질문'", self.bot.handle_update(msg("/ask hello")))
+            self.assertIn("쓰는 AI", self.bot.handle_update(msg("/ask hello")))
             ask.assert_not_called()
 
     def test_existing_work_search_is_still_local(self):
