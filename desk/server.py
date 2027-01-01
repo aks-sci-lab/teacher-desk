@@ -113,6 +113,7 @@ class App:
         self.handoff = window_mod.Handoff()   # 웹 게시 H4: PC 화면 → 웹 화면 저장값 한 번 넘겨주기   # 지금 열려 있는 화면들 (전용 창 하나만 쓰게)
         self.watcher = None
         self.shutdown = None
+        self.closing = None          # desk.py 가 켬: 업데이트하려고 끌 때 꼭 꺼지게
         self.update_checker = None   # desk.py 가 켬 (시험에서는 없음)
         self.ai_job = ai.Job(db, config)   # AI 요약은 뒤에서 하나씩
         # 항목별 AI 요약 대기열: 새 항목은 자동으로, 눌렀거나 연 항목은 맨 앞으로 (브리핑 요약이 도는 중이면 기다림)
@@ -993,6 +994,9 @@ def apply_update(app, force=False, via="화면"):
         raise ApiError(502, f"{e}. 안전을 위해 업데이트하지 않았습니다") from e
     except OSError as e:
         raise ApiError(500, f"업데이트 창을 열지 못했습니다 ({e.strerror or type(e).__name__})") from e
+    if app.closing:
+        app.closing.begin()   # 여기부터 정해진 시간 안에 꼭 꺼짐 (desk/closing.py)
+    updater.remember(app.db, st["latest"], told=via == "텔레그램")
     app.db.log(f"{via}에서 업데이트 시작: {st['current']} → {st['latest']}")
     import threading
     threading.Thread(target=app.shutdown, daemon=True).start()

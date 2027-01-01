@@ -33,7 +33,7 @@ export function updateBox(st) {
             el('button.btn.small', { type: 'button', onclick: guarded(async () => draw(await checkUpdate())) }, '새 버전 확인'));
         Object.assign(wrap.querySelector('.set-lt'), { tabIndex: 0, onclick: devTap,
             onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); devTap(); } } });
-        clear(box, wrap, u?.error && el('p.small.set-bad', u.error),
+        clear(box, wrap, u?.failed && el('p.small.set-bad', `${u.failed.version} 으로 업데이트하지 못했습니다. 까닭: ${u.failed.why}`), u?.error && el('p.small.set-bad', u.error),
             u && !u.portable && el('p.small.muted', '개발용 폴더라 화면에서 업데이트할 수 없습니다 (git 으로 받으세요).'));
     };
     draw(store.state?.update);

@@ -54,7 +54,7 @@ const STATUS = {
     telegram: s => (store.state?.telegram?.linked ? '연결됨' : s.telegram_token_set ? warn('봇에게 연결 코드를 보내 주세요') : '안 씀'),
     gcal: s => [s.gcal_import && '가져오기', s.gcal_push && '올리기'].filter(Boolean).join('·') || '안 씀',
     tablet: s => (s.evalcloud_token_set ? '평가 클라우드 연결됨' : '평가 클라우드 연결 전'),
-    update: () => { const u = store.state?.update; return u?.available ? warn(`새 버전 ${u.latest} 있음`) : [store.state?.version, u?.checked_at && !u.error && '최신'].filter(Boolean).join(' · '); },
+    update: () => { const u = store.state?.update; return u?.failed ? warn('지난 업데이트가 안 됨') : u?.available ? warn(`새 버전 ${u.latest} 있음`) : [store.state?.version, u?.checked_at && !u.error && '최신'].filter(Boolean).join(' · '); },
     awake: s => (s.keep_awake ? '앱이 켜져 있는 동안' : '안 함'),
     multi: () => cloudLine(store.state?.cloud) || '드라이브 안 씀',
     local: s => (s.ai_work_provider === 'local' ? '쓰는 중' : s.ai_local_guard ? '한 번 더 가리기만' : '안 씀'),

@@ -52,6 +52,7 @@ class Bot(NetMixin, AlertMixin, DigestMixin, ResendMixin, MenuMixin, DialogMixin
         self.read_image = None  # desk.py 가 연결: 쿨메신저 사진 주소 → (바이트, 종류) 또는 None
         self.fileorg = None     # desk.py 가 연결: 화면과 같은 fileorg.Organizer (0.6.32 파일 정리)
         self.folderdoc = None   # desk.py 가 연결: 화면 '문서 작성'과 같은 folderdoc.Job (한 번에 하나)
+        self.update_failed = None   # desk.py 가 켤 때 넣음: 지난 업데이트가 안 됐으면 까닭 (updater.settle)
         self.updates = None     # desk.py 가 연결: state()·check()·apply(force) — 텔레그램에서 업데이트
         self.sync = False       # 시험: 질문의 답을 기다렸다가 돌려줌
         self.choice_requests = {}

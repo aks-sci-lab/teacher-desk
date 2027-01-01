@@ -414,7 +414,8 @@ class Sync:
                 elif was_readonly:
                     self.download(keep_label=None)                  # 읽기 전용 동안 이 PC 에서 바뀐 것(기록 등)은 버림
                 elif own_dirty:
-                    self.upload()
+                    if self.mode != "starting":   # 켜는 중이면 늦추지 않게 켠 뒤 첫 tick 이 올림 (dirty 는 적힌 그대로)
+                        self.upload()
                 else:
                     self._clean(rrev)
                 self._set_mode("ok", "")
@@ -550,7 +551,7 @@ class Sync:
         self.stop_event.set()
 
     def shutdown(self):
-        """끌 때 (desk.py, 마지막 기록을 쓴 뒤): 바뀐 것을 올리고 잠금을 풂. 못 올리면 다음에 올림."""
+        """끌 때 (desk.py, 마지막 기록을 쓴 뒤): 바뀐 것을 올리고 잠금을 풂. 못 올리면 다음에 올림. (업데이트할 때는 closing.cloud_later)"""
         self.stop()
         with self.lock:
             if self.mode != "ok":

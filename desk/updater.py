@@ -17,6 +17,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import VERSION, updsig
+from .config import APP_DIR
 
 LATEST_JSON = "https://github.com/aks-sci-lab/teacher-desk/releases/download/desk-latest/latest.json"
 # 0.6.29 보안: 예전 예비 주소(실험실 저장소)는 옛 버전이 남아 있어 뺌. 받은 ZIP 은 latest.json 의 sha256 과 맞을 때만 설치.
@@ -94,6 +95,41 @@ def check(current, url=None, timeout=4):
     return info if parse_version(info["version"]) > parse_version(current) else None
 
 
+PENDING = "update_pending"   # 시작한 업데이트 (DB meta): 다시 켜졌을 때 그 판이 아니면 실패
+LOG_FILE = APP_DIR / "data" / "update.log"   # 업데이트 창이 쓰는 기록 (build_script 의 $log 와 같은 곳)
+LOG_FAIL = "업데이트 실패: "   # 업데이트 창이 update.log 에 적는 실패 줄의 머리
+
+
+def remember(db, version, told=False):
+    """업데이트를 시작했다고 적어 둠. told: 텔레그램에서 시작해 결과를 그쪽이 따로 알림."""
+    db.set_meta(PENDING, {"version": str(version), "at": f"{datetime.now():%Y-%m-%d %H:%M:%S}", "told": bool(told)})
+
+
+def fail_reason(log_path, since):
+    """update.log 에서 since 뒤에 남은 마지막 실패 까닭 (없으면 '')."""
+    try:
+        rows = Path(log_path).read_text(encoding="utf-8-sig", errors="replace").splitlines()
+    except OSError:
+        return ""
+    for row in reversed(rows):
+        if row[:19] >= since and row[20:].startswith(LOG_FAIL):
+            return row[20 + len(LOG_FAIL):].split(" — ")[0].strip()[:200]
+    return ""
+
+
+def settle(db, log_path=LOG_FILE, current=None):
+    """켤 때 한 번: 시작한 업데이트가 안 됐으면 {'version', 'at', 'why', 'told'}, 됐거나 시작한 적 없으면 None."""
+    p = db.get_meta(PENDING)
+    if not isinstance(p, dict):
+        return None
+    db.set_meta(PENDING, None)
+    if parse_version(current or VERSION) >= parse_version(p.get("version")):
+        return None
+    why = fail_reason(log_path, str(p.get("at") or "")) or "까닭이 기록에 남지 않았습니다"
+    db.log(f"업데이트 실패: {p.get('version')} — {why}", "error")
+    return {**p, "why": why}
+
+
 CHECK_EVERY = 6 * 3600   # 켜 둔 채로 새 배포를 알아보는 간격
 FIRST_CHECK = 30         # 켠 뒤 처음 확인까지 (켜는 것을 늦추지 않게)
 
@@ -104,6 +140,7 @@ class Checker:
     def __init__(self, version, app_dir, interval=CHECK_EVERY, on_new=None):
         self.version, self.app_dir, self.interval = version, app_dir, interval
         self.on_new = on_new      # 새 버전을 알았을 때 부르는 함수(info) — 텔레그램 알림용, 실패해도 확인은 계속
+        self.failed = None        # 바로 전 업데이트가 안 됐으면 settle() 의 답 → 화면 아래 막대
         self.latest = None        # 새 버전이 있을 때 {'version', ...}
         self.latest_seen = None   # 마지막으로 읽은 배포 버전
         self.checked_at = None
@@ -133,7 +170,7 @@ class Checker:
     def state(self):
         return {"current": self.version, "latest": self.latest_seen, "available": bool(self.latest),
                 "portable": is_portable(self.app_dir) or bool(os.environ.get("DESK_UPDATE_JSON")),
-                "checked_at": self.checked_at, "error": self.error}
+                "checked_at": self.checked_at, "error": self.error, "failed": self.failed}
 
     def loop(self):
         if self.stop_event.wait(FIRST_CHECK):
@@ -204,7 +241,7 @@ def build_script(app_dir, pid, zip_urls, relaunch=True, open_browser=True, sha_u
     """업데이트 창이 실행할 PowerShell (업무 데스크가 끝나길 기다렸다가 파일을 바꾸고 다시 켬).
     sha_url(latest.json)이 있으면 그 안의 sha256 과 받은 ZIP 이 같을 때만 바꿈 (0.6.29).
     want_sha(서명이 확인된 sha256)가 있으면 그 값과 같을 때만 바꿈 — 업데이트 창이 latest.json 을 다시 받지 않음 (0.6.158).
-    업무 데스크가 1분 안에 꺼지지 않으면 바꾸지 않음(켜진 프로그램 밑의 파일을 바꾸지 않게).
+    업무 데스크가 3분 안에 꺼지지 않으면 바꾸지 않음(켜진 프로그램 밑의 파일을 바꾸지 않게).
     파일 바꾸기는 받은 새 버전의 python 이 desk/updapply.py 로 함(바뀐 파일만·쓰는 중이면 안 바꿈·실패하면 되돌림).
     그 도구가 돌지 못할 때만 예전처럼 robocopy(다시 해 보기는 3번까지).
     ui: 작은 진행 창을 띄우고, 실패하면 (다시 켠 뒤) 막힌 파일을 알리는 팝업 — 자동 시험에서는 끔(팝업이 기다림)."""
@@ -267,7 +304,7 @@ Log '업무 데스크를 새 버전으로 바꾸는 중입니다. 이 창은 저
 try {{ Wait-Process -Id {int(pid)} -Timeout 30 -ErrorAction SilentlyContinue }} catch {{}}
 if (Get-Process -Id {int(pid)} -ErrorAction SilentlyContinue) {{
   Log '업무 데스크가 아직 꺼지는 중이라 조금 더 기다립니다.'
-  try {{ Wait-Process -Id {int(pid)} -Timeout 30 -ErrorAction SilentlyContinue }} catch {{}}
+  try {{ Wait-Process -Id {int(pid)} -Timeout 150 -ErrorAction SilentlyContinue }} catch {{}}
 }}
 Start-Sleep -Seconds 1
 $tmp = Join-Path $env:TEMP ('desk-update-' + [guid]::NewGuid())
