@@ -9,6 +9,7 @@ import { api } from './api.js';
 import { el, clear, toast, whenLabel, loadingState, errorState, emptyState } from './ui.js';
 import { statusItem, setStatus } from './statusbar.js';
 import { floatNote } from './floatnote.js';
+import { renderCheck, statusText, due } from './appcheck.js';
 
 const item = statusItem('asks', { dev: true, title: '확인해 주실 것 — 학교 PC 확인·여쭐 것에 답하기', onclick: () => (win.hidden ? openAsks() : setFold(false)) });
 item.classList.add('sb-asks');
@@ -22,6 +23,8 @@ let focusId = null;            // '안 됨' 을 누른 줄: 다시 그린 뒤 �
 const KEY_OPEN = 'desk.asks.open', KEY_MODE = 'desk.asks.mode';
 const mem = { get: k => { try { return localStorage.getItem(k); } catch { return null; } },
     set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* 기억 못 해도 됨 */ } } };
+let tab = 'check';             // check: 앱 점검(기록으로 저절로, 2027-01-02) · ask: 직접 보실 것·여쭐 것
+const KEY_SEEN = 'desk.asks.checkSeen';
 let mode = mem.get(KEY_MODE) === 'list' ? 'list' : 'card';   // card: 한 장씩 · list: 목록
 let curId = null;              // 한 장씩: 지금 보는 항목
 const skipped = [];            // 건너뛴 것(뒤로 보냄)
@@ -29,13 +32,16 @@ const back = [];               // [← 앞] 으로 돌아갈 차례
 
 // ---- 떠 있는 창 ----
 const winBody = el('div.asks-body');
+const tabChip = id => el('button.chip', { type: 'button', role: 'tab', onclick: () => { tab = id; render(); } });
+const tabCheck = tabChip('check'), tabAsk = tabChip('ask');
+const tabs = el('div.asks-tabs', { role: 'tablist' }, tabCheck, tabAsk);
 const countEl = el('span.asks-count');
 const modeBtn = el('button.btn.small', { type: 'button', onclick: () => setMode(mode === 'card' ? 'list' : 'card') });
 const foldBtn = el('button.icon-btn', { type: 'button', onclick: () => setFold(!win.classList.contains('folded')) });
 const win = el('aside#asks-win', { hidden: true, role: 'dialog', 'aria-label': '확인해 주실 것 — 위 머리를 끌어 옮김' },
     el('header.asks-head', el('b', '확인해 주실 것'), countEl, el('span.asks-gap'), modeBtn, foldBtn,
         el('button.icon-btn', { type: 'button', title: '닫기', 'aria-label': '닫기', onclick: closeAsks }, '✕')),
-    winBody);
+    tabs, winBody);
 document.body.append(win);
 const note = floatNote(win, { key: 'desk.asks.pos', handle: '.asks-head',
     resize: { minW: 340, minH: 220, bigW: 900, defaultSize: () => ({ w: Math.min(440, window.innerWidth - 32), h: null }) },
@@ -55,12 +61,22 @@ function setFold(on) {
 function render() {
     modeBtn.textContent = mode === 'card' ? '목록' : '한 장씩';
     modeBtn.title = mode === 'card' ? '목록으로 보기' : '하나씩 차례로 답하기';
-    if (data && !data.off) {
-        const c = data.counts;
-        countEl.textContent = `남은 ${c.decisions + c.checks}`;
-    }
-    if (mode === 'card') renderCard(winBody); else renderBody(winBody, render);
+    const c = data && !data.off ? data.counts : null, seen = tab === 'check';
+    tabCheck.textContent = `앱 점검${c && data.report.todo ? ` ${data.report.todo}` : ''}`;
+    tabAsk.textContent = `직접 보실 것${c ? ` ${c.decisions + c.urgent}` : ''}`;
+    for (const [b, on] of [[tabCheck, seen], [tabAsk, !seen]]) { b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); }
+    modeBtn.hidden = seen;
+    countEl.textContent = '';
+    if (seen) renderReport(winBody); else if (mode === 'card') renderCard(winBody); else renderBody(winBody, render);
     note.place();
+}
+
+function renderReport(box) {
+    if (!data) return clear(box, loadingState('불러오는 중…'));
+    clear(box, renderCheck(data.report, {
+        answer: async (it, status) => { if (await send(`r-${it.key}`, { status })) { await refresh(); render(); } },
+        retryUpdate: async () => (await import('./views/settings.js')).openSettings('update'),
+    }));
 }
 
 async function refresh() {
@@ -70,9 +86,9 @@ async function refresh() {
         return;
     }
     const c = data.counts || {};
-    const n = (c.urgent || 0) + (c.decisions || 0);
-    setStatus('asks', data.off ? '확인해 주실 것' : `확인해 주실 것 ${n}`,
-        data.off ? '' : `여쭐 것 ${c.decisions || 0} · 지금 꼭 볼 것 ${c.urgent || 0} · 학교 PC 확인 전체 ${c.checks || 0}`);
+    item.classList.toggle('due', !data.off && !!data.report.todo && due(mem.get(KEY_SEEN)));
+    setStatus('asks', data.off ? '확인해 주실 것' : statusText(data),
+        data.off ? '' : `앱 점검에서 보실 것 ${data.report.todo} · 여쭐 것 ${c.decisions || 0} · 지금 꼭 볼 것 ${c.urgent || 0} · 학교 PC 확인 전체 ${c.checks || 0}`);
 }
 
 async function send(id, body) {
@@ -301,7 +317,10 @@ function renderCard(box) {
 export async function openAsks() {
     recent.clear();
     win.hidden = false;
+    tab = 'check';
     mem.set(KEY_OPEN, '1');
+    mem.set(KEY_SEEN, String(Date.now()));
+    item.classList.remove('due');
     setFold(false);
     curId = curId || mem.get('desk.asks.cur');
     render();
@@ -312,9 +331,11 @@ export async function openAsks() {
         return;
     }
     if (data.off) {
+        tabs.hidden = true;
         clear(winBody, emptyState('개발자 모드에서만 쓰는 기능이에요'));
         return;
     }
+    tabs.hidden = false;
     render();
 }
 

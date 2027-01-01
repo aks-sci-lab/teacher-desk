@@ -62,3 +62,30 @@
     font-size: var(--t-sm); font-weight: 600; display: grid; place-items: center; margin-top: 1px; }
 .asks-do { color: var(--ink); }
 .asks-see { color: var(--ok); font-size: var(--t-sm); }
+
+/* 앱 점검 칸 (2027-01-02, web/js/appcheck.js): 이상한 것만 위에 크게, 나머지는 아래에 짧게 */
+.asks-tabs { display: flex; gap: var(--sp-1); padding: var(--sp-2) var(--sp-4) 0; }
+.asks-tabs[hidden], #asks-win.folded .asks-tabs { display: none; }
+.asks-tabs .chip { padding: var(--sp-1) var(--sp-3); border-radius: var(--r-pill); }
+.ac { padding: var(--sp-2) var(--sp-4) var(--sp-4); }
+.ac-when, .ac-sub, .ac-foot { color: var(--muted); font-size: var(--t-sm); line-height: 1.45; }
+.ac-sec { display: flex; align-items: center; gap: var(--sp-2); margin: var(--sp-4) 0 var(--sp-1); font-size: var(--t-md); font-weight: 700; }
+.ac-num { padding: 0 var(--sp-2); border-radius: var(--r-pill); font-size: var(--t-sm); }
+.ac-num.warn { background: var(--warn-soft); color: var(--warn); }
+.ac-num.info { background: var(--accent-soft); color: var(--accent); }
+.ac-num.ok { background: var(--ok-soft); color: var(--ok); }
+.ac-list, .ac-good { list-style: none; margin: 0; padding: 0; }
+.ac-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); padding: var(--sp-2) 0; }
+.ac-row + .ac-row { border-top: 1px solid var(--line); }
+.ac-main { flex: 1 1 200px; min-width: 0; }
+.ac-title { font-weight: 600; line-height: 1.4; word-break: keep-all; }
+.ac-btns { display: flex; gap: var(--sp-1); margin-left: auto; }
+.ac-clear { margin: var(--sp-3) 0 0; padding: var(--sp-3); border-radius: var(--r-sm); background: var(--ok-soft); color: var(--ok); font-weight: 600; word-break: keep-all; }
+.ac-good { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--sp-1) var(--sp-4); }
+.ac-good li { display: flex; gap: var(--sp-2); }
+.ac-tick { color: var(--ok); }
+.ac-n { margin-left: auto; color: var(--muted); }
+.ac-note { margin: var(--sp-3) 0 0; line-height: 1.5; color: var(--muted); word-break: keep-all; }
+.ac-note b { margin-right: var(--sp-2); color: var(--ink); }
+.ac-foot { margin: var(--sp-3) 0 0; }
+#statusbar .sb-asks.due, #statusbar button.sb-asks.due:hover { height: 20px; margin: 0 var(--sp-1); border-radius: var(--r-pill); background: var(--warn-soft); color: var(--warn); font-weight: 700; }

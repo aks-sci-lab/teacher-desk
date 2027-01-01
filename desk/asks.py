@@ -16,7 +16,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from . import VERSION
+from . import VERSION, selfreport
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
 CHECKS_FILE = DOCS / "PC-CHECKS.md"
@@ -26,6 +26,7 @@ MEMO_MAX = 300
 TITLE_MAX = 60
 URGENT = "지금 꼭 볼 것"
 STATUSES = {"ok": "됨", "fail": "안 됨"}
+REPORT_STATUSES = {"fix": "고쳐 주세요", "fine": "괜찮아요"}
 
 _ITEM = re.compile(r"^(?:\d+\.|-)\s+(.+?)\s*$")
 _TAG = re.compile(r"^\(([^)]{1,40})\)\s*")
@@ -203,6 +204,7 @@ def listing(data_dir, checks_path=None, asks_path=None):
         d["todo"] = not a or a.get("hash") != d["hash"]
     return {
         "checks": checks, "decisions": decisions,
+        "report": selfreport.report(data_dir, {k[2:]: a for k, a in answers.items() if k.startswith("r-")}),
         "counts": {"urgent": sum(1 for c in checks if c["urgent"] and c["todo"]),
                    "checks": sum(1 for c in checks if c["todo"]),
                    "decisions": sum(1 for d in decisions if d["todo"])},
@@ -241,6 +243,12 @@ def answer(data_dir, item_id, status=None, choice=None, memo="", checks_path=Non
         except (TypeError, ValueError, IndexError):
             raise AsksError("선택지를 골라 주세요.") from None
         rec = {"kind": "decide", "question": item["question"], "choice": n + 1, "choice_text": label, "hash": item["hash"]}
+    elif str(item_id).startswith("r-"):   # 앱 점검(desk/selfreport.py)의 '보실 것': 고쳐 주세요 / 괜찮아요
+        if not selfreport.known(item_id[2:]) or status not in REPORT_STATUSES:
+            raise AsksError("목록에 없는 항목이에요. 앱을 새로 고쳐 주세요.")
+        item = next((i for i in selfreport.report(data_dir)["items"] if i["key"] == item_id[2:]), {})
+        rec = {"kind": "report", "title": item.get("text", item_id[2:]), "status": status, "status_text": REPORT_STATUSES[status],
+               "count": item.get("bad", 0), "last": item.get("last", "")}
     else:
         raise AsksError("알 수 없는 항목이에요.")
     rec.update({"memo": _memo(memo), "at": now, "app_version": VERSION})
