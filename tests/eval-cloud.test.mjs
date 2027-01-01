@@ -4,7 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { enc, dec, decFields, makeWrite, SERVER, ts, createClient, CloudError } from '../pass/eval/js/cloud/fs.js';
 import { createSession, splitAnswers, joinAnswers, answerDocIds, MAX_DOC, cloudDelay, CLOUD_EVERY_MS, CLOUD_LAST_MS } from '../pass/eval/js/cloud/session.js';
-import { applyQuestions, nextNumber, qLabels } from '../pass/eval/js/studentai/rules.js';
+import { nextNumber } from '../pass/eval/js/studentai/rules.js';
+import { applyQuestions, qLabels } from '../pass/eval/js/studentai/questions.js';
 import { normalizeSheet, allItems, cleanAnswers } from '../pass/eval/js/sheet.js';
 import { openEval, OpenError } from '../pass/eval/js/loader.js';
 
@@ -395,4 +396,16 @@ test('loader: 데모는 클라우드 없이, 평가 번호가 이상하면 쉬�
     const saved = await r.cloud.load();
     assert.equal(saved.answers.q1, '내 답');
     assert.ok(saved.submittedAt > 0);
+});
+
+// 새 판이 나간 직후 브라우저에 옛 rules.js·index.js 가 잠깐 남아 있을 수 있음: 옛 파일에 없는 이름을 가져오면 화면이 통째로 빔(2027-01-01 확인)
+test('옛 파일이 남아도 화면이 비지 않게: rules.js·index.js 에서는 예전부터 있던 이름만 가져온다', async () => {
+    const { readFileSync } = await import('node:fs');
+    const had = new Set(['mount', 'AI_DEFAULTS', 'AI_NOTE', 'normalizeAiSettings', 'aiItems', 'usedTotal', 'nextNumber']);
+    for (const f of ['main.js', 'sheet.js', 'render.js', 'loader.js', 'cloud/session.js', 'studentai/chat.js', 'studentai/index.js', 'studentai/questions.js']) {
+        const src = readFileSync(new URL(`../pass/eval/js/${f}`, import.meta.url), 'utf8');
+        for (const m of src.matchAll(/(?:import|export)\s*\{([^}]*)\}\s*from\s*'[^']*\/(?:rules|index)\.js'/g)) {
+            for (const n of m[1].split(',').map((x) => x.trim().split(' ')[0]).filter(Boolean)) assert.ok(had.has(n), `${f}: ${n} 은 studentai/questions.js 에서 가져오세요`);
+        }
+    }
 });

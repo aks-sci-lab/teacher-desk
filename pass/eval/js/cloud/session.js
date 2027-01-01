@@ -3,7 +3,8 @@
 import { CloudError, makeWrite, SERVER } from './fs.js';
 import { allItems, progress, cleanAnswers, cleanTrace, blankAnswer } from '../sheet.js';
 import { normCode } from '../store.js';
-import { aiItems, replyOf, WAIT_TEXT } from '../studentai/rules.js';
+import { aiItems } from '../studentai/rules.js';
+import { replyOf, WAIT_TEXT } from '../studentai/questions.js';
 
 export const AI_WAIT_MS = 60000; // 질문을 보낸 뒤 AI 답을 기다리는 시간
 export const AI_POLL_MS = 2500;
@@ -220,7 +221,7 @@ export function createSession(client, evalId, rawCode, opts = {}) {
 
     // AI 질문 하나를 기록(번호·글자 수는 규칙이 지킴)하고 데스크 AI 의 답을 기다린다(desk/studentai.py 가 답을 닮).
     // 문서 이름 {코드}~{번호} — 번호는 평가 전체에서 차례대로(질문 횟수가 평가 전체라서), 어느 AI 칸 질문인지는 item 칸.
-    // → {a, rej?, back?, failed?}(studentai/rules.js replyOf). onSent: 질문이 전달된 순간(답을 기다리기 전).
+    // → {a, rej?, back?, failed?}(studentai/questions.js replyOf). onSent: 질문이 전달된 순간(답을 기다리기 전).
     // 그 번호에 다른 질문이 이미 있으면(다른 태블릿에서 보냄) kind 'taken' — 화면이 questions() 로 번호를 맞춰 다시 보냄.
     // 못 보냈으면 error.kept === false(질문 횟수를 쓰지 않음), 보냈는데 답이 없으면 kept === true(kind 'noanswer' 면 나중에 checkAI 로).
     async function askAI(itemId, text, rec, onSent) {

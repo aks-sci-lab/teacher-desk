@@ -7,7 +7,8 @@
 // 쪽 전체는 화면을 벗어난 횟수·붙여넣기 시도를 남긴다(trace). 이 기록은 교사가 '확인할 것'으로 보는 참고용이다.
 // 이 파일은 화면(document)을 쓰지 않는다 → node 에서 그대로 시험한다.
 
-import { normalizeAiSettings, isCounted, marksOf } from './studentai/rules.js';
+import { normalizeAiSettings } from './studentai/rules.js';
+import { isCounted, marksOf } from './studentai/questions.js';
 
 export const SHEET_VERSION = 1;
 export const BIG_INPUT = 20; // 한글 조합이 아닌데 한 번에 이만큼 넘게 들어오면 '긴 입력'

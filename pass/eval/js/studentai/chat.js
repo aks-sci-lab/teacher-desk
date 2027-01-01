@@ -2,7 +2,8 @@ import { h, clear } from '../dom.js';
 import { showModal } from '../modal.js';
 import { countChars } from '../sheet.js';
 import { guardPaste, guardCopy, noticeBar } from '../guard.js';
-import { AI_NOTE, aiItems, usedTotal, backTotal, nextNumber, qLabels, applyQuestions, marksOf } from './rules.js';
+import { AI_NOTE, aiItems, usedTotal, nextNumber } from './rules.js';
+import { backTotal, qLabels, applyQuestions, marksOf } from './questions.js';
 
 // 학생 AI 모듈(D5)의 화면: 어떤 수행평가의 AI 블록이든 이 한 곳에서 그린다(D1 blocks/ai.js 를 옮김).
 // 학생이 AI 에게 묻고, 그 질문(프롬프트)이 평가 대상이다. 질문 횟수는 평가 전체(모든 AI 블록 합), 번호 n 도 평가 전체에서 차례대로.

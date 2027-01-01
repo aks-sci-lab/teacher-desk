@@ -5,7 +5,8 @@ import { readUntil } from './gate.js';
 import { openEval, makeCloud } from './loader.js';
 import { mountSheet } from './render.js';
 import { cloudDelay, sameAnswers } from './cloud/session.js';
-import { applyQuestions, aiItems } from './studentai/index.js';
+import { aiItems } from './studentai/index.js';
+import { applyQuestions } from './studentai/questions.js';
 import { SID_RE, normName, pickEval, nameHash, whoKey, seatCode, lastWho, rememberWho } from './cloud/selfseat.js';
 
 const app = document.getElementById('app');
@@ -161,7 +162,7 @@ async function enter(code, target = evalId, env = {}) {
     const draft = useLocal ? { ...local, submittedAt: cloud ? cloud.submittedAt : local.submittedAt }
         : pick ? { answers: cloud.answers, submittedAt: cloud.submittedAt, savedAt: cloud.savedAt, trace: cloud.trace } : null;
     // AI 질문은 클라우드에 있는 것이 기준: 태블릿을 바꾸거나 저장 전에 꺼졌어도 번호·대화를 이어 감
-    const start = cloud && (draft || cloud.questions.length) ? applyQuestions(sheet, (draft && draft.answers) || {}, cloud.questions) : draft && draft.answers;
+    const start = cloud && (draft || (cloud.questions || []).length) ? applyQuestions(sheet, (draft && draft.answers) || {}, cloud.questions || []) : draft && draft.answers;
     let cloudAt = cloud ? (useLocal ? local.cloudAt : cloud.savedAt) : 0; // 이 기기 글이 마지막으로 전달된 서버 시각
     document.title = sheet.title;
     let view = null, timer = 0, dirty = false;
@@ -185,7 +186,7 @@ async function enter(code, target = evalId, env = {}) {
     let closesAt = res.closesAt || 0, ended = false, endLooks = 0;
     const hasAi = aiItems(sheet).length > 0;
     async function watchClose() {
-        if (!res.closeInfo || !closesAt || !view) return;
+        if (!res.closeInfo || !closesAt || !view || !view.setNotice) return;
         const left = closesAt - res.now();
         if (left > 61_000) { setTimeout(watchClose, Math.min(left - 60_000, 600_000)); return; }
         let c = null;
