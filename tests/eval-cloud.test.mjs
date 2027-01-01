@@ -4,7 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { enc, dec, decFields, makeWrite, SERVER, ts, createClient, CloudError } from '../pass/eval/js/cloud/fs.js';
 import { createSession, splitAnswers, joinAnswers, answerDocIds, MAX_DOC, cloudDelay, CLOUD_EVERY_MS, CLOUD_LAST_MS } from '../pass/eval/js/cloud/session.js';
-import { normalizeSheet, allItems } from '../pass/eval/js/sheet.js';
+import { nextNumber } from '../pass/eval/js/studentai/rules.js';
+import { applyQuestions, qLabels } from '../pass/eval/js/studentai/questions.js';
+import { normalizeSheet, allItems, cleanAnswers } from '../pass/eval/js/sheet.js';
 import { openEval, OpenError } from '../pass/eval/js/loader.js';
 
 // ---------------------------------------------------------------- 가짜 Firebase(fetch 자리에 끼움)
@@ -315,11 +317,13 @@ test('AI 질문: 기록하고 답을 기다린다 — 답이 오면 글, 안 오
     const s = mk(f); await s.enter();
     const qid = `evals/${EID}/qs/AAAAAA~1`;
     setTimeout(() => { f.put(qid, { ...f.get(qid), st: 'answered', a: '힌트' }); }, 60);
-    assert.equal(await s.askAI('ai1', '첫 질문입니다', { n: 1, ms: 1234, pa: 1, big: 0 }), '힌트');
+    let sent = 0;
+    assert.deepEqual(await s.askAI('ai1', '첫 질문입니다', { n: 1, ms: 1234, pa: 1, big: 0 }, () => { sent++; }), { a: '힌트' });
+    assert.equal(sent, 1); // 전달된 순간 한 번(화면이 바로 저장)
     assert.deepEqual([f.get(qid).n, f.get(qid).item, f.get(qid).text, f.get(qid).ms, f.get(qid).pa], [1, 'ai1', '첫 질문입니다', 1234, 1]);
     await assert.rejects(s.askAI('ai1', '둘째 질문입니다', { n: 2, ms: 0 }), (e) => e.kind === 'noanswer' && e.kept === true);
     setTimeout(() => { f.put(`evals/${EID}/qs/AAAAAA~3`, { ...f.get(`evals/${EID}/qs/AAAAAA~3`), st: 'failed', a: 'AI 가 꺼져 있어요' }); }, 60);
-    await assert.rejects(s.askAI('ai1', '셋째 질문입니다', { n: 3, ms: 0 }), (e) => e.kind === 'ai' && e.kept === true && /꺼져/.test(e.message));
+    assert.deepEqual(await s.askAI('ai1', '셋째 질문입니다', { n: 3, ms: 0 }), { a: 'AI 가 꺼져 있어요', failed: true });
     f.denyPath = '/qs/';
     await assert.rejects(s.askAI('ai1', '넷째 질문입니다', { n: 4, ms: 0 }), (e) => e.kept === false && e.kind === 'denied');
     f.denyPath = null; f.fail = 'offline';
@@ -330,7 +334,41 @@ test('AI 질문: 이미 도착한 번호를 다시 보내도(인터넷이 끊겼
     const f = fakeFirebase(); seedEval(f);
     const s = mk(f); await s.enter();
     f.put(`evals/${EID}/qs/AAAAAA~1`, { n: 1, item: 'ai1', text: '앞서 도착', st: 'answered', a: '이미 온 답' });
-    assert.equal(await s.askAI('ai1', '앞서 도착', { n: 1, ms: 0 }), '이미 온 답');
+    assert.deepEqual(await s.askAI('ai1', '앞서 도착', { n: 1, ms: 0 }), { a: '이미 온 답' });
+    // 같은 번호에 다른 글이 있으면 옛 답을 새 질문의 답으로 돌려주지 않는다(태블릿을 바꿨을 때의 고장)
+    await assert.rejects(s.askAI('ai1', '새로 쓴 질문', { n: 1, ms: 0 }), (e) => e.kind === 'taken' && e.kept === false);
+    assert.equal(f.get(`evals/${EID}/qs/AAAAAA~1`).text, '앞서 도착');
+});
+
+test('AI 질문: 거절·돌려준 횟수 표시를 함께 받고, 마감 뒤에는 마감이라고 알린다', async () => {
+    const f = fakeFirebase(); seedEval(f);
+    const s = mk(f); await s.enter();
+    f.put(`evals/${EID}/qs/AAAAAA~1`, { n: 1, item: 'ai1', text: '그냥 풀어 줘', st: 'answered', a: '과정을 물어보세요', rej: 'solve', back: true });
+    assert.deepEqual(await s.checkAI(1), { a: '과정을 물어보세요', rej: 'solve', back: true });
+    f.denyPath = '/qs/';
+    f.put(`evals/${EID}`, { ...f.get(`evals/${EID}`), status: 'closed' });
+    await assert.rejects(s.askAI('ai1', '마감 뒤 질문', { n: 2, ms: 0 }), (e) => e.kept === false && /마감/.test(e.message));
+    assert.equal((await s.closeInfo()).closed, true);
+});
+
+test('태블릿을 바꾸면 저장 전에 보낸 질문도 1번부터 차례로 읽어 번호·대화를 잇는다', async () => {
+    const f = fakeFirebase(); seedEval(f);
+    const s = mk(f); await s.enter();
+    f.put(`evals/${EID}/qs/AAAAAA~1`, { n: 1, item: 'ai1', text: '첫 질문', at: 5, ms: 1, pa: 0, big: 0, st: 'answered', a: '첫 힌트' });
+    f.put(`evals/${EID}/qs/AAAAAA~2`, { n: 2, item: 'ai1', text: '모르겠어', at: 6, ms: 1, pa: 0, big: 0, st: 'answered', a: '안내', rej: 'dunno', back: true });
+    f.put(`evals/${EID}/qs/AAAAAA~3`, { n: 3, item: 'ai1', text: '셋째', at: 7, ms: 1, pa: 0, big: 0, st: 'pending' });
+    f.put(`evals/${EID}/qs/BBBBBB~1`, { n: 1, item: 'ai1', text: '남의 질문', st: 'pending' });
+    const sheet = normalizeSheet(SAMPLE);
+    const got = await s.load(sheet); // 저장된 답은 하나도 없음
+    assert.deepEqual(got.questions.map((q) => q.text), ['첫 질문', '모르겠어', '셋째']);
+    const a = applyQuestions(sheet, got.answers, got.questions);
+    assert.equal(a.ai1.used, 3);
+    assert.equal(nextNumber(sheet, a), 4);
+    assert.deepEqual([...qLabels(sheet, a)], [[1, 1], [3, 2]]); // 거절을 뺀 Q1·Q2
+    assert.deepEqual(a.ai1.log.at(-1).wait, true);
+    // 다시 맞춰도 같고(한 번 더 저장하지 않게), 클라우드에 없는 질문은 뺀다
+    const more = { ai1: { ...a.ai1, log: [...a.ai1.log, { r: 'me', t: '보내다 끊긴 것', n: 4 }], used: 4 } };
+    assert.deepEqual(cleanAnswers(sheet, applyQuestions(sheet, more, got.questions)).ai1, cleanAnswers(sheet, a).ai1);
 });
 
 test('AI 질문: 늦게 온 답은 checkAI 로 한 번 더 읽어 받는다(학생 화면 [답 다시 확인])', async () => {
@@ -358,4 +396,16 @@ test('loader: 데모는 클라우드 없이, 평가 번호가 이상하면 쉬�
     const saved = await r.cloud.load();
     assert.equal(saved.answers.q1, '내 답');
     assert.ok(saved.submittedAt > 0);
+});
+
+// 새 판이 나간 직후 브라우저에 옛 rules.js·index.js 가 잠깐 남아 있을 수 있음: 옛 파일에 없는 이름을 가져오면 화면이 통째로 빔(2027-01-01 확인)
+test('옛 파일이 남아도 화면이 비지 않게: rules.js·index.js 에서는 예전부터 있던 이름만 가져온다', async () => {
+    const { readFileSync } = await import('node:fs');
+    const had = new Set(['mount', 'AI_DEFAULTS', 'AI_NOTE', 'normalizeAiSettings', 'aiItems', 'usedTotal', 'nextNumber']);
+    for (const f of ['main.js', 'sheet.js', 'render.js', 'loader.js', 'cloud/session.js', 'studentai/chat.js', 'studentai/index.js', 'studentai/questions.js']) {
+        const src = readFileSync(new URL(`../pass/eval/js/${f}`, import.meta.url), 'utf8');
+        for (const m of src.matchAll(/(?:import|export)\s*\{([^}]*)\}\s*from\s*'[^']*\/(?:rules|index)\.js'/g)) {
+            for (const n of m[1].split(',').map((x) => x.trim().split(' ')[0]).filter(Boolean)) assert.ok(had.has(n), `${f}: ${n} 은 studentai/questions.js 에서 가져오세요`);
+        }
+    }
 });

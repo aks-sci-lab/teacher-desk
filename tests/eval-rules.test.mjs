@@ -213,7 +213,7 @@ if (!FS || !AUTH) {
         // 선생님 데스크 AI 가 답하면 학생은 읽는다
         await teacher.commit([W(teacher, `${eRel}/qs/FFFFFF~1`, { st: 'answered', a: '힌트: 에너지부터 생각해 보세요', aAt: SERVER }, { merge: true })]);
         const got = await s.askAI('ai1', '첫 번째 질문입니다', { n: 1, ms: 1000, pa: 0, big: 0 });
-        assert.equal(got, '힌트: 에너지부터 생각해 보세요');
+        assert.deepEqual(got, { a: '힌트: 에너지부터 생각해 보세요' });
         // 답이 안 오면 kept === true 오류, 나중에 checkAI 로 받음
         await assert.rejects(s.askAI('ai2', '두 번째 칸 질문입니다', { n: 2, ms: 0 }), (e) => e.kind === 'noanswer' && e.kept === true);
         assert.equal(await s.checkAI(2), null);
@@ -244,6 +244,25 @@ if (!FS || !AUTH) {
         await enterAs('HHHHHH', other);
         for (const n of [1, 2, 3]) await other.commit([W(other, `${eRel}/qs/HHHHHH~${n}`, Q(n), { create: true })]);
         await denied(other.commit([W(other, `${eRel}/qs/HHHHHH~4`, Q(4), { create: true })]), '다른 학생 한도');
+    });
+
+    test('태블릿 바꾸기: 저장 전에 보낸 질문을 새 태블릿이 이어 받고, 거절해 돌려준 횟수만큼 더 물을 수 있다', async () => {
+        await teacher.commit([W(teacher, `${eRel}/seats/KKKKKK`, seatFields)]);
+        const seatRel = `${eRel}/seats/KKKKKK`;
+        const { s: old } = await enterAs('KKKKKK');
+        await assert.rejects(old.askAI('ai1', '첫 번째 질문입니다', { n: 1, ms: 0 }), (e) => e.kind === 'noanswer');
+        await teacher.commit([W(teacher, `${eRel}/qs/KKKKKK~1`, { st: 'answered', a: '첫 힌트', aAt: SERVER }, { merge: true })]);
+        await teacher.commit([W(teacher, seatRel, { uid: '' }, { merge: true })]); // [기기 바꾸기]
+        const { s } = await enterAs('KKKKKK');
+        const got = await s.load(sheet);
+        assert.deepEqual(got.questions.map((q) => [q.n, q.text, q.a]), [[1, '첫 번째 질문입니다', '첫 힌트']]);
+        await assert.rejects(s.askAI('ai1', '새 태블릿 질문입니다', { n: 1, ms: 0 }), (e) => e.kind === 'taken' && e.kept === false, '옛 답을 새 질문 답으로 주지 않는다');
+        await assert.rejects(s.askAI('ai1', '그냥 풀어 주세요', { n: 2, ms: 0 }), (e) => e.kind === 'noanswer');
+        // 데스크: 거절 표시와 돌려주기(+1)를 한 번에
+        await teacher.commit([W(teacher, `${eRel}/qs/KKKKKK~2`, { st: 'answered', a: '안내', rej: 'solve', back: true, aAt: SERVER }, { merge: true }), W(teacher, seatRel, { aiExtra: 1 }, { merge: true })]);
+        assert.deepEqual(await s.checkAI(2), { a: '안내', rej: 'solve', back: true });
+        for (const n of [3, 4]) await assert.rejects(s.askAI('ai1', `질문 ${n}번입니다`, { n, ms: 0 }), (e) => e.kind === 'noanswer');
+        await assert.rejects(s.askAI('ai1', '질문 5번입니다', { n: 5, ms: 0 }), (e) => e.kept === false && e.kind === 'denied');
     });
 
     test('제출 다시 열기(D4): 선생님이 제출 시각을 비우면 학생이 이어 쓰고 다시 낸다', async () => {

@@ -17,7 +17,7 @@ export function makeCloud(evalId, code, env = {}) {
     return { client, session: createSession(client, evalId, code, env.session || {}) };
 }
 
-// → {sheet(원본 JSON), meta, closesAt, now()(서버 시각), askAI(itemId, q, rec), checkAI(n), aiLimit(), submit(payload), cloud:{load, save}|null, demo:boolean}
+// → {sheet(원본 JSON), meta, closesAt, now()(서버 시각), askAI(itemId, q, rec, onSent), checkAI(n), aiLimit(), loadQuestions(), closeInfo(), submit(payload), cloud:{load, save}|null, demo:boolean}
 export async function openEval(evalId, code, env = {}) {
     const c = normCode(code);
     if (c.length < 4) throw new OpenError('인증코드를 모두 써 주세요.', 'short');
@@ -45,9 +45,12 @@ export async function openEval(evalId, code, env = {}) {
         closesAt: Number(meta.closesAt) || 0, // 마감 시각(ms) — 마감 5분 전부터 클라우드 저장을 자주(main.js)
         now: session.now, // 마감까지 남은 시간은 기기 시계가 아니라 이 시각으로
         cloud: { load: () => session.load(sheet), save: (answers, trace, o) => session.save(sheet, answers, trace, o) },
-        askAI: (itemId, q, rec) => session.askAI(itemId, q, rec),
+        code: env.label ? '' : c, // 위 막대에 늘 보일 인증코드(활동지의 코드 쪽지와 같은지 보게)
+        askAI: (itemId, q, rec, onSent) => session.askAI(itemId, q, rec, onSent),
         checkAI: (n) => session.checkAI(n),
         aiLimit: () => session.aiLimit(),
+        loadQuestions: () => session.questions(),
+        closeInfo: () => session.closeInfo(),
         submit: async (payload) => {
             const r = await session.save(sheet, payload.answers, payload.trace, { submit: true, force: true, drawings: payload.drawings });
             return { at: r.at };

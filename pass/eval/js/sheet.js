@@ -8,6 +8,7 @@
 // 이 파일은 화면(document)을 쓰지 않는다 → node 에서 그대로 시험한다.
 
 import { normalizeAiSettings } from './studentai/rules.js';
+import { isCounted, marksOf } from './studentai/questions.js';
 
 export const SHEET_VERSION = 1;
 export const BIG_INPUT = 20; // 한글 조합이 아닌데 한 번에 이만큼 넘게 들어오면 '긴 입력'
@@ -154,7 +155,7 @@ export function labelOf(sheet, item) {
 // ---- 답 모양 -------------------------------------------------------------
 // lines: 글 / choice: [고른 번호…] / scale: [줄마다 고른 단계 번호|-1 …](0 = 맨 앞 '아주 그렇다') / table: [[칸…]…] / sort: [칸 번호|-1 …](카드마다)
 // photo: [{w,h,data}…] / draw: {strokes:[{t,c,w,p}]}
-// ai: {log:[{r:'me'|'ai', t, n, (me 만) at ms pa big, (ai 만) wait}], used, ack} — n=평가 전체 질문 번호 at=보낸 시각 ms=쓰는 데 걸린 시간 pa=붙여넣기 시도 big=긴 입력 수
+// ai: {log:[{r:'me'|'ai', t, n, (me 만) at ms pa big, (me 만) rej back, (ai 만) wait}], used, ack} — n=평가 전체 질문 번호 at=보낸 시각 ms=쓰는 데 걸린 시간 pa=붙여넣기 시도 big=긴 입력 수
 
 export function blankAnswer(item) {
     switch (item.kind) {
@@ -209,7 +210,7 @@ export function statusOf(item, ans) {
         case 'photo': return Array.isArray(ans) && ans.length ? 'done' : 'empty';
         case 'draw': return ans && ans.strokes && ans.strokes.length ? 'done' : 'empty';
         case 'ai': {
-            const asked = ans && Array.isArray(ans.log) ? ans.log.filter((m) => m.r === 'me').length : 0;
+            const asked = ans && Array.isArray(ans.log) ? ans.log.filter(isCounted).length : 0; // 거절·돌려준 질문은 안 셈
             if (!asked) return 'empty';
             return asked >= Math.max(1, item.minAsk) ? 'done' : 'partial';
         }
@@ -253,7 +254,7 @@ export function cleanAnswers(sheet, answers) {
             const log = Array.isArray(a.log) ? a.log.filter((m) => m && (m.r === 'me' || m.r === 'ai')).map((m) => {
                 const o = { r: m.r, t: str(m.t).slice(0, m.r === 'me' ? it.qMax : 4000) };
                 if (Number.isInteger(m.n) && m.n > 0) o.n = m.n; // 평가 전체에서 몇 번째 질문인지(클라우드 질문 문서 번호)
-                if (m.r === 'me') Object.assign(o, { at: num(m.at, 0, 0, 1e13), ms: num(m.ms, 0, 0, 86400000), pa: num(m.pa, 0, 0, 1000), big: num(m.big, 0, 0, 1000) });
+                if (m.r === 'me') Object.assign(o, { at: num(m.at, 0, 0, 1e13), ms: num(m.ms, 0, 0, 86400000), pa: num(m.pa, 0, 0, 1000), big: num(m.big, 0, 0, 1000) }, marksOf(m));
                 else if (m.wait === true) o.wait = true; // 데스크 AI 답을 아직 못 받음 → [답 다시 확인]
                 return o;
             }).slice(-80) : [];

@@ -200,4 +200,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 3px
 .modal-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
 /* 학생 AI 모듈(D5): 데스크 AI 답을 아직 못 받은 질문 */
 .ai-msg.ai.wait { background: #fff8e1; border-color: #f0d27a; color: #7a5a00; }
+.ai-msg.off { background: #f1f3f6; border: 1px dashed var(--line); color: var(--muted); }
+.topbar-code { flex: 0 0 auto; font-size: 15px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.topbar.noted { flex-wrap: wrap; }
+.topnote { flex: 1 0 100%; margin: 0; padding: 10px 14px; border: 1px solid #f0d27a; border-radius: 12px; background: #fff8e1; color: #7a5a00; font-weight: 700; font-size: 17px; }
 .ai-recheck { margin-top: 6px; min-height: 44px; }

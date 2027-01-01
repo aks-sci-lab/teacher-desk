@@ -450,6 +450,52 @@ test('질문 더 받기(D4): 자리 aiExtra 만큼 한도가 늘고, [🔄 질�
     view.destroy();
 });
 
+test('거절된 질문: 횟수에 안 세고 Q 번호에서 빠지고 한도는 저절로 늘며, 번호가 어긋나면 맞춰 다시 보낸다', async () => {
+    const { mountSheet } = await import('../pass/eval/js/render.js');
+    const sheet = normalizeSheet({ v: 1, ai: { n: 3, guard: false }, pages: [{ acts: [{ t: '', items: [{ id: 'ai1', kind: 'ai' }] }] }] });
+    const root = new FNode('div');
+    const asked = [];
+    let extra = 0, saves = 0;
+    const cloud = [{ n: 1, item: 'ai1', text: '다른 태블릿 질문', st: 'answered', a: '첫 힌트' }];
+    const view = mountSheet(root, sheet, {
+        code: 'ABC234',
+        askAI: async (id, q, rec) => {
+            asked.push([rec.n, q]);
+            if (cloud.some((d) => d.n === rec.n)) throw Object.assign(new Error('번호'), { kind: 'taken', kept: false });
+            const bad = q === '그냥 풀어 줘';
+            if (bad) extra++;
+            const r = { a: bad ? '과정을 물어보세요' : `답${rec.n}`, ...(bad ? { rej: 'solve', back: true } : {}) };
+            cloud.push({ n: rec.n, item: id, text: q, st: 'answered', ...r });
+            return r;
+        },
+        aiLimit: async () => ({ n: 3, extra }), loadQuestions: async () => cloud, saveNow: () => { saves++; },
+        answers: { ai1: { log: [], used: 0, ack: true } },
+    });
+    const ta = root.querySelector('.ai-ta');
+    const send = root.querySelectorAll('button').find((e) => e.textContent === '질문 보내기');
+    const ask = async (q) => { ta.value = q; ta.fire('input'); send.fire('click'); await new Promise((r) => setTimeout(r, 20)); };
+    const who = () => root.querySelectorAll('.ai-who').map((e) => e.textContent);
+    const left = () => root.querySelector('.ai-left').textContent;
+    assert.match(root.textContent, /코드 ABC234/);
+    assert.doesNotMatch(root.textContent, /정리 칸으로/); // AI 칸만 있는 평가(풀이는 종이)
+    view.setNotice('마감 1분 전이에요.');
+    assert.match(root.querySelector('.topbar').textContent, /마감 1분 전/);
+    view.setNotice('');
+    assert.doesNotMatch(root.textContent, /마감 1분 전/);
+    await ask('그냥 풀어 줘');
+    assert.deepEqual(asked, [[1, '그냥 풀어 줘'], [2, '그냥 풀어 줘']]); // 1번은 이미 있어 2번으로
+    assert.deepEqual(who(), ['Q1 · 나의 질문', 'AI', '나의 질문 · 횟수에 안 셈', '안내']);
+    assert.match(left(), /질문 1\/3번 사용/);
+    assert.equal(sheet.pages[0].acts[0].items[0].limit, 4); // 한도만 늘림(쓴 횟수는 빼지 않음)
+    await ask('왜 부호가 바뀌나요?');
+    await ask('둘째 단계는 왜 그런가요?');
+    assert.match(left(), /질문 3\/3번 사용/);
+    assert.equal(send.disabled, true);
+    assert.deepEqual(who().filter((w) => w.startsWith('Q')), ['Q1 · 나의 질문', 'Q2 · 나의 질문', 'Q3 · 나의 질문']);
+    assert.ok(saves >= 3);
+    assert.deepEqual(view.getAnswers().ai1.log.filter((m) => m.rej).map((m) => [m.n, m.rej, m.back]), [[2, 'solve', true]]); // 저장해도 표시가 남음
+});
+
 test('저장해 둔 답을 불러와 이어 쓴다', async () => {
     const body = installDom();
     const { mountSheet } = await import('../pass/eval/js/render.js');
