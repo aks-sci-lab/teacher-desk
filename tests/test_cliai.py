@@ -10,7 +10,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-from desk import ai, cliai, providers
+from desk import ai, aicache, cliai, providers
 from desk.collect import add_text_item
 from desk.telegram import Bot
 from tests.fake_telegram import FakeTelegram
@@ -242,6 +242,50 @@ class CliTests(unittest.TestCase):
         self.assertEqual(self.env.config["ai_provider"], "gemini_cli")
         with self.assertRaises(ValueError):
             self.env.config.update({"ai_codex_cli_model": "bad name!"})
+
+
+class CacheTests(unittest.TestCase):
+    """Claude Code 의 캐시 (12-29): 긴 안내문은 안내문 자리(파일)로, 짧으면 예전 그대로."""
+    LONG = "지킬 규칙입니다. " * 150
+
+    def ask(self, system, reply, provider="claude_cli"):
+        seen = {}
+
+        def run(cmd, *, input, timeout, cwd, env):  # noqa: A002
+            seen.update(cmd=cmd, input=input)
+            if "--system-prompt-file" in cmd:
+                with open(cmd[cmd.index("--system-prompt-file") + 1], encoding="utf-8") as f:
+                    seen["system"] = f.read()
+            return reply
+        aicache.reset()
+        self.addCleanup(aicache.reset)
+        with patch("desk.cliai.find", return_value="claude"), patch("desk.cliai.GAP_SECONDS", 0), patch("desk.cliai._run", side_effect=run):
+            seen["out"] = cliai.ask(provider, "", "김가온 글", system)
+        return seen
+
+    def test_long_rules_go_to_system_file_and_cached_tokens_are_kept(self):
+        body = {"type": "result", "is_error": False, "result": "답", "usage": {
+            "input_tokens": 100, "cache_read_input_tokens": 900, "cache_creation_input_tokens": 0}}
+        s = self.ask(self.LONG, done(json.dumps(body)))
+        self.assertEqual(s["out"], "답")
+        self.assertIn(self.LONG, s["system"])
+        self.assertIn("Do not use tools", s["system"])
+        self.assertNotIn("김가온", s["system"])   # 학생 글은 캐시되는 자리에 넣지 않음
+        self.assertEqual(s["input"], "김가온 글\n")
+        self.assertNotIn("--system-prompt", s["cmd"])
+        self.assertEqual((aicache.summary()["calls"], aicache.summary()["hit_pct"]), (1, 90))
+
+    def test_error_in_json_is_still_an_error(self):
+        body = {"type": "result", "is_error": True, "result": "You've hit your session limit"}
+        with self.assertRaises(ai.AIError) as e:
+            self.ask(self.LONG, done(json.dumps(body), 1))
+        self.assertIn("이용 한도", str(e.exception))
+
+    def test_short_rules_and_other_clis_stay_the_same(self):
+        for system, provider in (("짧은 안내", "claude_cli"), (self.LONG, "codex_cli")):
+            s = self.ask(system, done("답"), provider)
+            self.assertNotIn("--system-prompt-file", s["cmd"])
+            self.assertTrue(s["input"].startswith(system))
 
 
 class HaltTests(unittest.TestCase):

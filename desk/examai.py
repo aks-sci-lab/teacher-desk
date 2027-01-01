@@ -149,6 +149,8 @@ def _cli(provider, model, system, text, images):
     label = cliai.TOOLS[provider][1]
     with tempfile.TemporaryDirectory(prefix="desk-exam-") as cwd:
         if provider == "claude_cli":
+            # 채점 기준은 학생마다 같으니 안내문 자리로 옮김: Claude Code 가 안내문 끝에 스스로 캐시 지점을 둠 (글의 차례는 그대로)
+            prefix, text = _split_grading(text) if not images else ("", text)
             cmd = [path, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                    "--max-turns", "1", "--setting-sources=", *cliai.claude_quiet(cwd), "--tools", "",
                    "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence", "--system-prompt", system, "--model", model]
@@ -157,6 +159,8 @@ def _cli(provider, model, system, text, images):
                                                       "data": base64.b64encode(raw).decode("ascii")}}
                         for mime, raw in images]
             stdin = json.dumps({"type": "user", "message": {"role": "user", "content": content}}, ensure_ascii=False) + "\n"
+            if prefix:
+                cmd = cliai.system_file(cmd, cwd, f"{system}\n\n{prefix}")
         elif provider == "codex_cli":
             files = []
             for k, (mime, raw) in enumerate(images):
@@ -192,6 +196,8 @@ def _cli(provider, model, system, text, images):
                 continue
             if isinstance(o, dict) and o.get("type") == "result":
                 result = o
+        if prefix and result is not None:
+            aicache.record(provider, model or "기본", aicache.chain_key(provider, model, system), system, prefix, result)
         if result is None or result.get("is_error"):
             why = str((result or {}).get("result") or cliai._error_summary((r.stderr or "") + "\n" + out))[:300]
             raise ExamAIError(f"{label}: {why or '답을 읽지 못했습니다'}", 502)
@@ -214,7 +220,7 @@ def _cli(provider, model, system, text, images):
 # 프롬프트 캐시(선생님 2026-12-08 "api 사용할 때 캐싱 하도록 설정 되어있어?"): 채점 앱은 system 이 짧고
 # 채점 기준(문항·기준표·규칙)이 user 글 앞부분에 오며 학생 답안은 맨 뒤에 붙음(web/exam/index.html 의 채점 글).
 # 그 경계에서 앞부분을 캐시 지점으로 둠 → 같은 문항을 학생 수만큼 되풀이할 때 기준을 다시 읽는 값이 싸짐.
-_GRADE_MARKS = ("\n학생 답안 전사:\n", "\n학생 답안 ")   # 한 명 채점 · 묶음 채점('학생 답안 8건:')
+_GRADE_MARKS = ("\n학생 답안 전사:\n", "\n학생 답안 ", "\n교사 판정(")   # 한 명 채점 · 묶음 채점('학생 답안 8건:') · 그 학생에게만 붙는 교사 판정
 _GRADE_PREFIX_MIN = 400
 
 
@@ -289,12 +295,14 @@ def _api(config, provider, model, system, text, images, info):
     elif provider == "openai":
         content = [{"type": "input_text", "text": text}] + [
             {"type": "input_image", "image_url": f"data:{m};base64,{d}"} for m, d in b64]
+        base = {"model": model, "store": False, "max_output_tokens": OUT_TOKENS}
+        # 같은 채점 기준끼리 같은 캐시로(원문 없이 해시만). GPT-5.6 부터는 앞부분 끝에 캐시 자리를 직접 표시(aicache)
+        plain = {**base, "instructions": system, "input": [{"role": "user", "content": content}],
+                 **({"prompt_cache_key": providers._cache_key(system, prefix)} if system or prefix else {})}
+        marks = aicache.openai_marks(model)
         data = providers._post_diag(provider, "https://api.openai.com/v1/responses", {"Authorization": f"Bearer {key}"},
-                                  {"model": model, "instructions": system, "store": False,
-                                   "max_output_tokens": OUT_TOKENS,
-                                   # 같은 채점 기준끼리 같은 캐시로(원문 없이 해시만). OpenAI 는 앞부분이 같으면 저절로 캐시
-                                   **({"prompt_cache_key": providers._cache_key(system, prefix)} if system or prefix else {}),
-                                   "input": [{"role": "user", "content": content}]}, chain, TIMEOUT)
+                                  {**base, **aicache.openai_marked(system, prefix, [{"type": "input_text", "text": tail}, *content[1:]])}
+                                  if marks else plain, chain, TIMEOUT, plain if marks else None)
         parts = [c.get("text") for o in data.get("output") or [] if isinstance(o, dict) and o.get("type") == "message"
                  for c in o.get("content") or [] if isinstance(c, dict) and c.get("type") == "output_text"]
     elif provider == "gemini":

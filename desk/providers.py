@@ -350,6 +350,8 @@ _DYNAMIC_MARKS = (   # 2026-12-08 질문마다 바뀌는 칸(기억·다른 메�
     "\n\n[앞 대화 요약",
     "\n\n[앞 대화]\n",
     "\n\n질문: ",
+    "\n[앞 대화]\n학생: ",   # 학생 AI(studentai.build_prompt): 평가·문제·해설까지가 앞부분, 학생이 쓴 글은 늘 뒤
+    "\n[학생 질문]\n",
 )
 _CACHE_PREFIX_MIN = 400
 
@@ -388,16 +390,24 @@ def _with_images(provider, text_parts, images):
             + [{"type": "image_url", "image_url": {"url": f"data:{m};base64,{d}"}} for m, d in pics])
 
 
-def _post_diag(provider, url, headers, payload, chain, timeout):
-    """캐시 진단 칸을 붙여 보냄. 서비스가 그 칸을 몰라 400 을 주면 한 번만 빼고 다시 보내고, 이번 실행 동안 끔."""
+def _post_diag(provider, url, headers, payload, chain, timeout, plain=None):
+    """캐시 진단 칸을 붙여 보냄. 서비스가 그 칸을 몰라 400 을 주면 한 번만 빼고 다시 보내고, 이번 실행 동안 끔.
+    plain: 캐시 자리 표시(aicache.openai_marked)도 거절하면 대신 보낼 예전 모양."""
     extra = aicache.request_fields(provider, chain)
-    try:
-        return _request(url, headers, {**payload, **extra}, timeout=timeout)
-    except APIError as e:
-        if not extra or e.status != 400 or e.fatal:
-            raise
-        aicache.refuse(provider)
-        return _request(url, headers, payload, timeout=timeout)
+    options = "prompt_cache_options"
+    if options in payload and options in extra:
+        extra = {**extra, options: {**payload[options], **extra[options]}}
+    tries = [({**payload, **extra}, "")] + ([(payload, provider)] if extra else []) + ([(plain, "openai_marks")] if plain else [])
+    for i, (body, drop) in enumerate(tries):
+        try:
+            got = _request(url, headers, body, timeout=timeout)
+        except APIError as e:
+            if i + 1 == len(tries) or e.status != 400 or e.fatal:
+                raise
+            continue
+        if drop:
+            aicache.refuse(drop)
+        return got
 
 
 # 생각하는 정도(output_config.effort)를 아는 Claude 모델. 모르는 모델(Haiku 4.5·Sonnet 4.5 등)에 보내면 400.
@@ -468,8 +478,13 @@ def _chat_once(config, provider, key, model, sys_text, question, out_tokens, tim
                    "max_output_tokens": out_tokens, "store": False}
         if sys_text or prefix:
             payload["prompt_cache_key"] = _cache_key(sys_text, prefix)
+        plain = None
+        if aicache.openai_marks(model):
+            plain = payload
+            payload = {**{k: v for k, v in payload.items() if k not in ("instructions", "input", "prompt_cache_key")},
+                       **aicache.openai_marked(sys_text, prefix, _with_images(provider, [tail], images), more)}
         data = _post_diag(provider, "https://api.openai.com/v1/responses", {"Authorization": f"Bearer {key}"},
-                          payload, chain, timeout)
+                          payload, chain, timeout, plain)
     elif provider == "anthropic":
         # 0.6.76 Claude 프롬프트 캐싱: system 과 고정 문맥 블록에 ephemeral 캐시 지점 표시 (5분 자동 연장, 읽기 90% 할인)
         anth_messages = ([{"role": "user", "content": [

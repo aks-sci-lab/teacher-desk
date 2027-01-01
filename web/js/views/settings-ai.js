@@ -167,7 +167,7 @@ export function whichBox() {
                 el('p.small', el('a', { href: API_LINKS[service], target: '_blank', rel: 'noopener noreferrer' }, 'API 키 받는 곳 열기')),
                 ready && modelLine(service), ready && cacheLine());
         } else if (workMode(p) === 'cli') {
-            clear(area, modelLine(p), actLine('연결 다시 확인', 'AI 가 답하지 않을 때', '확인', () => connect(p)));
+            clear(area, modelLine(p), actLine('연결 다시 확인', 'AI 가 답하지 않을 때', '확인', () => connect(p)), p === 'claude_cli' && cacheLine());
         } else {
             clear(area, el('p.small.muted', '지금은 이 PC 의 LM Studio 로만 씁니다. 다른 AI 를 누르면 바뀝니다.'));
         }
@@ -184,7 +184,7 @@ const whenLine = () => kept(store.settings, 'ai_auto_class_only') && keptLine('a
     v => (v ? '지금은 내 수업 시간에만 해요. 밖의 AI 는 받는 대로 해도 PC 가 느려지지 않아요' : '지금은 언제든 해요. 이 PC 의 AI 가 일하는 동안 PC 가 느려질 수 있어요'),
     { button: store.settings.ai_auto_class_only ? '받는 대로' : '수업 시간에만' });
 
-// 2026-12-08 프롬프트 캐시 진단: API 키로 쓸 때만, 최근 7일 요청의 캐시 적중 비율 한 줄 (요청이 없으면 안 보임)
+// 2026-12-08 프롬프트 캐시 진단: API 키와 Claude Code(긴 안내문을 쓰는 일만)로 쓸 때, 최근 7일 요청의 캐시 적중 비율 한 줄 (요청이 없으면 안 보임)
 function cacheLine() {
     const line = el('p.small.muted.ai-cache');
     line.hidden = true;

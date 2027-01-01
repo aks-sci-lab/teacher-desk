@@ -12,6 +12,7 @@
 """
 
 import hashlib
+import re
 import threading
 import time
 from datetime import datetime, timedelta
@@ -38,6 +39,10 @@ REASONS = {   # 서비스가 준 까닭 → 쉬운 말 (없는 것은 영어 그
     "too_short": "앞부분이 짧아 캐시 대상 아님",
 }
 NO_COMPARISON = {"previous_message_not_found", "comparison_response_not_found", "unavailable", "cache_hit"}
+
+# OpenAI 는 GPT-5.6 부터 '글 전체가 같을 때만' 저절로 캐시되고 새로 쓰는 값이 1.25배 (developers.openai.com/api/docs/guides/prompt-caching)
+# → 학생마다 뒤가 다른 글은 늘 어긋나고 값만 더 듦. 같은 앞부분 끝에 표시를 두고(explicit) 표시한 데까지만 캐시함.
+_OPENAI_MARKS = re.compile(r"gpt-(?:5\.(?:[6-9]|\d\d)|[6-9]|\d\d)(?![\d])")
 
 _lock = threading.Lock()
 _chains = {}      # 묶음 키 → {"id", "at", "secs"}
@@ -81,6 +86,20 @@ def _prev(key):
     return None
 
 
+def openai_marks(model):
+    """캐시 자리를 직접 표시할 수 있는(그리고 표시해야 하는) OpenAI 모델인지."""
+    return "openai_marks" not in _off and bool(_OPENAI_MARKS.match(model or ""))
+
+
+def openai_marked(system, prefix, content, more=()):
+    """GPT-5.6 이상: 안내문과 고정 앞부분 끝에 캐시 자리를 표시한 요청 칸. content 는 뒤에 올 내용 칸 목록.
+    instructions 칸에는 표시를 둘 수 없어 안내문을 developer 글로 보냄. 표시가 하나도 없으면 캐시에 쓰지 않아 값이 더 들지 않음."""
+    mark = lambda t: {"type": "input_text", "text": t, "prompt_cache_breakpoint": {"mode": "explicit"}}
+    head = [{"role": "developer", "content": [mark(system)]}] if system else []
+    user = ([mark(prefix)] if prefix else []) + list(content)
+    return {"input": head + [{"role": "user", "content": user}] + list(more), "prompt_cache_options": {"mode": "explicit"}}
+
+
 def request_fields(provider, key):
     """요청 본문에 더할 진단 칸. 거부된 적 있으면 빈 dict."""
     if provider in _off:
@@ -95,7 +114,7 @@ def request_fields(provider, key):
 
 
 def refuse(provider):
-    """서비스가 진단 칸을 받지 않으면(400) 이번 실행 동안 빼고 보냄."""
+    """서비스가 진단 칸(openai_marks 는 캐시 자리 표시)을 받지 않으면(400) 이번 실행 동안 빼고 보냄."""
     _off.add(provider)
     applog.event("ai", "캐시 진단 끔", "warn", to=provider)
 
@@ -111,13 +130,14 @@ def usage(provider, data):
     """(보낸 입력 토큰 전체, 캐시에서 읽은 것, 캐시에 새로 쓴 것)."""
     if not isinstance(data, dict):
         return 0, 0, 0
-    if provider == "anthropic":
+    if provider in ("anthropic", "claude_cli"):
         u = data.get("usage") or {}
         read, write = _int(u.get("cache_read_input_tokens")), _int(u.get("cache_creation_input_tokens"))
         return _int(u.get("input_tokens")) + read + write, read, write
     if provider == "openai":
         u = data.get("usage") or {}
-        return _int(u.get("input_tokens")), _int((u.get("input_tokens_details") or {}).get("cached_tokens")), 0
+        d = u.get("input_tokens_details") or {}
+        return _int(u.get("input_tokens")), _int(d.get("cached_tokens")), _int(d.get("cache_write_tokens"))
     if provider == "gemini":
         u = data.get("usageMetadata") or {}
         return _int(u.get("promptTokenCount")), _int(u.get("cachedContentTokenCount")), 0
@@ -179,8 +199,9 @@ def _save(db, entry):
 
 
 def summary(db=None, now=None):
-    """설정 → AI 한 줄: 최근 7일·최근 80번 API 요청의 캐시 적중 비율과 가장 잦은 어긋남 까닭."""
-    rows = (db.get_meta(STATS_META, []) if db is not None else _memory) or []
+    """설정 → AI 한 줄: 최근 7일·최근 80번 요청의 캐시 적중 비율과 가장 잦은 어긋남 까닭.
+    db 없이 적힌 것(채점 앱·Claude Code CLI, 이번 실행 동안만 기억)도 함께 셈."""
+    rows = ((db.get_meta(STATS_META, []) if db is not None else []) or []) + _memory
     since = ((now or datetime.now()) - timedelta(days=STATS_DAYS)).strftime("%Y-%m-%d %H:%M")
     rows = [r for r in rows if isinstance(r, list) and len(r) >= 7 and str(r[0]) >= since]
     if not rows:
