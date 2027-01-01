@@ -340,7 +340,7 @@ def get_logs(app, q, body):
 
 
 # ---- 사용 기록 파일 (0.6.15) ----
-CLIENT_KINDS = {"view", "tab", "click", "error", "api", "toast", "slow"}
+CLIENT_KINDS = {"view", "tab", "click", "error", "api", "toast", "slow", "done", "fail"}
 
 
 @api("POST", "/api/log/client", quiet=True)
@@ -354,7 +354,7 @@ def post_client_log(app, q, body):
         fields = {k: str(ev[k])[:80] for k in ("view", "status", "where") if ev.get(k) not in (None, "")}
         if isinstance(ev.get("ms"), (int, float)):
             fields["ms"] = float(ev["ms"])
-        level = "error" if ev["kind"] == "error" else "warn" if ev["kind"] in ("api", "toast", "slow") else "info"
+        level = "error" if ev["kind"] == "error" else "warn" if ev["kind"] in ("api", "toast", "slow", "fail") else "info"
         applog.event("web", f"{ev['kind']} {str(ev.get('what') or '')[:80]}", level, **fields)
     return {"ok": True}
 

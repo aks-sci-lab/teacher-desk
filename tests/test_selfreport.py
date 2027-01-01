@@ -116,6 +116,50 @@ class SourceTest(unittest.TestCase):
                 self.assertIn(p, text, name)
 
 
+class MoreRulesTest(unittest.TestCase):
+    """2027-01-02 둘째 묶음: 프로그램이 실제로 남기는 글 그대로 넣어 판정."""
+    CASES = [   # (열쇠, 종류, 된 줄, 안 된 줄, 모르는 줄)
+        ("repeat", "기록", "되풀이 공지를 새 쪽지로 받음", None, None),
+        ("gongmun", "기록", "에듀파인 공문 파일 3개를 업무 폴더로 분류함", "에듀파인 공문 파일를 업무 폴더로 옮기지 못함", None),
+        ("tidy-open", "기록", "열려 있던 새 파일 1개를 닫으신 뒤 옮김", None, None),
+        ("recent-links", "기록", "최근 정리된 파일 바로 가기 2개 만듦", "최근 정리된 파일 바로 가기 1개 못 만듦", None),
+        ("open-other", "기록", "폴더 창에서 앱이 안 읽는 파일을 원래 프로그램으로 엶", None, None),
+        ("save-pc", "web", "done PC 에 사본 저장", "fail PC 에 사본 저장", None),
+        ("tg-progress", "기록", "텔레그램으로 반별 진도를 답함", None, None),
+        ("tg-keys", "기록", "텔레그램 아래 단추: 새 화면 하나만 남김", None, "텔레그램 아래 단추: 앞 화면을 못 지움"),
+        ("doc-open", "web", "done 한글 문서 열림", "fail 한글 문서 열림", None),
+        ("doc-math", "web", "done AI 문서 수식 바꿈", "fail AI 문서 수식 바꿈", None),
+        ("typing", "web", "done 한글 글자 입력", "fail 한글 글자 입력", None),
+        ("board-mark", "기록", "전자칠판 진도 체크 2개 반영", None, "전자칠판 진도 체크 2개 반영 (늦게)"),
+        ("pumui-paste", "기록", "품의 칸에 붙여 넣은 물건 4개 담음", None, None),
+        ("shop", "기록", "쇼핑몰에서 물건 1개 담음", "쇼핑몰에서 담은 물건에 단가가 없음", None),
+        ("cur-pick", "web", "done 교육과정 파일을 추천에서 고름", None, "done 교육과정 파일을 직접 찾음"),
+    ]
+
+    def test_states(self):
+        for key, cat, ok, bad, unsure in self.CASES:
+            with self.subTest(key):
+                two = [L("28 09:00:00", cat, ok), L("29 09:00:00", cat, ok)]
+                self.assertEqual(run(*two)[key]["state"], "good")
+                if bad:
+                    self.assertEqual(run(*two, L("30 09:00:00", cat, bad, level="WARN"))[key]["state"], "bad")
+                if unsure:
+                    self.assertEqual(run(L("28 09:00:00", cat, unsure))[key]["state"], "unsure")
+
+    def test_edufine_and_cool_apart(self):
+        got = run(L("28 09:00:00", "기록", "에듀파인 공문 파일를 업무 폴더로 옮기지 못함", level="WARN"))
+        self.assertEqual((got["gongmun"]["state"], got["attach-file"]["state"]), ("bad", "none"))
+
+    def test_screen_words_are_really_sent(self):
+        """화면이 보내는 말과 여기 규칙이 같은지(한쪽만 고치면 조용히 '안 쓰심'이 됨)."""
+        web = Path(sr.__file__).parents[1] / "web" / "js"
+        for name, parts in {"views/hwpedit.js": ["'한글 문서 열림'", "'AI 문서 수식 바꿈'"], "views/saveas.js": ["'PC 에 사본 저장'"],
+                            "hwp/typespeed.js": ["'한글 글자 입력'"], "uploadpick.js": ["'교육과정 파일을 추천에서 고름'", "'교육과정 파일을 직접 찾음'"]}.items():
+            text = (web / name).read_text(encoding="utf-8")
+            for p in parts:
+                self.assertIn(p, text, name)
+
+
 class ReportTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

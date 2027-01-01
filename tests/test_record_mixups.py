@@ -205,7 +205,10 @@ class RepeatedMemoTests(unittest.TestCase):
         text = "가짜 공지입니다. 3월 20일까지 확인해 주세요."
         self.assertTrue(add_text_item(db, "cool", text, received_at="2099-03-02 09:00:00", same_time=True))
         self.assertIsNone(add_text_item(db, "cool", text, received_at="2099-03-02 09:00:00", same_time=True))
+        repeat = lambda: db.one("SELECT COUNT(*) AS n FROM logs WHERE message = '되풀이 공지를 새 쪽지로 받음'")["n"]
+        self.assertEqual(repeat(), 0)
         self.assertTrue(add_text_item(db, "cool", text, received_at="2099-03-09 09:00:00", same_time=True))
+        self.assertEqual(repeat(), 1)   # 앱 점검이 읽는 줄
         self.assertIsNone(add_text_item(db, "cool", text, same_time=True))       # 받은 시각을 모르면 내용만으로
         self.assertIsNone(add_text_item(db, "paste", text))                       # 붙여넣기·폴더는 전처럼 내용만으로
         self.assertIsNone(add_text_item(db, "paste", text, received_at="2099-04-01 09:00:00"))

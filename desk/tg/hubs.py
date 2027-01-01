@@ -46,11 +46,14 @@ class HubMixin:
         gone = [key_mid] if key_mid else []
         if old.get("mid") and old.get("mid") != new_mid and time.time() - (old.get("at") or 0) < SCREEN_KEEP:
             gone.append(old["mid"])   # 앞 화면(메뉴)은 하나만 남게
+        left = 0
         for m in gone:
             try:
                 self.api("deleteMessage", {"chat_id": cid, "message_id": m}, timeout=10)
             except (urllib.error.URLError, OSError, RuntimeError):
-                pass   # 이미 지웠거나 48시간이 지남
+                left += 1   # 이미 지웠거나 48시간이 지남
+        if gone and isinstance(new_mid, int) and new_mid is not True:
+            self.db.log("텔레그램 아래 단추: 새 화면 하나만 남김" if not left else "텔레그램 아래 단추: 앞 화면을 못 지움")
         keep = new_mid if isinstance(new_mid, int) and new_mid is not True else None
         self.db.set_meta("telegram_screen", {"mid": keep, "at": time.time()} if keep else None)
 

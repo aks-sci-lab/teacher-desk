@@ -321,6 +321,8 @@ def post_filetags_open(app, q, body):
         os.startfile(str(p))  # noqa: S606 — 색인된 업무 폴더 파일만
         if not other:
             fileopened.record(app.db, rel, "native")
+        else:
+            app.db.log("폴더 창에서 앱이 안 읽는 파일을 원래 프로그램으로 엶")   # 못 열면 윈도우가 오류를 냄 → 여기까지 안 옴
     return {"ok": True}
 
 

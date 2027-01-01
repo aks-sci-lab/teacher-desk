@@ -159,6 +159,11 @@ def refresh(db, config, root, make=None, now=None, force=False):
                 pass
     if todo:
         make([(str(a), str(b)) for a, b in todo])
+        good = sum(a.is_file() and Path(b).is_file() for a, b in todo)   # 시킨 것이 아니라 생긴 것을 셈 (앱 점검)
+        if good:
+            db.log(f"최근 정리된 파일 바로 가기 {good}개 만듦")
+        if good < len(todo):
+            db.log(f"최근 정리된 파일 바로 가기 {len(todo) - good}개 못 만듦", "warn")
     if not want and d.is_dir():   # 끄거나 다 지난 것: 앱이 둔 안내 파일만 남았으면 폴더째 지움
         try:
             left = [x for x in d.iterdir() if x.name != README]

@@ -30,6 +30,7 @@ class AutoTidy(TidyFileOps):
         self.lock = threading.Lock()
         self.stop_event = threading.Event()
         self.thread = None
+        self.opened = set()   # 열려 있어 못 옮긴 (업무 폴더, 파일) — 닫으신 뒤 옮겼는지 기록용, 앱을 끄면 잊음
         self.retry = {}   # {(업무 폴더, 파일, 크기, 고친 시각): (못 옮긴 횟수, 다시 해 볼 시각)} — 앱을 끄면 잊음
         ensure_schema(db)
         try:   # 0.6.43 처음 시험판에는 root 칸이 없었음
@@ -247,7 +248,7 @@ class AutoTidy(TidyFileOps):
             self.org.running = False
 
     def _move_all(self, root, dec, todo, got, now, cool=None, links=None):
-        moved, taken = [], set()
+        moved, taken, closed = [], set(), 0
         links = links or {}
         ask = self.ask_first()
         at = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -287,6 +288,7 @@ class AutoTidy(TidyFileOps):
                 continue
             except PermissionError:                 # 열려 있는 파일: 조금 뒤에 다시 (_later)
                 self._later(root, rel, size, mtime, now)
+                self.opened.add((str(root), rel))
                 continue
             except OSError:
                 # 기록만 남기고 조금 뒤에 다시 해 봄 (같은 파일 같은 상태면 한 번만 기록)
@@ -300,6 +302,11 @@ class AutoTidy(TidyFileOps):
                 tidycool.record(self.db, root, rel, dst, size, mtime, links.get(rel), how, "moved",
                                 category=dec.category_of(_dir(dst)) or _dir(dst))
             moved.append((rel, dst))
+            if (str(root), rel) in self.opened:
+                self.opened.discard((str(root), rel))
+                closed += 1
+        if closed:
+            self.db.log(f"열려 있던 새 파일 {closed}개를 닫으신 뒤 옮김")
         if moved:
             self.org._moved(root, moved)
             self.db.log(f"새 파일 자동 정리: {len(moved)}개 옮김")

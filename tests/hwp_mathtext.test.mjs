@@ -87,7 +87,9 @@ test('서버가 쓴 문서의 표시를 열 때 바꿈 · 여러 칸에 넣기',
     writeMany(doc, [{ s: cell(0), text: R`위 $\theta$` + '\n아래 $x$' }, { s: cell(3), text: '그냥 글' }]);
     assert.equal(seen(doc, cell(0)), '위 ⟦theta⟧\n아래 ⟦x⟧');
     doc.insertTextInCellByPath(0, t.paraIdx, JSON.stringify(cell(1).path), 0, '⟪b⟫⟪c⟫');
+    assert.ok(M.unplaced(doc) > 0);
     assert.equal(M.placeAll(doc), 3);
+    assert.equal(M.unplaced(doc), 0);
     assert.equal(M.placeAll(doc), 0);
     assert.equal(seen(doc, para(0)), '식 ⟦a ^{2}⟧ 끝');
     assert.equal(seen(doc, cell(1)), '⟦b⟧⟦c⟧');

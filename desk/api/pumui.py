@@ -53,8 +53,11 @@ def post_pumui_item(app, q, body):
 
 @api("PATCH", r"/api/pumui/items/(\d+)")
 def patch_pumui_item(app, q, body, iid):
+    was = app.db.one("SELECT source, name, price, ship FROM pumui_items WHERE id = ?", (int(iid),))
     try:
-        pumui.update(app.db, int(iid), _body_items(body))
+        now = pumui.update(app.db, int(iid), _body_items(body))
+        if was and was["source"] == "확장" and any(now[k] != was[k] for k in ("name", "price", "ship")):
+            app.db.log("쇼핑몰에서 담은 물건을 고쳐 쓰심")   # 확장이 잘못 읽었다는 신호(앱 점검). 품명·값은 안 적음
     except KeyError:
         raise ApiError(404, "없는 물건입니다")
     except ValueError as e:
@@ -84,6 +87,7 @@ def post_pumui_paste(app, q, body):
         added = [pumui.add(app.db, r, source="붙여넣기") for r in rows]
     except ValueError as e:
         raise ApiError(400, str(e))
+    app.db.log(f"품의 칸에 붙여 넣은 물건 {len(added)}개 담음")
     return {"added": added, "started": old["id"] if old else None, **pumui.state(app.db)}
 
 

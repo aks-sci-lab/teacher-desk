@@ -49,6 +49,13 @@ class RecentLinksTests(OneListBase):
         self.assertTrue((self.folder / recentlinks.README).exists())
         self.assertEqual(self.refresh()["made"], 0)                  # 바뀐 것이 없으면 다시 안 만듦
         self.assertEqual(len(self.made), 2)
+        self.assertTrue(self.db.one("SELECT 1 FROM logs WHERE message = '최근 정리된 파일 바로 가기 2개 만듦'"))   # 앱 점검이 읽는 줄
+
+    def test_links_not_made_is_told(self):
+        self.put("쿨메신저 받은파일/수행평가 기준.hwp", age=600)
+        self.auto.scan()
+        recentlinks.refresh(self.db, self.env.config, self.work, make=lambda pairs: None)   # 시켰지만 안 생김
+        self.assertTrue(self.db.one("SELECT 1 FROM logs WHERE message = '최근 정리된 파일 바로 가기 1개 못 만듦'"))
 
     def test_undo_removes_link_only(self):
         self.put("쿨메신저 받은파일/수행평가 기준.hwp", age=600)

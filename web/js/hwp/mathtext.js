@@ -82,6 +82,8 @@ export function placeAll(doc) {
     for (const m of JSON.parse(doc.searchAllText('⟪', true, true))) { const p = { ...matchRange(m).start, off: 0 }; seen.set(J([p.sec, p.para, p.cell]), p); }
     return [...seen.values()].reduce((n, p) => n + placeInPara(doc, p), 0);
 }
+/** 수식으로 못 바꾸고 글로 남은 표시 수 */
+export const unplaced = doc => JSON.parse(doc.searchAllText('⟪', true, true)).length;
 
 /** 칸 글에 든 수식들 [{ at: 칸 글에서 몇 번째 글자, script, size, color }] (칸 안 문단 사이는 줄바꿈 한 글자) */
 export function eqsIn(doc, s) {
