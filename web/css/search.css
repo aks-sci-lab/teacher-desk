@@ -1,0 +1,12 @@
+/* 찾기 전체 화면 (디자인 P4 2차 S1, B안): 설정 화면과 같은 36px 한 줄 큰 제목(.page-head) + 차분한 알약 검색 칸.
+   - desk.css 뒤에 불러와 기본 .sr-top·.sr-box 모양만 덮고, 큰 제목·스크롤 접힘(36→17px)·초점 테두리는 parts.css 가 맡음. */
+.sr-top.page-head { gap: var(--sp-3) var(--sp-4); padding: 2px 0 var(--sp-2); margin-bottom: var(--sp-2); }
+.sr-top.page-head .sr-title { align-items: baseline; gap: var(--sp-2); }
+.sr-top.page-head h1 { line-height: 1.25; }
+.sr-top.page-head .sr-kbd { font-size: var(--t-sm); font-weight: 600; color: var(--muted); padding: 1px var(--sp-2); border-radius: var(--r-pill); background: var(--fill); }
+.sr-top.page-head .sr-box { flex: 1 1 320px; max-width: 680px; padding: 3px var(--sp-4); border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--surface); box-shadow: none; }
+.sr-top.page-head .sr-box:focus-within { border-color: var(--accent); }
+.sr-top.page-head .sr-box .ic { width: 1.15em; height: 1.15em; color: var(--muted); }
+.sr-top.page-head .sr-box:focus-within .ic { color: var(--accent); }
+.sr-top.page-head .sr-ai-btn { height: 40px; padding: 0 var(--sp-4); border-radius: var(--r-pill); }
+.sr-bar { margin-bottom: var(--sp-4); }

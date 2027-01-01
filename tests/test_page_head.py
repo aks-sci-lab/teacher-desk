@@ -21,9 +21,20 @@ class PageHeadTests(unittest.TestCase):
         self.assertRegex(self.css, r"\.page-head\.page-head-collapsed h1 \{ font-size: var\(--t-lg\)")
 
     def test_screens_use_one_head(self):
-        for name in ("classhome.js", "settings.js", "evaldash.js", "attendance.js", "edufine.js"):
+        for name in ("classhome.js", "settings.js", "evaldash.js", "attendance.js", "edufine.js", "search.js"):
             code = (WEB / "js" / "views" / name).read_text(encoding="utf-8")
             self.assertIn(".page-head'", code, name)
+
+    def test_messenger_drawer_and_search_head_b_parts(self):
+        dock_js = (WEB / "js" / "msgdock.js").read_text(encoding="utf-8")
+        self.assertIn("mdock-head-title", dock_js)
+        self.assertIn("headCount.hidden", dock_js)
+        msgr_css = (WEB / "css" / "messenger.css").read_text(encoding="utf-8")
+        self.assertIn(".mdock-cnt", msgr_css)
+        self.assertIn("#mdock .msgr .mcol-stack > .seg button.on", msgr_css)
+        sr_css = (WEB / "css" / "search.css").read_text(encoding="utf-8")
+        self.assertIn(".sr-top.page-head .sr-box", sr_css)
+        self.assertIn("border-radius: var(--r-pill)", sr_css)
 
     def test_embedded_app_head_is_quiet(self):
         # 교육과정·채점 앱 머리 줄(.cur-bar): 안쪽 앱 자리가 좁아 36px 대신 ④, 줄 없이 바탕색

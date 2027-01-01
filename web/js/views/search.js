@@ -265,8 +265,8 @@ function renderSearch(pane, tab) {
         },
     });
     pane.append(
-        el('div.sr-top',
-            el('div.sr-title', el('h1', '검색'), el('span.small.muted', 'Ctrl+K')),
+        el('div.sr-top.page-head',
+            el('div.sr-title', el('h1', '찾기'), el('span.sr-kbd', 'Ctrl+K')),
             el('div.sr-box', icon('search'), input),
             panel.aiBtn),
         el('div.sr-bar',
@@ -392,7 +392,7 @@ export function initQuickSearch() {
 }
 
 export function openSearch() {
-    const tab = openTab({ id: 'search', title: '검색', menu: true, wide: true, render: renderSearch });
+    const tab = openTab({ id: 'search', title: '찾기', menu: true, wide: true, render: renderSearch });
     tab.focusInput?.();
 }
 
