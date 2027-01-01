@@ -12,6 +12,7 @@ import re
 import subprocess
 import tempfile
 import threading
+import time
 import urllib.request
 from datetime import datetime
 from pathlib import Path
@@ -93,6 +94,18 @@ def check(current, url=None, timeout=4):
     except Exception:  # 인터넷이 안 되거나 주소가 없으면 조용히 넘어감 (켜는 것을 막지 않음)
         return None
     return info if parse_version(info["version"]) > parse_version(current) else None
+
+
+MARK = "updating.txt"   # data 안: 업데이트 창이 파일을 바꾸는 중이라는 표시 (다시 켜기 바로 전에 창이 지움)
+MARK_FOR = 180          # 창이 지우지 못하고 끝났어도 이만큼 지나면 없는 것으로 봄
+
+
+def under_way(app_dir=APP_DIR):
+    """지금 업데이트 창이 파일을 바꾸는 중인지 (학교 PC 1-2: 기다리는 동안 한 번 더 켜져 옛 판이 바꾸는 중인 파일로 켜짐)."""
+    try:
+        return 0 <= time.time() - (Path(app_dir) / "data" / MARK).stat().st_mtime < MARK_FOR
+    except OSError:
+        return False
 
 
 PENDING = "update_pending"   # 시작한 업데이트 (DB meta): 다시 켜졌을 때 그 판이 아니면 실패
@@ -359,6 +372,7 @@ try {{
 }} finally {{
   Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
   Remove-Item -Force $stat -ErrorAction SilentlyContinue
+  Remove-Item -Force (Join-Path $dir 'data\\{MARK}') -ErrorAction SilentlyContinue
 }}
 {restart}{popup}
 """
@@ -396,4 +410,8 @@ def start_update(app_dir, pid=None, zip_urls=None, open_browser=True, current=No
         hide.wShowWindow = 0   # SW_HIDE
     subprocess.Popen(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", path],
                      creationflags=flags, close_fds=True, startupinfo=hide)
+    try:
+        (Path(app_dir) / "data" / MARK).write_text("업데이트 중", encoding="utf-8")
+    except OSError:
+        pass   # 표시를 못 남겨도 업데이트는 그대로
     return path

@@ -1,5 +1,7 @@
 """업데이트하려고 끌 때 꼭 꺼지는지, 안 됐을 때 까닭을 알리는지 (학교 PC 2027-01-01 '업무 데스크가 꺼지지 않아')."""
 
+import importlib.util
+import os
 import subprocess
 import sys
 import tempfile
@@ -102,6 +104,36 @@ class QuickCloudTests(unittest.TestCase):
         self.assertLess(time.monotonic() - began, 5)
         free.set()
         t.join()
+
+
+class UnderWayTests(unittest.TestCase):
+    """학교 PC 2027-01-02: 업데이트 창이 파일을 바꾸는 동안 앱이 한 번 더 켜짐."""
+
+    def test_mark_is_fresh_then_expires(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertFalse(updater.under_way(tmp))
+            mark = Path(tmp) / "data" / updater.MARK
+            mark.parent.mkdir()
+            mark.write_text("x", encoding="utf-8")
+            self.assertTrue(updater.under_way(tmp))
+            old = time.time() - updater.MARK_FOR - 5
+            os.utime(mark, (old, old))
+            self.assertFalse(updater.under_way(tmp))      # 창이 죽어 표시가 남아도 앱을 못 켜게 두지 않음
+
+    def test_second_start_steps_back_but_the_window_can_relaunch(self):
+        spec = importlib.util.spec_from_file_location("desk_main", ROOT / "desk.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        with patch.object(mod.updater, "under_way", return_value=True), \
+                patch.object(mod, "Config", side_effect=OSError("여기까지 옴")), patch.object(mod, "cannot_open", return_value=1):
+            self.assertEqual(mod.main(["--background"]), 0)
+            self.assertEqual(mod.main([]), updater.EXIT_UPDATING)
+            self.assertEqual(mod.main(["--background", "--no-update-check"]), 1)   # 업데이트 창이 켜는 것은 그대로 진행
+
+    def test_window_clears_mark_before_relaunch(self):
+        s = updater.build_script("C:/d", 1, ["u"])
+        self.assertIn("'data\\" + updater.MARK, s)
+        self.assertLess(s.index(updater.MARK), s.index("start-desk.bat"))
 
 
 class FailedUpdateTests(unittest.TestCase):

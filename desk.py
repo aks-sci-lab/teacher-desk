@@ -48,6 +48,11 @@ def main(argv=None):
         print(f"PDF 읽기(pypdf): {'준비됨' if pdf else '없음'}")
         return 0
 
+    # 파일을 바꾸는 중에 한 번 더 켜면 물러남 (업데이트 창이 곧 켬 — 그때는 --no-update-check 라 여기서 막히지 않음)
+    if not (args.no_update_check or args.collect or args.diagnose) and updater.under_way():
+        print("새 버전으로 바꾸는 중입니다. 끝나면 저절로 켜집니다.")
+        return 0 if args.background else updater.EXIT_UPDATING
+
     # 코드 분석 리포트 ④: 설정·자료 파일이 깨져 있어도 켜지게 (깨진 파일은 옆으로 옮기고 백업으로 — desk/safestart.py)
     try:
         config = Config(args.config)
