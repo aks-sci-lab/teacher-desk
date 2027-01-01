@@ -16,8 +16,8 @@ import re
 import time
 from datetime import datetime, timezone
 
-from . import evalgone, evalseatmatch, evalselfseat, selfeval, studentai
-from .evalcloud import EvalCloudError, SERVER, Ts, analyze_sheet, iso, make_write
+from . import evalgone, evalseatmatch, evalselfseat, selfeval, studentai, studentai_mode
+from .evalcloud import EvalCloudError, Inc, SERVER, Ts, analyze_sheet, iso, make_write
 
 REFRESH_GAP = 20          # 초: 자리표가 클라우드 자리 목록을 다시 읽는 가장 짧은 간격
 MAX_EXTRA = 50            # 한 학생에게 더 줄 수 있는 질문 수
@@ -163,8 +163,8 @@ class Seats:
             sheet = {}
         has_ai = any(it.get("kind") == "ai" and not it.get("off") for it in studentai._items(sheet))
         ai_n = studentai.settings(sheet)["n"] if has_ai else 0
-        asked = {r["code"]: r["n"] for r in self.db.query(
-            "SELECT code, MAX(n) AS n FROM eval_question WHERE eval_id = ? GROUP BY code", (eval_id,))}
+        asked = {r["code"]: (r["n"] - r["b"], r["b"], r["rej"]) for r in self.db.query(   # 횟수를 돌려준 질문은 쓴 것에서 뺌
+            "SELECT code, MAX(n) AS n, SUM(back) AS b, SUM(rej != '') AS rej FROM eval_question WHERE eval_id = ? GROUP BY code", (eval_id,))}
         out = []
         for s in self.db.query("SELECT * FROM eval_seat WHERE eval_id = ? ORDER BY serial IS NULL, serial, rowid", (eval_id,)):
             try:
@@ -178,11 +178,12 @@ class Seats:
                 checks.append(f"붙여넣기 시도 {tr['pa']}번")
             if tr.get("big"):
                 checks.append(f"긴 입력 {tr['big']}번")
-            extra = s["ai_extra"] or 0
+            used, backs, rejected = asked.get(s["code"], (0, 0, 0))
+            extra = max(0, (s["ai_extra"] or 0) - backs)   # 선생님이 더 준 것만
             out.append({"code": s["code"], "label": s["label"] or "", "serial": s["serial"], "status": s["status"] or "new",
                         "entered": bool(s["uid"]), "done": s["done"] or 0, "total": s["total"] or 0,
                         "submitted_at": s["submitted_at"] or "", "saved_at": s["saved_at"] or "",
-                        "asked": asked.get(s["code"], 0), "limit": (ai_n + extra) if has_ai else 0, "extra": extra,
+                        "asked": used, "rejected": rejected, "limit": (ai_n + extra) if has_ai else 0, "extra": extra,
                         "trace": {k: tr.get(k, 0) for k in ("away", "awayMs", "pa", "big")}, "checks": checks})
         ai = self.answerer.eval_status(eval_id) if self.answerer else {}
         return {"eval_id": eval_id, "status": row["status"], "closes_at": row["closes_at"], "has_ai": has_ai, "ai_n": ai_n,
@@ -199,7 +200,8 @@ class Seats:
         if row["closes_at"] and row["status"] == "open":
             base = max(now, int(datetime.fromisoformat(row["closes_at"]).replace(tzinfo=timezone.utc).timestamp() * 1000))
         closes = int(base + minutes * 60_000)
-        self.cloud.commit([make_write(self.cloud._name(f"evals/{eval_id}"), {"status": "open", "closesAt": Ts(closes)}, merge=True)])
+        self.cloud.commit([make_write(self.cloud._name(f"evals/{eval_id}"), {"status": "open", "closesAt": Ts(closes),
+                                      **studentai_mode.open_fields(self.cloud.config, row["sheet"])}, merge=True)])
         with self.db.lock:
             self.db.execute("UPDATE eval_cloud SET status = 'open', closes_at = ? WHERE eval_id = ?",
                             (datetime.fromtimestamp(closes / 1000, timezone.utc).strftime("%Y-%m-%d %H:%M:%S"), eval_id))
@@ -234,10 +236,14 @@ class Seats:
         if code:
             code = self._seat(eval_id, code)
             cur = (self.db.one("SELECT ai_extra FROM eval_seat WHERE eval_id = ? AND code = ?", (eval_id, code)) or {}).get("ai_extra") or 0
-            new = min(MAX_EXTRA, cur + k)
-            self.cloud.commit([make_write(self.cloud._name(f"evals/{eval_id}/seats/{code}"), {"aiExtra": new}, merge=True)])
+            backs = self.db.one("SELECT COUNT(*) AS n FROM eval_question WHERE eval_id = ? AND code = ? AND back = 1", (eval_id, code))["n"]
+            if cur - backs + k > MAX_EXTRA:
+                raise EvalCloudError(f"한 학생에게는 질문을 {MAX_EXTRA}번까지 더 줄 수 있어요.")
+            # 서버에 있는 수에 더함: 자리표가 늦어 이 PC 값이 옛것이어도, 거절로 돌려준 횟수가 지워지지 않게
+            self.cloud.commit([make_write(self.cloud._name(f"evals/{eval_id}/seats/{code}"), {"aiExtra": Inc(k), "updatedAt": SERVER}, merge=True, when=True)])
+            new = cur + k
             with self.db.lock:
-                self.db.execute("UPDATE eval_seat SET ai_extra = ? WHERE eval_id = ? AND code = ?", (new, eval_id, code))
+                self.db.execute("UPDATE eval_seat SET ai_extra = COALESCE(ai_extra, 0) + ? WHERE eval_id = ? AND code = ?", (k, eval_id, code))
                 self.db.conn.commit()
             return {"code": code, "extra": new}
         sheet = json.loads(row["sheet"] or "{}")
@@ -247,7 +253,7 @@ class Seats:
         sheet["ai"] = {**studentai.settings(sheet), "n": min(50, lim["n"] + k)}
         _, _, lim = analyze_sheet(sheet)
         sheet_json = json.dumps(sheet, ensure_ascii=False, separators=(",", ":"))
-        self.cloud.commit([make_write(self.cloud._name(f"evals/{eval_id}"), {"ai": lim}, merge=True),
+        self.cloud.commit([make_write(self.cloud._name(f"evals/{eval_id}"), {"ai": studentai_mode.limits(self.cloud.config, lim)}, merge=True),
                            make_write(self.cloud._name(f"evals/{eval_id}/pub/sheet"), {"json": sheet_json})])
         with self.db.lock:
             self.db.execute("UPDATE eval_cloud SET sheet = ? WHERE eval_id = ?", (sheet_json, eval_id))
@@ -259,10 +265,10 @@ class Seats:
         code = self._seat(eval_id, code)
         sheet = json.loads(self._row(eval_id, view=True)["sheet"] or "{}")
         names = {k: v[:40] for k, v in studentai.item_names(sheet).items()}
-        qs = [{"n": q["n"], "item": names.get(q["item"], ""), "text": q["text"] or "", "st": q["st"] or "",
-               "answer": q["answer"] or "", "at": q["at"] or ""}
-              for q in self.db.query("SELECT n, item, text, st, answer, at FROM eval_question WHERE eval_id = ? AND code = ? "
-                                     "ORDER BY n", (eval_id, code))]
+        rows = self.db.query("SELECT n, item, text, st, answer, at, rej, back FROM eval_question WHERE eval_id = ? AND code = ? ORDER BY n", (eval_id, code))
+        labels = q_labels(rows)
+        qs = [{"n": q["n"], "q": labels.get(q["n"]), "rej": q["rej"], "back": bool(q["back"]), "item": names.get(q["item"], ""), "text": q["text"] or "", "st": q["st"] or "",
+               "answer": q["answer"] or "", "at": q["at"] or ""} for q in rows]
         from . import evaltake   # evaltake 가 이 파일을 부르므로 여기서
         full = {a["item"]: (a["t"], a["p"]) for a in self.db.query("SELECT item, t, p FROM eval_answer WHERE eval_id = ? AND code = ?", (eval_id, code))}
         raw = {k: v[0] for k, v in full.items()}
@@ -315,6 +321,12 @@ class Seats:
         return {"title": row["title"], "heads": heads, "rows": rows, "pulled_at": row["pulled_at"] or ""}
 
 
+def q_labels(rows):
+    """{질문 번호 n: Q 번호} — 받아 준 질문만 차례대로. 활동지의 Q1·Q2·Q3 과 같게(pass/eval/js/studentai/questions.js qLabels 와 같은 셈)."""
+    ns = sorted(r["n"] for r in rows if not r["rej"] and not r["back"])
+    return {n: i + 1 for i, n in enumerate(ns)}
+
+
 STATUS_KO = {"new": "입장 전", "in": "입장", "writing": "쓰는 중", "submitted": "제출"}
 
 
@@ -346,5 +358,5 @@ def answer_text(item, raw):
     if k == "draw":
         return "그림 있음" if (v or {}).get("strokes") else ""
     if k == "ai":
-        return " / ".join(m.get("t", "") for m in (v or {}).get("log", []) if m.get("r") == "me")
+        return " / ".join(m.get("t", "") for m in (v or {}).get("log", []) if m.get("r") == "me" and not m.get("rej") and not m.get("back"))
     return ""

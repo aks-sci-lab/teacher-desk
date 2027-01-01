@@ -4,7 +4,7 @@ import unittest
 
 from desk import evalcloud as ec
 from desk import studentai
-from tests.fake_firebase import FakeFirebase
+from tests.fake_firebase import API_ON, FakeFirebase
 from tests.test_collect import Env
 
 SHEET = {"v": 1, "title": "에너지 평가", "subject": "재생에너지", "ai": {"n": 3, "qMin": 2, "qMax": 100},
@@ -42,11 +42,11 @@ class AnswererTests(unittest.TestCase):
     def setUp(self):
         self.env = Env()
         self.fake = FakeFirebase()
-        self.env.config.values.update(self.fake.config_values())
+        self.env.config.values.update({**self.fake.config_values(), **API_ON})
         self.cloud = ec.EvalCloud(self.env.db, self.env.config)
         self.prompts = []
 
-        def fake_ai(prompt):
+        def fake_ai(prompt, system):
             self.prompts.append(prompt)
             if "고장" in prompt:
                 raise RuntimeError("AI 꺼짐")

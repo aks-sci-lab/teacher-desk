@@ -514,6 +514,8 @@ def ask(db, config, mode, question="", sheet=None, plan_name="", plan_text="", h
         new["mode"] = cur["mode"]   # 방식은 교사가 고른 것 그대로 (AI 가 바꾸지 않음)
         if new.pop("_no_ai", False) and any(it.get("kind") == "ai" for p in cur["pages"] for a in p["acts"] for it in a["items"]):
             new["ai"] = cur["ai"]   # 🤖 학생 AI 설정은 AI 가 따로 말하지 않으면 교사가 정한 값 그대로
+        elif cur["ai"].get("process"):
+            new["ai"]["process"] = True   # '과정을 묻는 질문만'은 AI 가 고치지 않음
     if new is not None:
         new.pop("_no_ai", None)
     return {"reply": reply, "sheet": new, "model": ai.model_label(model)}

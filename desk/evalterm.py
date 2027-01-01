@@ -282,6 +282,7 @@ def delete_draft(db, did, data_dir=None):
         db.conn.execute("UPDATE eval_plan SET self_id = NULL WHERE self_id = ?", (did,))   # 학기 자기 평가서였으면
         _take(db.conn, out, "eval_draft", "id = ?", (did,))
         _take(db.conn, out, "eval_class", "draft_id = ?", (did,))
+        _take(db.conn, out, "eval_help", "draft_id = ?", (did,))   # 학생 AI 에 줄 문제·해설
         tid = db.conn.execute("INSERT INTO eval_trash (kind, subject_id, year, term, label, data, deleted_at) VALUES (?,?,?,?,?,?,?)",
                               ("draft", 0, 0, 0, u["title"], json.dumps(out, ensure_ascii=False), _now())).lastrowid
     _move_draft_src(data_dir, did, True)
@@ -298,7 +299,7 @@ def _restore_draft(db, r, data, data_dir):
                 d["area_id"], note = None, "되돌렸어요. 붙어 있던 계획서 줄이 없어 '계획서에 안 붙은 평가'에 두었어요."
             if d.get("subject_id") and not has("eval_subject", d["subject_id"]):
                 d["subject_id"], note = None, "되돌렸어요. 과목이 없어 '계획서에 안 붙은 평가'에 두었어요."
-        for table in ("eval_draft", "eval_class"):
+        for table in ("eval_draft", "eval_class", "eval_help"):
             for row in data.get(table, []):
                 cols = list(row)
                 db.conn.execute(f"INSERT OR REPLACE INTO {table} ({','.join(cols)}) VALUES ({_qs(cols)})", [row[c] for c in cols])

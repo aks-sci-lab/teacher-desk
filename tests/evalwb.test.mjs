@@ -60,3 +60,10 @@ test('점수·개수·올리기 전 확인', () => {
     s.pages[0].acts[0].items[0].el = [];
     assert.ok(checkSheet(s).some(x => x.includes('채점 요소가 없어요')));
 });
+
+test('풀이는 종이, 태블릿은 AI 질문만인 평가: 채점 요소 알림을 띄우지 않음', () => {
+    const s = { v: 1, pages: [{ per: '', acts: [{ t: 'A', items: [{ id: 'i', kind: 'info', text: '안내' }, { id: 'a', kind: 'ai', ask: '묻기' }] }] }], rubric: [{ name: '개념', levels: [] }, { name: '질문', levels: [] }] };
+    assert.deepEqual(checkSheet(s), []);
+    s.pages[0].acts[0].items.push({ id: 'b', kind: 'lines', ask: '정리' });
+    assert.equal(checkSheet(s).length, 4);   // 답 칸이 하나라도 있으면 예전처럼
+});

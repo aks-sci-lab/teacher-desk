@@ -211,13 +211,19 @@ def block_text(it, raw, reply=AI_REPLY[0]):
         return "그림(그림 참고)" if isinstance(v, dict) and v.get("strokes") else ""
     if k == "ai":
         log = [m for m in ((v.get("log") if isinstance(v, dict) else None) or []) if isinstance(m, dict)]
-        if not any(m.get("r") == "me" and str(m.get("t") or "").strip() for m in log):
+        odd = any(m.get("rej") or m.get("back") for m in log)   # 거절한·답 못 한 질문은 채점에서 뺌 → 번호도 활동지 Q1~ 처럼 뺀 채로 셈
+        if not any(m.get("r") == "me" and str(m.get("t") or "").strip() and not m.get("rej") and not m.get("back") for m in log):
             return ""
-        out = []
+        out, q, skip = [], 0, False
         for m in log:
             t = str(m.get("t") or "").strip()
+            if m.get("r") == "me":
+                skip = bool(m.get("rej") or m.get("back"))
+            if skip:
+                continue
             if m.get("r") == "me" and t:
-                out.append(f"학생 질문 {m.get('n') or len(out) + 1}: {t}")
+                q += 1
+                out.append(f"학생 질문 {q if odd else m.get('n') or len(out) + 1}: {t}")
             elif m.get("r") == "ai" and t and reply and not m.get("wait"):
                 out.append(f"(AI 답 참고) {t[:reply]}{'…' if len(t) > reply else ''}")
         return "\n".join(out)

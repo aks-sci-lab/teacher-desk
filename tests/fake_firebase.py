@@ -9,6 +9,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from desk.evalcloud import dec
 
+# 학생 AI 는 API 방식일 때만(desk/studentai_mode.py): 시험 설정에 섞어 씀(가짜 키, 밖으로 안 나감)
+API_ON = {"ai_enabled": True, "ai_work_provider": "gemini", "ai_gemini_key": "FAKE", "ai_gemini_model": "gemini-fake"}
 PROJECT = "td-eval-test"
 
 
@@ -21,6 +23,7 @@ class FakeFirebase:
         self.page_size = 300     # 목록 쪽 크기(시험에서 작게 줘 쪽 넘김을 확인)
         self.calls = []
         self.queries = 0         # runQuery 부른 수
+        self.rev = {}            # 문서마다 바뀐 횟수(updateTime 흉내)
         self.lock = threading.Lock()
         fake = self
 
@@ -93,7 +96,7 @@ class FakeFirebase:
                 if rel == prefix + ":commit" and method == "POST":
                     writes = json.loads(raw)["writes"]
                     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
-                    staged = dict(fake.docs)
+                    staged, touched = dict(fake.docs), []
                     for w in writes:
                         if "delete" in w:
                             staged.pop(w["delete"][len(prefix) + 1:], None)
@@ -103,6 +106,11 @@ class FakeFirebase:
                         if w.get("currentDocument", {}).get("exists") is False and key in staged:
                             return self._err(409, "already exists", "ALREADY_EXISTS")
                         fields = dict(u.get("fields", {}))
+                        cur = w.get("currentDocument", {})
+                        if cur.get("exists") is True and key not in staged:
+                            return self._err(404, "no document", "NOT_FOUND")
+                        if "updateTime" in cur and (key not in staged or cur["updateTime"] != fake.ut(key)):
+                            return self._err(400, "stale", "FAILED_PRECONDITION")
                         if "updateMask" in w and key in staged:
                             merged = dict(staged[key])
                             merged.update({k: fields[k] for k in w["updateMask"]["fieldPaths"] if k in fields})
@@ -110,10 +118,17 @@ class FakeFirebase:
                         elif "updateMask" in w:
                             fields = {k: fields[k] for k in w["updateMask"]["fieldPaths"] if k in fields}
                         for t in w.get("updateTransforms", []):
-                            fields[t["fieldPath"]] = {"timestampValue": now}
+                            if "increment" in t:
+                                old = int(fields.get(t["fieldPath"], {}).get("integerValue", 0))
+                                fields[t["fieldPath"]] = {"integerValue": str(old + int(t["increment"]["integerValue"]))}
+                            else:
+                                fields[t["fieldPath"]] = {"timestampValue": now}
                         staged[key] = fields
+                        touched.append(key)
                     fake.docs.clear()
                     fake.docs.update(staged)
+                    for k in touched:
+                        fake.rev[k] = fake.rev.get(k, 0) + 1
                     return self._send(200, {"commitTime": now, "writeResults": [{} for _ in writes]})
                 if rel == prefix + ":batchGet" and method == "POST":      # 문서 읽기 + 서버 시각(학생 페이지 fs.js getTimed)
                     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
@@ -144,7 +159,7 @@ class FakeFirebase:
                         return False
                     hits = [k for k in sorted(fake.docs) if k.startswith(base + "/") and len(k.split("/")) == depth
                             and ok(fake.docs[k])][:sq.get("limit", 1000)]
-                    rows = [{"document": {"name": f"{prefix}/{k}", "fields": fake.docs[k]}, "readTime": "x"} for k in hits]
+                    rows = [{"document": {"name": f"{prefix}/{k}", "fields": fake.docs[k], "updateTime": fake.ut(k)}, "readTime": "x"} for k in hits]
                     return self._send(200, rows or [{"readTime": "x"}])
                 if not rel.startswith(prefix + "/") or method != "GET":
                     return self._err(404, "no route")
@@ -172,6 +187,10 @@ class FakeFirebase:
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), H)
         self.port = self.httpd.server_address[1]
         threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
+
+    def ut(self, key):
+        """문서가 바뀔 때마다 달라지는 updateTime(시각 모양만 흉내)."""
+        return f"2026-12-05T00:00:{self.rev.get(key, 0):02d}Z"
 
     def config_values(self):
         b = f"http://127.0.0.1:{self.port}"

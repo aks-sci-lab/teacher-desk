@@ -137,6 +137,7 @@ export function createWorkbench({ onStep, onMode, onBack, onOpen, side } = {}) {
     };
     const evalMode = () => modeOf(wb.cur?.sheet);
     const ctx = {
+        id: () => wb.cur.id, flush: async () => { if (saveTimer) await saveNow(); },   // 미뤄 둔 저장을 지금
         sheet, mutate, undo: () => undo(), mode: () => evalMode(),
         get selected() { return wb.selected; },
         select(id) { wb.selected = id; preview.focus(id); },

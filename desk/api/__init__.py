@@ -26,6 +26,7 @@ MODULES = (
     "decks",
     "docsource",
     "edufine",
+    "evalaihelp",
     "evalcloud",
     "evaldash",
     "evalmissing",

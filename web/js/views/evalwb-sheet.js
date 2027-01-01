@@ -50,13 +50,16 @@ export function removeElement(s, n) {
 export function checkSheet(s) {
     const out = [];
     const usedEl = new Set();
+    // 풀이는 종이에 쓰고 태블릿은 AI 질문만인 평가: 채점 요소를 쓰는 블록이 없는 것이 정상 (2026-12-29)
+    const kinds = s.pages.flatMap(p => p.acts.flatMap(a => a.items.map(it => it.kind))).filter(k => ANSWER_KINDS.includes(k));
+    const aiOnly = kinds.length > 0 && kinds.every(k => k === 'ai');
     for (const p of s.pages) for (const a of p.acts) for (const it of a.items) {
         (it.el || []).forEach(n => usedEl.add(n));
-        if (ANSWER_KINDS.includes(it.kind) && !(it.el || []).length && (s.rubric || []).length) out.push(`'${it.ask || a.t || it.kind}' 에 채점 요소가 없어요`);
+        if (ANSWER_KINDS.includes(it.kind) && !(it.el || []).length && (s.rubric || []).length && !aiOnly) out.push(`'${it.ask || a.t || it.kind}' 에 채점 요소가 없어요`);
         if (it.kind === 'choice' && (it.opts || []).length < 2) out.push(`'${it.ask || a.t}' 보기가 2개보다 적어요`);
         if (it.kind === 'scale' && !(it.rows || []).length) out.push(`'${it.ask || a.t}' 척도에 문장이 없어요`);
     }
-    (s.rubric || []).forEach((r, i) => { if (!usedEl.has(i + 1)) out.push(`채점 요소 ${circled(i + 1)} ${josa(r.name, '을')} 쓰는 블록이 없어요`); });
+    (s.rubric || []).forEach((r, i) => { if (!usedEl.has(i + 1) && !aiOnly) out.push(`채점 요소 ${circled(i + 1)} ${josa(r.name, '을')} 쓰는 블록이 없어요`); });
     if (!blockCount(s)) out.push('블록이 하나도 없어요');
     return out;
 }
