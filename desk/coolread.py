@@ -20,7 +20,7 @@ import queue
 import threading
 import time
 
-from . import extract, winui
+from . import applog, extract, winui
 from .coolwin import EXE, SendError, _lock
 
 LOCK_WAIT = 120.0   # 쪽지 보내기·첨부 받기가 끝나길 기다리는 초 (넘으면 이번 것은 건너뜀)
@@ -103,6 +103,8 @@ def mark_many(memos, ui=None, log=None, wait=LOCK_WAIT):
                     log(f"쿨메신저 읽음 표시 못 함: {e} (쿨메신저에서는 안 읽음으로 남음)", "warn")
             # 두 번째부터는 이미 열린(화면 밖) 관리함을 다시 쓰므로 opened_manager 가 비워짐 → 이 앱이 연 창을 기억해 끝에 닫음
             opened = getattr(ui, "opened_manager", None) or opened
+        if done:   # 앱 점검(desk/selfreport.py)이 '됨'을 알 수 있게 사용 기록 파일에만(화면 기록에는 안 쌓음)
+            applog.event("기록", f"쿨메신저 읽음 표시 {done}통")
         return done
     finally:
         stop_guard()
