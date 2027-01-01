@@ -277,7 +277,7 @@ export function seatBoard(wb, take = null) {   // take: [📥 채점으로 넘�
         const logBox = el('div.ev-logs', el('p.small.muted', '물은 것·쓴 답을 불러오는 중…'));
         const m = modal({ title: x.label || `인증코드 ${x.code}`, body: el('div.ev-pop',
             el('p', `인증코드 ${x.code} · ${stLabel(x)}${x.total ? ` · ${x.done}/${x.total}칸` : ''}${x.submitted_at ? ` · 제출 ${x.submitted_at.slice(11, 16)}` : ''}`),
-            data.has_ai ? el('p', `🤖 AI 질문 ${x.asked}/${x.limit}번${x.extra ? ` (더 준 것 ${x.extra}번)` : ''}`) : null,
+            data.has_ai ? el('p', `🤖 AI 질문 ${x.asked}/${x.limit}번${x.extra ? ` (더 준 것 ${x.extra}번)` : ''}${x.rejected ? ` · 받지 않은 질문 ${x.rejected}개` : ''}`) : null,
             x.checks.length ? el('p.ev-checks', el('b', '⚑ 확인할 것 '), x.checks.join(' · '), el('small', ' — 참고 표시예요. 감점 근거가 아니에요.')) : null,
             gone ? null : el('div.ev-pop-acts',
                 el('button.btn', { type: 'button', disabled: !x.entered, onclick: () => act('release', {}, '자리를 비웠어요. 새 기기에서 같은 코드로 들어오면 이어 써요.') },
@@ -294,8 +294,8 @@ export function seatBoard(wb, take = null) {   // take: [📥 채점으로 넘�
         try {
             const r = await api.get(`/api/evalwb/${id}/seatlog?code=${encodeURIComponent(code)}`);
             clear(box,
-                data.has_ai ? el('div.ev-log', el('b', `🤖 AI 에 물은 것 ${r.questions.length}개`),
-                    r.questions.length ? r.questions.map(q => el('div.ev-log-q', el('p', el('small', `${q.n}. ${q.item}`), ` ${q.text}`),
+                data.has_ai ? el('div.ev-log', el('b', `🤖 AI 에 물은 것 ${r.questions.filter(q => q.q).length}개`),
+                    r.questions.length ? r.questions.map(q => el('div.ev-log-q', { dataset: { rej: q.q ? '' : '1' } }, el('p', el('small', `${q.q ? `Q${q.q}` : q.rej ? `받지 않음(${q.rej})` : '답 못 함'}${q.back ? ' · 횟수 안 셈' : ''} · ${q.item}`), ` ${q.text}`),
                         el('p.ev-log-a', q.answer || (q.st === 'failed' ? '(답 못 함)' : '(답 기다리는 중)'))))
                         : el('p.small.muted', '아직 물은 것이 없어요.')) : null,
                 el('div.ev-log', el('b', '쓴 답'), r.answers.length ? r.answers.map(a => el('p', el('small', a.item), ` ${a.text}`, figRow(id, code, a)))

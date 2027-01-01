@@ -27,7 +27,7 @@ AUTH_MESSAGES = {
 
 
 class EvalCloudError(Exception):
-    """kind: offline · auth · denied · notfound · exists · quota · bad · setup"""
+    """kind: offline · auth · denied · notfound · exists · stale · quota · bad · setup"""
 
     def __init__(self, message, kind="bad"):
         super().__init__(message)
@@ -87,6 +87,8 @@ def map_error(code, body):
         return EvalCloudError(AUTH_MESSAGES[key], "setup" if key in ("OPERATION_NOT_ALLOWED", "CONFIGURATION_NOT_FOUND") else "auth")
     if code == 404 or status == "NOT_FOUND":
         return EvalCloudError("클라우드에 없는 자료예요.", "notfound")
+    if status == "FAILED_PRECONDITION":   # 읽은 뒤 누가 먼저 바꿈(updateTime 조건)
+        return EvalCloudError("그 사이 자료가 바뀌었어요. 다시 해 보세요.", "stale")
     if code == 409 or status == "ALREADY_EXISTS":
         return EvalCloudError("이미 있어요.", "exists")
     if code == 403 or status == "PERMISSION_DENIED":

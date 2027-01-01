@@ -7,6 +7,7 @@ from datetime import datetime
 
 from . import applog, dbread
 from .db_archive import ARCHIVE_SCHEMA
+from .db_evalhelp import EVALHELP_SCHEMA, migrate_evalhelp
 from .db_events import migrate_events, replace_events
 from .db_exam import EXAM_SCHEMA
 from .db_moved import MOVED_SCHEMA
@@ -380,7 +381,7 @@ CREATE TABLE IF NOT EXISTS eval_question (
 
 
 SCHEMA += LESSON_INBOX_SCHEMA + LESSON_EVALS_SCHEMA + LESSON_LOG_SCHEMA + LESSON_SLIDES_SCHEMA + LESSON_DECKS_SCHEMA   # 📘 진도표 드라이브 고른 자료·차시 슬라이드 표는 db_lessons.py
-SCHEMA += PUMUI_SCHEMA + EXAM_SCHEMA + MOVED_SCHEMA + ARCHIVE_SCHEMA   # 품의 바구니·채점 자료와 반별 시행 날짜·옮긴 파일의 지금 자리: db_pumui·db_exam·db_moved.py (이 파일이 600줄을 넘지 않게)
+SCHEMA += PUMUI_SCHEMA + EXAM_SCHEMA + MOVED_SCHEMA + ARCHIVE_SCHEMA + EVALHELP_SCHEMA   # 품의 바구니·채점 자료와 반별 시행 날짜·옮긴 파일의 지금 자리: db_pumui·db_exam·db_moved.py (이 파일이 600줄을 넘지 않게)
 
 
 def now_str():
@@ -403,6 +404,7 @@ class DB:
 
     def _migrate(self):
         migrate_pumui(self.conn)   # 🧾 품의 E3-0 칸
+        migrate_evalhelp(self.conn)   # 학생 AI 질문 거절 표시 칸
         cols = {r[1] for r in self.conn.execute("PRAGMA table_info(items)")}
         if "registered" not in cols:   # 0.4.2 체크한 메시지만 일정 등록. 직접 입력·학사일정은 등록된 것으로
             self.conn.execute("ALTER TABLE items ADD COLUMN registered INTEGER DEFAULT 0")

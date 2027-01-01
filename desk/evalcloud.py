@@ -18,7 +18,7 @@ import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import evalgone, studentai
+from . import evalgone, evalhelp, studentai, studentai_mode
 from .cloudhttp import STRANGE, EvalCloudError, part, request, rows
 
 RULES_FILE = Path(__file__).with_name("evalcloud.rules")
@@ -53,6 +53,10 @@ SERVER = Server()
 
 class Ts(int):
     """시각 값(밀리초)."""
+
+
+class Inc(int):
+    """서버에 있는 수에 이만큼 더하기(읽고 덮어쓰면 그 사이 늘어난 수가 지워짐)."""
 
 
 def enc(v):
@@ -191,11 +195,14 @@ def seat_fields():
             "updatedAt": SERVER, "trace": {"away": 0, "awayMs": 0, "pa": 0, "big": 0}}
 
 
-def make_write(name, data, merge=False, create=False):
+def make_write(name, data, merge=False, create=False, when=None):
+    """when: 읽었을 때의 updateTime — 그 뒤 바뀌었으면 묶음 전체가 안 써짐(오류 stale). True 면 문서가 있을 때만."""
     fields, transforms = {}, []
     for k, v in data.items():
         if v is SERVER:
             transforms.append({"fieldPath": k, "setToServerValue": "REQUEST_TIME"})
+        elif isinstance(v, Inc):
+            transforms.append({"fieldPath": k, "increment": enc(int(v))})
         else:
             fields[k] = enc(v)
     w = {"update": {"name": name, "fields": fields}}
@@ -205,6 +212,8 @@ def make_write(name, data, merge=False, create=False):
         w["updateTransforms"] = transforms
     if create:
         w["currentDocument"] = {"exists": False}
+    elif when:
+        w["currentDocument"] = {"exists": True} if when is True else {"updateTime": when}
     return w
 
 
@@ -336,11 +345,16 @@ class EvalCloud:
                                  "where": {"fieldFilter": {"field": {"fieldPath": field}, "op": op, "value": enc(value)}},
                                  "limit": limit}}
         docs = rows(self._fs("POST", f"{self._root()}/{parent_rel}:runQuery", q))
-        return [{"id": d["name"].rsplit("/", 1)[-1], **dec_fields(d.get("fields"))} for d in docs]
+        return [{"id": d["name"].rsplit("/", 1)[-1], "_ut": d.get("updateTime"), **dec_fields(d.get("fields"))} for d in docs]
 
-    def answer_question(self, eval_id, qid, st, text):
-        """학생 AI 질문에 답을 닮(desk/studentai.py). st: answered · failed"""
-        self.commit([make_write(self._name(f"evals/{eval_id}/qs/{qid}"), {"st": st, "a": text, "aAt": SERVER}, merge=True)])
+    def answer_question(self, eval_id, qid, st, text, rej="", back=False, when=None):
+        """학생 AI 질문에 답을 닮(desk/studentai.py). st: answered · failed. rej 거절한 까닭 이름.
+        back 이면 같은 묶음에서 그 자리 횟수(aiExtra)를 1 돌려줌 — when(읽었을 때 updateTime)이 있어 두 번 처리해도 한 번만 늘어남."""
+        data = {"st": st, "a": text, "aAt": SERVER, **({"rej": rej} if rej else {}), **({"back": True} if back else {})}
+        writes = [make_write(self._name(f"evals/{eval_id}/qs/{qid}"), data, merge=True, when=when)]
+        if back:
+            writes.append(make_write(self._name(f"evals/{eval_id}/seats/{qid.split('~')[0]}"), {"aiExtra": Inc(1), "updatedAt": SERVER}, merge=True, when=True))
+        self.commit(writes)
 
     def commit(self, writes):
         for i in range(0, len(writes), 400):
@@ -357,6 +371,9 @@ class EvalCloud:
             raise EvalCloudError("평가 이름을 1~80자로 써 주세요.")
         clean, ids, ai_limits = analyze_sheet(sheet)
         clean["title"] = clean.get("title") or title
+        said = evalhelp.leak(self.db, clean)
+        if said:
+            raise EvalCloudError(said)
         sheet_json = json.dumps(clean, ensure_ascii=False, separators=(",", ":"))
         if len(sheet_json) > MAX_SHEET:
             raise EvalCloudError("문항 자료가 너무 커요(안내 그림을 줄여 주세요).")
@@ -383,7 +400,7 @@ class EvalCloud:
         closes = int(time.time() * 1000) + 7 * 86400_000
         if old and old["closes_at"]:
             closes = int(datetime.fromisoformat(old["closes_at"]).replace(tzinfo=timezone.utc).timestamp() * 1000)
-        meta = {"v": 1, "title": title, "status": status, "closesAt": Ts(closes), "ids": ids, "ai": ai_limits}
+        meta = {"v": 1, "title": title, "status": status, "closesAt": Ts(closes), "ids": ids, "ai": studentai_mode.limits(self.config, ai_limits)}
         writes = [make_write(self._name(f"evals/{eid}"), meta, merge=bool(old)),
                   make_write(self._name(f"evals/{eid}/pub/sheet"), {"json": sheet_json})]
         writes += [make_write(self._name(f"evals/{eid}/seats/{c}"), seat_fields(), create=True) for c in new]
@@ -412,6 +429,7 @@ class EvalCloud:
                 raise EvalCloudError("열어 둘 시간은 5분부터 30일까지예요.")
             closes = int(time.time() * 1000 + hours * 3600_000)
             data["closesAt"] = Ts(closes)
+            data.update(studentai_mode.open_fields(self.config, row["sheet"]))   # 학생 AI 는 API 방식일 때만
         self.commit([make_write(self._name(f"evals/{eval_id}"), data, merge=True)])
         with self.db.lock:
             self.db.execute("UPDATE eval_cloud SET status = ?, closes_at = COALESCE(?, closes_at) WHERE eval_id = ?",
@@ -491,10 +509,11 @@ class EvalCloud:
                 if len(parts) != 2 or not parts[1].isdigit():
                     continue
                 self.db.conn.execute(
-                    "INSERT INTO eval_question (eval_id, code, item, n, text, at, ms, pa, big, st, answer, answered_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?) "
-                    "ON CONFLICT(eval_id, code, item, n) DO UPDATE SET st = excluded.st, answer = excluded.answer, answered_at = excluded.answered_at",
+                    "INSERT INTO eval_question (eval_id, code, item, n, text, at, ms, pa, big, st, answer, answered_at, rej, back) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
+                    "ON CONFLICT(eval_id, code, item, n) DO UPDATE SET st = excluded.st, answer = excluded.answer, answered_at = excluded.answered_at, "
+                    "rej = excluded.rej, back = excluded.back",
                     (eval_id, parts[0], str(d.get("item") or ""), int(parts[1]), d.get("text"), iso(d.get("at")), d.get("ms"), d.get("pa"), d.get("big"),
-                     d.get("st"), d.get("a"), iso(d.get("aAt"))))
+                     d.get("st"), d.get("a"), iso(d.get("aAt")), str(d.get("rej") or ""), int(d.get("back") is True)))
             if not short:
                 self.db.conn.execute("UPDATE eval_cloud SET pulled_at = ? WHERE eval_id = ?", (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), eval_id))
         if short:

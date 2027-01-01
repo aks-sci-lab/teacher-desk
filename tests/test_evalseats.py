@@ -7,7 +7,7 @@ import unittest
 from desk import evalcloud as ec
 from desk import evalseats, studentai
 from tests import test_server
-from tests.fake_firebase import FakeFirebase
+from tests.fake_firebase import API_ON, FakeFirebase
 from tests.test_collect import Env
 
 SHEET = {"v": 1, "title": "에너지 평가", "ai": {"n": 3, "qMin": 0, "qMax": 100},
@@ -38,10 +38,10 @@ class SeatsTests(unittest.TestCase):
     def setUp(self):
         self.env = Env()
         self.fake = FakeFirebase()
-        self.env.config.values.update(self.fake.config_values())
+        self.env.config.values.update({**self.fake.config_values(), **API_ON})
         self.cloud = ec.EvalCloud(self.env.db, self.env.config)
         self.cloud.sign_in("t@school.kr", "pw-123456", create=True)
-        self.ans = studentai.Answerer(self.env.db, self.env.config, self.cloud, ask=lambda p: "힌트")
+        self.ans = studentai.Answerer(self.env.db, self.env.config, self.cloud, ask=lambda p, system: "힌트")
         self.seats = evalseats.Seats(self.env.db, self.cloud, self.ans)
         r = self.cloud.publish("에너지 평가", SHEET, count=1)
         self.eid = r["eval_id"]
@@ -198,7 +198,7 @@ class SeatsTests(unittest.TestCase):
             self.env.db.execute("INSERT INTO eval_answer (eval_id, code, item, t) VALUES (?,?,?,?)", (self.eid, code, "q1", json.dumps("열이 전달됨")))
             self.env.db.conn.commit()
         log = self.seats.seat_log(self.eid, code.lower())
-        self.assertEqual(log["questions"], [{"n": 1, "item": "AI 에게 묻기", "text": "정답 알려줘", "st": "answered", "answer": "순서를 먼저 생각해 봐요", "at": ""}])
+        self.assertEqual(log["questions"], [{"n": 1, "q": 1, "rej": "", "back": False, "item": "AI 에게 묻기", "text": "정답 알려줘", "st": "answered", "answer": "순서를 먼저 생각해 봐요", "at": ""}])
         self.assertEqual(log["answers"], [{"item": "자기 말로 정리", "text": "열이 전달됨"}])
         with self.assertRaises(ec.EvalCloudError):
             self.seats.seat_log(self.eid, "NOPE00")

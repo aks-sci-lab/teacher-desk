@@ -6,7 +6,7 @@ from unittest import mock
 from desk import evalcloud as ec
 from desk.evalcloud import Ts, EvalCloudError
 from tests import test_server
-from tests.fake_firebase import FakeFirebase, PROJECT
+from tests.fake_firebase import API_ON, FakeFirebase, PROJECT
 from tests.test_collect import Env
 
 # pass/eval/js 의 tests/eval-student.test.mjs 'answerDocIds' 와 같은 문항·같은 기대값(두 쪽이 같은 이름을 쓰는지 맞춰 봄)
@@ -80,7 +80,7 @@ class CloudTests(unittest.TestCase):
     def setUp(self):
         self.env = Env()
         self.fake = FakeFirebase()
-        self.env.config.values.update(self.fake.config_values())
+        self.env.config.values.update({**self.fake.config_values(), **API_ON})
         self.ec = ec.EvalCloud(self.env.db, self.env.config)
 
     def tearDown(self):

@@ -110,7 +110,7 @@ export function openStep(wb) {
             common ? null : el('button.btn', { type: 'button', onclick: () => askCount('인증코드 더 만들기', 5, publish) }, '+ 인증코드 더'),
             el('button.btn', { type: 'button', title: '블록을 고쳤으면 다시 올려야 학생 화면에 나와요(모든 반에 같이)', onclick: () => publish(0) }, '⟳ 고친 문항 다시 올리기')),
         warnBox,
-        aiStatusLine(wb.sheet(), e.status, aiState),
+        aiStatusLine(wb.sheet(), e.status, aiState, d.id),
         rosterCard(wb));
 }
 
