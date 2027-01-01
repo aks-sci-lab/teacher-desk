@@ -9,12 +9,15 @@
 import re
 from datetime import date, timedelta
 
-from . import lessons, schoolyear, timetable
+from . import lessons, schoolyear, timetable, undo
 from .db import now_str
 from .lessons import _need
 
 MAX_TEXT = 80
 MAX_OTHERS = 4
+UNDO_KIND = "lesson_log"
+SHOW = ("day", "p", "text", "src", "deck", "slide", "no")   # deck·slide·no: 전자칠판이 적은 자리([이어서 수업])
+AT = "day = ? AND p = ? AND subj = ? AND cls = ?"
 today = date.today   # 시험에서 바꿔 끼움
 
 
@@ -43,18 +46,18 @@ def key(subj, cls):
 
 
 def latest(db, before=None):
-    """반마다 지난 수업 {'과목|반': {day, p, text, src}}. before=(날, 교시)면 그 수업보다 앞의 것만. src 'plan' = 진도표 ✓ (p 없음)."""
+    """반마다 지난 수업 {'과목|반': {day, p, text, src, deck, slide, no}}. before=(날, 교시)면 그 수업보다 앞의 것만. src 'plan' = 진도표 ✓ (p 없음)."""
     lessons.ensure_schema(db)
     day, p = before or (today().isoformat(), 99)
     since = _start(_day(day))
     out = {}
-    for r in db.query("SELECT day, p, subj, cls, text, src FROM lesson_log WHERE day >= ? AND (day < ? OR (day = ? AND p < ?)) "
+    for r in db.query(f"SELECT subj, cls, {', '.join(SHOW)} FROM lesson_log WHERE day >= ? AND (day < ? OR (day = ? AND p < ?)) "
                       "ORDER BY day DESC, p DESC", (since, day, day, p)):
-        out.setdefault(key(r["subj"], r["cls"]), {k: r[k] for k in ("day", "p", "text", "src")})
+        out.setdefault(key(r["subj"], r["cls"]), {k: r[k] for k in SHOW})
     for (subj, cls), r in _plan(db, since, day, "<" if before else "<=").items():
         k = key(subj, cls)
         if k not in out or out[k]["day"] < r["day"]:
-            out[k] = {"day": r["day"], "p": None, "text": r["text"], "src": "plan"}
+            out[k] = {"day": r["day"], "p": None, "text": r["text"], "src": "plan", "deck": "", "slide": "", "no": None}
     return out
 
 
@@ -75,7 +78,7 @@ def week(db, day):
     mon = timetable.monday(_day(day))
     days = [(mon + timedelta(days=i)).isoformat() for i in range(7)]
     plan = {f"{d}|{key(s, c)}": r["text"] for d in days for (s, c), r in _plan(db, d, d).items()}
-    return {"logs": db.query("SELECT day, p, subj, cls, text, src FROM lesson_log WHERE day BETWEEN ? AND ? ORDER BY day, p, id", (days[0], days[-1])),
+    return {"logs": db.query(f"SELECT subj, cls, {', '.join(SHOW)} FROM lesson_log WHERE day BETWEEN ? AND ? ORDER BY day, p, id", (days[0], days[-1])),
             "plan": plan, "last": latest(db)}
 
 
@@ -94,7 +97,7 @@ def look(db, day, p, subj, cls):
 
 
 def _text(db, at):
-    r = db.one("SELECT text FROM lesson_log WHERE day = ? AND p = ? AND subj = ? AND cls = ?", at)
+    r = db.one(f"SELECT text FROM lesson_log WHERE {AT}", at)
     return r["text"] if r else ""
 
 
@@ -107,17 +110,29 @@ def today_periods(db):
 
 
 def put(db, day, p, subj, cls, text):
-    """적기·고치기. 빈 글이면 그 기록을 지움. 돌려주는 값 = 바뀌기 전 글(되돌리기용, 없었으면 '')."""
+    """적기·고치기. 빈 글이면 그 기록을 지움. 전자칠판이 적은 줄도 고치면 선생님 글(hand)이 되고 장 자리는 남음.
+    돌려주는 값 = {before 바뀌기 전 글, undo 되돌리기 표(글이 그대로면 None)}."""
     d, at = _where(day, p, subj, cls)
     _need(isinstance(text, str), "어디까지 했는지 적어 주세요")
     text = re.sub(r"\s+", " ", text).strip()
     _need(len(text) <= MAX_TEXT, f"{MAX_TEXT}자까지 적을 수 있어요")
     _need(d <= today() or not text, "아직 안 한 수업이에요")
     with db.lock:
-        before = _text(db, at)
+        old = db.one(f"SELECT * FROM lesson_log WHERE {AT}", at)
+        before = old["text"] if old else ""
+        if text == before:
+            return {"before": before, "undo": None}
         if not text:
-            db.execute("DELETE FROM lesson_log WHERE day = ? AND p = ? AND subj = ? AND cls = ?", at)
+            db.execute(f"DELETE FROM lesson_log WHERE {AT}", at)
         else:
             db.execute("INSERT INTO lesson_log(day, p, subj, cls, text, updated) VALUES(?, ?, ?, ?, ?, ?) "
-                       "ON CONFLICT(day, p, subj, cls) DO UPDATE SET text = excluded.text, updated = excluded.updated", (*at, text, now_str()))
-    return before
+                       "ON CONFLICT(day, p, subj, cls) DO UPDATE SET text = excluded.text, src = 'hand', updated = excluded.updated", (*at, text, now_str()))
+        return {"before": before, "undo": undo.stash(db, UNDO_KIND, {"at": at, "row": old})}
+
+
+def restore(db, data):
+    """적기·고치기·지우기 전으로. 전자칠판이 적은 장 자리까지 줄을 통째로."""
+    db.execute(f"DELETE FROM lesson_log WHERE {AT}", data["at"])
+    if data["row"]:
+        row = {k: v for k, v in data["row"].items() if k != "id"}
+        db.execute(f"INSERT INTO lesson_log({', '.join(row)}) VALUES({', '.join('?' * len(row))})", tuple(row.values()))

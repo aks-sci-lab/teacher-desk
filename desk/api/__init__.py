@@ -23,6 +23,7 @@ MODULES = (
     "cooltest",
     "coursecloud",
     "curriculum",
+    "decks",
     "docsource",
     "edufine",
     "evalcloud",

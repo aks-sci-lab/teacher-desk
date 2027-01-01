@@ -5,7 +5,7 @@ from datetime import date
 from unittest import mock
 from urllib.parse import quote
 
-from desk import lessonboard, lessonlog, lessons
+from desk import lessonboard, lessonlog, lessons, undo
 from tests.test_classroom_api import ApiBase
 from tests.test_collect import Env
 from tests.test_lessons import fake_timetable
@@ -25,7 +25,7 @@ class LessonLog(unittest.TestCase):
         self.addCleanup(self.env.close)
 
     def put(self, day, p, text, cls="2-3", subj=S):
-        return lessonlog.put(self.db, day, p, subj, cls, text)
+        return lessonlog.put(self.db, day, p, subj, cls, text)["before"]
 
     def test_write_fix_undo(self):
         self.assertEqual(self.put("2026-12-28", 2, "  전자의   이동까지 "), "")
@@ -34,6 +34,22 @@ class LessonLog(unittest.TestCase):
         self.put("2026-12-28", 2, "전자의 이동까지")                                           # 되돌리기
         self.assertEqual(self.put("2026-12-28", 2, ""), "전자의 이동까지")                       # 비우면 지움
         self.assertEqual(lessonlog.latest(self.db), {})
+
+    def test_board_line_fixed_by_hand(self):
+        """전자칠판이 적은 줄: 고치면 선생님 글이 되고 장 자리는 남음. 지웠다 되돌리면 장 자리까지 그대로."""
+        self.put("2026-12-28", 2, "충돌")
+        self.db.execute("UPDATE lesson_log SET src = 'board-guess', deck = '3', slide = 'k_el1', no = 26, total = 82, uid = 'u1'")
+        last = lambda: lessonlog.latest(self.db)["통합과학|2-3"]
+        self.assertEqual((last()["src"], last()["no"]), ("board-guess", 26))
+        fix = lessonlog.put(self.db, "2026-12-28", 2, S, "2-3", "충돌 예제까지")
+        self.assertEqual((last()["src"], last()["text"], last()["deck"], last()["slide"]), ("hand", "충돌 예제까지", "3", "k_el1"))
+        self.assertEqual(lessonlog.week(self.db, "2026-12-30")["logs"][0]["no"], 26)
+        gone = lessonlog.put(self.db, "2026-12-28", 2, S, "2-3", "")
+        for got, src in ((gone, "hand"), (fix, "board-guess")):
+            lessonlog.restore(self.db, undo.take(self.db, got["undo"])[1])
+            self.assertEqual((last()["src"], last()["no"]), (src, 26))
+        self.assertIsNone(lessonlog.put(self.db, "2026-12-28", 2, S, "2-3", "충돌")["undo"])   # 그대로면 되돌릴 것 없음
+        self.assertEqual(last()["src"], "board-guess")
 
     def test_refuses(self):
         for bad in (("2026-12-31", 1, "가"), ("2026-13-01", 1, "가"), (None, 1, "가"), ("2026-12-28", 0, "가"), ("2026-12-28", True, "가"),
@@ -95,7 +111,8 @@ class LessonLogApi(ApiBase):
         fake_timetable(self.env.db)
         day = date.today().isoformat()
         at = {"day": day, "p": 1, "subj": S, "cls": "2-1"}
-        self.assertEqual(self.req("PUT", "/api/lessons/log", {**at, "text": "원소까지"}), (200, {"before": ""}))
+        s, r = self.req("PUT", "/api/lessons/log", {**at, "text": "원소까지"})
+        self.assertEqual((s, r["before"]), (200, ""))
         s, r = self.req("GET", f"/api/lessons/log?day={day}&p=1&subj={quote(S)}&cls=2-1")
         self.assertEqual((s, r), (200, {"text": "원소까지", "last": None, "others": []}))
         self.assertEqual(self.req("GET", "/api/lessons/slots")[1]["slots"]["통합과학|2-1"]["logged"], [1])   # '체크 안 한 수업'에서 빠짐
