@@ -4,6 +4,7 @@
 // - 같은 이름이 있으면 덮어쓰지 않고 그 창 안에서 '이름 (2)' 로 할지 물음 (서버 desk/api/saveas.py).
 // - 업무 폴더 밖(바탕화면·USB)은 맨 아래 [내 PC 의 다른 곳에…] — 브라우저 저장 창으로 사본만 남김.
 import { api } from '../api.js';
+import { logUse } from '../uselog.js';
 import { el, clear, toast, guarded, download } from '../ui.js';
 import { icon } from '../icons.js';
 import { closePopover } from '../popover.js';
@@ -60,6 +61,8 @@ const toPc = guarded(async (how, name) => {
     const w = await h.createWritable();
     await w.write(data);
     await w.close();
+    const size = (await h.getFile()).size;   // 쓴 만큼 파일에 있는지 (앱 점검)
+    logUse(size === (data.size ?? data.byteLength) ? 'done' : 'fail', 'PC 에 사본 저장');
     toast(`내 PC 에 '${h.name}' 사본을 저장했어요.`, 'ok', 5000);
 });
 

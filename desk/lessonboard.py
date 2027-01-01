@@ -36,6 +36,7 @@ META_KEY = "lesson_board_key"
 META_HASH = "lesson_board_hash"
 SYNC_SECONDS = 120
 MAX_SNAP = 900_000
+MARK_SOON = 120_000   # 칠판에서 누른 뒤 이 안(ms)에 진도표에 들어와야 함 (앱 점검)
 MAX_MARKS = 200
 META_PAIR = "lesson_board_pair"
 META_GONE = "lesson_board_gone"     # 칠판에서 뺀 ✓ 의 원래 날짜(칠판 [되돌리기] 때 그 날짜로)
@@ -226,18 +227,19 @@ def pull(db, cloud):
         return 0
     marks = cloud.list(f"{_rel(k)}/marks")[:MAX_MARKS]
     marks.sort(key=lambda m: (m.get("at") or 0, m["id"]))
-    n = 0
+    n, late, now = 0, False, time.time() * 1000
     for m in marks:
         try:
             c, cls, s = int(m.get("c")), str(m.get("k") or ""), int(m.get("s"))
             mode = m.get("m") if m.get("m") in ("upto", "toggle") else "upto"
             apply_mark(db, c, cls, s, mode)
             n += 1
+            late = late or now - (m.get("at") or 0) > MARK_SOON
         except (TypeError, ValueError, lessons.LessonError):
             pass    # 그사이 지운 과목·차시면 버림
     if marks:
         cloud.commit([{"delete": cloud._name(f"{_rel(k)}/marks/{m['id']}")} for m in marks])
-        db.log(f"전자칠판 진도 체크 {n}개 반영")
+        db.log(f"전자칠판 진도 체크 {n}개 반영" + (" (늦게)" if late else ""))   # 늦게: PC 가 꺼져 있었을 수도 있음
     return n
 
 

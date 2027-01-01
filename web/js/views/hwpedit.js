@@ -19,7 +19,7 @@ import * as EQV from './hwpeq.js'; import * as CODES from './hwpcodes.js'; impor
 import * as RD from '../hwp/rowdel.js'; import * as G from '../hwp/grips.js'; import { recalcAt } from '../hwp/tableprops.js';   // K4b 계산식 다시
 import { shrinkHwpx } from '../hwp/shrink.js';
 import { loadRhwp, scopeSvgIds, pageSlots, writeSlot, slotLabel, charProps, paraProps, rulerMarks, rulerProps, pxToPt, applyChar, applyPara, TABLE, PIC, HU_PER_CM } from '../hwp/core.js';
-import { planHelper } from '../hwp/dockplan.js'; import { answerToDoc, writeBlocks, writeMany, writeMath } from '../hwp/bodyput.js'; import { placeAll } from '../hwp/mathtext.js';
+import { planHelper } from '../hwp/dockplan.js'; import { answerToDoc, writeBlocks, writeMany, writeMath } from '../hwp/bodyput.js'; import { placeAll, unplaced } from '../hwp/mathtext.js';
 import { tabSource } from '../memoctx.js'; import { restoreFrom } from '../docback.js'; import { patchSvg, sameLineYs } from '../hwp/svgpatch.js';
 import { toSessionEntry, entryKey, entryToSrc, entryAfterSave, loadSession, saveSession } from '../hwp/session.js';
 import { bindDropZone } from '../filedrag.js'; import { DROP_EXTS, openDropped } from './opendrop.js';
@@ -36,7 +36,7 @@ import { editorKey, replayKey, saveKeyAnywhere } from './hwpkeys.js'; import { p
 import { mountStatus } from './hwpstatus.js';
 import { cleanText } from '../hwp/cleantext.js';
 import { fitAt } from '../hwp/fitpages.js';
-import { openDoc } from '../hwp/open.js';
+import { openDoc } from '../hwp/open.js'; import { TypeSpeed } from '../hwp/typespeed.js'; import { logUse } from '../uselog.js';
 import { brokenText, exportChecked, lossText, lossFields } from '../hwp/exportcheck.js';
 
 const charKey = c => JSON.stringify([c?.fontFamily, c?.fontSize, c?.bold, c?.italic, c?.underline, c?.strikethrough, c?.textColor, c?.shadeColor]);
@@ -224,6 +224,7 @@ class Editor {
         clear(this.desk, el('div.hwp-empty', '한글 엔진을 준비하는 중…'));
         this.load().catch(e => {
             const msg = e.message || String(e);
+            if (this.doc) logUse('fail', '한글 문서 열림');   // 파일은 읽었는데 그리다 멈춤 (암호·없는 파일은 고장이 아님)
             this.markFailed(true);
             // B2: 오류 한 줄 + 할 일 단추 하나. 엔진·연결 문제는 [다시 시도], 옮겨진 옛 파일은 [이 탭 닫기]
             clear(this.desk, this.src.restored
@@ -468,7 +469,7 @@ class Editor {
     key(e) { return editorKey(this, e); }   // 한글 기본 단축키 — hwpkeys.js
 
     async load() {
-        const mod = await loadRhwp(m => { this.desk.firstChild && (this.desk.firstChild.textContent = m); });
+        const mod = await loadRhwp(m => { this.desk.firstChild && (this.desk.firstChild.textContent = m); }).catch(e => { logUse('fail', '한글 문서 열림'); throw e; });
         let bytes = this.src.bytes;
         if (!bytes && this.src.blank) bytes = new Uint8Array(await (await api.get('/api/hwpedit/blank')).arrayBuffer());
         if (!bytes) {
@@ -499,6 +500,8 @@ class Editor {
         for (const s of this.slots) this.original.set(s.key, s.text);
         this.renderList();
         if (maths) { this.rev = ++this.revSeq; this.save(true, '수식 바꿈'); }
+        if (maths || this.src.output) { const left = unplaced(this.doc); if (maths || left) logUse(left ? 'fail' : 'done', 'AI 문서 수식 바꿈'); }
+        logUse(this.pageCache.length && this.pageCache[0].svgWrap.firstChild ? 'done' : 'fail', '한글 문서 열림');   // 첫 쪽이 그려졌는지 (앱 점검)
         this.status();
         // 빈 문서는 열자마자 첫 줄에 커서 (한글처럼 바로 치면 됨, 0.6.56)
         if (this.src.blank) this.setCaret({ sec: 0, para: 0, off: 0, cell: null });
@@ -1496,7 +1499,8 @@ class Editor {
             clearTimeout(this.typingTimer);
             this.readComposeStyle();
         });
-        ime.addEventListener('compositionupdate', e => this.applyCompose(e.data || ''));
+        const speed = new TypeSpeed(logUse);   // 글자가 화면에 보일 때까지 걸린 시간만 (앱 점검)
+        ime.addEventListener('compositionupdate', e => { speed.tick(e); this.applyCompose(e.data || ''); });
         ime.addEventListener('compositionend', e => {
             if (this.live) this.applyCompose(e.data || '');
             else if (e.data) this.typeText(e.data);
@@ -1508,7 +1512,7 @@ class Editor {
         });
         ime.addEventListener('input', e => {
             if (e.isComposing || this.composing) return;
-            if (e.inputType === 'insertText' && e.data) this.queueText(e.data);
+            if (e.inputType === 'insertText' && e.data) { speed.tick(e); this.queueText(e.data); }
             clearLater();
         });
         ime.addEventListener('paste', e => {   // K2: 같은 문서는 표·서식 그대로, 한컴·웹·엑셀 HTML, 표 칸에 표는 물음, 그림 (hwpclip.js)

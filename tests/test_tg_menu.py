@@ -108,6 +108,7 @@ class TelegramMenuTests(unittest.TestCase):
         self.bot.handle_update(key("🗓 시간표·일정", 501))
         self.assertEqual([d["message_id"] for d in self.fake.deleted], [500, 501, first])
         second = self.env.db.get_meta("telegram_screen")["mid"]
+        self.assertEqual(self.env.db.one("SELECT COUNT(*) AS n FROM logs WHERE message = '텔레그램 아래 단추: 새 화면 하나만 남김'")["n"], 2)   # 앱 점검
         self.bot.handle_update(key("📋 브리핑", 502))            # 브리핑은 내용이라 다음에 지우지 않음
         self.assertEqual([d["message_id"] for d in self.fake.deleted][-2:], [502, second])
         self.assertIsNone(self.env.db.get_meta("telegram_screen"))

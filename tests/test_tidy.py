@@ -420,6 +420,22 @@ class AutoTests(Base):
         self.addCleanup(patcher.stop)
         return rename
 
+    def test_closed_file_move_is_logged(self):
+        """열려 있어 못 옮긴 파일을 닫은 뒤 옮기면 앱 점검이 읽는 줄이 남음(처음부터 옮겨진 파일은 안 남음)."""
+        self.ai.answer = "모름"
+        now = time.time()
+        self.auto.scan(now - 3600)
+        said = lambda: self.env.db.one("SELECT 1 FROM logs WHERE message = '열려 있던 새 파일 1개를 닫으신 뒤 옮김'")
+        self.put("그냥 메모.dat", age=600)
+        self.assertEqual(self.auto.scan(now), 1)
+        self.put("잠긴 메모.dat", age=600)
+        rename = self.stuck("잠긴")
+        self.assertEqual(self.auto.scan(now), 0)
+        self.assertFalse(said())
+        rename.on = False
+        self.assertEqual(self.auto.scan(now + 600), 1)
+        self.assertTrue(said())
+
     def test_file_that_cannot_move_waits_longer_each_time(self):
         self.ai.answer = "모름"                                  # 낱말로 못 정해 AI 에 묻고, 모른다 해 '받은 파일' 로 가는 파일
         now = time.time()

@@ -345,6 +345,11 @@ class PumuiCaptureTests(unittest.TestCase):
             it = next(i for i in self.req("GET", "/api/pumui")[1]["items"] if i["id"] == r["id"])
             self.assertEqual((it["seller"], it["price"], it["qty"], it["source"], it["note"]), ("G마켓", 3200, 2, "확장", ""))
             self.assertNotIn("\n", it["name"])
+            logs = lambda: [x["message"] for x in self.req("GET", "/api/logs")[1] if x["message"].startswith("쇼핑몰")]
+            self.req("PATCH", f"/api/pumui/items/{r['id']}", {"qty": 3})   # 수량은 고쳐도 잘못 읽은 것이 아님
+            self.assertEqual(logs(), ["쇼핑몰에서 물건 1개 담음"])
+            self.req("PATCH", f"/api/pumui/items/{r['id']}", {"price": 2900})
+            self.assertEqual(logs()[-1], "쇼핑몰에서 담은 물건을 고쳐 쓰심")
             self.assertEqual(self.ext("POST", "/capture/item", {"name": ""})[0], 400)
         finally:
             self.req("POST", "/api/capture", {"action": "disable"})

@@ -19,6 +19,7 @@ import { openPopover, closePopover, replacePopover } from './popover.js';
 import { fileIcon } from './fileicon.js';
 import { sortTabs } from './recsort.js';
 import { folderOn } from './store.js';
+import { logUse } from './uselog.js';
 import { acceptExts, hasFileDrag, matchesAccept, readDraggedFiles } from './filedrag.js';
 
 let bypass = null;          // [내 PC 에서 고르기] 로 원래 창을 열 때는 가로채지 않음
@@ -129,7 +130,10 @@ export function openUploadPick(anchor, input, kind) {
         const left = w.left - c.width - 8;
         if (left >= 8) card.style.left = `${Math.round(left)}px`;
     };
+    // 앱 점검(desk/selfreport.py): 교육과정은 추천에서 고르셨는지·이름으로 찾거나 PC 에서 고르셨는지만 (파일 이름은 안 적음)
+    const note = ok => { if (String(kind || '').startsWith('cur-')) logUse('done', ok ? '교육과정 파일을 추천에서 고름' : '교육과정 파일을 직접 찾음'); };
     const fromPc = () => {
+        note(false);
         sent = true;
         closePopover();
         slot.pc();
@@ -148,7 +152,7 @@ export function openUploadPick(anchor, input, kind) {
         try {
             const got = [];
             for (const f of files) got.push(await fetchFile(f));
-            if (box.isConnected) give(got);   // 가져오는 사이에 창을 닫았으면 넣지 않음
+            if (box.isConnected) { note(!search.value.trim()); give(got); }   // 가져오는 사이에 창을 닫았으면 넣지 않음
         } catch (e) {
             toast(e.message || '파일을 가져오지 못했습니다', 'error');
             load('');

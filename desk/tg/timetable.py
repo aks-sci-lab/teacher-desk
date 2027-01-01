@@ -28,7 +28,11 @@ class TimetableMixin:
     def timetable_command(self, cid, kind, args, today=None, now=None):
         today = today or date.today()
         if kind == "progress":       # 수업 진도표 R4 — 시간표 없이 진도표만으로도
-            return self.reply(cid, self.progress_text(args.get("cls", "")))
+            text = self.progress_text(args.get("cls", ""))
+            out = self.reply(cid, text)
+            if text.startswith("📘"):
+                self.db.log("텔레그램으로 반별 진도를 답함")
+            return out
         tt = self.db.get_meta("timetable")
         if not tt:
             return self.reply(cid, "불러온 시간표가 없습니다. 업무 데스크 → 시간표에서 학교 시간표 엑셀을 불러오세요.")

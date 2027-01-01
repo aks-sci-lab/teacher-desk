@@ -46,6 +46,18 @@ class LessonCard(ApiBase):
         self.put(self.a, goal="비밀목표")
         self.assertNotIn("비밀목표", str(lessonboard.snapshot(self.db)))
 
+    def test_board_mark_log_tells_late(self):
+        """칠판 체크를 반영한 줄: 2분 안이면 그대로, 늦었으면 '(늦게)' (앱 점검 selfreport.py 가 읽음)."""
+        import time
+        from unittest import mock
+        cloud = mock.Mock()
+        cloud._name = str
+        for ago, tail in ((5_000, ""), (600_000, " (늦게)")):
+            cloud.list.return_value = [{"id": "a", "c": 1, "k": "2-1", "s": 1, "m": "upto", "at": int(time.time() * 1000) - ago}]
+            with mock.patch.object(lessonboard, "key", return_value="k"), mock.patch.object(lessonboard, "apply_mark"):
+                self.assertEqual(lessonboard.pull(self.db, cloud), 1)
+            self.assertEqual(self.db.one("SELECT message FROM logs ORDER BY id DESC LIMIT 1")["message"], f"전자칠판 진도 체크 1개 반영{tail}")
+
     def test_week_slots_for_card(self):
         self.assertEqual(self.req("GET", "/api/lessons")[1]["week"], [])
         fake_timetable(self.db)

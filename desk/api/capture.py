@@ -81,6 +81,8 @@ def capture_pumui_item(app, q, body):
     except ValueError as e:
         raise ApiError(400, str(e))
     st = pumui_mod.state(app.db)
+    priced = next((i["price"] for i in st["items"] if i["id"] == iid), 0)
+    app.db.log("쇼핑몰에서 물건 1개 담음" if priced else "쇼핑몰에서 담은 물건에 단가가 없음", "info" if priced else "warn")
     # 어느 품의에 담겼는지(EF1: 에듀파인 화면에서 고른 품의) 제목을 같이 — 확장 알림에 보임
     title = f"새 품의(앞 품의는 {pumui_mod.STAGE_NAMES.get(old['stage'], '진행 중')})" if old else st["draft"]["title"]
     return {"ok": True, "id": iid, "count": len(st["items"]), "total": st["sum"]["total"], "title": title}

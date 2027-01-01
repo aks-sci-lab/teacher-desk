@@ -55,6 +55,8 @@ def add_text_item(db, source, text, title=None, received_at=None, file_path=None
                           content_hash=h, file_path=file_path, images=images, same_time=same_time)
     if item_id is None:
         return None
+    if same_time and source == "cool" and db.one("SELECT id FROM items WHERE content_hash = ? AND id != ? AND source = 'cool'", (h, item_id)):
+        db.log("되풀이 공지를 새 쪽지로 받음")   # 앱 점검(selfreport.py): 지난번과 똑같은 글이 버려지지 않고 들어옴
     if source == "cool_sent":
         db.execute("UPDATE items SET status = 'read' WHERE id = ?", (item_id,))
     return {"id": item_id, "events": len(analysis["events"]),
